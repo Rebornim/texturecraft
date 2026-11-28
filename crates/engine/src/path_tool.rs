@@ -827,8 +827,8 @@ impl Session {
 
         // Undoing a new path's points can add or remove its preview, which decides whether there is one left to cancel
         let stored = self.tool.path.editing.is_some() && self.path_draft.is_none();
-        let previews = restored.filter(|_| !stored).map_or(self.path_draft.is_some(), PathState::has_preview);
-        let cancel_draft = previews && !clears_path;
+        let preview_remains = restored.filter(|_| !stored).map_or(self.path_draft.is_some(), PathState::has_preview);
+        let cancel_draft = preview_remains && !clears_path;
         document_steps.saturating_add(point_steps).saturating_add(usize::from(cancel_draft))
     }
 

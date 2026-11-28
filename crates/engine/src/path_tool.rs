@@ -636,6 +636,11 @@ impl Session {
 
         let path = &self.tool.path;
         if !path.has_preview() {
+            // Display settings changed during the preview are not undo steps, so they outlive it
+            if let Some(draft) = &mut self.path_draft {
+                draft.base.project.display = self.doc.project.display.clone();
+            }
+
             // Nothing fills yet, so the preview goes, and the tool must not keep pointing at it
             let removed = self.remove_draft_preview();
             if removed {

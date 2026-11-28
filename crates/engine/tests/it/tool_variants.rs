@@ -296,3 +296,17 @@ fn a_removed_preview_keeps_its_selection_on_the_mask() {
     assert_eq!(s.target, StackTarget::Mask, "the selection leaves the removed preview for its mask");
     assert!(s.tool_usable(Tool::Path), "so the third point can go back");
 }
+
+#[test]
+fn removing_a_filled_preview_keeps_the_display_settings() {
+    let mut s = session();
+    execute(&mut s, "tool.variant.pathFilled", &Value::Null).unwrap();
+    execute(&mut s, "tool.path", &json!({"uvPoints": TRIANGLE_UV})).unwrap();
+    let before = s.doc.project.display.env_rotation;
+    execute(&mut s, "display.set", &json!({"rotation": 90})).unwrap();
+
+    s.remove_selected_path_point();
+    s.path_live().unwrap();
+
+    assert_ne!(s.doc.project.display.env_rotation, before, "the rotation set during the preview stays");
+}

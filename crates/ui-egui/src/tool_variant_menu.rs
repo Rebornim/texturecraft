@@ -206,6 +206,11 @@ fn rows(app: &mut TextureCraftApp, ui: &mut Ui, tool: Tool, popup_id: Id) {
         tool_variant_icon::paint(painter, icon_rect, variant, text_color, fill);
         painter.text(icon_rect.right_center() + vec2(ROW_LABEL_GAP, 0.0), Align2::LEFT_CENTER, label, font.clone(), text_color);
 
+        // The current row's fill does not change with the focus, so the keyboard's row is outlined
+        if response.has_focus() {
+            crate::property_sheet::paint_focus_outline(painter, rect, tokens.text_strong);
+        }
+
         // Particles come only from strokes in the 3D view
         if variant.physical() {
             response = response.on_hover_text(tr("Particles come from strokes in the 3D view only"));

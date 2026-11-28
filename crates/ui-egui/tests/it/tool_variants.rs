@@ -402,3 +402,26 @@ fn filled_path_survives_apply() {
     click_arrow(&mut harness, button);
     assert_eq!(menu_rows(&harness), [("Paint along path".to_owned(), false), ("Filled path".to_owned(), true)], "Apply keeps the filled path");
 }
+
+/// Whether an outline is stroked just inside the menu row named `name`
+fn outlined(harness: &Harness<'_, TextureCraftApp>, name: &str) -> bool {
+    let row = harness.get(by().role(Role::RadioButton).label(name)).rect();
+    harness.output().shapes.iter().any(|shape| {
+        matches!(&shape.shape, egui::Shape::Rect(outline) if outline.stroke.width > 0.0 && outline.fill == egui::Color32::TRANSPARENT && outline.rect == row)
+    })
+}
+
+#[test]
+fn the_focused_row_is_outlined_even_when_it_is_current() {
+    let mut harness = app_harness(Tool::Paint);
+    harness.get(shelf("Paint")).focus();
+    harness.run_steps(2);
+
+    key(&mut harness, Key::ArrowDown, Modifiers::ALT);
+    assert!(outlined(&harness, "Paint"), "the current row shows it has the keyboard");
+    assert!(!outlined(&harness, "Physical paint"));
+
+    key(&mut harness, Key::ArrowDown, Modifiers::NONE);
+    assert!(outlined(&harness, "Physical paint"), "the outline follows the focus");
+    assert!(!outlined(&harness, "Paint"));
+}

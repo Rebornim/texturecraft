@@ -932,6 +932,7 @@ impl Session {
 
         let preview = std::mem::replace(&mut self.doc, draft.base);
         self.changed_without_history(&preview);
+        self.leave_missing_target(&preview);
         true
     }
 

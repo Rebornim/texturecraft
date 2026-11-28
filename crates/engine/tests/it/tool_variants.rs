@@ -5,7 +5,7 @@ use texturecraft_engine::core::Channel;
 use texturecraft_engine::geom::glam::{Vec2, Vec3, Vec4};
 use texturecraft_engine::geom::{Mesh, primitives};
 use texturecraft_engine::tool_variant::ToolVariant;
-use texturecraft_engine::{Session, Tool, execute};
+use texturecraft_engine::{Session, StackTarget, Tool, execute};
 
 const RES: f32 = 256.0;
 const SQUARE_UV: [[f32; 2]; 4] = [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]];
@@ -277,4 +277,22 @@ fn finishing_a_stored_edit_keeps_that_paths_variant() {
 
     assert_eq!(s.tool.tool, Tool::Path);
     assert_eq!(variant_of(&mut s, "path"), "pathFilled", "the tool stays in it after the edit");
+}
+
+#[test]
+fn a_removed_preview_keeps_its_selection_on_the_mask() {
+    let mut s = session();
+    execute(&mut s, "mask.add.black", &Value::Null).unwrap();
+    let layer = s.selected_layer().unwrap().0;
+    execute(&mut s, "layer.select", &json!({"layer": layer, "target": "mask"})).unwrap();
+    execute(&mut s, "tool.variant.pathFilled", &Value::Null).unwrap();
+    execute(&mut s, "tool.path", &json!({"uvPoints": TRIANGLE_UV})).unwrap();
+    let preview = s.tool.path.editing.unwrap().0;
+    execute(&mut s, "layer.select", &json!({"layer": layer, "target": preview.0})).unwrap();
+
+    s.remove_selected_path_point();
+    s.path_live().unwrap();
+
+    assert_eq!(s.target, StackTarget::Mask, "the selection leaves the removed preview for its mask");
+    assert!(s.tool_usable(Tool::Path), "so the third point can go back");
 }

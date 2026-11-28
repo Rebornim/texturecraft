@@ -596,23 +596,21 @@ impl Session {
             return Ok(false);
         }
 
-        let stored = match self.tool.path.editing {
-            Some((effect_id, index)) => match self.paths(effect_id).and_then(|paths| paths.get(index)).cloned() {
-                Some(shape) => Some((effect_id, index, shape)),
-                None => {
-                    self.stop_path_edit();
-                    return Ok(false);
-                }
-            },
-            None => None,
-        };
+        // An edited path that is gone from the document ends the edit
+        let editing = self.tool.path.editing;
+        if let Some((effect_id, index)) = editing
+            && self.paths(effect_id).and_then(|paths| paths.get(index)).is_none()
+        {
+            self.stop_path_edit();
+            return Ok(false);
+        }
 
         if self.tool.tool != Tool::Path || self.stroke.is_some() {
             return Ok(false);
         }
 
         if self.tool.path.points.is_empty() {
-            if let Some((effect, index, _)) = stored {
+            if let Some((effect_id, index)) = editing {
                 if self.path_draft.is_some() {
                     self.cancel_path();
                 } else {
@@ -620,10 +618,10 @@ impl Session {
                         &crate::session::history_label(crate::session::EDIT_PATH_TEMPLATE, &(index + 1).to_string()),
                         self.tool.path.edited,
                         |session| {
-                            if let Some(Effect { kind: EffectKind::Path(paths), .. }) = session.doc.project.effect_mut(effect) {
+                            if let Some(Effect { kind: EffectKind::Path(paths), .. }) = session.doc.project.effect_mut(effect_id) {
                                 paths.remove(index);
                             }
-                            session.render_paths(effect, index)
+                            session.render_paths(effect_id, index)
                         },
                     )?;
                     self.cancel_path();
@@ -649,14 +647,15 @@ impl Session {
             return Ok(removed);
         }
 
-        let Some((eid, index, stored)) = stored else { return self.start_path_draft(viewport) };
+        let Some((effect_id, index)) = editing else { return self.start_path_draft(viewport) };
 
-        if self.same_as_stored(&stored) {
+        // Compared in place: this runs every frame, and a clone would copy the stored points and paint settings
+        if self.paths(effect_id).and_then(|paths| paths.get(index)).is_some_and(|stored| self.same_as_stored(stored)) {
             return Ok(false);
         }
 
         let shape = self.path_shape(self.camera, viewport);
-        let (painted, before) = self.repaint_path(eid, index, shape)?;
+        let (painted, before) = self.repaint_path(effect_id, index, shape)?;
         match &mut self.path_draft {
             Some(draft) => draft.painted = painted,
             None => {

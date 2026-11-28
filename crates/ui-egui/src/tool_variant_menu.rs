@@ -86,18 +86,22 @@ pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool) -> 
     if arrow_click || held_open || from_keyboard || button.secondary_clicked() {
         egui::Popup::open_id(&ctx, popup_id);
     }
-    let frame = egui::Frame::menu(&ctx.global_style()).inner_margin(ROW_INSET);
-    let name = trf("{tool} variants", &[("tool", &tr(tool.label()))]);
-    egui::Popup::from_response(button)
-        .id(popup_id)
-        .kind(egui::PopupKind::Menu)
-        .open_memory(None)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-        .align(egui::RectAlign::RIGHT_START)
-        .gap(MENU_GAP)
-        .frame(frame)
-        .accessible_name(name)
-        .show(|ui| rows(app, ui, tool, popup_id));
+
+    // The shelf comes here for every tool every frame, so only an open menu builds its frame and name
+    if egui::Popup::is_id_open(&ctx, popup_id) {
+        let frame = egui::Frame::menu(&ctx.global_style()).inner_margin(ROW_INSET);
+        let name = trf("{tool} variants", &[("tool", &tr(tool.label()))]);
+        egui::Popup::from_response(button)
+            .id(popup_id)
+            .kind(egui::PopupKind::Menu)
+            .open_memory(None)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .align(egui::RectAlign::RIGHT_START)
+            .gap(MENU_GAP)
+            .frame(frame)
+            .accessible_name(name)
+            .show(|ui| rows(app, ui, tool, popup_id));
+    }
 
     // The button says it has a menu and whether it is open; a menu the keyboard was in gives the focus back when it closes
     let open = egui::Popup::is_id_open(&ctx, popup_id);

@@ -124,7 +124,7 @@ impl PathState {
 
     /// Whether a new path paints a preview: it has points, and a filled outline has enough to enclose an area
     fn has_preview(&self) -> bool {
-        !self.points.is_empty() && !(self.closed && self.fill && self.points.len() < MIN_AREA_POINTS)
+        !(self.points.is_empty() || self.closed && self.fill && self.points.len() < MIN_AREA_POINTS)
     }
 
     /// The same curve (points, open or closed, filled, view) as `other`

@@ -67,9 +67,11 @@ pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool, sel
         return false;
     }
 
-    // A click selects a tool; a click on the tool already selected offers its variants
+    // A click selects a tool and a click on the selected tool offers its variants; so does Alt+Down, also after a click (which gives no focus)
     let click_again = selected && button.clicked();
-    let alt_down = button.has_focus() && ctx.input_mut(|input| input.consume_key(Modifiers::ALT, Key::ArrowDown));
+    let keyboard_here =
+        button.has_focus() || selected && crate::framework::focused_widget(&ctx).is_none() && ctx.memory(|memory| memory.allows_interaction(button.layer_id));
+    let alt_down = keyboard_here && ctx.input_mut(|input| input.consume_key(Modifiers::ALT, Key::ArrowDown));
     if alt_down || click_again && !button.clicked_by(PointerButton::Primary) {
         ctx.data_mut(|data| data.insert_temp(popup_id.with(FOCUS_CURRENT_ROW), true));
     }

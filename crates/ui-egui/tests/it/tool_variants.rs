@@ -328,6 +328,22 @@ fn keyboard_opens_picks_and_returns_focus() {
 }
 
 #[test]
+fn alt_down_after_a_click_opens_the_variants() {
+    let mut harness = app_harness(Tool::Eraser);
+    let paint = shelf_button(&harness, "Paint");
+    click_at(&mut harness, paint.center());
+    assert_eq!(harness.state().session.tool.tool, Tool::Paint);
+    assert!(!harness.get(shelf("Paint")).is_focused(), "a click gives the button no focus");
+
+    key(&mut harness, Key::ArrowDown, Modifiers::ALT);
+    assert!(row_focused(&harness, "Paint"), "Alt+Down opens the selected tool's variants on the current one");
+    key(&mut harness, Key::ArrowDown, Modifiers::NONE);
+    key(&mut harness, Key::Enter, Modifiers::NONE);
+    assert!(harness.state().session.tool.brush.particles.enabled, "and the keyboard picks one");
+    assert_eq!(harness.state().session.tool.tool, Tool::Paint);
+}
+
+#[test]
 fn a_menu_left_behind_takes_no_focus() {
     let mut harness = app_harness(Tool::Paint);
     harness.get(shelf("Paint")).focus();

@@ -1,6 +1,6 @@
-//! The tool shelf's variant menus: the button with its corner arrow, the gestures that open it and the menu of variants
+//! The tool shelf's variant menus: the button with its corner arrow, what opens the menu and the menu of variants
 
-use egui::{Align2, Color32, CornerRadius, FontId, Id, Key, Modifiers, Rect, Response, Sense, Ui, vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Id, Key, Modifiers, PointerButton, Rect, Response, Sense, Ui, vec2};
 use serde_json::json;
 use texturecraft_engine::Tool;
 use texturecraft_engine::tool_variant::ToolVariant;
@@ -14,9 +14,6 @@ use crate::widgets::painted_icon_button;
 /// The corner arrow's size, and its centre's inset from the button's lower-right corner, as fractions of the button height
 const ARROW_SCALE: f32 = 0.32;
 const ARROW_INSET_SCALE: f32 = 0.16;
-
-/// The button's lower-right square a press must start in to open the menu rather than select the tool, as a fraction of its height
-const ARROW_CORNER_SCALE: f32 = 0.36;
 
 /// The menu's distance from the button: past the shelf card's padding
 const MENU_GAP: f32 = 6.0;
@@ -33,9 +30,6 @@ const ROW_END_PADDING: f32 = 12.0;
 
 /// The accent bar at the current variant's left edge
 const CURRENT_BAR_WIDTH: f32 = 3.0;
-
-/// How long a press on the button must be held to open the menu instead of selecting the tool, in seconds
-const HOLD_SECONDS: f64 = 0.4;
 
 /// The keys a focused row takes from egui's focus moves: the menu moves between its rows, and Tab and Escape leave it
 const ROW_KEYS: egui::EventFilter = egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
@@ -61,7 +55,7 @@ pub(crate) fn button(ui: &mut Ui, variant: ToolVariant, name: &str, selected: bo
 }
 
 /// Opens, shows and closes `tool`'s variant menu beside its shelf `button`; true when this frame's click on the button was the menu's, not a selection
-pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool) -> bool {
+pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool, selected: bool) -> bool {
     let ctx = button.ctx.clone();
     let popup_id = button.id.with("variants");
 
@@ -73,17 +67,15 @@ pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool) -> 
         return false;
     }
 
-    let (arrow_click, held_open, release_of_hold) = pointer_gestures(button);
-    let from_keyboard = button.has_focus()
-        && ctx.input_mut(|input| {
-            input.consume_key(Modifiers::ALT, Key::ArrowDown) || input.consume_key(Modifiers::SHIFT, Key::F10) || input.consume_key(Modifiers::NONE, Key::Menu)
-        });
-    if from_keyboard {
+    // A click selects a tool; a click on the tool already selected offers its variants
+    let click_again = selected && button.clicked();
+    let alt_down = button.has_focus() && ctx.input_mut(|input| input.consume_key(Modifiers::ALT, Key::ArrowDown));
+    if alt_down || click_again && !button.clicked_by(PointerButton::Primary) {
         ctx.data_mut(|data| data.insert_temp(popup_id.with(FOCUS_CURRENT_ROW), true));
     }
 
-    // A second click on the arrow closes the menu: it started outside the open menu
-    if arrow_click || held_open || from_keyboard || button.secondary_clicked() {
+    // A second click while the menu is open closes it: it started outside the open menu
+    if click_again || alt_down {
         egui::Popup::open_id(&ctx, popup_id);
     }
 
@@ -115,56 +107,7 @@ pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool) -> 
             button.request_focus();
         }
     }
-    arrow_click || release_of_hold
-}
-
-/// This frame's arrow click, a press held long enough to open the menu, and that held press's release; a press's start is kept, as its release forgets it
-fn pointer_gestures(button: &Response) -> (bool, bool, bool) {
-    let ctx = &button.ctx;
-    let (now, pressed, down, position) =
-        ctx.input(|input| (input.time, input.pointer.primary_pressed(), input.pointer.primary_down(), input.pointer.interact_pos()));
-    let [on_arrow_id, held_since_id, held_open_id] = ["pressed_on_arrow", "held_since", "held_open"].map(|key| button.id.with(key));
-    if button.hovered() && pressed {
-        let on_arrow = position.is_some_and(|position| arrow_corner(button.rect).contains(position));
-        ctx.data_mut(|data| {
-            data.insert_temp(on_arrow_id, on_arrow);
-            data.insert_temp(held_since_id, now);
-        });
-    }
-
-    // The app draws only on input, so a still pointer asks for the frame the hold ends in
-    let mut held_open = false;
-    if let Some(held_since_seconds) = ctx.data(|data| data.get_temp::<f64>(held_since_id)) {
-        let remaining_seconds = held_since_seconds + HOLD_SECONDS - now;
-        if !down || !position.is_some_and(|position| button.rect.contains(position)) {
-            ctx.data_mut(|data| data.remove::<f64>(held_since_id));
-        } else if remaining_seconds <= 0.0 {
-            held_open = true;
-            ctx.data_mut(|data| {
-                data.remove::<f64>(held_since_id);
-                data.insert_temp(held_open_id, true);
-            });
-        } else {
-            ctx.request_repaint_after_secs(remaining_seconds as f32);
-        }
-    }
-
-    let flag = |id| ctx.data(|data| data.get_temp::<bool>(id)).unwrap_or_default();
-    let arrow_click = button.clicked() && flag(on_arrow_id);
-    let release_of_hold = button.clicked() && flag(held_open_id);
-    if !down {
-        ctx.data_mut(|data| {
-            data.remove::<bool>(on_arrow_id);
-            data.remove::<bool>(held_open_id);
-        });
-    }
-    (arrow_click, held_open, release_of_hold)
-}
-
-/// The square at the button's lower right that holds the arrow
-fn arrow_corner(button: Rect) -> Rect {
-    let side = button.height() * ARROW_CORNER_SCALE;
-    Rect::from_min_max(button.right_bottom() - vec2(side, side), button.right_bottom())
+    click_again
 }
 
 /// One row per variant of `tool`, the current one lit; the menu moves the focus between its rows itself, and Tab leaves it for the button

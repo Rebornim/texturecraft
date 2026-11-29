@@ -301,6 +301,9 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
     }
 }
 
+/// The least width of a menu's list, in points
+const MENU_WIDTH: f32 = 220.0;
+
 /// The menus, then the mode label at the right of `ui` (the strip `titlebar::show` lays out).
 pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
     let tk = Tokens::get(ui.ctx());
@@ -308,7 +311,7 @@ pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         for top in TOP {
             ui.menu_button(tr(top), |ui| {
-                ui.set_min_width(220.0);
+                ui.set_min_width(MENU_WIDTH);
                 let mut current_sub: Option<&str> = None;
                 let items: Vec<Item> = CATALOG.iter().filter(|i| i.menu == top).copied().collect();
                 for item in &items {
@@ -357,6 +360,15 @@ pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
             ui.label(egui::RichText::new(mode).size(11.0).color(tk.text_dim));
         });
     });
+}
+
+/// The Window > Views entries as a list of their own
+pub(crate) fn view_items(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
+    ui.set_min_width(MENU_WIDTH);
+    let ctx = ui.ctx().clone();
+    for item in CATALOG.iter().filter(|item| item.menu == "Window" && item.sub == Some("Views")) {
+        menu_item(app, &ctx, ui, item);
+    }
 }
 
 /// The check mark an item shows: view items, toolbars and Hide UI (None: not checkable)

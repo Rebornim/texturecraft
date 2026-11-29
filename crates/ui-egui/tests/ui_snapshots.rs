@@ -3553,13 +3553,24 @@ fn click_at(harness: &mut Harness<'_, TextureCraftApp>, position: egui::Pos2) {
     harness.run_steps(2);
 }
 
-/// The corner arrow of a shelf button: a point inside its lower-right hit square
+/// Opens a shelf button's variant menu: one click selects its tool if another is in hand, the next opens the menu
+fn open_variants(harness: &mut Harness<'_, TextureCraftApp>, name: &str) {
+    let named = |label: &str| label == name || label.strip_prefix(name).is_some_and(|rest| rest.starts_with(" ("));
+    let button = harness.get_all_by_role(egui::Role::Button).find(|node| node.accesskit_node().label().is_some_and(|label| named(&label))).unwrap();
+    let (rect, selected) = (button.rect(), button.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True));
+    if !selected {
+        click_at(harness, rect.center());
+    }
+    click_at(harness, rect.center());
+}
+
+/// The corner arrow of a shelf button: a point inside its lower-right corner
 fn arrow_of(button: egui::Rect) -> egui::Pos2 {
     const ARROW_INSET_POINTS: f32 = 3.0;
     button.right_bottom() - egui::vec2(ARROW_INSET_POINTS, ARROW_INSET_POINTS)
 }
 
-/// The shelf's variant arrows, menus, picked and greyed badges, the Baking shelf and the smallest window; `TC_UI_THEMES` adds dark and light
+/// The shelf's variant arrows, menus, picked and greyed badges, the Baking shelf, the smallest window and the Views list; `TC_UI_THEMES` adds dark and light
 #[test]
 #[ignore]
 fn tool_variant_snapshots() {
@@ -3600,8 +3611,7 @@ fn tool_variant_snapshots() {
             ("Clone", "Clone (absolute source)"),
             ("Path", "Filled path"),
         ] {
-            let button = shelf_button(&harness, tool);
-            click_at(&mut harness, arrow_of(button));
+            open_variants(&mut harness, tool);
             let row = harness.get_by_role_and_label(egui::Role::RadioButton, hovered).rect();
             harness.hover_at(row.center());
             shot(&mut harness, &format!("menu-{}", tool.to_lowercase()));
@@ -3611,7 +3621,7 @@ fn tool_variant_snapshots() {
 
         // Physical paint picked: the shelf shows its icon, lit and with its tooltip
         let paint = shelf_button(&harness, "Paint");
-        click_at(&mut harness, arrow_of(paint));
+        open_variants(&mut harness, "Paint");
         harness.get_by_role_and_label(egui::Role::RadioButton, "Physical paint").click();
         harness.run_steps(3);
         harness.hover_at(paint.center());
@@ -3624,8 +3634,7 @@ fn tool_variant_snapshots() {
         for (tool, variant) in
             [("Eraser", "Physical eraser"), ("Projection", "Physical projection"), ("Clone", "Clone (absolute source)"), ("Path", "Filled path")]
         {
-            let button = shelf_button(&harness, tool);
-            click_at(&mut harness, arrow_of(button));
+            open_variants(&mut harness, tool);
             harness.get_by_role_and_label(egui::Role::RadioButton, variant).click();
             harness.run_steps(3);
         }
@@ -3655,8 +3664,24 @@ fn tool_variant_snapshots() {
         // The smallest window: the Path menu stays on screen
         harness.set_size(egui::vec2(1280.0, 720.0));
         harness.run_steps(4);
-        let path = shelf_button(&harness, "Path");
-        click_at(&mut harness, arrow_of(path));
+        open_variants(&mut harness, "Path");
         shot(&mut harness, "menu-small-window");
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(3);
+
+        // A right click on the shelf: the Views list
+        let paint = shelf_button(&harness, "Paint");
+        for pressed in [true, false] {
+            harness.hover_at(paint.center());
+            harness.event(egui::Event::PointerButton {
+                pos: paint.center(),
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.run_steps(1);
+        }
+        harness.run_steps(3);
+        shot(&mut harness, "views-list");
     }
 }

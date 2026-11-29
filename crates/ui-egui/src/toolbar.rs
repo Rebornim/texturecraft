@@ -469,7 +469,7 @@ const SHELF_PADDING: egui::Margin = egui::Margin::symmetric(3, 6);
 
 pub fn tool_shelf(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
     let tokens = Tokens::get(ui.ctx());
-    egui::Panel::left("tool_shelf").resizable(false).exact_size(SHELF_WIDTH).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+    let shelf = egui::Panel::left("tool_shelf").resizable(false).exact_size(SHELF_WIDTH).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
         // The tools start level with the panels' contents, below their tab strips
         let top = GUTTER + crate::docking::TAB_HEIGHT as i8;
         card(ui, &tokens, egui::Margin { left: GUTTER, right: 0, top, bottom: GUTTER }, SHELF_PADDING, |ui| {
@@ -518,7 +518,7 @@ pub fn tool_shelf(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                         .inner
                         .on_hover_text(tooltip)
                         .on_disabled_hover_text(tooltip);
-                    let opened_menu = variant.is_some() && tool_variant_menu::menu(app, &button, tool);
+                    let opened_menu = variant.is_some() && tool_variant_menu::menu(app, &button, tool, selected);
                     if button.clicked() && !opened_menu && app.ui.mode == Mode::Painting {
                         app.run("tool.select", json!({"tool": tool.id()}));
                     }
@@ -535,6 +535,17 @@ pub fn tool_shelf(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
             resources_updater_button(app, ui);
         });
     });
+    shelf_views_menu(app, ui, &shelf.response);
+}
+
+/// A right click anywhere on the shelf, its buttons included, lists Window > Views at the pointer
+fn shelf_views_menu(app: &mut TextureCraftApp, ui: &egui::Ui, shelf: &egui::Response) {
+    // The buttons take their own clicks, so the shelf's response never sees one over them
+    let right_clicked = ui.input(|input| input.pointer.secondary_clicked()) && ui.rect_contains_pointer(shelf.rect);
+    egui::Popup::context_menu(shelf)
+        .open_memory(right_clicked.then_some(egui::SetOpenCommand::Bool(true)))
+        .accessible_name(tr("Views"))
+        .show(|ui| crate::menus::view_items(app, ui));
 }
 
 /// The shelf's Resources Updater button: opens or closes its window while a project is open

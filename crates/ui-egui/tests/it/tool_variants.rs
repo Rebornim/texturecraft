@@ -57,27 +57,28 @@ fn click_at(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2) {
     harness.run_steps(2);
 }
 
-/// One frame at `seconds` past a fixed start, so a test controls how long a press lasts
-fn step_at(harness: &mut Harness<'_, TextureCraftApp>, seconds: f64) {
-    const START_SECONDS: f64 = 100.0;
-    harness.input_mut().time = Some(START_SECONDS + seconds);
-    harness.step();
-}
-
-/// The pointer moved to `position` and pressed there, at `seconds`
-fn press_at(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2, seconds: f64) {
+/// A right click at `position`
+fn right_click_at(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2) {
     harness.hover_at(position);
-    step_at(harness, seconds);
-    harness.event(Event::PointerButton { pos: position, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-    step_at(harness, seconds);
+    harness.run_steps(1);
+    for pressed in [true, false] {
+        harness.event(Event::PointerButton { pos: position, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+        harness.run_steps(1);
+    }
+    harness.run_steps(2);
 }
 
 /// How far inside the button's lower-right corner a click lands on the arrow
 const ARROW_INSET_POINTS: f32 = 3.0;
 
-/// A click on the arrow in the button's lower-right corner
-fn click_arrow(harness: &mut Harness<'_, TextureCraftApp>, button: Rect) {
-    click_at(harness, button.right_bottom() - vec2(ARROW_INSET_POINTS, ARROW_INSET_POINTS));
+/// Opens the variant menu of the shelf button `button`: one click selects its tool if another is in hand, the next opens the menu
+fn open_variants(harness: &mut Harness<'_, TextureCraftApp>, name: &str) {
+    let selected = harness.get(shelf(name)).accesskit_node().toggled() == Some(Toggled::True);
+    let button = shelf_button(harness, name);
+    if !selected {
+        click_at(harness, button.center());
+    }
+    click_at(harness, button.center());
 }
 
 /// The open menu's rows, by name, with whether each is the current variant
@@ -101,10 +102,8 @@ fn picking_a_row_sets_the_tool_and_its_setting() {
     let mut harness = app_harness(Tool::Eraser);
     assert!(!harness.state().session.tool.brush.particles.enabled);
 
-    let paint = shelf_button(&harness, "Paint");
-    click_arrow(&mut harness, paint);
-    assert_eq!(menu_rows(&harness), [("Paint".to_owned(), true), ("Physical paint".to_owned(), false)], "the arrow opens Paint's variants");
-    assert_eq!(harness.state().session.tool.tool, Tool::Eraser, "opening the menu selects nothing");
+    open_variants(&mut harness, "Paint");
+    assert_eq!(menu_rows(&harness), [("Paint".to_owned(), true), ("Physical paint".to_owned(), false)], "Paint's variants");
 
     harness.get(by().role(Role::RadioButton).label("Physical paint")).click();
     harness.run_steps(3);
@@ -113,16 +112,14 @@ fn picking_a_row_sets_the_tool_and_its_setting() {
     assert!(tool.brush.particles.enabled, "the physical variant sheds particles");
     assert!(menu_rows(&harness).is_empty(), "picking closes the menu");
 
-    let path = shelf_button(&harness, "Path");
-    click_arrow(&mut harness, path);
+    open_variants(&mut harness, "Path");
     harness.get(by().role(Role::RadioButton).label("Filled path")).click();
     harness.run_steps(3);
     let tool = &harness.state().session.tool;
     assert_eq!(tool.tool, Tool::Path);
     assert!(tool.path.closed && tool.path.fill, "a filled path is closed and filled");
 
-    let clone = shelf_button(&harness, "Clone");
-    click_arrow(&mut harness, clone);
+    open_variants(&mut harness, "Clone");
     harness.get(by().role(Role::RadioButton).label("Clone (absolute source)")).click();
     harness.run_steps(3);
     let tool = &harness.state().session.tool;
@@ -131,20 +128,49 @@ fn picking_a_row_sets_the_tool_and_its_setting() {
 }
 
 #[test]
-fn plain_click_selects_without_opening() {
+fn a_click_selects_and_a_second_click_opens_the_variants() {
     let mut harness = app_harness(Tool::Eraser);
 
     let paint = shelf_button(&harness, "Paint");
+    click_at(&mut harness, paint.right_bottom() - vec2(ARROW_INSET_POINTS, ARROW_INSET_POINTS));
+    assert_eq!(harness.state().session.tool.tool, Tool::Paint, "the arrow is part of the button");
+    assert!(menu_rows(&harness).is_empty(), "the first click only selects the tool");
+
     click_at(&mut harness, paint.center());
-
+    assert!(!menu_rows(&harness).is_empty(), "a click on the selected tool opens its variants");
     assert_eq!(harness.state().session.tool.tool, Tool::Paint);
-    assert!(menu_rows(&harness).is_empty(), "a click on the icon selects the tool and opens nothing");
 
-    // The arrow toggles: a second click on it closes the menu it opened
-    click_arrow(&mut harness, paint);
-    assert!(!menu_rows(&harness).is_empty());
-    click_arrow(&mut harness, paint);
-    assert!(menu_rows(&harness).is_empty());
+    click_at(&mut harness, paint.center());
+    assert!(menu_rows(&harness).is_empty(), "and the next one closes them");
+}
+
+/// Whether the Views list is up: it holds a view no tab or button of the painting screen is named after
+fn lists_views(harness: &Harness<'_, TextureCraftApp>) -> bool {
+    harness.query_all(by().label("Baking Log")).next().is_some()
+}
+
+#[test]
+fn a_right_click_on_the_shelf_lists_the_views() {
+    let mut harness = app_harness(Tool::Eraser);
+    let paint = shelf_button(&harness, "Paint");
+    assert!(!lists_views(&harness));
+
+    right_click_at(&mut harness, paint.center());
+    assert!(lists_views(&harness), "a right click on a tool lists the views");
+    assert!(menu_rows(&harness).is_empty(), "not its variants");
+    assert_eq!(harness.state().session.tool.tool, Tool::Eraser, "and selects nothing");
+
+    let was_shown = texturecraft_ui_egui::menus::checked(harness.state(), "ui.view.layers");
+    // The list's row is the one under "Baking Log", at its left edge: other controls may share its name
+    let left = harness.get(by().role(Role::Button).label("Baking Log")).rect().left();
+    harness.query_all(by().role(Role::Button).label("Layers")).find(|node| (node.rect().left() - left).abs() < 1.0).unwrap().click();
+    harness.run_steps(3);
+    assert_ne!(texturecraft_ui_egui::menus::checked(harness.state(), "ui.view.layers"), was_shown, "a view is shown or hidden from the list");
+    assert!(!lists_views(&harness), "picking closes the list");
+
+    let below_the_buttons = Pos2::new(paint.center().x, harness.ctx.content_rect().bottom() - 40.0);
+    right_click_at(&mut harness, below_the_buttons);
+    assert!(lists_views(&harness), "the shelf's empty space lists them too");
 }
 
 #[test]
@@ -206,8 +232,7 @@ fn menu_follows_the_old_controls() {
     for (tool, variant) in shown {
         assert_eq!(shown_variant(&harness, tool).as_deref(), Some(variant), "the {tool} button shows its variant");
     }
-    let paint = shelf_button(&harness, "Paint");
-    click_arrow(&mut harness, paint);
+    open_variants(&mut harness, "Paint");
     assert_eq!(menu_rows(&harness), [("Paint".to_owned(), false), ("Physical paint".to_owned(), true)], "the menu ticks the physical variant");
 }
 
@@ -251,7 +276,7 @@ fn baking_shelf_has_no_variant_arrows() {
     let paint = shelf_button(&harness, "Paint");
     assert!(shows_caret_in(&harness, paint), "painting shows the arrow");
 
-    click_arrow(&mut harness, paint);
+    open_variants(&mut harness, "Paint");
     assert!(!menu_rows(&harness).is_empty());
     harness.state_mut().ui.mode = Mode::Baking;
     harness.run_steps(3);
@@ -260,48 +285,8 @@ fn baking_shelf_has_no_variant_arrows() {
     assert!(!shows_caret_in(&harness, paint), "the bake brushes have no variants");
     assert_ne!(shown_variant(&harness, "Paint").as_deref(), Some("Physical paint"), "nor show one");
     assert!(menu_rows(&harness).is_empty(), "leaving painting closes the menu");
-    click_arrow(&mut harness, paint);
+    open_variants(&mut harness, "Paint");
     assert!(menu_rows(&harness).is_empty());
-}
-
-#[test]
-fn hold_and_right_click_open_the_menu() {
-    let mut harness = app_harness(Tool::Eraser);
-    let paint = shelf_button(&harness, "Paint").center();
-
-    harness.event(Event::PointerButton { pos: paint, button: PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE });
-    harness.event(Event::PointerButton { pos: paint, button: PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE });
-    harness.run_steps(2);
-    assert!(!menu_rows(&harness).is_empty(), "a right click opens the menu");
-    key(&mut harness, Key::Escape, Modifiers::NONE);
-    assert!(menu_rows(&harness).is_empty());
-
-    // A press of a quarter second is still a click; the menu opens once it has lasted 0.4 s, shown from the frame after (egui sizes a new popup first)
-    press_at(&mut harness, paint, 0.0);
-    step_at(&mut harness, 0.25);
-    assert!(menu_rows(&harness).is_empty(), "a short press is still a click");
-    step_at(&mut harness, 0.5);
-    step_at(&mut harness, 0.55);
-    assert!(!menu_rows(&harness).is_empty(), "a held press opens the menu");
-    assert_eq!(harness.state().session.tool.tool, Tool::Eraser);
-}
-
-#[test]
-fn releasing_a_hold_neither_selects_nor_closes() {
-    let mut harness = app_harness(Tool::Eraser);
-    let paint = shelf_button(&harness, "Paint").center();
-    press_at(&mut harness, paint, 0.0);
-    step_at(&mut harness, 0.5);
-    step_at(&mut harness, 0.55);
-    assert!(!menu_rows(&harness).is_empty());
-
-    // Released within egui's click time, so egui reports it as a click
-    harness.event(Event::PointerButton { pos: paint, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
-    step_at(&mut harness, 0.6);
-    step_at(&mut harness, 0.7);
-
-    assert!(!menu_rows(&harness).is_empty(), "the menu stays for a row to be picked");
-    assert_eq!(harness.state().session.tool.tool, Tool::Eraser, "the hold's release is not a click on the tool");
 }
 
 #[test]
@@ -328,13 +313,13 @@ fn keyboard_opens_picks_and_returns_focus() {
     assert!(menu_rows(&harness).is_empty());
     assert!(harness.get(shelf("Paint")).is_focused(), "the focus goes back to the button");
 
-    key(&mut harness, Key::F10, Modifiers::SHIFT);
-    assert!(row_focused(&harness, "Physical paint"));
+    key(&mut harness, Key::Enter, Modifiers::NONE);
+    assert!(row_focused(&harness, "Physical paint"), "Enter on the selected tool opens its variants, like a click");
     key(&mut harness, Key::Escape, Modifiers::NONE);
     assert!(menu_rows(&harness).is_empty());
     assert!(harness.get(shelf("Paint")).is_focused(), "Escape closes the menu back to the button");
 
-    key(&mut harness, Key::Menu, Modifiers::NONE);
+    key(&mut harness, Key::ArrowDown, Modifiers::ALT);
     assert!(row_focused(&harness, "Physical paint"));
     key(&mut harness, Key::Tab, Modifiers::NONE);
     assert!(menu_rows(&harness).is_empty(), "Tab leaves the menu");
@@ -370,8 +355,7 @@ fn a_menu_left_behind_takes_no_focus() {
 fn variant_of_an_unusable_tool_is_disabled() {
     let mut harness = app_harness(Tool::Eraser);
     assert!(texturecraft_ui_egui::menus::enabled(harness.state(), "tool.variant.physicalPaint"));
-    let button = shelf_button(&harness, "Paint");
-    click_arrow(&mut harness, button);
+    open_variants(&mut harness, "Paint");
     assert!(!menu_rows(&harness).is_empty());
 
     // A fill layer's content takes no paint
@@ -390,16 +374,14 @@ fn variant_of_an_unusable_tool_is_disabled() {
 #[test]
 fn filled_path_survives_apply() {
     let mut harness = app_harness(Tool::Path);
-    let button = shelf_button(&harness, "Path");
-    click_arrow(&mut harness, button);
+    open_variants(&mut harness, "Path");
     harness.get(by().role(Role::RadioButton).label("Filled path")).click();
     harness.run_steps(3);
 
     harness.state_mut().run("tool.path", json!({"uvPoints": [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]], "commit": true}));
     harness.run_steps(2);
 
-    let button = shelf_button(&harness, "Path");
-    click_arrow(&mut harness, button);
+    open_variants(&mut harness, "Path");
     assert_eq!(menu_rows(&harness), [("Paint along path".to_owned(), false), ("Filled path".to_owned(), true)], "Apply keeps the filled path");
 }
 

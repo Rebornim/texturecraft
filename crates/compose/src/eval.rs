@@ -3506,7 +3506,7 @@ impl<'a, 'b> Texel<'a, 'b> {
 
         let (coords, cover) = self.projected(proj);
         // With alpha coverage each channel's own image alpha covers it, in [`Texel::fill_texel`]
-        if projector.crop == ShapeCrop::ExtendsOutside || projector.ignore_image_alpha || sampling.alpha_coverage {
+        if projector.crop == ShapeCrop::ExtendsOutside || projector.ignore_image_alpha {
             return cover * self.tile_cover(proj, &coords, sampling);
         }
 

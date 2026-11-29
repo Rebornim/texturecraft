@@ -596,21 +596,24 @@ impl Session {
             return Ok(false);
         }
 
-        // An edited path that is gone from the document ends the edit
-        let editing = self.tool.path.editing;
-        if let Some((effect_id, index)) = editing
-            && self.paths(effect_id).and_then(|paths| paths.get(index)).is_none()
-        {
-            self.stop_path_edit();
-            return Ok(false);
-        }
+        // Borrowed: this runs every frame, and a clone would copy the stored points and paint settings
+        let stored = match self.tool.path.editing {
+            Some((effect_id, index)) => match self.paths(effect_id).and_then(|paths| paths.get(index)) {
+                Some(shape) => Some((effect_id, index, shape)),
+                None => {
+                    self.stop_path_edit();
+                    return Ok(false);
+                }
+            },
+            None => None,
+        };
 
         if self.tool.tool != Tool::Path || self.stroke.is_some() {
             return Ok(false);
         }
 
         if self.tool.path.points.is_empty() {
-            if let Some((effect_id, index)) = editing {
+            if let Some((effect_id, index, _)) = stored {
                 if self.path_draft.is_some() {
                     self.cancel_path();
                 } else {
@@ -647,10 +650,9 @@ impl Session {
             return Ok(removed);
         }
 
-        let Some((effect_id, index)) = editing else { return self.start_path_draft(viewport) };
+        let Some((effect_id, index, stored)) = stored else { return self.start_path_draft(viewport) };
 
-        // Compared in place: this runs every frame, and a clone would copy the stored points and paint settings
-        if self.paths(effect_id).and_then(|paths| paths.get(index)).is_some_and(|stored| self.same_as_stored(stored)) {
+        if self.same_as_stored(stored) {
             return Ok(false);
         }
 

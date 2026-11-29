@@ -2,8 +2,8 @@
 
 use serde_json::{Value, json};
 use texturecraft_engine::core::Channel;
-use texturecraft_engine::geom::glam::{Vec2, Vec3, Vec4};
-use texturecraft_engine::geom::{Mesh, primitives};
+use texturecraft_engine::geom::glam::{Vec2, Vec3};
+use texturecraft_engine::geom::primitives;
 use texturecraft_engine::tool_variant::ToolVariant;
 use texturecraft_engine::{Session, StackTarget, Tool, execute};
 
@@ -13,22 +13,7 @@ const SQUARE_UV: [[f32; 2]; 4] = [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]
 const TRIANGLE_UV: [[f32; 2]; 3] = [[0.1, 0.1], [0.9, 0.1], [0.5, 0.9]];
 
 fn session() -> Session {
-    session_on(primitives::sphere(1.0, 48, 24))
-}
-
-/// A 2×2 wall facing the camera (+Z): particles run down it
-fn wall() -> Mesh {
-    let mut m = primitives::plane(2.0, 8);
-    for p in &mut m.positions {
-        *p = Vec3::new(p.x, -p.z, 0.0);
-    }
-    m.normals.iter_mut().for_each(|n| *n = Vec3::Z);
-    m.tangents.iter_mut().for_each(|t| *t = Vec4::new(1.0, 0.0, 0.0, 1.0));
-    m
-}
-
-fn session_on(mesh: Mesh) -> Session {
-    let mut s = Session::new_project("t", mesh, "builtin:test", None, 256).unwrap();
+    let mut s = Session::new_project("t", primitives::sphere(1.0, 48, 24), "builtin:test", None, 256).unwrap();
     s.viewport = Vec2::new(400.0, 400.0);
     s.camera.yaw = 0.0;
     s.camera.pitch = 0.0;
@@ -41,10 +26,6 @@ fn session_on(mesh: Mesh) -> Session {
 fn red_uv(s: &Session, u: f32, v: f32) -> bool {
     let c = s.caches[0].composite.value(Channel::BaseColor, (u * RES) as u32, (v * RES) as u32);
     c[0] > 0.85 && c[1] < 0.15
-}
-
-fn red_texels(s: &Session) -> usize {
-    (0..RES as u32).flat_map(|y| (0..RES as u32).map(move |x| (x, y))).filter(|&(x, y)| red_uv(s, x as f32 / RES, y as f32 / RES)).count()
 }
 
 fn variant_of(s: &mut Session, tool: &str) -> String {
@@ -66,52 +47,33 @@ fn each_variant_command_sets_its_tool_and_setting() {
     }
 
     // The settings the variants map onto, read directly
-    execute(&mut s, "tool.variant.physicalEraser", &Value::Null).unwrap();
-    assert!(s.tool.brush.particles.enabled);
     execute(&mut s, "tool.variant.cloneAbsolute", &Value::Null).unwrap();
     assert!(!s.tool.clone_aligned);
     execute(&mut s, "tool.variant.pathFilled", &Value::Null).unwrap();
     assert!(s.tool.path.closed && s.tool.path.fill);
 
     // A plain tool pick keeps the variant the tool is in
-    execute(&mut s, "tool.variant.physicalPaint", &Value::Null).unwrap();
-    execute(&mut s, "tool.eraser", &Value::Null).unwrap();
     execute(&mut s, "tool.paint", &Value::Null).unwrap();
-    assert!(s.tool.brush.particles.enabled, "tool.paint keeps particles on");
+    execute(&mut s, "tool.clone", &Value::Null).unwrap();
+    assert!(!s.tool.clone_aligned, "tool.clone keeps the absolute source");
 }
 
 #[test]
 fn variants_query_follows_settings() {
     let mut s = session();
-    assert_eq!(variant_of(&mut s, "paint"), "paint");
     assert_eq!(variant_of(&mut s, "clone"), "cloneRelative");
+    assert_eq!(variant_of(&mut s, "path"), "pathAlong");
 
-    execute(&mut s, "tool.brush", &json!({"particles": {"enabled": true}, "cloneAligned": false})).unwrap();
+    execute(&mut s, "tool.brush", &json!({"cloneAligned": false})).unwrap();
     execute(&mut s, "tool.path", &json!({"closed": true, "fill": true})).unwrap();
 
-    for (tool, variant) in
-        [("paint", "physicalPaint"), ("eraser", "physicalEraser"), ("projection", "physicalProjection"), ("clone", "cloneAbsolute"), ("path", "pathFilled")]
-    {
+    for (tool, variant) in [("clone", "cloneAbsolute"), ("path", "pathFilled")] {
         assert_eq!(variant_of(&mut s, tool), variant, "{tool}");
     }
-    assert!(execute(&mut s, "tool.variants", &Value::Null).unwrap().get("smudge").is_none(), "a tool without variants is not listed");
-}
-
-#[test]
-fn physical_paint_stroke_differs_from_plain() {
-    let painted = |variant: &str| {
-        let mut s = session_on(wall());
-        execute(&mut s, "tool.brush", &json!({"size": 10, "particles": {"count": 6, "lifetime": 40, "gravity": 1.5}})).unwrap();
-        execute(&mut s, variant, &Value::Null).unwrap();
-        execute(&mut s, "tool.stroke", &json!({"points": [[200, 200]]})).unwrap();
-        red_texels(&s)
-    };
-
-    let plain = painted("tool.variant.paint");
-    let physical = painted("tool.variant.physicalPaint");
-
-    assert!(plain > 0);
-    assert!(physical > plain, "particles paint trails beyond the dab: {physical} vs {plain}");
+    let listed = execute(&mut s, "tool.variants", &Value::Null).unwrap();
+    for tool in ["paint", "eraser", "projection", "smudge"] {
+        assert!(listed.get(tool).is_none(), "{tool} has no variants, so it is not listed");
+    }
 }
 
 #[test]

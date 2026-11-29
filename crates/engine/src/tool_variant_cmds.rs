@@ -10,39 +10,6 @@ use crate::{Result, Session, cmd};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!("tool.variant.paint", "Paint", [], None, "{} — the Paint tool without particles", always, |s, _| pick(s, ToolVariant::Paint)),
-        cmd!(
-            "tool.variant.physicalPaint",
-            "Physical paint",
-            [],
-            None,
-            "{} — the Paint tool with particles (the shared brush's particle switch; 3D view strokes only)",
-            always,
-            |s, _| pick(s, ToolVariant::PhysicalPaint)
-        ),
-        cmd!("tool.variant.eraser", "Eraser", [], None, "{} — the Eraser without particles", always, |s, _| pick(s, ToolVariant::Eraser)),
-        cmd!(
-            "tool.variant.physicalEraser",
-            "Physical eraser",
-            [],
-            None,
-            "{} — the Eraser with particles (the shared brush's particle switch; 3D view strokes only)",
-            always,
-            |s, _| pick(s, ToolVariant::PhysicalEraser)
-        ),
-        cmd!("tool.variant.projection", "Projection", [], None, "{} — the Projection tool without particles", always, |s, _| pick(
-            s,
-            ToolVariant::Projection
-        )),
-        cmd!(
-            "tool.variant.physicalProjection",
-            "Physical projection",
-            [],
-            None,
-            "{} — the Projection tool with particles (the shared brush's particle switch; 3D view strokes only)",
-            always,
-            |s, _| pick(s, ToolVariant::PhysicalProjection)
-        ),
         cmd!(
             "tool.variant.cloneRelative",
             "Clone (relative source)",
@@ -88,10 +55,6 @@ fn pick(session: &mut Session, variant: ToolVariant) -> Result<Value> {
     let tool = variant.tool();
     set_tool(session, tool)?;
     match tool {
-        Tool::Paint | Tool::Eraser | Tool::Projection => {
-            execute(session, "tool.brush", &json!({ "particles": { "enabled": variant.physical() } }))?;
-        }
-
         // Through `tool.brush`, so a new mode drops the offset of an earlier stroke
         Tool::Clone => {
             execute(session, "tool.brush", &json!({ "cloneAligned": variant == ToolVariant::CloneRelative }))?;
@@ -107,14 +70,10 @@ fn pick(session: &mut Session, variant: ToolVariant) -> Result<Value> {
             }
             execute(session, "tool.path", &json!({ "closed": closed, "fill": fill }))?;
         }
-        Tool::PolygonFill | Tool::Smudge | Tool::ColorPicker | Tool::GeometryMask => {}
+        Tool::Paint | Tool::Eraser | Tool::Projection | Tool::PolygonFill | Tool::Smudge | Tool::ColorPicker | Tool::GeometryMask => {}
     }
 
-    let mut result = json!({ "tool": tool.id(), "variant": variant.id() });
-    if variant.physical() {
-        result["particles"] = json!("3D view strokes only");
-    }
-    Ok(result)
+    Ok(json!({ "tool": tool.id(), "variant": variant.id() }))
 }
 
 fn variants(session: &Session) -> Value {

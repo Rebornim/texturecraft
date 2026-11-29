@@ -166,10 +166,9 @@ alone) and `alphaInvert` (swaps paint and no paint inside the stamp square). The
 procedural, library and imported alphas alike and are returned by `tool.brush` with the other
 values. The alpha's rotation is the brush `angle`.
 
-`tool.variant.{paint, physicalPaint, eraser, physicalEraser, projection, physicalProjection,
-cloneRelative, cloneAbsolute, pathAlong, pathFilled}` select a tool in one of the variants the
-tool shelf lists (particles off / on, aligned / fixed clone source, the Path tool painting along
-its curve / filling it); `tool.variants` returns the variant each of those tools is in. While a
+`tool.variant.{cloneRelative, cloneAbsolute, pathAlong, pathFilled}` select a tool in one of the
+variants the tool shelf lists (aligned / fixed clone source, the Path tool painting along its
+curve / filling it); `tool.variants` returns the variant each of those tools is in. While a
 `tool.path` outline is closed and filled, it stays closed after `commit` or `clear`, so the next
 path fills too (`fill: false` or `closed: false` ends that).
 

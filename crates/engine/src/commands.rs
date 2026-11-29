@@ -354,7 +354,6 @@ mod tests {
             "effect.add.paint",
             "file.save",
             "tool.paint",
-            "tool.variant.physicalPaint",
             "tool.variant.pathFilled",
             "camera.add",
             "effect.duplicate",

@@ -33,10 +33,7 @@ pub(crate) fn paint(painter: &Painter, rect: Rect, variant: ToolVariant, color: 
     painter.text(rect.center(), Align2::CENTER_CENTER, tool_icon(variant.tool()), FontId::proportional(glyph_size), color);
     let badge_size = side * BADGE_SCALE;
     let badge_centre = rect.left_bottom() + vec2(side, -side) * BADGE_INSET_SCALE;
-    if variant.physical() {
-        painter.circle_filled(badge_centre, badge_size * CUT_OUT_SCALE, ground);
-        DrawnIcon::Drop.paint(&painter, badge_centre, badge_size, color);
-    } else if variant == ToolVariant::CloneAbsolute {
+    if variant == ToolVariant::CloneAbsolute {
         painter.circle_filled(badge_centre, badge_size * CUT_OUT_SCALE, ground);
         painter.text(badge_centre, Align2::CENTER_CENTER, egui_phosphor::regular::CROSSHAIR, FontId::proportional(badge_size), color);
     }

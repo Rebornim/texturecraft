@@ -3599,18 +3599,12 @@ fn tool_variant_snapshots() {
 
         harness.hover_at(AWAY_FROM_TILES);
         shot(&mut harness, "shelf");
-        let eraser = shelf_button(&harness, "Eraser");
-        harness.hover_at(arrow_of(eraser));
+        let clone = shelf_button(&harness, "Clone");
+        harness.hover_at(arrow_of(clone));
         shot(&mut harness, "arrow-hover");
 
         // Each tool's menu with its second row hovered
-        for (tool, hovered) in [
-            ("Paint", "Physical paint"),
-            ("Eraser", "Physical eraser"),
-            ("Projection", "Physical projection"),
-            ("Clone", "Clone (absolute source)"),
-            ("Path", "Filled path"),
-        ] {
+        for (tool, hovered) in [("Clone", "Clone (absolute source)"), ("Path", "Filled path")] {
             open_variants(&mut harness, tool);
             let row = harness.get_by_role_and_label(egui::Role::RadioButton, hovered).rect();
             harness.hover_at(row.center());
@@ -3619,31 +3613,26 @@ fn tool_variant_snapshots() {
             harness.run_steps(3);
         }
 
-        // Physical paint picked: the shelf shows its icon, lit and with its tooltip
-        let paint = shelf_button(&harness, "Paint");
-        open_variants(&mut harness, "Paint");
-        harness.get_by_role_and_label(egui::Role::RadioButton, "Physical paint").click();
+        // The absolute clone source picked: the shelf shows its icon, lit and with its tooltip
+        open_variants(&mut harness, "Clone");
+        harness.get_by_role_and_label(egui::Role::RadioButton, "Clone (absolute source)").click();
         harness.run_steps(3);
-        harness.hover_at(paint.center());
+        harness.hover_at(clone.center());
         harness.run_steps(TOOLTIP_FRAMES);
-        shot(&mut harness, "physical-picked");
+        shot(&mut harness, "clone-picked");
         harness.hover_at(AWAY_FROM_TILES);
         harness.run_steps(3);
 
-        // The other variants picked: their badges at rest
-        for (tool, variant) in
-            [("Eraser", "Physical eraser"), ("Projection", "Physical projection"), ("Clone", "Clone (absolute source)"), ("Path", "Filled path")]
-        {
-            open_variants(&mut harness, tool);
-            harness.get_by_role_and_label(egui::Role::RadioButton, variant).click();
-            harness.run_steps(3);
-        }
+        // The other variant picked: both badges at rest
+        open_variants(&mut harness, "Path");
+        harness.get_by_role_and_label(egui::Role::RadioButton, "Filled path").click();
+        harness.run_steps(3);
         harness.hover_at(AWAY_FROM_TILES);
         shot(&mut harness, "all-variants");
 
-        // The top bar, wide enough to show all its controls: the variants stand for the particle toggle and the path Fill button
+        // The top bar, wide enough to show all its controls: Filled path stands for the path Fill button
         harness.set_size(egui::vec2(2600.0, 960.0));
-        for tool in [texturecraft_engine::Tool::Paint, texturecraft_engine::Tool::Clone, texturecraft_engine::Tool::Path] {
+        for tool in [texturecraft_engine::Tool::Clone, texturecraft_engine::Tool::Path] {
             harness.state_mut().session.tool.tool = tool;
             harness.run_steps(4);
             shot(&mut harness, &format!("topbar-{}", tool.id()));

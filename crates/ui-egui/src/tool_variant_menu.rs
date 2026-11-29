@@ -129,7 +129,7 @@ fn rows(app: &mut TextureCraftApp, ui: &mut Ui, tool: Tool, popup_id: Id) {
     for &variant in variants {
         let label = tr(variant.label());
         let is_current = current == Some(variant);
-        let (rect, mut response) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, ui.is_enabled(), is_current, label));
         if focus_current && is_current {
             response.request_focus();
@@ -160,10 +160,6 @@ fn rows(app: &mut TextureCraftApp, ui: &mut Ui, tool: Tool, popup_id: Id) {
             crate::property_sheet::paint_focus_outline(painter, rect, tokens.text_strong);
         }
 
-        // Particles come only from strokes in the 3D view
-        if variant.physical() {
-            response = response.on_hover_text(tr("Particles come from strokes in the 3D view only"));
-        }
         if response.clicked() {
             app.run(variant.command_id(), json!({}));
             egui::Popup::close_id(ui.ctx(), popup_id);

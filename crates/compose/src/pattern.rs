@@ -1335,7 +1335,7 @@ mod tests {
         let (mean, spread, _) = tone_and_grain(&tile_values(&pattern, &Projection::default(), SIZE), SIZE);
 
         // The tone the look was fitted to: a dark ground with brighter blots
-        assert!((mean - 0.318).abs() < 0.03 && (spread - 0.123).abs() < 0.03, "mean {mean}, spread {spread}");
+        assert!((mean - 0.32).abs() < 0.03 && (spread - 0.123).abs() < 0.03, "mean {mean}, spread {spread}");
 
         // One blot cell per repeat: twice the scale is twice as fine
         let grain = |scale: f32| tone_and_grain(&tile_values(&Procedural { scale, ..pattern.clone() }, &Projection::default(), SIZE), SIZE).2;
@@ -1365,8 +1365,8 @@ mod tests {
         assert!((mean - 0.49).abs() < 0.05 && (0.2..0.29).contains(&spread), "mean {mean}, spread {spread}");
 
         // Smoothness 0 holds each tone for its whole step: a row of four steps has at most five runs (one is cut at the edge)
-        let PatternLook::Brushed { rows, easing, vertical, .. } = pattern.look.expect("Brushed has a look") else { unreachable!() };
-        let stepped = Procedural { look: Some(PatternLook::Brushed { streaks: 4, rows, smoothness: 0.0, easing, vertical }), ..pattern.clone() };
+        let stepped =
+            Procedural { look: Some(PatternLook::Brushed { streaks: 4, rows: 256, smoothness: 0.0, easing: 0.5, vertical: false }), ..pattern.clone() };
         let stepped = tile_values(&stepped, &Projection::default(), SIZE);
         for row in stepped.chunks(SIZE).step_by(17) {
             let mut tones: Vec<u32> = row.iter().map(|value| value.to_bits()).collect();

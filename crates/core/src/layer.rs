@@ -470,6 +470,12 @@ pub enum ProceduralKind {
     Noise,
     /// Worley / cellular noise.
     Cells,
+    /// White cells with black outlines
+    CellOutlines,
+    /// White cells with thin lines
+    FaintCells,
+    /// A flat random tone per cell
+    CellPatches,
     /// Blotchy grunge: thresholded multi-scale noise.
     Grunge,
     /// Thin random scratches.
@@ -551,7 +557,7 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 46] = [
+    pub const ALL: [ProceduralKind; 49] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
@@ -559,6 +565,9 @@ impl ProceduralKind {
         ProceduralKind::Perlin,
         ProceduralKind::Noise,
         ProceduralKind::Cells,
+        ProceduralKind::CellOutlines,
+        ProceduralKind::FaintCells,
+        ProceduralKind::CellPatches,
         ProceduralKind::Grunge,
         ProceduralKind::Scratches,
         ProceduralKind::Checker,
@@ -609,6 +618,9 @@ impl ProceduralKind {
             ProceduralKind::Perlin => "Perlin noise",
             ProceduralKind::Noise => "Fine noise",
             ProceduralKind::Cells => "Cells",
+            ProceduralKind::CellOutlines => "Cell outlines",
+            ProceduralKind::FaintCells => "Faint cells",
+            ProceduralKind::CellPatches => "Cell patches",
             ProceduralKind::Grunge => "Grunge",
             ProceduralKind::Scratches => "Scratches",
             ProceduralKind::Checker => "Checker",

@@ -27,6 +27,22 @@ pub enum PatternLook {
     },
     /// Crumpled foil: no controls beyond the shared ones
     CrumpledFoil,
+    /// Cells: bright round cells, darker where they meet; no controls beyond the shared ones
+    Cells,
+    /// Cell outlines: white cells with black outlines
+    CellOutlines {
+        /// How wide the outlines are, 0 (a hairline) to 4
+        #[serde(default = "PatternLook::default_outline_width")]
+        width: f32,
+    },
+    /// Faint cells: white cells with thin lines
+    FaintCells {
+        /// How dark the lines are, 0 (light grey) to 1 (black)
+        #[serde(default = "PatternLook::default_line_darkness")]
+        darkness: f32,
+    },
+    /// Cell patches: a flat random tone per cell; no controls beyond the shared ones
+    CellPatches,
     /// Brushed: rows of random tone streaked along their length
     Brushed {
         /// Tone changes along each row per repeat
@@ -65,10 +81,25 @@ impl PatternLook {
     const HAMMERED_SCALES: RangeInclusive<u32> = 1..=32;
     const HAMMERED_SCALE: u32 = 2;
 
+    /// The scales of the Cells family: one cell per repeat, so the scale is the count across
+    const CELLS_SCALES: RangeInclusive<u32> = 1..=256;
+    const CELLS_SCALE: u32 = 32;
+
+    /// The range of Cell outlines' width
+    pub const OUTLINE_WIDTHS: RangeInclusive<f32> = 0.0..=4.0;
+
     /// The scales of Crumpled foil: whole repeats of its facets
     const CRUMPLED_FOIL_SCALES: RangeInclusive<u32> = 1..=16;
 
     fn default_depth() -> f32 {
+        0.5
+    }
+
+    fn default_outline_width() -> f32 {
+        2.0
+    }
+
+    fn default_line_darkness() -> f32 {
         0.5
     }
 
@@ -95,6 +126,10 @@ impl PatternLook {
             ProceduralKind::Noise => Some(PatternLook::Noise { disorder: 0.0 }),
             ProceduralKind::Hammered => Some(PatternLook::Hammered { depth: PatternLook::default_depth() }),
             ProceduralKind::CrumpledFoil => Some(PatternLook::CrumpledFoil),
+            ProceduralKind::Cells => Some(PatternLook::Cells),
+            ProceduralKind::CellOutlines => Some(PatternLook::CellOutlines { width: PatternLook::default_outline_width() }),
+            ProceduralKind::FaintCells => Some(PatternLook::FaintCells { darkness: PatternLook::default_line_darkness() }),
+            ProceduralKind::CellPatches => Some(PatternLook::CellPatches),
             ProceduralKind::Brushed => Some(PatternLook::Brushed {
                 streaks: PatternLook::default_streaks(),
                 rows: PatternLook::default_rows(),
@@ -108,7 +143,15 @@ impl PatternLook {
 
     /// Whether `kind` only exists with a look: kinds added with their look have no earlier drawing to keep
     pub fn required_by(kind: ProceduralKind) -> bool {
-        matches!(kind, ProceduralKind::SoftClouds | ProceduralKind::DarkClouds | ProceduralKind::CrumpledFoil)
+        matches!(
+            kind,
+            ProceduralKind::SoftClouds
+                | ProceduralKind::DarkClouds
+                | ProceduralKind::CrumpledFoil
+                | ProceduralKind::CellOutlines
+                | ProceduralKind::FaintCells
+                | ProceduralKind::CellPatches
+        )
     }
 
     /// The whole-number scales a pattern of `kind` takes with its look, None when the kind has no look
@@ -119,6 +162,7 @@ impl PatternLook {
             PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALES,
             PatternLook::Brushed { .. } => PatternLook::BRUSHED_SCALES,
             PatternLook::CrumpledFoil => PatternLook::CRUMPLED_FOIL_SCALES,
+            PatternLook::Cells | PatternLook::CellOutlines { .. } | PatternLook::FaintCells { .. } | PatternLook::CellPatches => PatternLook::CELLS_SCALES,
         })
     }
 
@@ -130,6 +174,7 @@ impl PatternLook {
             PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALE,
             PatternLook::Brushed { .. } => *PatternLook::BRUSHED_SCALES.start(),
             PatternLook::CrumpledFoil => *PatternLook::CRUMPLED_FOIL_SCALES.start(),
+            PatternLook::Cells | PatternLook::CellOutlines { .. } | PatternLook::FaintCells { .. } | PatternLook::CellPatches => PatternLook::CELLS_SCALE,
         })
     }
 
@@ -147,6 +192,12 @@ impl PatternLook {
             PatternLook::Noise { disorder } => PatternLook::Noise { disorder: unit(disorder) },
             PatternLook::Hammered { depth } => PatternLook::Hammered { depth: unit(depth) },
             PatternLook::CrumpledFoil => PatternLook::CrumpledFoil,
+            PatternLook::Cells => PatternLook::Cells,
+            PatternLook::CellOutlines { width } => PatternLook::CellOutlines {
+                width: if width.is_finite() { width.clamp(*PatternLook::OUTLINE_WIDTHS.start(), *PatternLook::OUTLINE_WIDTHS.end()) } else { 0.0 },
+            },
+            PatternLook::FaintCells { darkness } => PatternLook::FaintCells { darkness: unit(darkness) },
+            PatternLook::CellPatches => PatternLook::CellPatches,
             PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
                 PatternLook::Brushed { streaks: count(streaks), rows: count(rows), smoothness: unit(smoothness), easing: unit(easing), vertical }
             }

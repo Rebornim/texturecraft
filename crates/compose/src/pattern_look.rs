@@ -5,6 +5,7 @@ use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
 use crate::brushed::Brushed;
+use crate::cells::CellsLook;
 use crate::{clouds, crumpled_foil, fine_noise, hammered};
 
 /// How far Disorder 1 pushes a point, in repeats of the pattern
@@ -17,6 +18,10 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::Noise { disorder } => fine_noise::value(disordered(point, disorder, seed, period), seed, period),
         PatternLook::Hammered { depth } => hammered::value(point, depth, seed, period),
         PatternLook::CrumpledFoil => crumpled_foil::value(point, seed, period),
+        PatternLook::Cells => CellsLook::Round.value(point, seed, period),
+        PatternLook::CellOutlines { width } => CellsLook::Outlines { width }.value(point, seed, period),
+        PatternLook::FaintCells { darkness } => CellsLook::Faint { darkness }.value(point, seed, period),
+        PatternLook::CellPatches => CellsLook::Patches.value(point, seed, period),
         PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
             Brushed { streaks, rows, smoothness, easing, vertical }.value(point, seed, period)
         }

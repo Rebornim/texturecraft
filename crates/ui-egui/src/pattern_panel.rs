@@ -60,7 +60,12 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         PatternLook::Hammered { depth } => {
             row(LookRow::Slider { label: tr("Depth"), value: depth, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"depth": *depth}), merge))
         }
-        PatternLook::CrumpledFoil => None,
+        PatternLook::CrumpledFoil | PatternLook::Cells | PatternLook::CellPatches => None,
+        PatternLook::CellOutlines { width } => row(LookRow::Slider { label: tr("Width"), value: width, range: PatternLook::OUTLINE_WIDTHS, decimals: 2 })
+            .map(|merge| (json!({"width": *width}), merge)),
+        PatternLook::FaintCells { darkness } => {
+            row(LookRow::Slider { label: tr("Darkness"), value: darkness, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"darkness": *darkness}), merge))
+        }
         PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
             let streaks_edit = count_row(&mut row, tr("Streaks"), streaks).map(|merge| (json!({"streaks": *streaks}), merge));
             let rows_edit = count_row(&mut row, tr("Rows"), rows).map(|merge| (json!({"rows": *rows}), merge));

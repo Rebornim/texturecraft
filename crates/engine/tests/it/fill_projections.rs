@@ -114,7 +114,7 @@ fn match_per_uv_tile_repeats_the_source_once_per_tile() {
     execute(
         &mut s,
         "layer.fill.set",
-        &json!({"layer": layer.0, "channel": "baseColor", "procedural": "Clouds", "scale": 3, "low": [0, 0, 0], "high": [1, 1, 1]}),
+        &json!({"layer": layer.0, "channel": "baseColor", "procedural": "Perlin noise", "scale": 3, "low": [0, 0, 0], "high": [1, 1, 1]}),
     )
     .unwrap();
     let tiles = |s: &mut Session| {

@@ -1249,16 +1249,12 @@ mod tests {
                     for index in 0..200 {
                         let uv = Vec2::new((index as f32 * 0.137).fract(), (index as f32 * 0.071).fract());
                         let at = |uv: Vec2| procedural_in(&pattern, &projection, &Coords { uv, pos: Vec3::ZERO, nrm: Vec3::Z }, &context);
+                        let here = at(uv);
 
                         // The next tile across and down repeats this one
                         for next in [uv + Vec2::X, uv + Vec2::Y, uv - Vec2::ONE] {
-                            assert!(
-                                (at(uv) - at(next)).abs() < 1e-3,
-                                "{:?} scale {scale} {pixels:?}: {} at {uv}, {} at {next}",
-                                pattern.kind,
-                                at(uv),
-                                at(next)
-                            );
+                            let there = at(next);
+                            assert!((here - there).abs() < 1e-3, "{:?} scale {scale} {pixels:?}: {here} at {uv}, {there} at {next}", pattern.kind);
                         }
                     }
                 }

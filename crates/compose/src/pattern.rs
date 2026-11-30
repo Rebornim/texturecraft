@@ -33,6 +33,10 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
         // Kinds that only exist with a look: their default look, untiled
         ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => crate::clouds::value(kind, p.truncate(), seed, None),
         ProceduralKind::CrumpledFoil => crate::crumpled_foil::value(p.truncate(), seed, None),
+        ProceduralKind::CellOutlines | ProceduralKind::FaintCells | ProceduralKind::CellPatches => {
+            let look = texturecraft_core::PatternLook::default_for(kind).unwrap_or(texturecraft_core::PatternLook::Cells);
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -1210,7 +1214,9 @@ mod tests {
             PatternLook::Clouds { .. } => vec![("disorder", PatternLook::Clouds { disorder: 1.0 })],
             PatternLook::Noise { .. } => vec![("disorder", PatternLook::Noise { disorder: 1.0 })],
             PatternLook::Hammered { .. } => vec![("depth", PatternLook::Hammered { depth: 1.0 })],
-            PatternLook::CrumpledFoil => vec![],
+            PatternLook::CrumpledFoil | PatternLook::Cells | PatternLook::CellPatches => vec![],
+            PatternLook::CellOutlines { .. } => vec![("width", PatternLook::CellOutlines { width: 4.0 })],
+            PatternLook::FaintCells { .. } => vec![("darkness", PatternLook::FaintCells { darkness: 1.0 })],
             PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => vec![
                 ("streaks", PatternLook::Brushed { streaks: streaks + 5, rows, smoothness, easing, vertical }),
                 ("rows", PatternLook::Brushed { streaks, rows: rows / 4, smoothness, easing, vertical }),
@@ -1370,6 +1376,58 @@ mod tests {
         sorted.sort_by(f32::total_cmp);
         let median = sorted[sorted.len() / 2];
         assert!(median < mean, "median {median}, mean {mean}");
+    }
+
+    #[test]
+    fn cells_are_bright_where_their_points_are_and_darker_where_they_meet() {
+        const SIZE: usize = 256;
+        let values = tile_values(&Procedural::with_look(ProceduralKind::Cells), &Projection::default(), SIZE);
+        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+
+        // The tone the look was fitted to: bright cells, with the dark only where several meet
+        assert!((mean - 0.88).abs() < 0.04 && (0.07..0.15).contains(&spread), "mean {mean}, spread {spread}");
+    }
+
+    #[test]
+    fn cell_outlines_widen_with_their_width() {
+        const SIZE: usize = 256;
+        let dark_share = |width: f32| {
+            let pattern = Procedural { look: Some(PatternLook::CellOutlines { width }), ..Procedural::with_look(ProceduralKind::CellOutlines) };
+            let values = tile_values(&pattern, &Projection::default(), SIZE);
+            values.iter().filter(|value| **value < 0.5).count() as f32 / values.len() as f32
+        };
+        let shares = [0.0, 2.0, 4.0].map(dark_share);
+
+        // A hairline at 0, about half the area at the default, most of it at the widest
+        assert!(shares[0] < 0.12 && (0.35..0.6).contains(&shares[1]) && shares[2] > 0.65, "{shares:?}");
+    }
+
+    #[test]
+    fn faint_cells_draw_lines_as_dark_as_their_darkness() {
+        const SIZE: usize = 256;
+        let values = |darkness: f32| {
+            let pattern = Procedural { look: Some(PatternLook::FaintCells { darkness }), ..Procedural::with_look(ProceduralKind::FaintCells) };
+            tile_values(&pattern, &Projection::default(), SIZE)
+        };
+        let darkest = |values: &[f32]| values.iter().copied().fold(f32::MAX, f32::min);
+        let (light, black) = (values(0.0), values(1.0));
+
+        // Mostly white between the lines; at 0 even the darkest line stays a light grey, at 1 the lines are black
+        let white = light.iter().filter(|value| **value > 0.999).count() as f32 / light.len() as f32;
+        assert!(white > 0.8, "{white} white");
+        assert!(darkest(&light) > 0.7 && darkest(&black) < 0.05, "{} and {}", darkest(&light), darkest(&black));
+    }
+
+    #[test]
+    fn cell_patches_are_flat_random_tones() {
+        const SIZE: usize = 256;
+        let values = tile_values(&Procedural::with_look(ProceduralKind::CellPatches), &Projection::default(), SIZE);
+        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+
+        // Tones spread evenly over the range, each held flat across its cell: most neighbours match exactly
+        assert!((mean - 0.5).abs() < 0.06 && (0.24..0.34).contains(&spread), "mean {mean}, spread {spread}");
+        let same = values.chunks(SIZE).flat_map(|row| row.windows(2)).filter(|pair| pair[0] == pair[1]).count();
+        assert!(same as f32 > 0.8 * (SIZE * (SIZE - 1)) as f32, "{same} neighbours match");
     }
 
     #[test]

@@ -11,6 +11,7 @@ pub mod axis_frame;
 mod baked_maps;
 pub mod below;
 mod brushed;
+mod cells;
 mod channel_store;
 mod cloud_octaves;
 mod clouds;

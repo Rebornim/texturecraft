@@ -1260,7 +1260,11 @@ mod tests {
         let projection = Projection::Uv { scale: [1.0, 1.0], rotation: 0.0, offset: [0.0, 0.0] };
         for pattern in look_patterns() {
             let default = pattern.look.expect("a look pattern");
-            let edited = look_edits(default).last().map_or(default, |(_, look)| *look);
+            let edited = match default {
+                // Every control moved, with rows the 64-texel grid doesn't sample exactly on their edges (there rounding picks the row)
+                PatternLook::Brushed { .. } => PatternLook::Brushed { streaks: 9, rows: 64, smoothness: 0.3, easing: 1.0, vertical: true },
+                _ => look_edits(default).last().map_or(default, |(_, look)| *look),
+            };
 
             // Brushed's rows are hard-edged: a point that rounding puts exactly on a row's edge may read the next row in another tile
             let allowed = if pattern.kind == ProceduralKind::Brushed { POINTS * 3 / 50 } else { 0 };
@@ -1383,7 +1387,7 @@ mod tests {
             let defaults = tile_values(&pattern, &projection, 32);
 
             assert_eq!(pattern.look, PatternLook::default_for(pattern.kind), "{:?} starts at its kind's look", pattern.kind);
-            assert_ne!(tile_values(&Procedural { scale: 2.0, ..pattern.clone() }, &projection, 32), defaults, "{:?} scale", pattern.kind);
+            assert_ne!(tile_values(&Procedural { scale: pattern.scale + 1.0, ..pattern.clone() }, &projection, 32), defaults, "{:?} scale", pattern.kind);
             for (control, look) in look_edits(pattern.look.expect("a look pattern")) {
                 assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, 32), defaults, "{:?} {control}", pattern.kind);
             }

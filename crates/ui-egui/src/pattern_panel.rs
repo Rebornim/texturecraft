@@ -4,7 +4,8 @@ use egui::{RichText, Ui};
 use egui_phosphor::regular as ic;
 use serde_json::{Value, json};
 use texturecraft_engine::core::{
-    OutputResolution, Procedural, ProceduralKind, ResolutionMode, TileBlending, TileGenerator, TileInputDistribution, TileShape, TileSizeMode, TileSymmetry,
+    OutputResolution, PatternLook, Procedural, ProceduralKind, ResolutionMode, Source, TileBlending, TileGenerator, TileInputDistribution, TileShape,
+    TileSizeMode, TileSymmetry,
 };
 
 use crate::TextureCraftApp;
@@ -19,6 +20,33 @@ use crate::widgets::{combo, section, slider_edit};
 /// The pattern scale slider's range (repeats per projection unit)
 const SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.1..=100.0;
 const CONTRAST_RANGE: std::ops::RangeInclusive<f32> = 0.0..=8.0;
+
+/// Disorder's range: none to the most a look pushes its points
+const DISORDER_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1.0;
+
+/// The whole-number scales `pattern` takes when it has a look, as a slider range; None for a pattern without one
+pub(crate) fn look_scale_range(pattern: &Procedural) -> Option<std::ops::RangeInclusive<f32>> {
+    let scales = PatternLook::scales(pattern.kind).filter(|_| pattern.active_look().is_some())?;
+    Some(*scales.start() as f32..=*scales.end() as f32)
+}
+
+/// Whether picking `kind` again for `source` switches a pattern saved before its kind had a look to that look
+pub(crate) fn repick_upgrades(source: &Source, kind: ProceduralKind) -> bool {
+    matches!(source, Source::Procedural { pattern, .. } if pattern.kind == kind && pattern.active_look().is_none() && PatternLook::default_for(kind).is_some())
+}
+
+/// `edited`'s look rows (Disorder) through `slider`; returns the look edit as `look` takes it, and whether it continues a drag
+pub(crate) fn look_rows(
+    edited: &mut Procedural,
+    mut slider: impl FnMut(&str, &mut f32, std::ops::RangeInclusive<f32>) -> Option<bool>,
+) -> Option<(Value, bool)> {
+    let mut look = edited.active_look()?;
+    let edit = match &mut look {
+        PatternLook::Clouds { disorder } => slider(tr("Disorder"), disorder, DISORDER_RANGE).map(|merge| (json!({"disorder": *disorder}), merge)),
+    };
+    edited.look = Some(look);
+    edit
+}
 
 /// The settings of `pattern`: its attributes, resolution, parameters and, for the Tile Generator, its image inputs
 pub(crate) fn pattern_properties(app: &mut TextureCraftApp, ui: &mut Ui, target: &PatternTarget, pattern: &Procedural) {
@@ -156,25 +184,37 @@ fn seed_row(app: &mut TextureCraftApp, ui: &mut Ui, target: &PatternTarget, patt
     ui.data_mut(|data| data.insert_temp(typing_id, typing));
 }
 
-/// Scale, contrast and invert of a pattern other than the Tile Generator
+/// Scale, contrast, invert and the look's rows of a pattern other than the Tile Generator (a look takes whole-number scales)
 fn pattern_parameters(app: &mut TextureCraftApp, ui: &mut Ui, target: &PatternTarget, pattern: &Procedural) {
     let mut edited = pattern.clone();
     let invert_edit = ui.checkbox(&mut edited.invert, tr("Invert")).changed().then_some(false);
-    let scale_edit = slider_edit(ui, tr("Pattern scale"), &mut edited.scale, SCALE_RANGE, 1);
+    let scale_edit = match look_scale_range(pattern) {
+        Some(scales) => slider_edit(ui, tr("Pattern scale"), &mut edited.scale, scales, 0).inspect(|_| edited.scale = edited.scale.round()),
+        None => slider_edit(ui, tr("Pattern scale"), &mut edited.scale, SCALE_RANGE, 1),
+    };
     let contrast_edit = slider_edit(ui, tr("Contrast"), &mut edited.contrast, CONTRAST_RANGE, 2);
     if let Some(merge) = invert_edit.or(scale_edit).or(contrast_edit) {
         send(app, target, &edited, json!({"merge": merge}));
+    }
+
+    if let Some((look, merge)) = look_rows(&mut edited, |label, value, range| slider_edit(ui, label, value, range, 2)) {
+        send(app, target, pattern, json!({"look": look, "merge": merge}));
     }
 }
 
 /// Puts the pattern's parameters and resolution back to the defaults of its kind; its image inputs stay
 fn restore_defaults(app: &mut TextureCraftApp, target: &PatternTarget, pattern: &Procedural) {
-    let defaults = Procedural::new(pattern.kind);
+    let defaults = if pattern.active_look().is_some() { Procedural::with_look(pattern.kind) } else { Procedural::new(pattern.kind) };
     let mut extra = json!({
         "resolution": format!("{:?}", defaults.resolution.mode),
         "customResolution": defaults.resolution.custom,
         "resolutionFactor": defaults.resolution.factor,
     });
+
+    // A pattern with a look goes back to its look's defaults; one saved before its kind had a look keeps its drawing
+    if defaults.look.is_some() {
+        extra["lookDefaults"] = json!(true);
+    }
 
     // The images stay: Restore defaults puts back the parameters, not the inputs
     if let Some(tile) = pattern.tile.as_deref() {

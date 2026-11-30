@@ -32,6 +32,7 @@ mod linear_gradient_parameters;
 mod micro_curvature_type;
 mod micro_details;
 mod output_resolution;
+mod pattern_look;
 mod resolution_mode;
 mod sampling;
 mod scale_mode;
@@ -70,6 +71,7 @@ pub use linear_gradient_parameters::LinearGradientParameters;
 pub use micro_curvature_type::MicroCurvatureType;
 pub use micro_details::MicroDetails;
 pub use output_resolution::OutputResolution;
+pub use pattern_look::PatternLook;
 pub use resolution_mode::ResolutionMode;
 pub use sampling::Sampling;
 pub use scale_mode::ScaleMode;
@@ -456,6 +458,10 @@ impl Projection {
 pub enum ProceduralKind {
     /// Smooth fractal value noise.
     Clouds,
+    /// Bright soft billows of cloud
+    SoftClouds,
+    /// Dark cloud with bright flecks
+    DarkClouds,
     /// Gradient (Perlin-style) noise.
     Perlin,
     /// Fine high-frequency noise.
@@ -543,8 +549,10 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 43] = [
+    pub const ALL: [ProceduralKind; 45] = [
         ProceduralKind::Clouds,
+        ProceduralKind::SoftClouds,
+        ProceduralKind::DarkClouds,
         ProceduralKind::Perlin,
         ProceduralKind::Noise,
         ProceduralKind::Cells,
@@ -592,6 +600,8 @@ impl ProceduralKind {
     pub fn label(self) -> &'static str {
         match self {
             ProceduralKind::Clouds => "Clouds",
+            ProceduralKind::SoftClouds => "Soft clouds",
+            ProceduralKind::DarkClouds => "Dark clouds",
             ProceduralKind::Perlin => "Perlin noise",
             ProceduralKind::Noise => "Fine noise",
             ProceduralKind::Cells => "Cells",
@@ -663,6 +673,15 @@ pub struct Procedural {
     /// The resolution the pattern is computed at before it is sampled onto the texture set
     #[serde(default, skip_serializing_if = "OutputResolution::is_default")]
     pub resolution: OutputResolution,
+    /// The kind's own controls when it is drawn to tile (see [`PatternLook`]); None draws it as before looks existed; loaded in range
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "look_in_range")]
+    pub look: Option<PatternLook>,
+}
+
+/// A saved look brought into range (a saved project is hostile input)
+fn look_in_range<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<PatternLook>, D::Error> {
+    let saved: Option<PatternLook> = Deserialize::deserialize(deserializer)?;
+    Ok(saved.map(|look| look.clamped()))
 }
 
 /// Saved Tile Generator settings brought into range (a saved project is hostile input)
@@ -684,7 +703,38 @@ impl Procedural {
 
         // The Tile Generator lays its whole grid over one projection unit, as its tile counts set its frequency
         let scale = if tile.is_some() { 1.0 } else { 4.0 };
-        Procedural { kind, scale, seed: 1, contrast: 1.0, balance: 0.0, invert: false, tile, resolution: OutputResolution::default() }
+        let pattern =
+            Procedural { kind, scale, seed: 1, contrast: 1.0, balance: 0.0, invert: false, tile, resolution: OutputResolution::default(), look: None };
+
+        // Kinds added with their look have no earlier drawing to keep
+        if PatternLook::required_by(kind) { pattern.into_look() } else { pattern }
+    }
+
+    /// A pattern of `kind` as a user picks it: [`Procedural::new`] with the kind's look and the scale it starts at, when it has one
+    pub fn with_look(kind: ProceduralKind) -> Procedural {
+        Procedural::new(kind).into_look()
+    }
+
+    /// This pattern switched to its kind's default look at the look's default scale; unchanged when the kind has no look
+    pub fn into_look(self) -> Procedural {
+        let (Some(look), Some(scale)) = (PatternLook::default_for(self.kind), PatternLook::default_scale(self.kind)) else { return self };
+        Procedural { look: Some(look), scale: scale as f32, ..self }
+    }
+
+    /// The look this pattern is drawn with: a saved look of another kind reads as the kind's default, and kinds that only exist with a look always have one
+    pub fn active_look(&self) -> Option<PatternLook> {
+        match self.look {
+            Some(look) if look.fits(self.kind) => Some(look),
+            Some(_) => PatternLook::default_for(self.kind),
+            None => PatternLook::default_for(self.kind).filter(|_| PatternLook::required_by(self.kind)),
+        }
+    }
+
+    /// Whole repeats of the pattern per projection unit when it has a look: its scale rounded into the kind's range
+    pub fn look_repeats(&self) -> Option<u32> {
+        let scales = PatternLook::scales(self.kind).filter(|_| self.active_look().is_some())?;
+        let rounded = if self.scale.is_finite() { self.scale.round().max(0.0) as u32 } else { *scales.start() };
+        Some(rounded.clamp(*scales.start(), *scales.end()))
     }
 }
 
@@ -2988,6 +3038,32 @@ mod tests {
         for kind in GeneratorKind::ALL {
             assert_eq!(GeneratorKind::parse(&format!("{kind:?}")), Some(kind));
         }
+    }
+
+    #[test]
+    fn a_look_round_trips_and_loads_in_range() {
+        let pattern = Procedural { look: Some(PatternLook::Clouds { disorder: 0.3 }), ..Procedural::with_look(ProceduralKind::Clouds) };
+        let saved = serde_json::to_value(&pattern).unwrap();
+        assert_eq!(serde_json::from_value::<Procedural>(saved.clone()).unwrap(), pattern);
+
+        let mut hostile = saved;
+        hostile["look"] = serde_json::json!({"Clouds": {"disorder": 9.0}});
+        assert_eq!(serde_json::from_value::<Procedural>(hostile).unwrap().look, Some(PatternLook::Clouds { disorder: 1.0 }));
+
+        let earlier = serde_json::to_value(Procedural::new(ProceduralKind::Clouds)).unwrap();
+        assert!(earlier.get("look").is_none(), "a pattern without a look saves as before");
+        assert_eq!(serde_json::from_value::<Procedural>(earlier).unwrap().active_look(), None);
+    }
+
+    #[test]
+    fn a_look_reads_only_on_a_kind_that_has_one() {
+        let stray = Procedural { look: PatternLook::default_for(ProceduralKind::Clouds), ..Procedural::new(ProceduralKind::Perlin) };
+        assert_eq!(stray.active_look(), None, "Perlin noise has no look to draw");
+        assert_eq!(stray.look_repeats(), None);
+
+        let lookless = Procedural { look: None, ..Procedural::new(ProceduralKind::SoftClouds) };
+        assert!(lookless.active_look().is_some(), "Soft clouds only exist with their look");
+        assert_eq!(Procedural::new(ProceduralKind::Clouds).active_look(), None, "built-in Clouds keep the earlier drawing");
     }
 
     #[test]

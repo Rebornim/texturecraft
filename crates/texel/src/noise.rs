@@ -164,9 +164,48 @@ pub fn fbm(p: [f32; 3], octaves: u32, seed: u32, base: impl Fn([f32; 3], u32) ->
     sum / normalization
 }
 
+/// Gradient noise on a plane in about 0..1 that repeats every `period` lattice cells along both axes (None: never). Its gradients point every way, so no lattice axis shows
+pub fn tiled_gradient(p: [f32; 2], period: Option<u32>, seed: u32) -> f32 {
+    // A random gradient of up to √2 reaches about ±0.7 at a cell's middle
+    const OUTPUT_SPREAD: f32 = 0.7;
+
+    let (ix, fx) = cell(p[0]);
+    let (iy, fy) = cell(p[1]);
+    let (sx, sy) = (smooth(fx), smooth(fy));
+    let wrap = |index: i32| match period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0) {
+        Some(period) => index.rem_euclid(period),
+        None => index,
+    };
+    let corner = |dx: i32, dy: i32| {
+        let hash = pcg3d(wrap(ix.wrapping_add(dx)) as u32 ^ seed.wrapping_mul(0x27D4_EB2F), wrap(iy.wrapping_add(dy)) as u32, seed);
+        let [gx, gy] = [hash[0], hash[1]].map(|component| component as f32 / u32::MAX as f32 * 2.0 - 1.0);
+        gx * (fx - dx as f32) + gy * (fy - dy as f32)
+    };
+    let v = lerp(lerp(corner(0, 0), corner(1, 0), sx), lerp(corner(0, 1), corner(1, 1), sx), sy);
+    (v / OUTPUT_SPREAD * 0.5 + 0.5).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tiled_gradient_repeats_every_period() {
+        for period in [1, 3, 24] {
+            for i in 0..400 {
+                let p = [(i as f32 * 0.137).fract() * period as f32, (i as f32 * 0.071).fract() * period as f32];
+                let here = tiled_gradient(p, Some(period), 5);
+                let across = tiled_gradient([p[0] + period as f32, p[1]], Some(period), 5);
+                let down = tiled_gradient([p[0], p[1] - period as f32], Some(period), 5);
+
+                assert!((here - across).abs() < 1e-4 && (here - down).abs() < 1e-4, "period {period} at {p:?}: {here} {across} {down}");
+                assert!((0.0..=1.0).contains(&here));
+            }
+        }
+
+        // Without a period the next cell along is another value
+        assert_ne!(tiled_gradient([0.5, 0.5], None, 5), tiled_gradient([1.5, 0.5], None, 5));
+    }
 
     #[test]
     fn noises_are_deterministic_and_in_range() {

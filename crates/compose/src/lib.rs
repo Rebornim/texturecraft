@@ -36,6 +36,7 @@ pub mod frame_placement;
 mod fur_lock;
 mod generator_maps;
 mod grunge_pattern;
+mod hammered;
 mod held_fields;
 mod histogram_scan;
 mod image_identity;

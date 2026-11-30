@@ -17,7 +17,8 @@ const DISORDER_REACH: f32 = 0.05;
 /// The value of `kind` drawn with `look` at `point` of its plane (in repeats), meeting itself every `period` repeats when given
 pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed: u32, period: Option<u32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
-    if !(point.abs().max_element() <= FARTHEST) {
+    let farthest = point.abs().max_element();
+    if farthest.is_nan() || farthest > FARTHEST {
         return 0.0;
     }
 

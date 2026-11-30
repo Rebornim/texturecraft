@@ -38,6 +38,9 @@ const ROW_KEYS: egui::EventFilter = egui::EventFilter { tab: true, horizontal_ar
 const FOCUS_CURRENT_ROW: &str = "focus_current_row";
 const FOCUS_IN_MENU: &str = "focus_in_menu";
 
+/// Temp-data key of the shelf button a click gave the keyboard to
+const CLICK_FOCUS: &str = "tool_variant_menu::click_focus";
+
 /// A tool's shelf button, without a tooltip: its current variant's icon and the arrow; screen readers get the tool's `name` with the variant as its description
 pub(crate) fn button(ui: &mut Ui, variant: ToolVariant, name: &str, selected: bool, size: f32) -> Response {
     let tokens = Tokens::get(ui.ctx());
@@ -54,6 +57,12 @@ pub(crate) fn button(ui: &mut Ui, variant: ToolVariant, name: &str, selected: bo
     response
 }
 
+/// Whether the widget with the keyboard is a shelf tool a click focused: it leaves every key but Alt+Down to the shortcuts
+pub(crate) fn click_focused(ctx: &egui::Context) -> bool {
+    let focused = ctx.memory(|memory| memory.focused());
+    focused.is_some() && ctx.data(|data| data.get_temp::<Id>(Id::unique(CLICK_FOCUS))) == focused
+}
+
 /// Opens, shows and closes `tool`'s variant menu beside its shelf `button`; true when this frame's click on the button was the menu's, not a selection
 pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool, selected: bool) -> bool {
     let ctx = button.ctx.clone();
@@ -67,11 +76,18 @@ pub(crate) fn menu(app: &mut TextureCraftApp, button: &Response, tool: Tool, sel
         return false;
     }
 
-    // A click selects a tool and a click on the selected tool offers its variants; so does Alt+Down, also after a click (which gives no focus)
+    // A click gives the tool the keyboard, so Alt+Down after it opens the variants; the shortcuts keep every other key (`click_focused`)
+    let click_focus = Id::unique(CLICK_FOCUS);
+    if button.clicked_by(PointerButton::Primary) {
+        button.request_focus();
+        ctx.data_mut(|data| data.insert_temp(click_focus, button.id));
+    } else if !button.has_focus() && ctx.data(|data| data.get_temp::<Id>(click_focus)) == Some(button.id) {
+        ctx.data_mut(|data| data.remove::<Id>(click_focus));
+    }
+
+    // A click selects a tool and a click on the selected tool offers its variants; so does Alt+Down on the focused tool
     let click_again = selected && button.clicked();
-    let keyboard_here =
-        button.has_focus() || selected && crate::framework::focused_widget(&ctx).is_none() && ctx.memory(|memory| memory.allows_interaction(button.layer_id));
-    let alt_down = keyboard_here && ctx.input_mut(|input| input.consume_key(Modifiers::ALT, Key::ArrowDown));
+    let alt_down = button.has_focus() && ctx.input_mut(|input| input.consume_key(Modifiers::ALT, Key::ArrowDown));
     if alt_down || click_again && !button.clicked_by(PointerButton::Primary) {
         ctx.data_mut(|data| data.insert_temp(popup_id.with(FOCUS_CURRENT_ROW), true));
     }

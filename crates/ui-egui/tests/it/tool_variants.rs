@@ -329,14 +329,38 @@ fn alt_down_after_a_click_opens_the_variants() {
     let clone = shelf_button(&harness, "Clone");
     click_at(&mut harness, clone.center());
     assert_eq!(harness.state().session.tool.tool, Tool::Clone);
-    assert!(!harness.get(shelf("Clone")).is_focused(), "a click gives the button no focus");
+    assert!(harness.get(shelf("Clone")).is_focused(), "a click gives the tool the keyboard");
 
     key(&mut harness, Key::ArrowDown, Modifiers::ALT);
-    assert!(row_focused(&harness, RELATIVE), "Alt+Down opens the selected tool's variants on the current one");
+    assert!(row_focused(&harness, RELATIVE), "so Alt+Down opens its variants on the current one, before any shortcut bound to it");
     key(&mut harness, Key::ArrowDown, Modifiers::NONE);
     key(&mut harness, Key::Enter, Modifiers::NONE);
     assert!(!harness.state().session.tool.clone_aligned, "and the keyboard picks one");
     assert_eq!(harness.state().session.tool.tool, Tool::Clone);
+}
+
+#[test]
+fn a_click_on_a_tool_leaves_the_other_keys_to_the_shortcuts() {
+    let mut harness = app_harness(Tool::Eraser);
+    let clone = shelf_button(&harness, "Clone");
+    click_at(&mut harness, clone.center());
+    assert_eq!(harness.state().session.tool.tool, Tool::Clone);
+
+    key(&mut harness, Key::Num2, Modifiers::NONE);
+    assert_eq!(harness.state().session.tool.tool, Tool::Eraser, "a number key still picks its tool");
+}
+
+#[test]
+fn alt_down_after_a_click_elsewhere_opens_nothing() {
+    let mut harness = app_harness(Tool::Eraser);
+    let clone = shelf_button(&harness, "Clone");
+    click_at(&mut harness, clone.center());
+    let elsewhere = harness.ctx.content_rect().center();
+    click_at(&mut harness, elsewhere);
+    assert!(!harness.get(shelf("Clone")).is_focused(), "a click elsewhere takes the keyboard from the tool");
+
+    key(&mut harness, Key::ArrowDown, Modifiers::ALT);
+    assert!(menu_rows(&harness).is_empty(), "so Alt+Down is the shortcuts' again, not the selected tool's");
 }
 
 #[test]

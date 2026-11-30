@@ -518,6 +518,7 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let picker_open = crate::color_picker::open_window(ctx).is_some();
 
     let nothing_focused = !crate::framework::widget_has_keyboard(ctx);
+    let shelf_has_alt_down = crate::tool_variant_menu::click_focused(ctx);
 
     // A dialog closes on Escape itself
     let modal_open = ctx.memory(|memory| memory.top_modal_layer().is_some());
@@ -548,7 +549,17 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
             set_list_keys = (input.consume_key(Modifiers::NONE, Key::F2), menu);
         }
 
+        // A shelf tool a click focused keeps Alt+Down for its variants (`tool_variant_menu::click_focused`)
+        let shelf_keys: Vec<_> = if shelf_has_alt_down {
+            let (alt_down, rest) =
+                input.events.drain(..).partition(|event| matches!(event, egui::Event::Key { key: Key::ArrowDown, modifiers, .. } if modifiers.alt));
+            input.events = rest;
+            alt_down
+        } else {
+            Vec::new()
+        };
         let commands = app.bindings.dispatch(input);
+        input.events.extend(shelf_keys);
         for copy in copies {
             if !input.events.contains(&copy) {
                 input.events.push(copy);

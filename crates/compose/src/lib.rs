@@ -38,6 +38,7 @@ mod fur_lock;
 mod generator_maps;
 pub mod generator_terms;
 mod grunge_pattern;
+mod hammered;
 mod held_fields;
 mod histogram_scan;
 mod image_identity;

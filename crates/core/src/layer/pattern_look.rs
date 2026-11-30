@@ -19,6 +19,12 @@ pub enum PatternLook {
         #[serde(default)]
         disorder: f32,
     },
+    /// Hammered: round dents packed edge to edge
+    Hammered {
+        /// How deep the dents go, 0 (flat) to 1 (from the top of the range to the bottom)
+        #[serde(default = "PatternLook::default_depth")]
+        depth: f32,
+    },
     /// Brushed: rows of random tone streaked along their length
     Brushed {
         /// Tone changes along each row per repeat
@@ -53,6 +59,14 @@ impl PatternLook {
     /// The range of Brushed's streak and row counts
     pub const BRUSHED_COUNTS: RangeInclusive<u32> = 1..=512;
 
+    /// The scales of Hammered: whole repeats of its dents
+    const HAMMERED_SCALES: RangeInclusive<u32> = 1..=32;
+    const HAMMERED_SCALE: u32 = 2;
+
+    fn default_depth() -> f32 {
+        0.5
+    }
+
     fn default_streaks() -> u32 {
         4
     }
@@ -74,6 +88,7 @@ impl PatternLook {
         match kind {
             ProceduralKind::Clouds | ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => Some(PatternLook::Clouds { disorder: 0.0 }),
             ProceduralKind::Noise => Some(PatternLook::Noise { disorder: 0.0 }),
+            ProceduralKind::Hammered => Some(PatternLook::Hammered { depth: PatternLook::default_depth() }),
             ProceduralKind::Brushed => Some(PatternLook::Brushed {
                 streaks: PatternLook::default_streaks(),
                 rows: PatternLook::default_rows(),
@@ -95,6 +110,7 @@ impl PatternLook {
         PatternLook::default_for(kind).map(|look| match look {
             PatternLook::Clouds { .. } => PatternLook::CLOUDS_SCALES,
             PatternLook::Noise { .. } => PatternLook::NOISE_SCALES,
+            PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALES,
             PatternLook::Brushed { .. } => PatternLook::BRUSHED_SCALES,
         })
     }
@@ -104,6 +120,7 @@ impl PatternLook {
         PatternLook::default_for(kind).map(|look| match look {
             PatternLook::Clouds { .. } => *PatternLook::CLOUDS_SCALES.start(),
             PatternLook::Noise { .. } => PatternLook::NOISE_SCALE,
+            PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALE,
             PatternLook::Brushed { .. } => *PatternLook::BRUSHED_SCALES.start(),
         })
     }
@@ -120,6 +137,7 @@ impl PatternLook {
         match *self {
             PatternLook::Clouds { disorder } => PatternLook::Clouds { disorder: unit(disorder) },
             PatternLook::Noise { disorder } => PatternLook::Noise { disorder: unit(disorder) },
+            PatternLook::Hammered { depth } => PatternLook::Hammered { depth: unit(depth) },
             PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
                 PatternLook::Brushed { streaks: count(streaks), rows: count(rows), smoothness: unit(smoothness), easing: unit(easing), vertical }
             }

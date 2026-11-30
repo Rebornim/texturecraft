@@ -57,6 +57,9 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         PatternLook::Clouds { disorder } | PatternLook::Noise { disorder } => {
             row(LookRow::Slider { label: tr("Disorder"), value: disorder, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"disorder": *disorder}), merge))
         }
+        PatternLook::Hammered { depth } => {
+            row(LookRow::Slider { label: tr("Depth"), value: depth, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"depth": *depth}), merge))
+        }
         PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
             let streaks_edit = count_row(&mut row, tr("Streaks"), streaks).map(|merge| (json!({"streaks": *streaks}), merge));
             let rows_edit = count_row(&mut row, tr("Rows"), rows).map(|merge| (json!({"rows": *rows}), merge));

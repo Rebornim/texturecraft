@@ -813,6 +813,19 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 `project.inspect` shows it as `material`) until a channel's source is set on its own with
 `layer.fill.set`. A plain material added from the shelf names its fill the same way.
 
+## Pattern looks
+
+Some patterns are drawn with a look of their own: Clouds, Soft clouds and Dark clouds. A look repeats
+seamlessly across the UV tile, so its `scale` is a whole number of repeats in its kind's range (Clouds:
+1..8; other values are rounded and clamped), and it adds its kind's controls (Clouds: `disorder` 0..1).
+Picking such a kind with `layer.fill.set`, `effect.set` or `effect.add.fill` (`procedural`) gives it
+its look; `look: {disorder: 0.4}` edits the controls (alone, it edits the current pattern);
+`project.inspect` reports them as `look`. Patterns saved before their kind had a look keep drawing as
+they did: `look` on one is an error, and `lookDefaults: true` switches it to its kind's look at its
+default scale (a `scale` in the same command then applies). Built-in smart masks, materials and filters
+keep the earlier drawing. Tri-planar, planar, spherical and cylindrical projections draw a look
+without the seam guarantee, as they have no tile edge.
+
 ## Folders, effect blending and masks
 
 - `folder.contents.set {layer?, scale?, rotation?}` lays a Scale (multiplying every fill's tiling inside)

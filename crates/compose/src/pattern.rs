@@ -5,6 +5,7 @@ use texturecraft_geom::glam::{EulerRot, Mat3, Vec2, Vec3};
 use texturecraft_texel::noise;
 
 use crate::pattern_context::PatternContext;
+use crate::pattern_look;
 use crate::{
     fabric,
     organic::{self, lattice_fbm, smoothstep, unit},
@@ -28,6 +29,9 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
     let a = p.to_array();
     match kind {
         ProceduralKind::Clouds => noise::fbm(a, 6, seed, noise::value),
+
+        // Kinds that only exist with a look: their default look, untiled
+        ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => crate::clouds::value(kind, p.truncate(), seed, None),
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -532,7 +536,11 @@ pub fn procedural(pattern: &Procedural, projection: &Projection, coords: &Coords
 
 /// Evaluate a procedural through a projection with what `context` gives it: its resolution and the images it reads
 pub fn procedural_in(pattern: &Procedural, projection: &Projection, coords: &Coords, context: &PatternContext) -> f32 {
-    let pattern_scale = pattern.scale.max(MIN_PATTERN_SCALE);
+    let pattern_scale = repeats_per_unit(pattern);
+
+    // A look's whole repeats meet at the edges of projections that tile; 3D projections have no edge to meet
+    let tiles = matches!(projection, Projection::UvTile | Projection::Uv { .. } | Projection::Planar { placed: Some(_), .. } | Projection::Warp { .. });
+    let context = &PatternContext { period: pattern.look_repeats().filter(|_| tiles), ..*context };
 
     // Evaluate two-dimensional patterns on a slice of the volume
     let flat = |point: Vec2| plane_value(pattern, point.extend(0.0), context);
@@ -574,6 +582,14 @@ pub fn procedural_in(pattern: &Procedural, projection: &Projection, coords: &Coo
     shape(pattern, value)
 }
 
+/// Repeats of `pattern` per projection unit: its scale, a whole number in its kind's range with a look
+fn repeats_per_unit(pattern: &Procedural) -> f32 {
+    match pattern.look_repeats() {
+        Some(repeats) => repeats as f32,
+        None => pattern.scale.max(MIN_PATTERN_SCALE),
+    }
+}
+
 /// The texels per side `pattern`'s resolution draws it at for a UV tile of `uv_tile` texels per side in a texture set of `texture_set`, when that is coarser than the UV tile (a finer image changes nothing: patterns are evaluated per texel)
 pub fn pattern_pixels(pattern: &Procedural, uv_tile: u32, texture_set: u32) -> Option<u32> {
     if !pattern.resolution.can_reduce() {
@@ -586,7 +602,7 @@ pub fn pattern_pixels(pattern: &Procedural, uv_tile: u32, texture_set: u32) -> O
 
 /// The pattern at `point` of its plane, read from an image of `context.pixels` texels per repeat (bilinear) when given
 fn plane_value(pattern: &Procedural, point: Vec3, context: &PatternContext) -> f32 {
-    let cells = context.pixels.map(|pixels| pixels as f32 / pattern.scale.max(MIN_PATTERN_SCALE)).filter(|cells| cells.is_finite() && *cells > 0.0);
+    let cells = context.pixels.map(|pixels| pixels as f32 / repeats_per_unit(pattern)).filter(|cells| cells.is_finite() && *cells > 0.0);
     let Some(cells) = cells else { return pattern_value(pattern, point, context) };
 
     let grid = point.truncate() * cells - 0.5;
@@ -608,6 +624,10 @@ fn plane_value(pattern: &Procedural, point: Vec3, context: &PatternContext) -> f
 
 /// The pattern at `point` of its plane, exactly
 fn pattern_value(pattern: &Procedural, point: Vec3, context: &PatternContext) -> f32 {
+    if let Some(look) = pattern.active_look() {
+        return pattern_look::value(pattern.kind, &look, point.truncate(), pattern.seed, context.period);
+    }
+
     match (&pattern.tile, pattern.kind) {
         (Some(tile), ProceduralKind::TileGenerator) => crate::tile_pattern::value(tile, point.truncate(), pattern.seed, context.images),
         _ => raw(pattern.kind, point, pattern.seed),
@@ -752,7 +772,7 @@ pub fn world_noise(pos: Vec3, scale: f32, seed: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use texturecraft_core::{OutputResolution, ResolutionMode};
+    use texturecraft_core::{OutputResolution, PatternLook, ResolutionMode};
 
     #[test]
     fn a_pattern_is_drawn_coarser_only_below_the_uv_tiles_resolution() {
@@ -1175,6 +1195,121 @@ mod tests {
             }
 
             assert!(maximum - minimum > 0.3, "{kind:?} is flat: {minimum}..{maximum}");
+        }
+    }
+
+    /// The kinds drawn with a look, as a user picks them
+    fn look_patterns() -> Vec<Procedural> {
+        ProceduralKind::ALL.into_iter().filter(|kind| PatternLook::default_for(*kind).is_some()).map(Procedural::with_look).collect()
+    }
+
+    /// `pattern` through `projection` at each of `size`² UV points over one tile
+    fn tile_values(pattern: &Procedural, projection: &Projection, size: usize) -> Vec<f32> {
+        (0..size * size)
+            .map(|index| {
+                let uv = Vec2::new((index % size) as f32 + 0.5, (index / size) as f32 + 0.5) / size as f32;
+                procedural(pattern, projection, &Coords { uv, pos: Vec3::ZERO, nrm: Vec3::Z })
+            })
+            .collect()
+    }
+
+    /// Mean, standard deviation and mean step between horizontal neighbours (how fine the detail is)
+    fn tone_and_grain(values: &[f32], size: usize) -> (f32, f32, f32) {
+        let count = values.len() as f32;
+        let mean = values.iter().sum::<f32>() / count;
+        let spread = (values.iter().map(|value| (value - mean).powi(2)).sum::<f32>() / count).sqrt();
+        let steps: Vec<f32> = values.chunks(size).flat_map(|row| row.windows(2).map(|pair| (pair[1] - pair[0]).abs())).collect();
+        (mean, spread, steps.iter().sum::<f32>() / steps.len() as f32)
+    }
+
+    #[test]
+    fn a_pattern_saved_before_its_kind_had_a_look_draws_as_before() {
+        let earlier = Procedural::new(ProceduralKind::Clouds);
+        let projection = Projection::Uv { scale: [1.0, 1.0], rotation: 0.0, offset: [0.0, 0.0] };
+        for index in 0..400 {
+            let uv = Vec2::new((index as f32 * 0.137).fract(), (index as f32 * 0.071).fract());
+            let expected = shape(&earlier, raw(earlier.kind, (uv * earlier.scale).extend(0.0), earlier.seed));
+            let drawn = procedural(&earlier, &projection, &Coords { uv, pos: Vec3::ZERO, nrm: Vec3::Z });
+
+            assert_eq!(drawn.to_bits(), expected.to_bits(), "at {uv}");
+        }
+
+        let with_look = Procedural { scale: earlier.scale, ..Procedural::with_look(ProceduralKind::Clouds) };
+        assert_ne!(tile_values(&earlier, &projection, 16), tile_values(&with_look, &projection, 16), "picking Clouds now gives its look");
+    }
+
+    #[test]
+    fn looks_meet_themselves_at_every_tile_edge() {
+        let projection = Projection::Uv { scale: [1.0, 1.0], rotation: 0.0, offset: [0.0, 0.0] };
+        for pattern in look_patterns() {
+            for (scale, disorder) in [(1.0, 0.0), (3.0, 0.7), (7.0, 1.0)] {
+                let pattern = Procedural { scale, look: Some(PatternLook::Clouds { disorder }), ..pattern.clone() };
+                for pixels in [None, Some(64)] {
+                    let context = PatternContext { pixels, ..PatternContext::default() };
+                    for index in 0..200 {
+                        let uv = Vec2::new((index as f32 * 0.137).fract(), (index as f32 * 0.071).fract());
+                        let at = |uv: Vec2| procedural_in(&pattern, &projection, &Coords { uv, pos: Vec3::ZERO, nrm: Vec3::Z }, &context);
+
+                        // The next tile across and down repeats this one
+                        for next in [uv + Vec2::X, uv + Vec2::Y, uv - Vec2::ONE] {
+                            assert!(
+                                (at(uv) - at(next)).abs() < 1e-3,
+                                "{:?} scale {scale} {pixels:?}: {} at {uv}, {} at {next}",
+                                pattern.kind,
+                                at(uv),
+                                at(next)
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_look_takes_whole_repeats() {
+        let projection = Projection::default();
+        let pattern = Procedural::with_look(ProceduralKind::Clouds);
+        let rounded = tile_values(&Procedural { scale: 3.0, ..pattern.clone() }, &projection, 16);
+
+        assert_eq!(tile_values(&Procedural { scale: 3.3, ..pattern.clone() }, &projection, 16), rounded, "3.3 draws as 3 repeats");
+        assert_eq!(
+            tile_values(&Procedural { scale: 500.0, ..pattern.clone() }, &projection, 16),
+            tile_values(&Procedural { scale: 8.0, ..pattern }, &projection, 16),
+            "past the range draws at its end"
+        );
+    }
+
+    #[test]
+    fn the_clouds_looks_differ_in_tone_and_grain() {
+        const SIZE: usize = 128;
+        let projection = Projection::default();
+        let measure = |kind| tone_and_grain(&tile_values(&Procedural::with_look(kind), &projection, SIZE), SIZE);
+        let (clouds, soft, dark) = (measure(ProceduralKind::Clouds), measure(ProceduralKind::SoftClouds), measure(ProceduralKind::DarkClouds));
+
+        // Soft clouds are the brightest and smoothest, Dark clouds the darkest, Clouds the finest grained
+        assert!(soft.0 > clouds.0 && clouds.0 > dark.0, "means: soft {soft:?} clouds {clouds:?} dark {dark:?}");
+        assert!(clouds.2 > dark.2 && dark.2 > soft.2, "grain: soft {soft:?} clouds {clouds:?} dark {dark:?}");
+        for (kind, (mean, spread, _)) in [("clouds", clouds), ("soft", soft), ("dark", dark)] {
+            assert!((0.2..0.8).contains(&mean) && (0.05..0.25).contains(&spread), "{kind} uses the range without clipping: mean {mean}, spread {spread}");
+        }
+    }
+
+    #[test]
+    fn every_look_control_changes_the_pattern() {
+        let projection = Projection::default();
+        for pattern in look_patterns() {
+            let defaults = tile_values(&pattern, &projection, 32);
+
+            assert_eq!(pattern.look, PatternLook::default_for(pattern.kind), "{:?} starts at its kind's look", pattern.kind);
+            assert_ne!(tile_values(&Procedural { scale: 2.0, ..pattern.clone() }, &projection, 32), defaults, "{:?} scale", pattern.kind);
+            assert_ne!(
+                tile_values(&Procedural { look: Some(PatternLook::Clouds { disorder: 1.0 }), ..pattern.clone() }, &projection, 32),
+                defaults,
+                "{:?} disorder",
+                pattern.kind
+            );
+            assert_ne!(tile_values(&Procedural { seed: 2, ..pattern.clone() }, &projection, 32), defaults, "{:?} seed", pattern.kind);
         }
     }
 }

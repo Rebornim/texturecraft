@@ -24,7 +24,7 @@ use crate::fill_panel::{FillKey, fill_key};
 use crate::i18n::{n_, tr};
 use crate::material_orb::material_orb;
 use crate::orb_material::OrbMaterial;
-use crate::pattern_panel::{look_rows, look_scale_range, repick_upgrades, tile_generator_sections};
+use crate::pattern_panel::{LookRow, look_rows, look_scale_range, repick_upgrades, tile_generator_sections};
 use crate::pattern_target::PatternTarget;
 use crate::picker_group::PickerGroup;
 use crate::picker_tab::PickerTab;
@@ -399,7 +399,11 @@ fn scale_and_contrast(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) ->
     if let Some(merge) = sheet.slider(tr("Contrast"), &mut edited.contrast, PATTERN_CONTRAST, 2) {
         edit = edit.or(Some(("contrast", json!(edited.contrast), merge)));
     }
-    if let Some((look, merge)) = look_rows(edited, |label, value, range| sheet.slider(label, value, range, 2)) {
+    let look_edit = look_rows(edited, |row| match row {
+        LookRow::Slider { label, value, range, decimals } => sheet.slider(label, value, range, decimals),
+        LookRow::Toggle { label, on } => sheet.toggle(label, on).then_some(false),
+    });
+    if let Some((look, merge)) = look_edit {
         edit = edit.or(Some(("look", look, merge)));
     }
     edit

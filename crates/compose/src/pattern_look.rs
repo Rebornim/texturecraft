@@ -4,7 +4,8 @@ use texturecraft_core::{PatternLook, ProceduralKind};
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-use crate::clouds;
+use crate::brushed::Brushed;
+use crate::{clouds, fine_noise};
 
 /// How far Disorder 1 pushes a point, in repeats of the pattern
 const DISORDER_REACH: f32 = 0.05;
@@ -13,6 +14,18 @@ const DISORDER_REACH: f32 = 0.05;
 pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed: u32, period: Option<u32>) -> f32 {
     match *look {
         PatternLook::Clouds { disorder } => clouds::value(kind, disordered(point, disorder, seed, period), seed, period),
+        PatternLook::Noise { disorder } => fine_noise::value(disordered(point, disorder, seed, period), seed, period),
+        PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
+            Brushed { streaks, rows, smoothness, easing, vertical }.value(point, seed, period)
+        }
+    }
+}
+
+/// `index` of a lattice brought into `0..period` when the lattice repeats every `period` cells
+pub(crate) fn wrap(index: i32, period: Option<u32>) -> i32 {
+    match period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0) {
+        Some(period) => index.rem_euclid(period),
+        None => index,
     }
 }
 

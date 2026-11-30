@@ -3,10 +3,11 @@
 use serde_json::{Map, Value, json};
 
 use crate::commands::{CommandSpec, always, execute};
+use crate::path_tool::MIN_AREA_POINTS;
 use crate::session::Tool;
 use crate::tool_cmds::set_tool;
 use crate::tool_variant::ToolVariant;
-use crate::{Result, Session, cmd};
+use crate::{EngineError, Result, Session, cmd};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -53,6 +54,14 @@ pub fn specs() -> Vec<CommandSpec> {
 /// Select the variant's tool, then set the settings the variant maps to
 fn pick(session: &mut Session, variant: ToolVariant) -> Result<Value> {
     let tool = variant.tool();
+
+    // A stored path being edited can't fill below three points: Apply would fail, so it is refused before anything changes
+    let path = &session.tool.path;
+    let stored = path.editing.is_some() && session.path_draft.is_none();
+    if variant == ToolVariant::PathFilled && stored && path.points.len() < MIN_AREA_POINTS {
+        return Err(EngineError::Other("a filled path needs at least three points".into()));
+    }
+
     set_tool(session, tool)?;
     match tool {
         // Through `tool.brush`, so a new mode drops the offset of an earlier stroke

@@ -184,6 +184,17 @@ fn removing_a_point_of_a_stored_filled_path_repaints_it_open() {
 }
 
 #[test]
+fn filled_path_is_refused_on_a_stored_two_point_path() {
+    let mut s = session();
+    let report = execute(&mut s, "tool.path", &json!({"uvPoints": [[0.1, 0.5], [0.9, 0.5]], "commit": true})).unwrap();
+    execute(&mut s, "path.edit", &json!({"effect": report["committed"]["effect"], "index": 0})).unwrap();
+
+    assert!(execute(&mut s, "tool.variant.pathFilled", &Value::Null).is_err(), "two stored points enclose no area to fill");
+    assert_eq!(variant_of(&mut s, "path"), "pathAlong", "the path stays an open line");
+    execute(&mut s, "tool.path", &json!({"commit": true})).expect("so Apply still works");
+}
+
+#[test]
 fn a_filled_path_opened_by_hand_stays_open() {
     let mut s = session();
     execute(&mut s, "tool.variant.pathFilled", &Value::Null).unwrap();

@@ -351,6 +351,19 @@ fn a_click_on_a_tool_leaves_the_other_keys_to_the_shortcuts() {
 }
 
 #[test]
+fn a_click_on_a_tool_leaves_ctrl_alt_down_to_its_shortcut() {
+    let mut harness = app_harness(Tool::Paint);
+    harness.state_mut().ui.keymap.insert("tool.eraser".into(), "Ctrl+Alt+Down".into());
+    let clone = shelf_button(&harness, "Clone");
+    click_at(&mut harness, clone.center());
+    assert_eq!(harness.state().session.tool.tool, Tool::Clone);
+
+    key(&mut harness, Key::ArrowDown, Modifiers::ALT | Modifiers::COMMAND);
+    assert_eq!(harness.state().session.tool.tool, Tool::Eraser, "only plain Alt+Down is the tool's");
+    assert!(menu_rows(&harness).is_empty());
+}
+
+#[test]
 fn alt_down_after_a_click_elsewhere_opens_nothing() {
     let mut harness = app_harness(Tool::Eraser);
     let clone = shelf_button(&harness, "Clone");

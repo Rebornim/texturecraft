@@ -27,7 +27,7 @@ use crate::{Document, EngineError, Result, Session, cmd};
 /// Control points kept at most.
 pub const MAX_PATH_POINTS: usize = 4096;
 /// Control points an outline needs to enclose an area
-const MIN_AREA_POINTS: usize = 3;
+pub(crate) const MIN_AREA_POINTS: usize = 3;
 /// Bytes of tiles the path cache's snapshots may hold (plus the edited path's); the oldest go
 /// first.
 const CACHE_BYTES: usize = 256 << 20;

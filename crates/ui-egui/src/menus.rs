@@ -551,8 +551,11 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
         // A shelf tool a click focused keeps Alt+Down for its variants (`tool_variant_menu::click_focused`)
         let shelf_keys: Vec<_> = if shelf_has_alt_down {
-            let (alt_down, rest) =
-                input.events.drain(..).partition(|event| matches!(event, egui::Event::Key { key: Key::ArrowDown, modifiers, .. } if modifiers.alt));
+            // Only the chord the shelf reads (`consume_key(ALT, ArrowDown)`): Ctrl+Alt+Down stays with its shortcut
+            let (alt_down, rest) = input
+                .events
+                .drain(..)
+                .partition(|event| matches!(event, egui::Event::Key { key: Key::ArrowDown, modifiers, .. } if modifiers.matches_logically(Modifiers::ALT)));
             input.events = rest;
             alt_down
         } else {

@@ -57,7 +57,7 @@ pub(crate) fn button(ui: &mut Ui, variant: ToolVariant, name: &str, selected: bo
     response
 }
 
-/// Whether the widget with the keyboard is a shelf tool a click focused: it leaves every key but Alt+Down to the shortcuts
+/// Whether a shelf tool a click focused has the keyboard: it keeps only Alt+Down, so a shortcut on Enter or Space wins over it
 pub(crate) fn click_focused(ctx: &egui::Context) -> bool {
     let focused = ctx.memory(|memory| memory.focused());
     focused.is_some() && ctx.data(|data| data.get_temp::<Id>(Id::unique(CLICK_FOCUS))) == focused

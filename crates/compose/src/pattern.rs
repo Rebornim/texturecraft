@@ -32,6 +32,7 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
 
         // Kinds that only exist with a look: their default look, untiled
         ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => crate::clouds::value(kind, p.truncate(), seed, None),
+        ProceduralKind::CrumpledFoil => crate::crumpled_foil::value(p.truncate(), seed, None),
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -1209,6 +1210,7 @@ mod tests {
             PatternLook::Clouds { .. } => vec![("disorder", PatternLook::Clouds { disorder: 1.0 })],
             PatternLook::Noise { .. } => vec![("disorder", PatternLook::Noise { disorder: 1.0 })],
             PatternLook::Hammered { .. } => vec![("depth", PatternLook::Hammered { depth: 1.0 })],
+            PatternLook::CrumpledFoil => vec![],
             PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => vec![
                 ("streaks", PatternLook::Brushed { streaks: streaks + 5, rows, smoothness, easing, vertical }),
                 ("rows", PatternLook::Brushed { streaks, rows: rows / 4, smoothness, easing, vertical }),
@@ -1354,6 +1356,20 @@ mod tests {
             // The ridges stay at the top; the dents' middles reach down by the depth
             assert!(highest > 0.999 && (lowest - (1.0 - depth)).abs() < 0.05, "depth {depth}: {lowest}..{highest}");
         }
+    }
+
+    #[test]
+    fn crumpled_foil_is_dark_folds_between_brighter_facets() {
+        const SIZE: usize = 256;
+        let values = tile_values(&Procedural::with_look(ProceduralKind::CrumpledFoil), &Projection::default(), SIZE);
+        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+
+        // The tone the look was fitted to: mostly dark, with fewer bright facets pulling the mean above the middle value
+        assert!((mean - 0.21).abs() < 0.05 && (0.1..0.22).contains(&spread), "mean {mean}, spread {spread}");
+        let mut sorted = values.clone();
+        sorted.sort_by(f32::total_cmp);
+        let median = sorted[sorted.len() / 2];
+        assert!(median < mean, "median {median}, mean {mean}");
     }
 
     #[test]

@@ -438,7 +438,7 @@ pub fn path_controls(app: &mut TextureCraftApp, ui: &mut egui::Ui, fill_button: 
     }
 }
 
-/// Shelf order of the tools; their shortcut keys follow `Tool::ALL`
+/// Shelf order of the tools; their number keys count down it
 const SHELF_TOOLS: [Tool; 9] =
     [Tool::Paint, Tool::Eraser, Tool::Path, Tool::Projection, Tool::PolygonFill, Tool::Smudge, Tool::Clone, Tool::ColorPicker, Tool::GeometryMask];
 

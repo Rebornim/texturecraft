@@ -181,10 +181,36 @@ fn plain_click_keeps_the_variant() {
     assert!(!harness.state().session.tool.clone_aligned, "selecting the tool keeps its variant");
 
     key(&mut harness, Key::Num2, Modifiers::NONE);
-    key(&mut harness, Key::Num6, Modifiers::NONE);
+    key(&mut harness, Key::Num7, Modifiers::NONE);
     assert_eq!(harness.state().session.tool.tool, Tool::Clone);
     assert!(!harness.state().session.tool.clone_aligned, "the tool's key keeps its variant too");
     assert_eq!(shown_variant(&harness, "Clone").as_deref(), Some(ABSOLUTE));
+}
+
+#[test]
+fn number_keys_count_down_the_shelf() {
+    let mut harness = app_harness(Tool::Paint);
+    let digits = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+
+    // Each key that selects a tool picks one lower on the shelf than the key before it
+    let mut above: Option<(Key, Tool, f32)> = None;
+    for digit in digits {
+        key(&mut harness, digit, Modifiers::NONE);
+        let tool = harness.state().session.tool.tool;
+        if above.is_some_and(|(_, previous, _)| previous == tool) {
+            continue;
+        }
+
+        // The shelf button is the selected one carrying the tool's name and key
+        let name = format!("{} (", tool.label());
+        let selected =
+            by().role(Role::Button).predicate(move |node| node.label().is_some_and(|label| label.starts_with(&name)) && node.toggled() == Some(Toggled::True));
+        let top = harness.get(selected).rect().top();
+        if let Some((previous_key, previous, previous_top)) = above {
+            assert!(top > previous_top, "{digit:?} picks {tool:?}, which sits above {previous:?} ({previous_key:?}) on the shelf");
+        }
+        above = Some((digit, tool, top));
+    }
 }
 
 #[test]

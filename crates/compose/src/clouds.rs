@@ -13,11 +13,11 @@ const CLOUDS: CloudOctaves =
 
 /// Soft clouds: broad bright billows with little fine detail
 const SOFT_CLOUDS: CloudOctaves =
-    CloudOctaves { base_frequency: 6, octaves: 6, persistence: 0.6, gamma: 0.55, raised_mean: 0.6815, raised_spread: 0.0502, mean: 0.688, spread: 0.118 };
+    CloudOctaves { base_frequency: 5, octaves: 6, persistence: 0.6, gamma: 0.55, raised_mean: 0.6815, raised_spread: 0.0502, mean: 0.688, spread: 0.118 };
 
 /// Dark clouds: a dark ground with bright flecks
 const DARK_CLOUDS: CloudOctaves =
-    CloudOctaves { base_frequency: 6, octaves: 7, persistence: 0.7, gamma: 2.8, raised_mean: 0.1484, raised_spread: 0.0473, mean: 0.417, spread: 0.135 };
+    CloudOctaves { base_frequency: 5, octaves: 7, persistence: 0.7, gamma: 2.8, raised_mean: 0.1484, raised_spread: 0.0473, mean: 0.417, spread: 0.135 };
 
 /// The Clouds family member `kind` at `point` (in repeats), meeting itself every `period` repeats when given
 pub(crate) fn value(kind: ProceduralKind, point: Vec2, seed: u32, period: Option<u32>) -> f32 {

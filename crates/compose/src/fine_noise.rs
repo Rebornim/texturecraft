@@ -10,7 +10,7 @@ const NOISE_MEAN: f32 = 0.5;
 const NOISE_SPREAD: f32 = 0.1253;
 
 /// The look's mean tone and standard deviation
-const MEAN: f32 = 0.318;
+const MEAN: f32 = 0.32;
 const SPREAD: f32 = 0.123;
 
 /// Fine noise at `point` (in cells: one cell per repeat), meeting itself every `period` cells when given

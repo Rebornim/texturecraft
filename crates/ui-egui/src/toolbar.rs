@@ -285,7 +285,7 @@ fn tool_controls(app: &mut TextureCraftApp, ui: &mut egui::Ui, tokens: &Tokens) 
     const SIZE_PERCENT_RANGE: std::ops::RangeInclusive<f32> = 0.05..=100.0;
 
     /// Spacing's track, in percent of the brush's diameter
-    const SPACING_PERCENT_RANGE: std::ops::RangeInclusive<f32> = 1.0..=200.0;
+    const SPACING_PERCENT_RANGE: std::ops::RangeInclusive<f32> = 1.0..=1000.0;
 
     /// Lazy mouse Distance's track, in pixels
     const LAZY_DISTANCE_RANGE_PX: std::ops::RangeInclusive<f32> = 1.0..=200.0;
@@ -335,11 +335,8 @@ fn tool_controls(app: &mut TextureCraftApp, ui: &mut egui::Ui, tokens: &Tokens) 
                 }
             }
 
-            ui.separator();
-            if icon_button(ui, ic::CLOUD_RAIN, tr("Particle brush: particles slide down the surface"), brush.particles.enabled, button_size).clicked() {
-                brush.particles.enabled = !brush.particles.enabled;
-            }
             if crate::symmetry::applies_to(tool) {
+                ui.separator();
                 crate::symmetry::toolbar_controls(app, ui);
             }
 

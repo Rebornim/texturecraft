@@ -89,6 +89,8 @@ craft-menu = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
 # The theme mode the app hands the runtime (crates/ui-egui/src/framework.rs).
 craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
+# Nightly profile isolation, launch protocol, and security fence (apps/texturecraft).
+craft-nightly = { git = "https://github.com/storytold/craft-libs", rev = "1f6c3a21f85ed96f8fd4ddd5a959d4e1edbedb24" }
 
 # egui 0.37 and winit: the suite's forks (storytold/egui, storytold/winit), as craft-libs pins them.
 [patch.crates-io]
@@ -138,12 +140,26 @@ codegen-units = 16
 
 [profile.wasm-release]
 inherits = "release"
-opt-level = "s"
+# "z" over "s": the browser build must stay under the 24 MiB gate in packaging/web/package.sh.
+# Measured on main 7c8dd1ae: 30,812,862 bytes with "s", 26,654,524 bytes with the levels below.
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = "debuginfo"
 
 [profile.wasm-release.package."*"]
+opt-level = "z"
+
+# Kept at "s": these rely on inlining, and at "z" they come out larger, not smaller.
+[profile.wasm-release.package.fearless_simd]
+opt-level = "s"
+[profile.wasm-release.package.vello_cpu]
+opt-level = "s"
+[profile.wasm-release.package.vello_common]
+opt-level = "s"
+[profile.wasm-release.package.craft-image-codecs]
+opt-level = "s"
+[profile.wasm-release.package.texturecraft-core]
 opt-level = "s"
 
 [profile.wasm-release.package.texturecraft-texel]

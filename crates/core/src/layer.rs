@@ -462,6 +462,8 @@ pub enum ProceduralKind {
     SoftClouds,
     /// Dark cloud with bright flecks
     DarkClouds,
+    /// Crumpled foil: flat facets between soft dark folds
+    CrumpledFoil,
     /// Gradient (Perlin-style) noise.
     Perlin,
     /// Fine high-frequency noise.
@@ -549,10 +551,11 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 45] = [
+    pub const ALL: [ProceduralKind; 46] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
+        ProceduralKind::CrumpledFoil,
         ProceduralKind::Perlin,
         ProceduralKind::Noise,
         ProceduralKind::Cells,
@@ -602,6 +605,7 @@ impl ProceduralKind {
             ProceduralKind::Clouds => "Clouds",
             ProceduralKind::SoftClouds => "Soft clouds",
             ProceduralKind::DarkClouds => "Dark clouds",
+            ProceduralKind::CrumpledFoil => "Crumpled foil",
             ProceduralKind::Perlin => "Perlin noise",
             ProceduralKind::Noise => "Fine noise",
             ProceduralKind::Cells => "Cells",

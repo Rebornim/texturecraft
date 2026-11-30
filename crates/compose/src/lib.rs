@@ -14,6 +14,7 @@ mod brushed;
 mod channel_store;
 mod cloud_octaves;
 mod clouds;
+mod crumpled_foil;
 mod curvature_size_level;
 pub mod curvature_sizes;
 pub mod display;

@@ -809,7 +809,7 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 ## Pattern looks
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
-Hammered and Brushed. A look repeats seamlessly across the UV tile, so its `scale` is a whole number of repeats in
+Hammered, Brushed and Crumpled foil. A look repeats seamlessly across the UV tile, so its `scale` is a whole number of repeats in
 its kind's range (other values are rounded and clamped), and it adds its kind's controls:
 
 | Kind | `scale` (default) | `look` controls (default) |
@@ -817,6 +817,7 @@ its kind's range (other values are rounded and clamped), and it adds its kind's 
 | Clouds, Soft clouds, Dark clouds | 1..8 (1) | `disorder` 0..1 (0) |
 | Fine noise | 1..32 (16), one blot cell per repeat | `disorder` 0..1 (0) |
 | Hammered | 1..32 (2), 48 dents across per repeat | `depth` 0..1 (0.5): dents go from 1 down to 1 − depth |
+| Crumpled foil | 1..16 (1), 6 facets across per repeat | none beyond the shared controls |
 | Brushed | 1..16 (1) | `streaks` 1..512 (4) tone changes along a row, `rows` 1..512 (256), `smoothness` 0..1 (1), `easing` 0..1 (0.5), `vertical` (false) |
 
 Picking such a kind with `layer.fill.set`, `effect.set` or `effect.add.fill` (`procedural`) gives it

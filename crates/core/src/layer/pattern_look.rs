@@ -25,6 +25,8 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_depth")]
         depth: f32,
     },
+    /// Crumpled foil: no controls beyond the shared ones
+    CrumpledFoil,
     /// Brushed: rows of random tone streaked along their length
     Brushed {
         /// Tone changes along each row per repeat
@@ -63,6 +65,9 @@ impl PatternLook {
     const HAMMERED_SCALES: RangeInclusive<u32> = 1..=32;
     const HAMMERED_SCALE: u32 = 2;
 
+    /// The scales of Crumpled foil: whole repeats of its facets
+    const CRUMPLED_FOIL_SCALES: RangeInclusive<u32> = 1..=16;
+
     fn default_depth() -> f32 {
         0.5
     }
@@ -89,6 +94,7 @@ impl PatternLook {
             ProceduralKind::Clouds | ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => Some(PatternLook::Clouds { disorder: 0.0 }),
             ProceduralKind::Noise => Some(PatternLook::Noise { disorder: 0.0 }),
             ProceduralKind::Hammered => Some(PatternLook::Hammered { depth: PatternLook::default_depth() }),
+            ProceduralKind::CrumpledFoil => Some(PatternLook::CrumpledFoil),
             ProceduralKind::Brushed => Some(PatternLook::Brushed {
                 streaks: PatternLook::default_streaks(),
                 rows: PatternLook::default_rows(),
@@ -102,7 +108,7 @@ impl PatternLook {
 
     /// Whether `kind` only exists with a look: kinds added with their look have no earlier drawing to keep
     pub fn required_by(kind: ProceduralKind) -> bool {
-        matches!(kind, ProceduralKind::SoftClouds | ProceduralKind::DarkClouds)
+        matches!(kind, ProceduralKind::SoftClouds | ProceduralKind::DarkClouds | ProceduralKind::CrumpledFoil)
     }
 
     /// The whole-number scales a pattern of `kind` takes with its look, None when the kind has no look
@@ -112,6 +118,7 @@ impl PatternLook {
             PatternLook::Noise { .. } => PatternLook::NOISE_SCALES,
             PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALES,
             PatternLook::Brushed { .. } => PatternLook::BRUSHED_SCALES,
+            PatternLook::CrumpledFoil => PatternLook::CRUMPLED_FOIL_SCALES,
         })
     }
 
@@ -122,6 +129,7 @@ impl PatternLook {
             PatternLook::Noise { .. } => PatternLook::NOISE_SCALE,
             PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALE,
             PatternLook::Brushed { .. } => *PatternLook::BRUSHED_SCALES.start(),
+            PatternLook::CrumpledFoil => *PatternLook::CRUMPLED_FOIL_SCALES.start(),
         })
     }
 
@@ -138,6 +146,7 @@ impl PatternLook {
             PatternLook::Clouds { disorder } => PatternLook::Clouds { disorder: unit(disorder) },
             PatternLook::Noise { disorder } => PatternLook::Noise { disorder: unit(disorder) },
             PatternLook::Hammered { depth } => PatternLook::Hammered { depth: unit(depth) },
+            PatternLook::CrumpledFoil => PatternLook::CrumpledFoil,
             PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
                 PatternLook::Brushed { streaks: count(streaks), rows: count(rows), smoothness: unit(smoothness), easing: unit(easing), vertical }
             }

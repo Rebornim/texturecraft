@@ -21,8 +21,8 @@ use crate::widgets::{combo, section, slider_edit};
 const SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.1..=100.0;
 const CONTRAST_RANGE: std::ops::RangeInclusive<f32> = 0.0..=8.0;
 
-/// Disorder's range: none to the most a look pushes its points
-const DISORDER_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1.0;
+/// The range of a look's 0..1 controls (Disorder: none to the most a look pushes its points)
+const UNIT_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1.0;
 
 /// The whole-number scales `pattern` takes when it has a look, as a slider range; None for a pattern without one
 pub(crate) fn look_scale_range(pattern: &Procedural) -> Option<std::ops::RangeInclusive<f32>> {
@@ -35,17 +35,49 @@ pub(crate) fn repick_upgrades(source: &Source, kind: ProceduralKind) -> bool {
     matches!(source, Source::Procedural { pattern, .. } if pattern.kind == kind && pattern.active_look().is_none() && PatternLook::default_for(kind).is_some())
 }
 
-/// `edited`'s look rows (Disorder) through `slider`; returns the look edit as `look` takes it, and whether it continues a drag
-pub(crate) fn look_rows(
-    edited: &mut Procedural,
-    mut slider: impl FnMut(&str, &mut f32, std::ops::RangeInclusive<f32>) -> Option<bool>,
-) -> Option<(Value, bool)> {
+/// One row of a look's controls, as [`look_rows`] asks its caller to draw it
+pub(crate) enum LookRow<'a> {
+    /// A slider with this many decimals
+    Slider {
+        label: &'a str,
+        value: &'a mut f32,
+        range: std::ops::RangeInclusive<f32>,
+        decimals: usize,
+    },
+    Toggle {
+        label: &'a str,
+        on: &'a mut bool,
+    },
+}
+
+/// `edited`'s look rows through `row`, which draws one and returns whether it changed (and whether the change continues a drag); returns the look edit as `look` takes it, and whether it continues a drag
+pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>) -> Option<bool>) -> Option<(Value, bool)> {
     let mut look = edited.active_look()?;
     let edit = match &mut look {
-        PatternLook::Clouds { disorder } => slider(tr("Disorder"), disorder, DISORDER_RANGE).map(|merge| (json!({"disorder": *disorder}), merge)),
+        PatternLook::Clouds { disorder } | PatternLook::Noise { disorder } => {
+            row(LookRow::Slider { label: tr("Disorder"), value: disorder, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"disorder": *disorder}), merge))
+        }
+        PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
+            let streaks_edit = count_row(&mut row, tr("Streaks"), streaks).map(|merge| (json!({"streaks": *streaks}), merge));
+            let rows_edit = count_row(&mut row, tr("Rows"), rows).map(|merge| (json!({"rows": *rows}), merge));
+            let mut unit = |label, value: &mut f32| row(LookRow::Slider { label, value, range: UNIT_RANGE, decimals: 2 });
+            let smoothness_edit = unit(tr("Smoothness"), smoothness).map(|merge| (json!({"smoothness": *smoothness}), merge));
+            let easing_edit = unit(tr("Easing"), easing).map(|merge| (json!({"easing": *easing}), merge));
+            let vertical_edit = row(LookRow::Toggle { label: tr("Vertical"), on: vertical }).map(|merge| (json!({"vertical": *vertical}), merge));
+            streaks_edit.or(rows_edit).or(smoothness_edit).or(easing_edit).or(vertical_edit)
+        }
     };
     edited.look = Some(look);
     edit
+}
+
+/// A whole-number slider for one of Brushed's counts through `row`
+fn count_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, label: &str, count: &mut u32) -> Option<bool> {
+    let range = *PatternLook::BRUSHED_COUNTS.start() as f32..=*PatternLook::BRUSHED_COUNTS.end() as f32;
+    let mut value = *count as f32;
+    let merge = row(LookRow::Slider { label, value: &mut value, range, decimals: 0 })?;
+    *count = value.round() as u32;
+    Some(merge)
 }
 
 /// The settings of `pattern`: its attributes, resolution, parameters and, for the Tile Generator, its image inputs
@@ -197,7 +229,11 @@ fn pattern_parameters(app: &mut TextureCraftApp, ui: &mut Ui, target: &PatternTa
         send(app, target, &edited, json!({"merge": merge}));
     }
 
-    if let Some((look, merge)) = look_rows(&mut edited, |label, value, range| slider_edit(ui, label, value, range, 2)) {
+    let look_edit = look_rows(&mut edited, |row| match row {
+        LookRow::Slider { label, value, range, decimals } => slider_edit(ui, label, value, range, decimals),
+        LookRow::Toggle { label, on } => ui.checkbox(on, label).changed().then_some(false),
+    });
+    if let Some((look, merge)) = look_edit {
         send(app, target, pattern, json!({"look": look, "merge": merge}));
     }
 }

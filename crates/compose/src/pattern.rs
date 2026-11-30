@@ -1203,6 +1203,21 @@ mod tests {
         ProceduralKind::ALL.into_iter().filter(|kind| PatternLook::default_for(*kind).is_some()).map(Procedural::with_look).collect()
     }
 
+    /// `look` with each of its controls moved off its default in turn, named
+    fn look_edits(look: PatternLook) -> Vec<(&'static str, PatternLook)> {
+        match look {
+            PatternLook::Clouds { .. } => vec![("disorder", PatternLook::Clouds { disorder: 1.0 })],
+            PatternLook::Noise { .. } => vec![("disorder", PatternLook::Noise { disorder: 1.0 })],
+            PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => vec![
+                ("streaks", PatternLook::Brushed { streaks: streaks + 5, rows, smoothness, easing, vertical }),
+                ("rows", PatternLook::Brushed { streaks, rows: rows / 4, smoothness, easing, vertical }),
+                ("smoothness", PatternLook::Brushed { streaks, rows, smoothness: 0.0, easing, vertical }),
+                ("easing", PatternLook::Brushed { streaks, rows, smoothness, easing: 1.0, vertical }),
+                ("vertical", PatternLook::Brushed { streaks, rows, smoothness, easing, vertical: !vertical }),
+            ],
+        }
+    }
+
     /// `pattern` through `projection` at each of `size`² UV points over one tile
     fn tile_values(pattern: &Procedural, projection: &Projection, size: usize) -> Vec<f32> {
         (0..size * size)
@@ -1242,8 +1257,10 @@ mod tests {
     fn looks_meet_themselves_at_every_tile_edge() {
         let projection = Projection::Uv { scale: [1.0, 1.0], rotation: 0.0, offset: [0.0, 0.0] };
         for pattern in look_patterns() {
-            for (scale, disorder) in [(1.0, 0.0), (3.0, 0.7), (7.0, 1.0)] {
-                let pattern = Procedural { scale, look: Some(PatternLook::Clouds { disorder }), ..pattern.clone() };
+            let default = pattern.look.expect("a look pattern");
+            let edited = look_edits(default).last().map_or(default, |(_, look)| *look);
+            for (scale, look) in [(1.0, default), (3.0, edited), (7.0, edited)] {
+                let pattern = Procedural { scale, look: Some(look), ..pattern.clone() };
                 for pixels in [None, Some(64)] {
                     let context = PatternContext { pixels, ..PatternContext::default() };
                     for index in 0..200 {
@@ -1292,6 +1309,45 @@ mod tests {
     }
 
     #[test]
+    fn fine_noise_is_soft_dark_blots_one_cell_per_repeat() {
+        const SIZE: usize = 256;
+        let pattern = Procedural::with_look(ProceduralKind::Noise);
+        let (mean, spread, _) = tone_and_grain(&tile_values(&pattern, &Projection::default(), SIZE), SIZE);
+
+        // The tone the look was fitted to: a dark ground with brighter blots
+        assert!((mean - 0.318).abs() < 0.03 && (spread - 0.123).abs() < 0.03, "mean {mean}, spread {spread}");
+
+        // One blot cell per repeat: twice the scale is twice as fine
+        let grain = |scale: f32| tone_and_grain(&tile_values(&Procedural { scale, ..pattern.clone() }, &Projection::default(), SIZE), SIZE).2;
+        let ratio = grain(16.0) / grain(8.0);
+        assert!((1.6..2.4).contains(&ratio), "grain ratio {ratio}");
+    }
+
+    #[test]
+    fn brushed_rows_step_between_their_tones() {
+        const SIZE: usize = 256;
+        let pattern = Procedural::with_look(ProceduralKind::Brushed);
+        let values = tile_values(&pattern, &Projection::default(), SIZE);
+        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+        assert!((mean - 0.49).abs() < 0.05 && (0.2..0.29).contains(&spread), "mean {mean}, spread {spread}");
+
+        // Smoothness 0 holds each tone for its whole step: a row of four steps has at most five runs (one is cut at the edge)
+        let PatternLook::Brushed { rows, easing, vertical, .. } = pattern.look.expect("Brushed has a look") else { unreachable!() };
+        let stepped = Procedural { look: Some(PatternLook::Brushed { streaks: 4, rows, smoothness: 0.0, easing, vertical }), ..pattern.clone() };
+        let stepped = tile_values(&stepped, &Projection::default(), SIZE);
+        for row in stepped.chunks(SIZE).step_by(17) {
+            let mut tones: Vec<u32> = row.iter().map(|value| value.to_bits()).collect();
+            tones.dedup();
+            assert!(tones.len() <= 5, "{} runs", tones.len());
+        }
+
+        // Rows run across: along a row it changes slowly, across rows quickly
+        let along: f32 = values.chunks(SIZE).flat_map(|row| row.windows(2).map(|pair| (pair[1] - pair[0]).abs())).sum();
+        let across: f32 = values.chunks(SIZE).zip(values.chunks(SIZE).skip(1)).flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| (a - b).abs())).sum();
+        assert!(across > along * 4.0, "across {across}, along {along}");
+    }
+
+    #[test]
     fn every_look_control_changes_the_pattern() {
         let projection = Projection::default();
         for pattern in look_patterns() {
@@ -1299,12 +1355,9 @@ mod tests {
 
             assert_eq!(pattern.look, PatternLook::default_for(pattern.kind), "{:?} starts at its kind's look", pattern.kind);
             assert_ne!(tile_values(&Procedural { scale: 2.0, ..pattern.clone() }, &projection, 32), defaults, "{:?} scale", pattern.kind);
-            assert_ne!(
-                tile_values(&Procedural { look: Some(PatternLook::Clouds { disorder: 1.0 }), ..pattern.clone() }, &projection, 32),
-                defaults,
-                "{:?} disorder",
-                pattern.kind
-            );
+            for (control, look) in look_edits(pattern.look.expect("a look pattern")) {
+                assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, 32), defaults, "{:?} {control}", pattern.kind);
+            }
             assert_ne!(tile_values(&Procedural { seed: 2, ..pattern.clone() }, &projection, 32), defaults, "{:?} seed", pattern.kind);
         }
     }

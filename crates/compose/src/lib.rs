@@ -10,6 +10,7 @@
 pub mod axis_frame;
 mod baked_maps;
 pub mod below;
+mod brushed;
 mod channel_store;
 mod cloud_octaves;
 mod clouds;
@@ -30,6 +31,7 @@ pub mod fill_copies;
 pub mod fill_copy;
 mod fill_depth;
 mod fill_place;
+mod fine_noise;
 mod flatten_folder_error;
 pub mod frame_placement;
 mod fur_lock;

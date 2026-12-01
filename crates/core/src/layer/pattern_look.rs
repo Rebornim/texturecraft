@@ -43,6 +43,33 @@ pub enum PatternLook {
     },
     /// Cell patches: a flat random tone per cell; no controls beyond the shared ones
     CellPatches,
+    /// Fabric weave: blocks of rounded threads
+    Weave {
+        /// Turns the weave 45° (and makes it √2 larger, so it still repeats whole)
+        #[serde(default)]
+        diagonal: bool,
+    },
+    /// Twill weave: columns of slanted stitches
+    Twill {
+        /// Turns the weave 45° (and makes it √2 larger, so it still repeats whole)
+        #[serde(default = "PatternLook::default_twill_diagonal")]
+        diagonal: bool,
+        /// How far waves push the stitches around, 0 (none) to 1 (about three stitches)
+        #[serde(default)]
+        disorder: f32,
+    },
+    /// Strip weave: flat strips over and under each other
+    StripWeave {
+        /// Turns the weave 45° (and makes it √2 larger, so it still repeats whole)
+        #[serde(default)]
+        diagonal: bool,
+    },
+    /// Basket weave: wide strips that sink where they pass under
+    BasketWeave {
+        /// Turns the weave 45° (and makes it √2 larger, so it still repeats whole)
+        #[serde(default)]
+        diagonal: bool,
+    },
     /// Brushed: rows of random tone streaked along their length
     Brushed {
         /// Tone changes along each row per repeat
@@ -88,6 +115,9 @@ impl PatternLook {
     /// The range of Cell outlines' width
     pub const OUTLINE_WIDTHS: RangeInclusive<f32> = 0.0..=4.0;
 
+    /// The scales of the weaves: whole repeats
+    const WEAVE_SCALES: RangeInclusive<u32> = 1..=16;
+
     /// The scales of Crumpled foil: whole repeats of its facets
     const CRUMPLED_FOIL_SCALES: RangeInclusive<u32> = 1..=16;
 
@@ -101,6 +131,10 @@ impl PatternLook {
 
     fn default_line_darkness() -> f32 {
         0.5
+    }
+
+    fn default_twill_diagonal() -> bool {
+        true
     }
 
     fn default_streaks() -> u32 {
@@ -126,6 +160,10 @@ impl PatternLook {
             ProceduralKind::Noise => Some(PatternLook::Noise { disorder: 0.0 }),
             ProceduralKind::Hammered => Some(PatternLook::Hammered { depth: PatternLook::default_depth() }),
             ProceduralKind::CrumpledFoil => Some(PatternLook::CrumpledFoil),
+            ProceduralKind::Weave => Some(PatternLook::Weave { diagonal: false }),
+            ProceduralKind::Twill => Some(PatternLook::Twill { diagonal: PatternLook::default_twill_diagonal(), disorder: 0.0 }),
+            ProceduralKind::StripWeave => Some(PatternLook::StripWeave { diagonal: false }),
+            ProceduralKind::BasketWeave => Some(PatternLook::BasketWeave { diagonal: false }),
             ProceduralKind::Cells => Some(PatternLook::Cells),
             ProceduralKind::CellOutlines => Some(PatternLook::CellOutlines { width: PatternLook::default_outline_width() }),
             ProceduralKind::FaintCells => Some(PatternLook::FaintCells { darkness: PatternLook::default_line_darkness() }),
@@ -162,6 +200,9 @@ impl PatternLook {
             PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALES,
             PatternLook::Brushed { .. } => PatternLook::BRUSHED_SCALES,
             PatternLook::CrumpledFoil => PatternLook::CRUMPLED_FOIL_SCALES,
+            PatternLook::Weave { .. } | PatternLook::Twill { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. } => {
+                PatternLook::WEAVE_SCALES
+            }
             PatternLook::Cells | PatternLook::CellOutlines { .. } | PatternLook::FaintCells { .. } | PatternLook::CellPatches => PatternLook::CELLS_SCALES,
         })
     }
@@ -174,6 +215,9 @@ impl PatternLook {
             PatternLook::Hammered { .. } => PatternLook::HAMMERED_SCALE,
             PatternLook::Brushed { .. } => *PatternLook::BRUSHED_SCALES.start(),
             PatternLook::CrumpledFoil => *PatternLook::CRUMPLED_FOIL_SCALES.start(),
+            PatternLook::Weave { .. } | PatternLook::Twill { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. } => {
+                *PatternLook::WEAVE_SCALES.start()
+            }
             PatternLook::Cells | PatternLook::CellOutlines { .. } | PatternLook::FaintCells { .. } | PatternLook::CellPatches => PatternLook::CELLS_SCALE,
         })
     }
@@ -192,6 +236,10 @@ impl PatternLook {
             PatternLook::Noise { disorder } => PatternLook::Noise { disorder: unit(disorder) },
             PatternLook::Hammered { depth } => PatternLook::Hammered { depth: unit(depth) },
             PatternLook::CrumpledFoil => PatternLook::CrumpledFoil,
+            PatternLook::Weave { diagonal } => PatternLook::Weave { diagonal },
+            PatternLook::Twill { diagonal, disorder } => PatternLook::Twill { diagonal, disorder: unit(disorder) },
+            PatternLook::StripWeave { diagonal } => PatternLook::StripWeave { diagonal },
+            PatternLook::BasketWeave { diagonal } => PatternLook::BasketWeave { diagonal },
             PatternLook::Cells => PatternLook::Cells,
             PatternLook::CellOutlines { width } => PatternLook::CellOutlines {
                 width: if width.is_finite() { width.clamp(*PatternLook::OUTLINE_WIDTHS.start(), *PatternLook::OUTLINE_WIDTHS.end()) } else { 0.0 },

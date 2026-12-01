@@ -6,6 +6,7 @@ use texturecraft_texel::noise;
 
 use crate::brushed::Brushed;
 use crate::cells::CellsLook;
+use crate::weaves::Weave;
 use crate::{clouds, crumpled_foil, fine_noise, hammered};
 
 /// The farthest point (in repeats) a look is drawn at; beyond it a float holds no fraction of a cell, and the densest lattice stays inside `i32`
@@ -31,6 +32,10 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::CellOutlines { width } => CellsLook::Outlines { width }.value(point, seed, period),
         PatternLook::FaintCells { darkness } => CellsLook::Faint { darkness }.value(point, seed, period),
         PatternLook::CellPatches => CellsLook::Patches.value(point, seed, period),
+        PatternLook::Weave { diagonal } => Weave::Fabric.value(point, diagonal, seed, period),
+        PatternLook::Twill { diagonal, disorder } => Weave::Twill { disorder }.value(point, diagonal, seed, period),
+        PatternLook::StripWeave { diagonal } => Weave::Strips.value(point, diagonal, seed, period),
+        PatternLook::BasketWeave { diagonal } => Weave::Basket.value(point, diagonal, seed, period),
         PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
             Brushed { streaks, rows, smoothness, easing, vertical }.value(point, seed, period)
         }

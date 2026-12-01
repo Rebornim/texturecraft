@@ -39,7 +39,7 @@ impl Brushed {
         let eased = blend + (curve - blend) * self.easing;
 
         let tone = |offset: i32| noise::cell_hash(wrap((step as i32).wrapping_add(offset), streak_period), row, 0, seed);
-        let first = tone(0);
-        first + (tone(1) - first) * eased
+        // Exactly each tone at the ends of a blend, so a hard step holds one tone right up to the next
+        tone(0) * (1.0 - eased) + tone(1) * eased
     }
 }

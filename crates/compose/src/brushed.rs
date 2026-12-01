@@ -33,11 +33,13 @@ impl Brushed {
         } else {
             1.0
         };
+
         // Easing 1 is the quintic curve, flat at both ends, the closest to the target's eased blend
         let curve = blend * blend * blend * (blend * (blend * 6.0 - 15.0) + 10.0);
         let eased = blend + (curve - blend) * self.easing;
 
         let tone = |offset: i32| noise::cell_hash(wrap((step as i32).wrapping_add(offset), streak_period), row, 0, seed);
+
         // Exactly each tone at the ends of a blend, so a hard step holds one tone right up to the next
         tone(0) * (1.0 - eased) + tone(1) * eased
     }

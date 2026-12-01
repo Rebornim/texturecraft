@@ -816,25 +816,28 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 ## Pattern looks
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
-Hammered, Brushed, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches, Fabric weave, Twill weave, Strip weave and Basket weave. A look repeats seamlessly across the UV tile, so its `scale` is a whole number of repeats in
-its kind's range (other values are rounded and clamped), and it adds its kind's controls:
+Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches, Fabric weave,
+Twill weave, Strip weave and Basket weave. A look repeats seamlessly across the UV tile, so its `scale`
+is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
+its kind's controls:
 
 | Kind | `scale` (default) | `look` controls (default) |
 |---|---|---|
 | Clouds, Soft clouds, Dark clouds | 1..8 (1) | `disorder` 0..1 (0) |
 | Fine noise | 1..32 (16), one blot cell per repeat | `disorder` 0..1 (0) |
 | Hammered | 1..32 (2), 48 dents across per repeat | `depth` 0..1 (0.5): dents go from 1 down to 1 − depth |
-| Crumpled foil | 1..16 (1), 6 facets across per repeat | none beyond the shared controls |
+| Crumpled foil | 1..16 (1), 4 folds across per repeat, with finer folds of 7 and 15 | none beyond the shared controls |
 | Cells, Cell patches | 1..256 (32), one cell per repeat | none beyond the shared controls |
 | Cell outlines | 1..256 (32) | `width` 0..4 (2): outlines from a hairline to wide |
 | Faint cells | 1..256 (32) | `darkness` 0..1 (0.5): lines from light grey to black |
 | Fabric weave, Strip weave, Basket weave | 1..16 (1) | `diagonal` (false): turns the weave 45°, √2 larger so it still repeats whole |
 | Twill weave | 1..16 (1) | `diagonal` (true), `disorder` 0..1 (0): waves push the stitches up to about three stitches |
-| Brushed | 1..16 (1) | `streaks` 1..512 (4) tone changes along a row, `rows` 1..512 (256), `smoothness` 0..1 (1), `easing` 0..1 (0.5), `vertical` (false) |
+| Brushed lines | 1..16 (1) | `streaks` 1..512 (4) tone changes along a row, `rows` 1..512 (256), `smoothness` 0..1 (1), `easing` 0..1 (0.5), `vertical` (false) |
 
 Picking such a kind with `layer.fill.set`, `effect.set` or `effect.add.fill` (`procedural`) gives it
 its look; `look: {disorder: 0.4}` edits the controls (alone, it edits the current pattern);
-`project.inspect` reports them as `look`. Patterns saved before their kind had a look keep drawing as
+`project.inspect` reports them as `look` (`{}` for a look with no controls, which takes only an empty
+`look`). Patterns saved before their kind had a look keep drawing as
 they did: `look` on one is an error, and `lookDefaults: true` switches it to its kind's look at its
 default scale (a `scale` in the same command then applies). Built-in smart masks, materials and filters
 keep the earlier drawing. Tri-planar, planar, spherical and cylindrical projections draw a look

@@ -77,6 +77,33 @@ fn look_alone_edits_a_layer_fill_and_a_mask_fill_in_range() {
 }
 
 #[test]
+fn a_look_without_controls_reports_none_and_takes_no_edits() {
+    let mut session = session();
+    let layer = pattern_fill(&mut session, "Cells");
+
+    let report = execute(&mut session, "project.inspect", &Value::Null).unwrap().to_string();
+    assert!(report.contains("\"look\":{}"), "project.inspect shows a look with no controls: {report}");
+    execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": {}})).unwrap();
+    assert_eq!(roughness_pattern(&session, layer).look, Some(PatternLook::Cells));
+    let refused = execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": {"disorder": 0.5}}));
+    assert!(refused.unwrap_err().to_string().contains("unknown look control `disorder`"));
+}
+
+#[test]
+fn look_edits_whole_number_and_toggle_controls() {
+    let mut session = session();
+    let layer = pattern_fill(&mut session, "Brushed lines");
+
+    let look = json!({"streaks": 12, "rows": 9999, "smoothness": 0.25, "vertical": true});
+    execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": look})).unwrap();
+    let Some(PatternLook::Brushed { streaks, rows, smoothness, easing, vertical }) = roughness_pattern(&session, layer).look else { panic!("a Brushed look") };
+
+    assert_eq!((streaks, rows, smoothness, vertical), (12, 512, 0.25, true), "rows past the range are clamped");
+    let Some(PatternLook::Brushed { easing: default_easing, .. }) = PatternLook::default_for(ProceduralKind::Brushed) else { panic!("Brushed has a look") };
+    assert_eq!(easing, default_easing, "a control not given stays");
+}
+
+#[test]
 fn a_pattern_saved_before_its_look_refuses_look_until_look_defaults() {
     let mut session = session();
     let layer = earlier_clouds_fill(&mut session);

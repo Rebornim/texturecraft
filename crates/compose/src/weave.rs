@@ -4,6 +4,7 @@ use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
 use crate::organic::smoothstep;
+
 /// Which woven look to draw
 pub(crate) enum Weave {
     /// Blocks of rounded threads, alternately down and across
@@ -153,7 +154,7 @@ fn twill(point: Vec2) -> f32 {
     for column in [nearest - 1.0, nearest, nearest + 1.0] {
         let across = sheared - (TWILL_COLUMN_OFFSET + 0.5 * column);
         let down = cell.y - (TWILL_STITCH_START + column);
-        let down = down - 2.0 * (down / 2.0).floor();
+        let down = down.rem_euclid(2.0);
         value = value.max(twill_stitch(across, down)).max(twill_stitch(across, down + 2.0));
     }
 
@@ -165,16 +166,16 @@ fn twill(point: Vec2) -> f32 {
 
 /// One twill stitch `across` cells from its column's middle and `down` cells from its top
 fn twill_stitch(across: f32, down: f32) -> f32 {
-    let s = down / TWILL_STITCH_LENGTH;
-    let from_spine = across - TWILL_SPINE_TILT * (s - 0.5) - TWILL_SPINE_BEND * (s - 0.5) * (s - 0.5);
+    let along_stitch = down / TWILL_STITCH_LENGTH;
+    let from_spine = across - TWILL_SPINE_TILT * (along_stitch - 0.5) - TWILL_SPINE_BEND * (along_stitch - 0.5) * (along_stitch - 0.5);
     let width = TWILL_TUBE_WIDTH[usize::from(from_spine >= 0.0)];
-    let tube_tone = TWILL_TUBE_TONE[0] + (TWILL_TUBE_TONE[1] - TWILL_TUBE_TONE[0]) * s.clamp(0.0, 1.0);
+    let tube_tone = TWILL_TUBE_TONE[0] + (TWILL_TUBE_TONE[1] - TWILL_TUBE_TONE[0]) * along_stitch.clamp(0.0, 1.0);
     let tube = (-0.5 * (from_spine / width).powi(2)).exp()
         * tube_tone
         * smoothstep(0.0, TWILL_TUBE_RISE, down)
         * (1.0 - smoothstep(TWILL_STITCH_LENGTH - TWILL_TUBE_FALL, TWILL_STITCH_LENGTH, down));
 
-    let leaning = from_spine - TWILL_BODY_LEAN * (s - 0.5);
+    let leaning = from_spine - TWILL_BODY_LEAN * (along_stitch - 0.5);
     let body_share = ((down - TWILL_BODY_START) / (TWILL_BODY_END - TWILL_BODY_START)).clamp(0.0, 1.0);
     let [left, right] = TWILL_BODY_EDGES;
     let body = (TWILL_BODY_TONE[0] + (TWILL_BODY_TONE[1] - TWILL_BODY_TONE[0]) * body_share)

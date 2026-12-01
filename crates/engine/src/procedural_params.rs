@@ -77,6 +77,7 @@ fn look_from(command: &str, params: &Value, pattern: &mut Procedural) -> Result<
     let Some(current) = pattern.active_look() else {
         return Err(bad(command, "the pattern was made before it had a look: send `lookDefaults: true` to switch it to its look, then `look`"));
     };
+
     pattern.look = Some(edited_look(command, edits, &current)?);
     Ok(())
 }
@@ -86,7 +87,15 @@ fn edited_look(command: &str, edits: &Value, current: &PatternLook) -> Result<Pa
     let edits = edits.as_object().ok_or_else(|| bad(command, "`look` must be an object"))?;
     let mut saved = serde_json::to_value(current).map_err(|error| bad(command, error.to_string()))?;
 
-    // A look saves as `{"<family>": {controls}}`
+    // A look with no controls saves as its family's name alone, and takes no edits
+    if saved.is_string() {
+        return match edits.keys().next() {
+            Some(key) => Err(bad(command, format!("unknown look control `{key}`"))),
+            None => Ok(*current),
+        };
+    }
+
+    // A look with controls saves as `{"<family>": {controls}}`
     let controls = saved.as_object_mut().and_then(|families| families.values_mut().next()).and_then(Value::as_object_mut);
     let controls = controls.ok_or_else(|| bad(command, "the look's controls are not an object"))?;
     for (key, value) in edits {
@@ -103,7 +112,9 @@ fn edited_look(command: &str, edits: &Value, current: &PatternLook) -> Result<Pa
 
 /// A look's controls as `project.inspect` reports them: camelCase keys, as `look` takes them
 pub(crate) fn look_report(look: &PatternLook) -> Value {
-    let Ok(Value::Object(families)) = serde_json::to_value(look) else { return Value::Null };
+    // A look with no controls saves as its family's name alone
+    let Ok(Value::Object(families)) = serde_json::to_value(look) else { return Value::Object(Map::new()) };
+
     let Some(Value::Object(controls)) = families.into_iter().next().map(|(_, controls)| controls) else { return Value::Null };
     Value::Object(controls.into_iter().map(|(key, value)| (camel_case(&key), value)).collect::<Map<String, Value>>())
 }

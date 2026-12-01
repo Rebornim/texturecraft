@@ -70,6 +70,7 @@ pub(crate) fn value(point: Vec2, seed: u32, period: Option<u32>) -> f32 {
                 _ => SOFT_HEIGHT * (1.0 - (-(fold.crease / SOFT_WIDTH).powi(2)).exp()),
             };
     }
+
     let height = (height * (1.0 - SHADE + 2.0 * SHADE * wave(point, SHADE_CELLS, seed ^ SHADE_SALT, period))).max(0.0);
     (TONE_SCALE * height.powf(TONE_CURVE)).min(1.0)
 }

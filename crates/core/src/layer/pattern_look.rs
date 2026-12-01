@@ -191,6 +191,7 @@ impl PatternLook {
                 | ProceduralKind::CellOutlines
                 | ProceduralKind::FaintCells
                 | ProceduralKind::CellPatches
+                | ProceduralKind::StripWeave
         )
     }
 

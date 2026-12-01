@@ -39,21 +39,18 @@ const TWILL_CELLS: f32 = 16.0;
 const TWILL_COLUMN_OFFSET: f32 = 0.6135;
 const TWILL_STITCH_START: f32 = 1.1163;
 
-/// A twill stitch's length down its column (cells; it overlaps the next by a little), and its spine's tilt and bend across
-/// (cells, by s − ½ and (s − ½)², s 0 to 1 down it)
+/// A twill stitch's length down its column (cells; it overlaps the next by a little), and its spine's tilt and bend across (cells, by s − ½ and (s − ½)², s 0 to 1 down it)
 const TWILL_STITCH_LENGTH: f32 = 2.3844;
 const TWILL_SPINE_TILT: f32 = 0.0641;
 const TWILL_SPINE_BEND: f32 = -0.6906;
 
-/// Its bright tube: widths left and right of the spine (standard deviations, cells), tone from top to bottom, and how far it fades
-/// in at the top and out at the bottom (cells)
+/// Its bright tube: widths left and right of the spine (standard deviations, cells), tone from top to bottom, and how far it fades in at the top and out at the bottom (cells)
 const TWILL_TUBE_WIDTH: [f32; 2] = [0.145, 0.0837];
 const TWILL_TUBE_TONE: [f32; 2] = [1.2572, 0.5812];
 const TWILL_TUBE_RISE: f32 = 0.9834;
 const TWILL_TUBE_FALL: f32 = 0.6121;
 
-/// Its grey body beside the tube: tone from top to bottom, left and right edges from the spine with their softness, how it leans
-/// against the spine, and where it starts, rises, ends and falls down the stitch (cells)
+/// Its grey body beside the tube: tone from top to bottom, left and right edges from the spine with their softness, how it leans against the spine, and where it starts, rises, ends and falls down the stitch (cells)
 const TWILL_BODY_TONE: [f32; 2] = [0.9918, 0.3891];
 const TWILL_BODY_EDGES: [f32; 2] = [-0.3398, -0.2331];
 const TWILL_BODY_EDGE_SOFTNESS: f32 = 0.3;
@@ -145,8 +142,7 @@ fn strips(point: Vec2, width: f32, sinking: bool) -> f32 {
     }
 }
 
-/// Twill weave: columns of long slanted stitches, each a bright rounded tube beside a grey body, each column a cell along from the
-/// next, with a dark hole where four stitches meet
+/// Twill weave: columns of long slanted stitches, each a bright rounded tube beside a grey body, each column a cell along from the next, with a dark hole where four stitches meet
 fn twill(point: Vec2) -> f32 {
     let cell = point * TWILL_CELLS;
     let sheared = cell.x - 0.5 * cell.y;

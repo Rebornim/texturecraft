@@ -1,151 +1,135 @@
-//! Crumpled foil: flat facets each shaded along its own tilt, soft dark folds where they meet, a finer net of faint folds and broad light and shade
+//! Crumpled foil: soft dark creases at three sizes, each fold rising from its creases to a ridge, under broad light and shade
 
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
+use crate::organic::smoothstep;
 use crate::pattern_look::wrap;
 
-/// Facets across one repeat
-const FACETS: u32 = 6;
+/// How far (in repeats) a wave of WARP_CELLS per repeat bends the whole fold field, and how far one of FINE_WARP_CELLS bends the finer folds
+const WARP_CELLS: u32 = 3;
+const WARP: f32 = 0.08;
+const FINE_WARP_CELLS: u32 = 7;
+const FINE_WARP: f32 = 0.07;
 
-/// The finer folds: this many times as many facets, darkening their middles by this share
-const FINE_FACETS: u32 = 2;
-const FINE_DARKENING: f32 = 0.15;
+/// The three sizes of fold: cells per repeat and weight. The largest two rise straight from their creases; the finest only rounds its creases
+const FOLDS: [(u32, f32); 3] = [(4, 1.0), (7, 0.6), (15, 0.24)];
 
-/// How far a facet's tone runs across it per cell, at the steepest
-const TILT: f32 = 1.5;
+/// The largest folds drop a little more right at their creases, over this distance (cells)
+const LIP: f32 = 0.08;
+const LIP_WIDTH: f32 = 0.07;
 
-/// How far (in cells, past the nearest facet's point) a neighbour's tone carries over a fold
-const CARRY: f32 = 0.1;
+/// The finest folds' crease: its half width (cells) and how high the fold around it stands
+const SOFT_WIDTH: f32 = 0.2;
+const SOFT_HEIGHT: f32 = 0.6;
 
-/// A fold's width in cells on average; each fold is 0.5 to 1.5 times it
-const FOLD_WIDTH: f32 = 0.32;
-const FINE_FOLD_WIDTH: f32 = 0.4;
+/// How softly a fold's own height blends into its neighbour's across a crease (cells), and the lowest a fold stands (of 1)
+const BLEND: f32 = 0.05;
+const LOWEST_FOLD: f32 = 0.25;
 
-/// How much of the tone a fold takes at its middle, from the shallowest fold to the deepest
-const FOLD_DEPTH: [f32; 2] = [0.7, 1.0];
+/// The finer folds come and go with a wave of MASK_CELLS per repeat: never below MASK_FLOOR, fully there above MASK_RANGE's end
+const MASK_CELLS: u32 = 4;
+const MASK_FLOOR: f32 = 0.2;
+const MASK_RANGE: [f32; 2] = [0.35, 0.65];
 
-/// How much the broad light and shade darkens, at its darkest
-const SHADE: f32 = 0.7;
+/// Broad light and shade from a wave of SHADE_CELLS per repeat: the height times (1 − SHADE) + 2 × SHADE × wave
+const SHADE_CELLS: u32 = 2;
+const SHADE: f32 = 0.85;
 
-/// How far (in repeats) a broad wave pushes the facets, so their edges bend
-const BEND: f32 = 0.06;
+/// The tone: TONE_SCALE × height^TONE_CURVE, fitted over many seeds to a mean of 0.21 and a spread of 0.159
+const TONE_SCALE: f32 = 1.7017;
+const TONE_CURVE: f32 = 1.3462;
 
-/// The raw tone's range over many seeds, then the curve that darkens it and the curved tone's mean and standard deviation, so the tone lands where it should
-const RAW_RANGE: [f32; 2] = [-0.4, 1.2];
-const CURVE: f32 = 1.4;
-const CURVED_MEAN: f32 = 0.2778;
-const CURVED_SPREAD: f32 = 0.1467;
-
-/// The look's mean tone and standard deviation
-const MEAN: f32 = 0.21;
-const SPREAD: f32 = 0.159;
-
-/// Seeds of the separate parts, so none repeats another
-const BEND_ACROSS_SALT: u32 = 0x3C6E_F372;
-const BEND_DOWN_SALT: u32 = 0xA54F_F53A;
-const FINE_SALT: u32 = 0x510E_527F;
-const SHADE_SALT: u32 = 0x9B05_688C;
+const WARP_ACROSS_SALT: u32 = 0x3C6E_F372;
+const WARP_DOWN_SALT: u32 = 0xA54F_F53A;
+const FINE_WARP_ACROSS_SALT: u32 = 0x510E_527F;
+const FINE_WARP_DOWN_SALT: u32 = 0x9B05_688C;
+const SHADE_SALT: u32 = 0x1F83_D9AB;
+const FOLD_SALTS: [u32; 3] = [0, 0x5BE0_CD19, 0x6A09_E667];
+const MASK_SALTS: [u32; 3] = [0, 0xBB67_AE85, 0x3C6E_F373];
 
 /// Crumpled foil at `point` (in repeats), meeting itself every `period` repeats when given
 pub(crate) fn value(point: Vec2, seed: u32, period: Option<u32>) -> f32 {
-    let bend = Vec2::new(broad_wave(point, 3, seed ^ BEND_ACROSS_SALT, period), broad_wave(point, 3, seed ^ BEND_DOWN_SALT, period)) - Vec2::splat(0.5);
-    let bent = point + bend * BEND;
+    let bend =
+        |cells: u32, across: u32, down: u32| Vec2::new(wave(point, cells, seed ^ across, period), wave(point, cells, seed ^ down, period)) - Vec2::splat(0.5);
+    let bent = point + bend(WARP_CELLS, WARP_ACROSS_SALT, WARP_DOWN_SALT) * WARP;
+    let finer = bent + bend(FINE_WARP_CELLS, FINE_WARP_ACROSS_SALT, FINE_WARP_DOWN_SALT) * FINE_WARP;
 
-    let facets = Facets { count: FACETS, fold_width: FOLD_WIDTH, fold_depth: FOLD_DEPTH }.value(bent, seed, period, true);
-    let fine = Facets { count: FACETS * FINE_FACETS, fold_width: FINE_FOLD_WIDTH, fold_depth: [1.0, 1.0] }.value(bent, seed ^ FINE_SALT, period, false);
-    let shade = 1.0 - SHADE + SHADE * broad_wave(point, 2, seed ^ SHADE_SALT, period);
-    let raw = facets * (1.0 - FINE_DARKENING * (1.0 - fine)) * shade;
-
-    let curved = ((raw.clamp(RAW_RANGE[0], RAW_RANGE[1]) - RAW_RANGE[0]) / (RAW_RANGE[1] - RAW_RANGE[0])).powf(CURVE);
-    (MEAN + (curved - CURVED_MEAN) / CURVED_SPREAD * SPREAD).clamp(0.0, 1.0)
+    let mut height = 0.0;
+    for (index, (cells, weight)) in FOLDS.into_iter().enumerate() {
+        let fold = Fold::at(if index == 0 { bent } else { finer }, cells, seed ^ FOLD_SALTS[index], period);
+        let mut stands = LOWEST_FOLD + (1.0 - LOWEST_FOLD) * fold.own;
+        if index > 0 {
+            let showing = smoothstep(MASK_RANGE[0], MASK_RANGE[1], wave(point, MASK_CELLS, seed ^ MASK_SALTS[index], period));
+            stands *= MASK_FLOOR + (1.0 - MASK_FLOOR) * showing;
+        }
+        height += weight
+            * stands
+            * match index {
+                0 => fold.crease + LIP * (1.0 - (-fold.crease / LIP_WIDTH).exp()),
+                1 => fold.crease,
+                _ => SOFT_HEIGHT * (1.0 - (-(fold.crease / SOFT_WIDTH).powi(2)).exp()),
+            };
+    }
+    let height = (height * (1.0 - SHADE + 2.0 * SHADE * wave(point, SHADE_CELLS, seed ^ SHADE_SALT, period))).max(0.0);
+    (TONE_SCALE * height.powf(TONE_CURVE)).min(1.0)
 }
 
-/// A field of facets around jittered lattice points, with folds along the edges between them
-struct Facets {
-    /// Facets across one repeat
-    count: u32,
-    fold_width: f32,
-    fold_depth: [f32; 2],
+/// Gradient noise of `cells` per repeat at `point` (in repeats), about 0..1
+fn wave(point: Vec2, cells: u32, seed: u32, period: Option<u32>) -> f32 {
+    noise::tiled_gradient((point * cells as f32).to_array(), period.map(|repeats| repeats.saturating_mul(cells)), seed)
 }
 
-/// What a facet near the point being drawn gives it
-#[derive(Clone, Copy)]
-struct Near {
-    distance: f32,
-    tone: f32,
-    depth: f32,
-    width: f32,
+/// What a field of folds (one around each jittered lattice point) gives a point
+struct Fold {
+    /// How far (in cells) the point is from the nearest crease, where two folds meet
+    crease: f32,
+    /// The fold's own random height 0..1, blended softly into its neighbours' across the creases
+    own: f32,
 }
 
-impl Facets {
-    /// The facets' tone at `point` (in repeats) darkened by their folds, or only the folds' darkening (1 away from any fold) when not `shaded`
-    fn value(&self, point: Vec2, seed: u32, period: Option<u32>, shaded: bool) -> f32 {
-        let lattice_period = period.map(|repeats| repeats.saturating_mul(self.count));
-        let point = point * self.count as f32;
+impl Fold {
+    fn at(point: Vec2, cells: u32, seed: u32, period: Option<u32>) -> Fold {
+        let lattice_period = period.map(|repeats| repeats.saturating_mul(cells));
+        let point = point * cells as f32;
         let (column, row) = (point.x.floor() as i32, point.y.floor() as i32);
 
-        let mut near = [Near { distance: f32::MAX, tone: 0.0, depth: 0.0, width: 0.0 }; 9];
-        for (index, slot) in near.iter_mut().enumerate() {
-            let (lattice_column, lattice_row) = (column.wrapping_add(index as i32 % 3 - 1), row.wrapping_add(index as i32 / 3 - 1));
+        let point_at = |lattice_column: i32, lattice_row: i32| {
             let (cell_column, cell_row) = (wrap(lattice_column, lattice_period), wrap(lattice_row, lattice_period));
             let random = |salt: i32| noise::cell_hash(cell_column, cell_row, salt, seed);
-            let offset = point - Vec2::new(lattice_column as f32 + random(0), lattice_row as f32 + random(1));
-            let tilt = Vec2::new(random(3), random(4)) * (2.0 * TILT) - Vec2::splat(TILT);
-            *slot = Near { distance: offset.length(), tone: random(2) + tilt.dot(offset), depth: random(5), width: random(6) };
-        }
+            (Vec2::new(lattice_column as f32 + random(0), lattice_row as f32 + random(1)) - point, random(2))
+        };
 
-        // The two nearest facets: the fold between them is where they are equally near
-        let (mut first, mut second) = (0, 1);
-        if near[second].distance < near[first].distance {
-            std::mem::swap(&mut first, &mut second);
-        }
-        for index in 2..near.len() {
-            if near[index].distance < near[first].distance {
-                second = first;
-                first = index;
-            } else if near[index].distance < near[second].distance {
-                second = index;
+        // The nearest point lies in the 3 × 3 cells around; its creases can be with points two cells farther from it
+        let mut nearest = (column, row, Vec2::splat(f32::MAX));
+        for down in -1..=1 {
+            for across in -1..=1 {
+                let (lattice_column, lattice_row) = (column.wrapping_add(across), row.wrapping_add(down));
+                let (offset, _) = point_at(lattice_column, lattice_row);
+                if offset.length_squared() < nearest.2.length_squared() {
+                    nearest = (lattice_column, lattice_row, offset);
+                }
             }
         }
-        let (nearest, next) = (near[first], near[second]);
 
-        let width = self.fold_width * (0.5 + 0.5 * (nearest.width + next.width));
-        let across = ((next.distance - nearest.distance) / width).min(1.0);
-        let across = across * across * (3.0 - 2.0 * across);
-        let depth = self.fold_depth[0] + (self.fold_depth[1] - self.fold_depth[0]) * 0.5 * (nearest.depth + next.depth);
-        let fold = 1.0 - depth * (1.0 - across);
-        if !shaded {
-            return fold;
+        // Each crease is where a neighbour's point is as near as the nearest's: the distance to it is along the line between the two points
+        let (mut crease, mut own, mut weights) = (f32::MAX, 0.0, 0.0);
+        for down in -2..=2 {
+            for across in -2..=2 {
+                let (offset, height) = point_at(nearest.0.wrapping_add(across), nearest.1.wrapping_add(down));
+                let distance = if across == 0 && down == 0 {
+                    0.0
+                } else {
+                    let length = (offset - nearest.2).length().max(1e-6);
+                    let distance = (offset.length_squared() - nearest.2.length_squared()) / (2.0 * length);
+                    crease = crease.min(distance);
+                    distance
+                };
+                let weight = (-distance / BLEND).exp();
+                own += weight * height;
+                weights += weight;
+            }
         }
-
-        // Each facet's tone, the nearest's most, carried a little over the fold so the facets don't meet at a step
-        let (mut tone, mut weight) = (0.0, 0.0);
-        for facet in &near {
-            let carry = (-(facet.distance - nearest.distance) / CARRY).exp();
-            tone += carry * facet.tone;
-            weight += carry;
-        }
-        tone / weight * fold
+        Fold { crease, own: own / weights }
     }
-}
-
-/// A smooth random wave of `cycles` and twice as many cycles per repeat, about 0..1
-fn broad_wave(point: Vec2, cycles: u32, seed: u32, period: Option<u32>) -> f32 {
-    0.6 * smooth_values(point, cycles, seed, period) + 0.4 * smooth_values(point, cycles * 2, seed.wrapping_add(1), period)
-}
-
-/// Random values at `cycles` lattice points per repeat, blended smoothly between them
-fn smooth_values(point: Vec2, cycles: u32, seed: u32, period: Option<u32>) -> f32 {
-    let lattice_period = period.map(|repeats| repeats.saturating_mul(cycles));
-    let point = point * cycles as f32 - Vec2::splat(0.5);
-    let (column, row) = (point.x.floor() as i32, point.y.floor() as i32);
-    let ease = |share: f32| share * share * (3.0 - 2.0 * share);
-    let (across, down) = (ease(point.x - column as f32), ease(point.y - row as f32));
-    let corner = |step_across: i32, step_down: i32| {
-        noise::cell_hash(wrap(column.wrapping_add(step_across), lattice_period), wrap(row.wrapping_add(step_down), lattice_period), 0, seed)
-    };
-    let top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * across;
-    let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * across;
-    top + (bottom - top) * down
 }

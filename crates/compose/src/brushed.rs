@@ -22,8 +22,7 @@ impl Brushed {
         let streak_period = period.map(|repeats| repeats.saturating_mul(self.streaks));
         let row = wrap((point.y * self.rows as f32).floor() as i32, row_period);
 
-        // Tones sit at the middles of the steps along a row, each row's steps shifted by its own random share of a step;
-        // between two middles the row blends from one to the next
+        // Tones sit at the middles of the steps along a row, each row's steps shifted by its own random share of a step; between two middles the row blends from one to the next
         let along = point.x * self.streaks as f32 - 0.5 - noise::cell_hash(0, row, 1, seed);
         let step = along.floor();
         let between = along - step;

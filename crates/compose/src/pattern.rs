@@ -1418,8 +1418,7 @@ mod tests {
         let darkest = |values: &[f32]| values.iter().copied().fold(f32::MAX, f32::min);
         let (light, middle, black) = (values(0.0), values(0.5), values(1.0));
 
-        // Mostly white between the lines; at 0 even the darkest line stays a light grey, at ½ the darkest edges reach about
-        // half, at 1 the lines are black
+        // Mostly white between the lines; at 0 even the darkest line stays a light grey, at ½ the darkest edges reach about half, at 1 the lines are black
         let white = middle.iter().filter(|value| **value > 0.999).count() as f32 / middle.len() as f32;
         assert!(white > 0.8, "{white} white");
         let darkest = [&light, &middle, &black].map(|values| darkest(values));

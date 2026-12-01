@@ -145,3 +145,36 @@ fn built_in_smart_masks_materials_and_finishes_keep_the_earlier_drawing() {
     assert!(saved.contains("Clouds"), "the built-ins read Clouds");
     assert!(!saved.contains("\"look\""), "no built-in pattern has a look");
 }
+
+#[test]
+fn a_filter_input_picks_a_kind_with_its_look() {
+    let mut session = session();
+    execute(&mut session, "layer.add.fill", &json!({"color": [0.5, 0.5, 0.5]})).unwrap();
+    let effect = crate::filter_support::add_filter(&mut session, json!({"filter": "warp"}));
+
+    execute(&mut session, "layer.fill.set", &json!({"effect": effect.0, "input": "customNoise", "procedural": "Fine noise"})).unwrap();
+
+    let (_, warp) = session.doc.project.effect(effect).unwrap();
+    let Some(Source::Procedural { pattern, .. }) = warp.inputs.get("customNoise") else { panic!("the custom noise reads no pattern") };
+    assert_eq!(*pattern, Procedural::with_look(ProceduralKind::Noise));
+}
+
+#[test]
+fn a_mask_pattern_saved_before_its_look_switches_on_look_defaults_and_keeps_its_values() {
+    let mut session = session();
+    let effect = mask_pattern_fill(&mut session, "Perlin noise");
+    let earlier = Source::Procedural { pattern: Procedural::new(ProceduralKind::Clouds), low: [0.2; 3], high: [0.7; 3], ramp: Vec::new() };
+    let EffectKind::Fill { source, .. } = &mut session.doc.project.effect_mut(LayerId(effect)).unwrap().kind else { panic!("not a fill effect") };
+    *source = earlier;
+
+    let refused = execute(&mut session, "effect.set", &json!({"effect": effect, "look": {"disorder": 0.5}}));
+    assert!(refused.is_err_and(|error| error.to_string().contains("lookDefaults")), "the error names the way to switch");
+    assert_eq!(mask_pattern(&session, effect), Procedural::new(ProceduralKind::Clouds), "a refused edit changes nothing");
+
+    execute(&mut session, "effect.set", &json!({"effect": effect, "procedural": "Clouds", "lookDefaults": true})).unwrap();
+
+    assert_eq!(mask_pattern(&session, effect), Procedural::with_look(ProceduralKind::Clouds), "the kind's look at its own scale");
+    let (_, fill) = session.doc.project.effect(LayerId(effect)).unwrap();
+    let EffectKind::Fill { source: Source::Procedural { low, high, .. }, .. } = &fill.kind else { panic!("the mask fill reads no pattern") };
+    assert_eq!((*low, *high), ([0.2; 3], [0.7; 3]), "switching keeps the two values");
+}

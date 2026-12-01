@@ -106,6 +106,7 @@ fn edited_look(command: &str, edits: &Value, current: &PatternLook) -> Result<Pa
 
         controls.insert(field, value.clone());
     }
+
     let look: PatternLook = serde_json::from_value(saved).map_err(|error| bad(command, format!("bad look control: {error}")))?;
     Ok(look.clamped())
 }
@@ -115,7 +116,7 @@ pub(crate) fn look_report(look: &PatternLook) -> Value {
     // A look with no controls saves as its family's name alone
     let Ok(Value::Object(families)) = serde_json::to_value(look) else { return Value::Object(Map::new()) };
 
-    let Some(Value::Object(controls)) = families.into_iter().next().map(|(_, controls)| controls) else { return Value::Null };
+    let Some(Value::Object(controls)) = families.into_iter().next().map(|(_, controls)| controls) else { return Value::Object(Map::new()) };
     Value::Object(controls.into_iter().map(|(key, value)| (camel_case(&key), value)).collect::<Map<String, Value>>())
 }
 

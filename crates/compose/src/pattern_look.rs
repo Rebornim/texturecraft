@@ -9,7 +9,7 @@ use crate::cells_look::CellsLook;
 use crate::weave::Weave;
 use crate::{clouds, crumpled_foil, fine_noise, hammered};
 
-/// The farthest point (in repeats) a look is drawn at; beyond it a float holds no fraction of a cell, and the densest lattice stays inside `i32`
+/// The farthest point (in repeats) a look is drawn at: past it a float holds no fraction of a repeat, and the densest lattice still stays inside `i32`
 pub(crate) const FARTHEST: f32 = 1_048_576.0;
 
 /// How far Disorder 1 pushes a point, in repeats of the pattern

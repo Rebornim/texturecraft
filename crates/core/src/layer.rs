@@ -3081,8 +3081,20 @@ mod tests {
         assert_eq!(stray.active_look(), None, "Perlin noise has no look to draw");
         assert_eq!(stray.look_repeats(), None);
 
-        let lookless = Procedural { look: None, ..Procedural::new(ProceduralKind::SoftClouds) };
-        assert!(lookless.active_look().is_some(), "Soft clouds only exist with their look");
+        // Kinds added with their look have no earlier drawing: even a pattern saved without `look` draws it
+        let added = [
+            ProceduralKind::SoftClouds,
+            ProceduralKind::DarkClouds,
+            ProceduralKind::CrumpledFoil,
+            ProceduralKind::CellOutlines,
+            ProceduralKind::FaintCells,
+            ProceduralKind::CellPatches,
+            ProceduralKind::StripWeave,
+        ];
+        for kind in added {
+            let lookless = Procedural { look: None, ..Procedural::new(kind) };
+            assert_eq!(lookless.active_look(), PatternLook::default_for(kind), "{kind:?} only exists with its look");
+        }
         assert_eq!(Procedural::new(ProceduralKind::Clouds).active_look(), None, "built-in Clouds keep the earlier drawing");
     }
 

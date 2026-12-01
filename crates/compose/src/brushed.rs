@@ -5,6 +5,10 @@ use texturecraft_texel::noise;
 
 use crate::pattern_look::wrap;
 
+/// Salts of each step's tone and of each row's shift along its length
+const TONE_SALT: i32 = 0;
+const ROW_SHIFT_SALT: i32 = 1;
+
 /// The settings of Brushed's look (see [`texturecraft_core::PatternLook::Brushed`])
 pub(crate) struct Brushed {
     pub streaks: u32,
@@ -23,7 +27,7 @@ impl Brushed {
         let row = wrap((point.y * self.rows as f32).floor() as i32, row_period);
 
         // Tones sit at the middles of the steps along a row, each row's steps shifted by its own random share of a step; between two middles the row blends from one to the next
-        let along = point.x * self.streaks as f32 - 0.5 - noise::cell_hash(0, row, 1, seed);
+        let along = point.x * self.streaks as f32 - 0.5 - noise::cell_hash(0, row, ROW_SHIFT_SALT, seed);
         let step = along.floor();
         let between = along - step;
         let blend = if self.smoothness > 0.0 {
@@ -38,7 +42,7 @@ impl Brushed {
         let curve = blend * blend * blend * (blend * (blend * 6.0 - 15.0) + 10.0);
         let eased = blend + (curve - blend) * self.easing;
 
-        let tone = |offset: i32| noise::cell_hash(wrap((step as i32).wrapping_add(offset), streak_period), row, 0, seed);
+        let tone = |offset: i32| noise::cell_hash(wrap((step as i32).wrapping_add(offset), streak_period), row, TONE_SALT, seed);
 
         // Exactly each tone at the ends of a blend, so a hard step holds one tone right up to the next
         tone(0) * (1.0 - eased) + tone(1) * eased

@@ -1422,7 +1422,7 @@ mod tests {
         let white = middle.iter().filter(|value| **value > 0.999).count() as f32 / middle.len() as f32;
         assert!(white > 0.8, "{white} white");
         let darkest = [&light, &middle, &black].map(|values| darkest(values));
-        assert!(darkest[0] > 0.7 && (0.45..0.7).contains(&darkest[1]) && darkest[2] < 0.05, "{darkest:?}");
+        assert!(darkest[0] > 0.7 && (0.35..0.75).contains(&darkest[1]) && darkest[2] < 0.05, "{darkest:?}");
     }
 
     #[test]

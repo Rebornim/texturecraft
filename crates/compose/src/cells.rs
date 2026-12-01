@@ -20,9 +20,10 @@ const OUTLINE_SOFTNESS: f32 = 0.008;
 /// How dark a faint line is at Darkness ½, at random per edge: FAINT_LIGHTEST + FAINT_SPREAD × random^FAINT_CURVE, so most edges are light and a few dark
 const FAINT_LIGHTEST: f32 = 0.04;
 const FAINT_SPREAD: f32 = 0.46;
-const FAINT_CURVE: f32 = 1.25;
+const FAINT_CURVE: f32 = 1.5;
 
-/// How far (in cells) a faint line's edge fades either side: half an outline's, so a light line stays a crisp thread
+/// The half width (in cells) of a faint line, and how far its edge fades either side, so a light line stays a crisp thread
+const FAINT_HALF_WIDTH: f32 = 0.0132;
 const FAINT_SOFTNESS: f32 = 0.004;
 
 /// Salt of each edge's random darkness
@@ -57,7 +58,7 @@ impl CellsLook {
                 let edge = nearest.edge(point, seed, period);
                 let own = FAINT_LIGHTEST + FAINT_SPREAD * edge.random(seed).powf(FAINT_CURVE);
                 let line = if darkness < 0.5 { own * (0.5 + darkness) } else { own + (1.0 - own) * (2.0 * darkness - 1.0) };
-                1.0 - line * (1.0 - smoothstep(OUTLINE_HALF_WIDTH - FAINT_SOFTNESS, OUTLINE_HALF_WIDTH + FAINT_SOFTNESS, edge.distance))
+                1.0 - line * (1.0 - smoothstep(FAINT_HALF_WIDTH - FAINT_SOFTNESS, FAINT_HALF_WIDTH + FAINT_SOFTNESS, edge.distance))
             }
             CellsLook::Patches => noise::cell_hash(nearest.cell.0, nearest.cell.1, PATCH_TONE_SALT, seed),
         }

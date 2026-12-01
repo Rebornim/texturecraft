@@ -1416,12 +1416,14 @@ mod tests {
             tile_values(&pattern, &Projection::default(), SIZE)
         };
         let darkest = |values: &[f32]| values.iter().copied().fold(f32::MAX, f32::min);
-        let (light, black) = (values(0.0), values(1.0));
+        let (light, middle, black) = (values(0.0), values(0.5), values(1.0));
 
-        // Mostly white between the lines; at 0 even the darkest line stays a light grey, at 1 the lines are black
-        let white = light.iter().filter(|value| **value > 0.999).count() as f32 / light.len() as f32;
+        // Mostly white between the lines; at 0 even the darkest line stays a light grey, at ½ the darkest edges reach about
+        // half, at 1 the lines are black
+        let white = middle.iter().filter(|value| **value > 0.999).count() as f32 / middle.len() as f32;
         assert!(white > 0.8, "{white} white");
-        assert!(darkest(&light) > 0.7 && darkest(&black) < 0.05, "{} and {}", darkest(&light), darkest(&black));
+        let darkest = [&light, &middle, &black].map(|values| darkest(values));
+        assert!(darkest[0] > 0.7 && (0.45..0.7).contains(&darkest[1]) && darkest[2] < 0.05, "{darkest:?}");
     }
 
     #[test]

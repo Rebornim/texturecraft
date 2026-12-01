@@ -840,7 +840,7 @@ its look; `look: {disorder: 0.4}` edits the controls (alone, it edits the curren
 `look`). Patterns saved before their kind had a look keep drawing as
 they did: `look` on one is an error, and `lookDefaults: true` switches it to its kind's look at its
 default scale (a `scale` in the same command then applies). Built-in smart masks, materials and filters
-keep the earlier drawing. Tri-planar, planar, spherical and cylindrical projections draw a look
+keep the earlier drawing. Tri-planar, world-space planar, spherical and cylindrical projections draw a look
 without the seam guarantee, as they have no tile edge.
 
 ## Folders, effect blending and masks

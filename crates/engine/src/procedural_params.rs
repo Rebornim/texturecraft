@@ -69,9 +69,11 @@ fn look_from(command: &str, params: &Value, pattern: &mut Procedural) -> Result<
         let kinds: Vec<&str> = ProceduralKind::ALL.into_iter().filter(|kind| PatternLook::default_for(*kind).is_some()).map(ProceduralKind::label).collect();
         return Err(bad(command, format!("`look` and `lookDefaults` go with the patterns that have a look: {}", kinds.join(", "))));
     }
+
     if resets {
         *pattern = pattern.clone().into_look();
     }
+
     let Some(edits) = edits else { return Ok(()) };
 
     let Some(current) = pattern.active_look() else {

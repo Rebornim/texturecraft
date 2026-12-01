@@ -223,9 +223,11 @@ fn a_mask_pattern_saved_before_its_look_switches_when_picked_again_and_edits_its
     assert_eq!((low, high), ([0.2; 3], [0.7; 3]), "the values stay");
 
     let steps = undo_depth(&harness);
-    harness.get_by_role_and_label(Role::Label, "Disorder").scroll_to_me();
+    harness.get_all_by_label("Disorder").next().unwrap().scroll_to_me();
     harness.run_steps(SETTLE_FRAMES);
-    let label = harness.get_by_role_and_label(Role::Label, "Disorder").rect();
+
+    // The row's label names it; its track runs just below
+    let label = harness.get_all_by_label("Disorder").map(|node| node.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
     let grab = egui::pos2(label.left() + TRACK_GRAB_INSET, label.bottom() + TRACK_BELOW_LABEL);
     drag(&mut harness, grab, grab + TRACK_DRAG);
     let (Source::Procedural { pattern: dragged, .. }, _) = mask_fill(&harness, effect) else { panic!("still a procedural") };

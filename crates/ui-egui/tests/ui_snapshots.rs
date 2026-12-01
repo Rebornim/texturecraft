@@ -3732,7 +3732,7 @@ fn pattern_look_snapshots() {
 
     for kind in ProceduralKind::ALL.into_iter().filter(|kind| PatternLook::default_for(*kind).is_some()) {
         let name = kind.label().to_lowercase().replace(' ', "-");
-        let source = json!({"layer": layer, "channel": "basecolor", "procedural": kind.label(), "lookDefaults": true, "low": [0.0; 3], "high": [1.0; 3]});
+        let source = json!({"layer": layer, "channel": "basecolor", "procedural": kind.label(), "lookDefaults": true, "low": [0, 0, 0], "high": [1, 1, 1]});
         execute(&mut harness.state_mut().session, "layer.fill.set", &source).unwrap();
         harness.run_steps(3);
         settle_thumbnails(&mut harness);

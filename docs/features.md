@@ -84,7 +84,7 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   mask to view it alone. Drag an effect to reorder its stack, or right-click it to duplicate it
   (painted strokes included) or copy it onto another layer or mask (Ctrl+C, Ctrl+V); with an
   effect selected, Ctrl+D and Delete duplicate or remove it.
-- **Fill layers** take uniform values, **43 procedurals** (clouds, cells, grunge, scratches, wood
+- **Fill layers** take uniform values, **50 procedurals** (clouds, cells, grunge, scratches, wood
   grain, bricks, Tile Generator, fabric weave, twill, leather grain, marble veins, Voronoi, paint
   chips, hexagon tiles, wave scales, herringbone planks, halftone dots, diamond brocade, Truchet
   arcs, smooth fur, mackerel sky, soft billow, reptile scales, young bark, rotting flesh,

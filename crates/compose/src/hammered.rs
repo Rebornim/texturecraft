@@ -1,4 +1,4 @@
-//! Hammered: round dents packed edge to edge, each a bowl around a point of a staggered lattice, meeting the next at a ridge
+//! Hammered: round dents packed edge to edge, each a dish with a rounded floor and even walls around a point of a staggered lattice, meeting the next at a crisp ridge
 
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
@@ -13,6 +13,9 @@ const JITTER: f32 = 0.5;
 
 /// The squared distance (in cells) from a dent's point where its bowl reaches the ridge; the few farther points sit on the ridge
 const RIM: f32 = 0.6;
+
+/// A dent's wall rises at an even slope from a floor rounded over about this distance (cells), so it reads as a struck dish, not a flat facet
+const FLOOR: f32 = 0.15;
 
 /// Hammered at `point` (in repeats), with dents `depth` deep (0 flat at 1, 1 down to 0), meeting itself every `period` repeats when given
 pub(crate) fn value(point: Vec2, depth: f32, seed: u32, period: Option<u32>) -> f32 {
@@ -35,5 +38,6 @@ pub(crate) fn value(point: Vec2, depth: f32, seed: u32, period: Option<u32>) -> 
         }
     }
 
-    1.0 - depth * (1.0 - (nearest / RIM).min(1.0))
+    let rise = |squared: f32| (squared + FLOOR * FLOOR).sqrt() - FLOOR;
+    1.0 - depth * (1.0 - (rise(nearest) / rise(RIM)).min(1.0))
 }

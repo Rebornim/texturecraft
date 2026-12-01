@@ -80,6 +80,7 @@ mod warp_texel;
 mod wear;
 mod wear_inputs;
 mod wear_scan;
+mod weaves;
 mod working_field;
 
 pub use below::{BelowCache, StackKey};

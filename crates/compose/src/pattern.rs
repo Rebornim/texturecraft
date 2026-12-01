@@ -33,7 +33,7 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
         // Kinds that only exist with a look: their default look, untiled
         ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => crate::clouds::value(kind, p.truncate(), seed, None),
         ProceduralKind::CrumpledFoil => crate::crumpled_foil::value(p.truncate(), seed, None),
-        ProceduralKind::CellOutlines | ProceduralKind::FaintCells | ProceduralKind::CellPatches => {
+        ProceduralKind::CellOutlines | ProceduralKind::FaintCells | ProceduralKind::CellPatches | ProceduralKind::StripWeave => {
             let look = texturecraft_core::PatternLook::default_for(kind).unwrap_or(texturecraft_core::PatternLook::Cells);
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
@@ -1216,6 +1216,12 @@ mod tests {
             PatternLook::Hammered { .. } => vec![("depth", PatternLook::Hammered { depth: 1.0 })],
             PatternLook::CrumpledFoil | PatternLook::Cells | PatternLook::CellPatches => vec![],
             PatternLook::CellOutlines { .. } => vec![("width", PatternLook::CellOutlines { width: 4.0 })],
+            PatternLook::Weave { diagonal } => vec![("diagonal", PatternLook::Weave { diagonal: !diagonal })],
+            PatternLook::Twill { diagonal, disorder } => {
+                vec![("diagonal", PatternLook::Twill { diagonal: !diagonal, disorder }), ("disorder", PatternLook::Twill { diagonal, disorder: 1.0 })]
+            }
+            PatternLook::StripWeave { diagonal } => vec![("diagonal", PatternLook::StripWeave { diagonal: !diagonal })],
+            PatternLook::BasketWeave { diagonal } => vec![("diagonal", PatternLook::BasketWeave { diagonal: !diagonal })],
             PatternLook::FaintCells { .. } => vec![("darkness", PatternLook::FaintCells { darkness: 1.0 })],
             PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => vec![
                 ("streaks", PatternLook::Brushed { streaks: streaks + 5, rows, smoothness, easing, vertical }),
@@ -1428,6 +1434,38 @@ mod tests {
         assert!((mean - 0.5).abs() < 0.06 && (0.24..0.34).contains(&spread), "mean {mean}, spread {spread}");
         let same = values.chunks(SIZE).flat_map(|row| row.windows(2)).filter(|pair| pair[0] == pair[1]).count();
         assert!(same as f32 > 0.8 * (SIZE * (SIZE - 1)) as f32, "{same} neighbours match");
+    }
+
+    #[test]
+    fn fabric_weave_threads_run_down_in_one_block_and_across_in_the_next() {
+        const SIZE: usize = 256;
+        let values = tile_values(&Procedural::with_look(ProceduralKind::Weave), &Projection::default(), SIZE);
+        let crossings = |samples: &mut dyn Iterator<Item = f32>| {
+            let bright: Vec<bool> = samples.map(|value| value > 0.5).collect();
+            bright.windows(2).filter(|pair| pair[0] != pair[1]).count()
+        };
+
+        // Through the middle of the top left block (a quarter of the tile): across it meets its five threads, down it runs along one
+        let across = crossings(&mut values[SIZE / 4 * SIZE..SIZE / 4 * SIZE + SIZE / 2].iter().copied());
+        let down = crossings(&mut (0..SIZE / 2).map(|row| values[row * SIZE + SIZE / 4]));
+        assert!((9..=11).contains(&across) && down <= 2, "across {across}, down {down}");
+
+        // The next block across turns the threads
+        let next_down = crossings(&mut (0..SIZE / 2).map(|row| values[row * SIZE + SIZE * 3 / 4]));
+        assert!((9..=11).contains(&next_down), "next block down {next_down}");
+    }
+
+    #[test]
+    fn strip_weave_strips_are_flat_and_basket_weave_strips_sink_where_they_pass_under() {
+        const SIZE: usize = 256;
+        let share_between = |kind: ProceduralKind| {
+            let values = tile_values(&Procedural::with_look(kind), &Projection::default(), SIZE);
+            values.iter().filter(|value| (0.05..0.7).contains(*value)).count() as f32 / values.len() as f32
+        };
+        let (strips, basket) = (share_between(ProceduralKind::StripWeave), share_between(ProceduralKind::BasketWeave));
+
+        // Strip weave is white strips on black, its shadows never darker than about three quarters; Basket weave ramps through every tone
+        assert!(strips == 0.0 && basket > 0.1, "strips {strips}, basket {basket}");
     }
 
     #[test]

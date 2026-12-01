@@ -63,6 +63,15 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         PatternLook::CrumpledFoil | PatternLook::Cells | PatternLook::CellPatches => None,
         PatternLook::CellOutlines { width } => row(LookRow::Slider { label: tr("Width"), value: width, range: PatternLook::OUTLINE_WIDTHS, decimals: 2 })
             .map(|merge| (json!({"width": *width}), merge)),
+        PatternLook::Weave { diagonal } | PatternLook::StripWeave { diagonal } | PatternLook::BasketWeave { diagonal } => {
+            row(LookRow::Toggle { label: tr("Diagonal"), on: diagonal }).map(|merge| (json!({"diagonal": *diagonal}), merge))
+        }
+        PatternLook::Twill { diagonal, disorder } => {
+            let diagonal_edit = row(LookRow::Toggle { label: tr("Diagonal"), on: diagonal }).map(|merge| (json!({"diagonal": *diagonal}), merge));
+            let disorder_edit = row(LookRow::Slider { label: tr("Disorder"), value: disorder, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"disorder": *disorder}), merge));
+            diagonal_edit.or(disorder_edit)
+        }
         PatternLook::FaintCells { darkness } => {
             row(LookRow::Slider { label: tr("Darkness"), value: darkness, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"darkness": *darkness}), merge))
         }

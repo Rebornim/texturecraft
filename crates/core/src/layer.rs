@@ -544,6 +544,8 @@ pub enum ProceduralKind {
     Knit,
     /// A basket weave: threads in pairs, alternately across and down.
     BasketWeave,
+    /// Flat strips woven over and under each other
+    StripWeave,
     /// A goose-eye twill: diagonal ribs that turn back into small diamonds.
     GooseEye,
     /// Raw silk with slubs: threads that swell here and there.
@@ -557,7 +559,7 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 49] = [
+    pub const ALL: [ProceduralKind; 50] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
@@ -602,6 +604,7 @@ impl ProceduralKind {
         ProceduralKind::Camouflage,
         ProceduralKind::Knit,
         ProceduralKind::BasketWeave,
+        ProceduralKind::StripWeave,
         ProceduralKind::GooseEye,
         ProceduralKind::SlubSilk,
         ProceduralKind::StripFlooring,
@@ -655,6 +658,7 @@ impl ProceduralKind {
             ProceduralKind::Camouflage => "Camouflage",
             ProceduralKind::Knit => "Knit stitches",
             ProceduralKind::BasketWeave => "Basket weave",
+            ProceduralKind::StripWeave => "Strip weave",
             ProceduralKind::GooseEye => "Goose-eye twill",
             ProceduralKind::SlubSilk => "Slub silk",
             ProceduralKind::StripFlooring => "Strip flooring",

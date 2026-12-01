@@ -8,7 +8,7 @@ use texturecraft_engine::core::{Channel, EffectKind, LayerId, PatternLook, Proce
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::move_on_model::MoveOnModel;
 
-use crate::filter_support::{click_at, drag, lowest, undo_depth};
+use crate::filter_support::{along, click_at, drag, undo_depth};
 use crate::{BAKE_RESOLUTION, DRAG_STEP_FRAMES, SETTLE_FRAMES, STARTUP_FRAMES, TEXTURE_RESOLUTION};
 
 /// Tall enough that Properties shows every section of a mask fill without scrolling
@@ -19,11 +19,6 @@ const DRAG_MOVES: usize = 40;
 
 /// How far left a drag moves the projection on the model
 const MOVE_DRAG: egui::Vec2 = egui::vec2(-60.0, 0.0);
-
-/// Where a pattern row's track is grabbed, from its label's left end and bottom, and how far it is dragged (points)
-const TRACK_GRAB_INSET: f32 = 20.0;
-const TRACK_BELOW_LABEL: f32 = 10.0;
-const TRACK_DRAG: egui::Vec2 = egui::vec2(120.0, 0.0);
 
 /// The app with a paint layer whose mask holds one fill effect, that effect selected; the layer's and the effect's ids
 fn app_with_mask_fill(projection: &str) -> (Harness<'static, TextureCraftApp>, LayerId, LayerId) {
@@ -203,7 +198,7 @@ fn an_inherited_mask_fill_lists_only_anchors_below_its_owner() {
     assert!(!offered.iter().any(|label| label.contains(BETWEEN)), "the anchor above the source is excluded");
 }
 
-/// A mask fill's pattern saved before its kind had a look keeps its rows until its kind is picked again; then a look row drags as one undo step and ⟲ restores the look
+/// A mask fill's pattern saved before its kind had a look keeps its Grayscale slot rows until its kind is picked again; then a look row drags as one undo step and the slot's ⟲ restores the look
 #[test]
 fn a_mask_pattern_saved_before_its_look_switches_when_picked_again_and_edits_its_look() {
     let (mut harness, _, effect) = app_with_mask_fill("uv");
@@ -223,22 +218,20 @@ fn a_mask_pattern_saved_before_its_look_switches_when_picked_again_and_edits_its
     assert_eq!((low, high), ([0.2; 3], [0.7; 3]), "the values stay");
 
     let steps = undo_depth(&harness);
-    harness.get_all_by_label("Disorder").next().unwrap().scroll_to_me();
+    harness.get_by_role_and_label(Role::Slider, "Disorder").scroll_to_me();
     harness.run_steps(SETTLE_FRAMES);
-
-    // The row's label names it; its track runs just below
-    let label = harness.get_all_by_label("Disorder").map(|node| node.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
-    let grab = egui::pos2(label.left() + TRACK_GRAB_INSET, label.bottom() + TRACK_BELOW_LABEL);
-    drag(&mut harness, grab, grab + TRACK_DRAG);
+    let track = harness.get_by_role_and_label(Role::Slider, "Disorder").rect();
+    drag(&mut harness, along(track, 0.1), along(track, 0.6));
     let (Source::Procedural { pattern: dragged, .. }, _) = mask_fill(&harness, effect) else { panic!("still a procedural") };
 
     assert!(matches!(dragged.look, Some(PatternLook::Clouds { disorder }) if disorder > 0.0), "the drag sets Disorder: {:?}", dragged.look);
     assert_eq!(Procedural { look: switched.look, ..dragged }, switched, "the rest of the pattern stays");
     assert_eq!(undo_depth(&harness), steps + 1, "one undo step for the whole drag");
 
-    // The pattern's own ⟲ sits at the end of its Parameters, below the fill's
-    let restore = lowest(&harness, Role::Button, "Restore defaults");
-    click_at(&mut harness, restore.center());
+    // The Grayscale slot's own ⟲, on its row
+    let slot = harness.get_by_role_and_label(Role::ComboBox, "Grayscale").rect();
+    let restore = harness.get_all_by_role_and_label(Role::Button, "Restore defaults").map(|node| node.rect().center()).find(|at| slot.contains(*at)).unwrap();
+    click_at(&mut harness, restore);
     let (Source::Procedural { pattern: restored, .. }, _) = mask_fill(&harness, effect) else { panic!("still a procedural") };
 
     assert_eq!(restored, Procedural::with_look(ProceduralKind::Clouds), "⟲ restores the look's defaults");

@@ -125,11 +125,13 @@ impl PatternLook {
         0.5
     }
 
-    fn default_outline_width() -> f32 {
+    /// The width of a new Cell outlines look
+    pub fn default_outline_width() -> f32 {
         2.0
     }
 
-    fn default_line_darkness() -> f32 {
+    /// The darkness of a new Faint cells look
+    pub fn default_line_darkness() -> f32 {
         0.5
     }
 

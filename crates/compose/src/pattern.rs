@@ -1,6 +1,6 @@
 //! Procedural patterns and projections.
 
-use texturecraft_core::{Decal, FULL_TURN_DEGREES, Procedural, ProceduralKind, Projection, Projector, UvTransform};
+use texturecraft_core::{Decal, FULL_TURN_DEGREES, PatternLook, Procedural, ProceduralKind, Projection, Projector, UvTransform};
 use texturecraft_geom::glam::{EulerRot, Mat3, Vec2, Vec3};
 use texturecraft_texel::noise;
 
@@ -33,10 +33,16 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
         // Kinds that only exist with a look: their default look, untiled
         ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => crate::clouds::value(kind, p.truncate(), seed, None),
         ProceduralKind::CrumpledFoil => crate::crumpled_foil::value(p.truncate(), seed, None),
-        ProceduralKind::CellOutlines | ProceduralKind::FaintCells | ProceduralKind::CellPatches | ProceduralKind::StripWeave => {
-            let look = texturecraft_core::PatternLook::default_for(kind).unwrap_or(texturecraft_core::PatternLook::Cells);
+        ProceduralKind::CellOutlines => {
+            let look = PatternLook::CellOutlines { width: PatternLook::default_outline_width() };
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
+        ProceduralKind::FaintCells => {
+            let look = PatternLook::FaintCells { darkness: PatternLook::default_line_darkness() };
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
+        ProceduralKind::CellPatches => pattern_look::value(kind, &PatternLook::CellPatches, p.truncate(), seed, None),
+        ProceduralKind::StripWeave => pattern_look::value(kind, &PatternLook::StripWeave { diagonal: false }, p.truncate(), seed, None),
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -777,7 +783,7 @@ pub fn world_noise(pos: Vec3, scale: f32, seed: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use texturecraft_core::{OutputResolution, PatternLook, ResolutionMode};
+    use texturecraft_core::{OutputResolution, ResolutionMode};
 
     #[test]
     fn a_pattern_is_drawn_coarser_only_below_the_uv_tiles_resolution() {
@@ -1243,29 +1249,58 @@ mod tests {
             .collect()
     }
 
-    /// Mean, standard deviation and mean step between horizontal neighbours (how fine the detail is)
-    fn tone_and_grain(values: &[f32], size: usize) -> (f32, f32, f32) {
+    /// The tone of a tile of pattern values and how fine its detail is
+    #[derive(Debug, Clone, Copy)]
+    struct ToneAndGrain {
+        /// The values' mean
+        mean: f32,
+        /// Their standard deviation
+        spread: f32,
+        /// The mean step between horizontal neighbours
+        grain: f32,
+    }
+
+    /// The tone and grain of `values`, rows of `size`
+    fn tone_and_grain(values: &[f32], size: usize) -> ToneAndGrain {
         let count = values.len() as f32;
         let mean = values.iter().sum::<f32>() / count;
         let spread = (values.iter().map(|value| (value - mean).powi(2)).sum::<f32>() / count).sqrt();
         let steps: Vec<f32> = values.chunks(size).flat_map(|row| row.windows(2).map(|pair| (pair[1] - pair[0]).abs())).collect();
-        (mean, spread, steps.iter().sum::<f32>() / steps.len() as f32)
+        ToneAndGrain { mean, spread, grain: steps.iter().sum::<f32>() / steps.len() as f32 }
+    }
+
+    #[test]
+    fn every_look_draws_flat_where_a_point_is_not_a_number_or_too_far_out() {
+        let far = 2.0 * pattern_look::FARTHEST;
+        let points = [(f32::NAN, 0.5), (0.5, f32::NAN), (f32::INFINITY, 0.5), (0.5, f32::NEG_INFINITY), (far, 0.5), (0.5, -far)];
+        for pattern in look_patterns() {
+            let look = pattern.look.expect("a look pattern");
+            for (x, y) in points {
+                for period in [None, Some(4)] {
+                    let value = pattern_look::value(pattern.kind, &look, Vec2::new(x, y), pattern.seed, period);
+                    assert_eq!(value, 0.0, "{:?} at ({x}, {y}) period {period:?}", pattern.kind);
+                }
+            }
+        }
     }
 
     #[test]
     fn a_pattern_saved_before_its_kind_had_a_look_draws_as_before() {
-        let earlier = Procedural::new(ProceduralKind::Clouds);
         let projection = Projection::Uv { scale: [1.0, 1.0], rotation: 0.0, offset: [0.0, 0.0] };
-        for index in 0..400 {
-            let uv = Vec2::new((index as f32 * 0.137).fract(), (index as f32 * 0.071).fract());
-            let expected = shape(&earlier, raw(earlier.kind, (uv * earlier.scale).extend(0.0), earlier.seed));
-            let drawn = procedural(&earlier, &projection, &Coords { uv, pos: Vec3::ZERO, nrm: Vec3::Z });
+        let reworked = ProceduralKind::ALL.into_iter().filter(|kind| PatternLook::default_for(*kind).is_some() && !PatternLook::required_by(*kind));
+        for kind in reworked {
+            let earlier = Procedural::new(kind);
+            for index in 0..400 {
+                let uv = Vec2::new((index as f32 * 0.137).fract(), (index as f32 * 0.071).fract());
+                let expected = shape(&earlier, raw(earlier.kind, (uv * earlier.scale).extend(0.0), earlier.seed));
+                let drawn = procedural(&earlier, &projection, &Coords { uv, pos: Vec3::ZERO, nrm: Vec3::Z });
 
-            assert_eq!(drawn.to_bits(), expected.to_bits(), "at {uv}");
+                assert_eq!(drawn.to_bits(), expected.to_bits(), "{kind:?} at {uv}");
+            }
+
+            let with_look = Procedural { scale: earlier.scale, ..Procedural::with_look(kind) };
+            assert_ne!(tile_values(&earlier, &projection, 16), tile_values(&with_look, &projection, 16), "picking {kind:?} now gives its look");
         }
-
-        let with_look = Procedural { scale: earlier.scale, ..Procedural::with_look(ProceduralKind::Clouds) };
-        assert_ne!(tile_values(&earlier, &projection, 16), tile_values(&with_look, &projection, 16), "picking Clouds now gives its look");
     }
 
     #[test]
@@ -1335,9 +1370,9 @@ mod tests {
         let (clouds, soft, dark) = (measure(ProceduralKind::Clouds), measure(ProceduralKind::SoftClouds), measure(ProceduralKind::DarkClouds));
 
         // Soft clouds are the brightest and smoothest, Dark clouds the darkest, Clouds the finest grained
-        assert!(soft.0 > clouds.0 && clouds.0 > dark.0, "means: soft {soft:?} clouds {clouds:?} dark {dark:?}");
-        assert!(clouds.2 > dark.2 && dark.2 > soft.2, "grain: soft {soft:?} clouds {clouds:?} dark {dark:?}");
-        for (kind, (mean, spread, _)) in [("clouds", clouds), ("soft", soft), ("dark", dark)] {
+        assert!(soft.mean > clouds.mean && clouds.mean > dark.mean, "means: soft {soft:?} clouds {clouds:?} dark {dark:?}");
+        assert!(clouds.grain > dark.grain && dark.grain > soft.grain, "grain: soft {soft:?} clouds {clouds:?} dark {dark:?}");
+        for (kind, ToneAndGrain { mean, spread, .. }) in [("clouds", clouds), ("soft", soft), ("dark", dark)] {
             assert!((0.2..0.8).contains(&mean) && (0.05..0.25).contains(&spread), "{kind} uses the range without clipping: mean {mean}, spread {spread}");
         }
     }
@@ -1346,13 +1381,13 @@ mod tests {
     fn fine_noise_is_soft_dark_blots_one_cell_per_repeat() {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Noise);
-        let (mean, spread, _) = tone_and_grain(&tile_values(&pattern, &Projection::default(), SIZE), SIZE);
+        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&tile_values(&pattern, &Projection::default(), SIZE), SIZE);
 
         // The tone the look was fitted to: a dark ground with brighter blots
         assert!((mean - 0.32).abs() < 0.03 && (spread - 0.123).abs() < 0.03, "mean {mean}, spread {spread}");
 
         // One blot cell per repeat: twice the scale is twice as fine
-        let grain = |scale: f32| tone_and_grain(&tile_values(&Procedural { scale, ..pattern.clone() }, &Projection::default(), SIZE), SIZE).2;
+        let grain = |scale: f32| tone_and_grain(&tile_values(&Procedural { scale, ..pattern.clone() }, &Projection::default(), SIZE), SIZE).grain;
         let ratio = grain(16.0) / grain(8.0);
         assert!((1.6..2.4).contains(&ratio), "grain ratio {ratio}");
     }
@@ -1374,7 +1409,7 @@ mod tests {
     fn crumpled_foil_is_dark_folds_between_brighter_facets() {
         const SIZE: usize = 256;
         let values = tile_values(&Procedural::with_look(ProceduralKind::CrumpledFoil), &Projection::default(), SIZE);
-        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
 
         // The tone the look was fitted to: mostly dark, with fewer bright facets pulling the mean above the middle value
         assert!((mean - 0.21).abs() < 0.05 && (0.1..0.22).contains(&spread), "mean {mean}, spread {spread}");
@@ -1388,7 +1423,7 @@ mod tests {
     fn cells_are_bright_where_their_points_are_and_darker_where_they_meet() {
         const SIZE: usize = 256;
         let values = tile_values(&Procedural::with_look(ProceduralKind::Cells), &Projection::default(), SIZE);
-        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
 
         // The tone the look was fitted to: bright cells, with the dark only where several meet
         assert!((mean - 0.88).abs() < 0.04 && (0.07..0.15).contains(&spread), "mean {mean}, spread {spread}");
@@ -1429,7 +1464,7 @@ mod tests {
     fn cell_patches_are_flat_random_tones() {
         const SIZE: usize = 256;
         let values = tile_values(&Procedural::with_look(ProceduralKind::CellPatches), &Projection::default(), SIZE);
-        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
 
         // Tones spread evenly over the range, each held flat across its cell: most neighbours match exactly
         assert!((mean - 0.5).abs() < 0.06 && (0.24..0.34).contains(&spread), "mean {mean}, spread {spread}");
@@ -1441,7 +1476,7 @@ mod tests {
     fn twill_weave_is_wide_bright_stitches_with_dark_holes_between() {
         const SIZE: usize = 512;
         let values = tile_values(&Procedural::with_look(ProceduralKind::Twill), &Projection::default(), SIZE);
-        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
         let mut sorted = values.clone();
         sorted.sort_by(f32::total_cmp);
         let (darkest, brightest) = (sorted[sorted.len() / 20], sorted[sorted.len() * 19 / 20]);
@@ -1488,7 +1523,7 @@ mod tests {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Brushed);
         let values = tile_values(&pattern, &Projection::default(), SIZE);
-        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
         assert!((mean - 0.49).abs() < 0.05 && (0.2..0.29).contains(&spread), "mean {mean}, spread {spread}");
 
         // Smoothness 0 holds each tone for its whole step: a row of four steps has at most five runs (one is cut at the edge)
@@ -1518,6 +1553,7 @@ mod tests {
             for (control, look) in look_edits(pattern.look.expect("a look pattern")) {
                 assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, 32), defaults, "{:?} {control}", pattern.kind);
             }
+
             // Woven looks are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part)
             let look = pattern.look.expect("a look pattern");
             let regular = matches!(look, PatternLook::Weave { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. })

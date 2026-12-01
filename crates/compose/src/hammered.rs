@@ -36,9 +36,11 @@ pub(crate) fn value(point: Vec2, depth: f32, seed: u32, period: Option<u32>) -> 
         let stray = |salt: i32| (noise::cell_hash(cell_column, cell_row, salt, seed) - 0.5) * JITTER + 0.5;
         *slot = Vec2::new(lattice_column as f32 + shift + stray(0), lattice_row as f32 + stray(1)) - point;
     }
+
     // The surface is the lowest dent wall at each point, so two walls meet at a ridge; a smooth minimum rounds its crest the same from both sides
     let rise = |squared: f32| (squared + FLOOR * FLOOR).sqrt() - FLOOR;
-    let surface = dents.iter().map(|dent| rise(dent.length_squared()) / rise(RIM)).fold(f32::MAX, |lowest, wall| {
+    let rim = rise(RIM);
+    let surface = dents.iter().map(|dent| rise(dent.length_squared()) / rim).fold(f32::MAX, |lowest, wall| {
         let overlap = (RIDGE_ROUNDING - (lowest - wall).abs()).max(0.0) / RIDGE_ROUNDING;
         lowest.min(wall) - overlap * overlap * RIDGE_ROUNDING / 4.0
     });

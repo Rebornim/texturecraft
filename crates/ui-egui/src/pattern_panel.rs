@@ -11,6 +11,7 @@ use texturecraft_engine::core::{
 use crate::TextureCraftApp;
 use crate::dock::{image_drop, image_menu};
 use crate::i18n::{tr, trf};
+use crate::look_row::LookRow;
 use crate::pattern_target::PatternTarget;
 use crate::resource_panel::{ATTRIBUTE_KEY_WIDTH, NOTE_FONT_SIZE, factor_label, output_size_label, random_seed};
 use crate::theme::Tokens;
@@ -21,7 +22,7 @@ use crate::widgets::{combo, section, slider_edit};
 const SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.1..=100.0;
 const CONTRAST_RANGE: std::ops::RangeInclusive<f32> = 0.0..=8.0;
 
-/// The range of a look's 0..1 controls (Disorder: none to the most a look pushes its points)
+/// The range of a look's 0..1 controls
 const UNIT_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1.0;
 
 /// The whole-number scales `pattern` takes when it has a look, as a slider range; None for a pattern without one
@@ -33,21 +34,6 @@ pub(crate) fn look_scale_range(pattern: &Procedural) -> Option<std::ops::RangeIn
 /// Whether picking `kind` again for `source` switches a pattern saved before its kind had a look to that look
 pub(crate) fn repick_upgrades(source: &Source, kind: ProceduralKind) -> bool {
     matches!(source, Source::Procedural { pattern, .. } if pattern.kind == kind && pattern.active_look().is_none() && PatternLook::default_for(kind).is_some())
-}
-
-/// One row of a look's controls, as [`look_rows`] asks its caller to draw it
-pub(crate) enum LookRow<'a> {
-    /// A slider with this many decimals
-    Slider {
-        label: &'a str,
-        value: &'a mut f32,
-        range: std::ops::RangeInclusive<f32>,
-        decimals: usize,
-    },
-    Toggle {
-        label: &'a str,
-        on: &'a mut bool,
-    },
 }
 
 /// `edited`'s look rows through `row`, which draws one and returns whether it changed (and whether the change continues a drag); returns the look edit as `look` takes it, and whether it continues a drag

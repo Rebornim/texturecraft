@@ -1439,6 +1439,20 @@ mod tests {
     }
 
     #[test]
+    fn twill_weave_is_wide_bright_stitches_with_dark_holes_between() {
+        const SIZE: usize = 512;
+        let values = tile_values(&Procedural::with_look(ProceduralKind::Twill), &Projection::default(), SIZE);
+        let (mean, spread, _) = tone_and_grain(&values, SIZE);
+        let mut sorted = values.clone();
+        sorted.sort_by(f32::total_cmp);
+        let (darkest, brightest) = (sorted[sorted.len() / 20], sorted[sorted.len() * 19 / 20]);
+
+        // Stitches fill most of the area with a rounded bright tube; the holes where four meet go nearly black
+        assert!((0.34..0.43).contains(&mean) && (0.22..0.29).contains(&spread), "mean {mean}, spread {spread}");
+        assert!(darkest < 0.15 && brightest > 0.8, "5% {darkest}, 95% {brightest}");
+    }
+
+    #[test]
     fn fabric_weave_threads_run_down_in_one_block_and_across_in_the_next() {
         const SIZE: usize = 256;
         let values = tile_values(&Procedural::with_look(ProceduralKind::Weave), &Projection::default(), SIZE);

@@ -2,6 +2,8 @@
 
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
+
+use crate::organic::smoothstep;
 /// Which woven look to draw
 pub(crate) enum Weave {
     /// Blocks of rounded threads, alternately down and across
@@ -33,22 +35,39 @@ const STRIP_SHADOW_DEPTH: f32 = 0.24;
 /// Twill weave: stitch cells per repeat side
 const TWILL_CELLS: f32 = 16.0;
 
-/// A twill stitch, in its cell: its spine starts at START and runs LENGTH cells down while bending across by BEND·s + CURVE·s² (s 0 to 1 down it)
-const TWILL_START: Vec2 = Vec2::new(0.372, -0.366);
-const TWILL_LENGTH: f32 = 1.6;
-const TWILL_BEND: f32 = 0.892;
-const TWILL_CURVE: f32 = -0.099;
+/// Twill columns run along the shear u − v/2, half a cell apart: column 0's middle across, and where its stitch starts down (cells)
+const TWILL_COLUMN_OFFSET: f32 = 0.6135;
+const TWILL_STITCH_START: f32 = 1.1163;
 
-/// A twill stitch's bright spine: its width (a standard deviation, in cells) and its tone from the top of the stitch to the bottom
-const TWILL_SPINE_WIDTH: f32 = 0.116;
-const TWILL_SPINE_TONE: [f32; 2] = [1.058, 0.644];
+/// A twill stitch's length down its column (cells; it overlaps the next by a little), and its spine's tilt and bend across
+/// (cells, by s − ½ and (s − ½)², s 0 to 1 down it)
+const TWILL_STITCH_LENGTH: f32 = 2.3844;
+const TWILL_SPINE_TILT: f32 = 0.0641;
+const TWILL_SPINE_BEND: f32 = -0.6906;
 
-/// A twill stitch's grey body around the spine: its tone and half width (in cells)
-const TWILL_BODY_TONE: f32 = 0.2;
-const TWILL_BODY_HALF_WIDTH: f32 = 0.508;
+/// Its bright tube: widths left and right of the spine (standard deviations, cells), tone from top to bottom, and how far it fades
+/// in at the top and out at the bottom (cells)
+const TWILL_TUBE_WIDTH: [f32; 2] = [0.145, 0.0837];
+const TWILL_TUBE_TONE: [f32; 2] = [1.2572, 0.5812];
+const TWILL_TUBE_RISE: f32 = 0.9834;
+const TWILL_TUBE_FALL: f32 = 0.6121;
 
-/// How much of a twill stitch fades in at each end
-const TWILL_END: f32 = 0.178;
+/// Its grey body beside the tube: tone from top to bottom, left and right edges from the spine with their softness, how it leans
+/// against the spine, and where it starts, rises, ends and falls down the stitch (cells)
+const TWILL_BODY_TONE: [f32; 2] = [0.9918, 0.3891];
+const TWILL_BODY_EDGES: [f32; 2] = [-0.3398, -0.2331];
+const TWILL_BODY_EDGE_SOFTNESS: f32 = 0.3;
+const TWILL_BODY_LEAN: f32 = -0.3;
+const TWILL_BODY_START: f32 = 0.4699;
+const TWILL_BODY_RISE: f32 = 0.7659;
+const TWILL_BODY_END: f32 = 2.1075;
+const TWILL_BODY_FALL: f32 = 0.3198;
+
+/// The dark hole in each cell where four stitches meet: its middle, radii across and down (cells), its slant and its depth
+const TWILL_HOLE: Vec2 = Vec2::new(0.2857, 0.5195);
+const TWILL_HOLE_RADII: Vec2 = Vec2::new(0.107, 0.2006);
+const TWILL_HOLE_SLANT: f32 = -1.0714;
+const TWILL_HOLE_DEPTH: f32 = 0.6828;
 
 /// How far (in stitch cells) Disorder 1 pushes the twill, and the push's waves per repeat
 const TWILL_DISORDER_REACH: f32 = 3.0;
@@ -126,28 +145,48 @@ fn strips(point: Vec2, width: f32, sinking: bool) -> f32 {
     }
 }
 
-/// Twill weave: one stitch per cell, each a bright bent spine in a grey body, stacked into columns like a twisted rope
+/// Twill weave: columns of long slanted stitches, each a bright rounded tube beside a grey body, each column a cell along from the
+/// next, with a dark hole where four stitches meet
 fn twill(point: Vec2) -> f32 {
     let cell = point * TWILL_CELLS;
-    let inside = cell - cell.floor();
+    let sheared = cell.x - 0.5 * cell.y;
+    let nearest = (2.0 * (sheared - TWILL_COLUMN_OFFSET) + 0.5).floor();
 
+    // The nearest column and its neighbours, each with its stitch here and the one before (whose tail reaches past two cells)
     let mut value: f32 = 0.0;
-    for down in -1..=1 {
-        let along = (inside.y - TWILL_START.y - down as f32) / TWILL_LENGTH;
-        if !(0.0..1.0).contains(&along) {
-            continue;
-        }
-        let end = (along.min(1.0 - along) / TWILL_END).min(1.0);
-        let end = (end * std::f32::consts::FRAC_PI_2).sin();
-        let spine_tone = TWILL_SPINE_TONE[0] + (TWILL_SPINE_TONE[1] - TWILL_SPINE_TONE[0]) * along;
-        for across in -1..=1 {
-            let from_spine = inside.x - (TWILL_START.x + across as f32 + TWILL_BEND * along + TWILL_CURVE * along * along);
-            let spine = (-0.5 * (from_spine / TWILL_SPINE_WIDTH).powi(2)).exp() * spine_tone;
-            let body = TWILL_BODY_TONE * (1.0 - (from_spine / TWILL_BODY_HALF_WIDTH).powi(2)).max(0.0).powf(0.25);
-            value = value.max(spine.max(body) * end);
-        }
+    for column in [nearest - 1.0, nearest, nearest + 1.0] {
+        let across = sheared - (TWILL_COLUMN_OFFSET + 0.5 * column);
+        let down = cell.y - (TWILL_STITCH_START + column);
+        let down = down - 2.0 * (down / 2.0).floor();
+        value = value.max(twill_stitch(across, down)).max(twill_stitch(across, down + 2.0));
     }
-    value.clamp(0.0, 1.0)
+
+    let hole = cell - TWILL_HOLE;
+    let hole = hole - (hole + 0.5).floor();
+    let reach = (hole / TWILL_HOLE_RADII).length_squared() + TWILL_HOLE_SLANT * hole.x * hole.y;
+    (value * (1.0 - TWILL_HOLE_DEPTH * (-0.5 * reach).exp())).clamp(0.0, 1.0)
+}
+
+/// One twill stitch `across` cells from its column's middle and `down` cells from its top
+fn twill_stitch(across: f32, down: f32) -> f32 {
+    let s = down / TWILL_STITCH_LENGTH;
+    let from_spine = across - TWILL_SPINE_TILT * (s - 0.5) - TWILL_SPINE_BEND * (s - 0.5) * (s - 0.5);
+    let width = TWILL_TUBE_WIDTH[usize::from(from_spine >= 0.0)];
+    let tube_tone = TWILL_TUBE_TONE[0] + (TWILL_TUBE_TONE[1] - TWILL_TUBE_TONE[0]) * s.clamp(0.0, 1.0);
+    let tube = (-0.5 * (from_spine / width).powi(2)).exp()
+        * tube_tone
+        * smoothstep(0.0, TWILL_TUBE_RISE, down)
+        * (1.0 - smoothstep(TWILL_STITCH_LENGTH - TWILL_TUBE_FALL, TWILL_STITCH_LENGTH, down));
+
+    let leaning = from_spine - TWILL_BODY_LEAN * (s - 0.5);
+    let body_share = ((down - TWILL_BODY_START) / (TWILL_BODY_END - TWILL_BODY_START)).clamp(0.0, 1.0);
+    let [left, right] = TWILL_BODY_EDGES;
+    let body = (TWILL_BODY_TONE[0] + (TWILL_BODY_TONE[1] - TWILL_BODY_TONE[0]) * body_share)
+        * smoothstep(left - TWILL_BODY_EDGE_SOFTNESS, left + TWILL_BODY_EDGE_SOFTNESS, leaning)
+        * (1.0 - smoothstep(right - TWILL_BODY_EDGE_SOFTNESS, right + TWILL_BODY_EDGE_SOFTNESS, leaning))
+        * smoothstep(TWILL_BODY_START, TWILL_BODY_START + TWILL_BODY_RISE, down)
+        * (1.0 - smoothstep(TWILL_BODY_END - TWILL_BODY_FALL, TWILL_BODY_END, down));
+    tube.max(body)
 }
 
 /// `point` pushed up to `disorder` × [`TWILL_DISORDER_REACH`] stitch cells by waves that repeat with the pattern

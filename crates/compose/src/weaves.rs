@@ -22,8 +22,9 @@ const FABRIC_THREAD_END: f32 = 0.11;
 
 /// Strip and Basket weave: cells per repeat side (one crossing each), and each strip's width as a share of its cell
 const STRIP_CELLS: f32 = 2.0;
-const STRIP_WIDTH: f32 = 0.39;
-const BASKET_STRIP_WIDTH: f32 = 0.75;
+// 0.389 and 0.749, not 0.39 and 0.75: a strip edge at a round share of a cell can fall exactly on a sample point, which rounding puts on either side in different repeats
+const STRIP_WIDTH: f32 = 0.389;
+const BASKET_STRIP_WIDTH: f32 = 0.749;
 
 /// Strip weave: how far (in cells) a strip darkens before passing under another, and how dark it gets there
 const STRIP_SHADOW_LENGTH: f32 = 0.0625;

@@ -1503,7 +1503,13 @@ mod tests {
             for (control, look) in look_edits(pattern.look.expect("a look pattern")) {
                 assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, 32), defaults, "{:?} {control}", pattern.kind);
             }
-            assert_ne!(tile_values(&Procedural { seed: 2, ..pattern.clone() }, &projection, 32), defaults, "{:?} seed", pattern.kind);
+            // Woven looks are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part)
+            let look = pattern.look.expect("a look pattern");
+            let regular = matches!(look, PatternLook::Weave { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. })
+                || matches!(look, PatternLook::Twill { disorder, .. } if disorder <= 0.0);
+            if !regular {
+                assert_ne!(tile_values(&Procedural { seed: 2, ..pattern.clone() }, &projection, 32), defaults, "{:?} seed", pattern.kind);
+            }
         }
     }
 }

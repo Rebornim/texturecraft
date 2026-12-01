@@ -213,7 +213,7 @@ fn a_mask_pattern_saved_before_its_look_switches_when_picked_again_and_edits_its
     *source = earlier;
     harness.run_steps(SETTLE_FRAMES);
 
-    assert!(harness.query_by_label("Pattern scale").is_some() && harness.query_by_label("Disorder").is_none(), "the earlier rows, no look rows");
+    assert!(harness.query_by_label("Contrast").is_some() && harness.query_by_label("Disorder").is_none(), "the earlier rows, no look rows");
 
     click(&mut harness, Role::ComboBox, "Grayscale");
     click(&mut harness, Role::ListBoxOption, ProceduralKind::Clouds.label());

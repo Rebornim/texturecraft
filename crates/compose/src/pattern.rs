@@ -1349,6 +1349,32 @@ mod tests {
     }
 
     #[test]
+    fn a_look_tiles_through_every_projection_with_a_tile_edge() {
+        let frame = Decal {
+            center: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            up: [0.0, 1.0, 0.0],
+            size: [1.0, 1.0],
+            rotation: 0.0,
+            offset: [0.0; 2],
+            depth: 1.0,
+            symmetry: None,
+            flip: [false; 2],
+        };
+        let uv = Projection::Uv { scale: [1.0, 1.0], rotation: 0.0, offset: [0.0, 0.0] };
+        let framed = [Projection::UvTile, Projection::decal(frame), Projection::warp(frame)];
+
+        // Each reads its frame's UV as the UV projection reads the mesh's, so it draws the same tile, meeting itself at the edges
+        for pattern in look_patterns() {
+            let pattern = Procedural { scale: 3.0, ..pattern };
+            let tiled = tile_values(&pattern, &uv, 16);
+            for projection in &framed {
+                assert_eq!(tile_values(&pattern, projection, 16), tiled, "{:?} through {projection:?}", pattern.kind);
+            }
+        }
+    }
+
+    #[test]
     fn a_look_takes_whole_repeats() {
         let projection = Projection::default();
         let pattern = Procedural::with_look(ProceduralKind::Clouds);

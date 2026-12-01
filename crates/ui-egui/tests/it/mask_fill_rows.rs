@@ -4,10 +4,11 @@ use egui::{Event, Modifiers, PointerButton, Pos2, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
-use texturecraft_engine::core::{Channel, EffectKind, LayerId, ProceduralKind, Projection, ResolutionMode, Source};
+use texturecraft_engine::core::{Channel, EffectKind, LayerId, PatternLook, Procedural, ProceduralKind, Projection, ResolutionMode, Source};
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::move_on_model::MoveOnModel;
 
+use crate::filter_support::{click_at, drag, lowest, undo_depth};
 use crate::{BAKE_RESOLUTION, DRAG_STEP_FRAMES, SETTLE_FRAMES, STARTUP_FRAMES, TEXTURE_RESOLUTION};
 
 /// Tall enough that Properties shows every section of a mask fill without scrolling
@@ -18,6 +19,11 @@ const DRAG_MOVES: usize = 40;
 
 /// How far left a drag moves the projection on the model
 const MOVE_DRAG: egui::Vec2 = egui::vec2(-60.0, 0.0);
+
+/// Where a pattern row's track is grabbed, from its label's left end and bottom, and how far it is dragged (points)
+const TRACK_GRAB_INSET: f32 = 20.0;
+const TRACK_BELOW_LABEL: f32 = 10.0;
+const TRACK_DRAG: egui::Vec2 = egui::vec2(120.0, 0.0);
 
 /// The app with a paint layer whose mask holds one fill effect, that effect selected; the layer's and the effect's ids
 fn app_with_mask_fill(projection: &str) -> (Harness<'static, TextureCraftApp>, LayerId, LayerId) {
@@ -195,4 +201,43 @@ fn an_inherited_mask_fill_lists_only_anchors_below_its_owner() {
     let offered: Vec<_> = harness.get_all_by_role(Role::ListBoxOption).filter_map(|row| row.accesskit_node().label()).collect();
     assert!(offered.iter().any(|label| label.contains(BELOW)), "the anchor below the source is offered");
     assert!(!offered.iter().any(|label| label.contains(BETWEEN)), "the anchor above the source is excluded");
+}
+
+/// A mask fill's pattern saved before its kind had a look keeps its rows until its kind is picked again; then a look row drags as one undo step and ⟲ restores the look
+#[test]
+fn a_mask_pattern_saved_before_its_look_switches_when_picked_again_and_edits_its_look() {
+    let (mut harness, _, effect) = app_with_mask_fill("uv");
+    let earlier =
+        Source::Procedural { pattern: Procedural { scale: 9.5, ..Procedural::new(ProceduralKind::Clouds) }, low: [0.2; 3], high: [0.7; 3], ramp: Vec::new() };
+    let EffectKind::Fill { source, .. } = &mut harness.state_mut().session.doc.project.effect_mut(effect).unwrap().kind else { panic!("a mask fill") };
+    *source = earlier;
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(harness.query_by_label("Pattern scale").is_some() && harness.query_by_label("Disorder").is_none(), "the earlier rows, no look rows");
+
+    click(&mut harness, Role::ComboBox, "Grayscale");
+    click(&mut harness, Role::ListBoxOption, ProceduralKind::Clouds.label());
+    let (Source::Procedural { pattern: switched, low, high, .. }, _) = mask_fill(&harness, effect) else { panic!("still a procedural") };
+
+    assert_eq!(switched, Procedural::with_look(ProceduralKind::Clouds), "picking Clouds again switches it to its look");
+    assert_eq!((low, high), ([0.2; 3], [0.7; 3]), "the values stay");
+
+    let steps = undo_depth(&harness);
+    harness.get_by_role_and_label(Role::Label, "Disorder").scroll_to_me();
+    harness.run_steps(SETTLE_FRAMES);
+    let label = harness.get_by_role_and_label(Role::Label, "Disorder").rect();
+    let grab = egui::pos2(label.left() + TRACK_GRAB_INSET, label.bottom() + TRACK_BELOW_LABEL);
+    drag(&mut harness, grab, grab + TRACK_DRAG);
+    let (Source::Procedural { pattern: dragged, .. }, _) = mask_fill(&harness, effect) else { panic!("still a procedural") };
+
+    assert!(matches!(dragged.look, Some(PatternLook::Clouds { disorder }) if disorder > 0.0), "the drag sets Disorder: {:?}", dragged.look);
+    assert_eq!(Procedural { look: switched.look, ..dragged }, switched, "the rest of the pattern stays");
+    assert_eq!(undo_depth(&harness), steps + 1, "one undo step for the whole drag");
+
+    // The pattern's own ⟲ sits at the end of its Parameters, below the fill's
+    let restore = lowest(&harness, Role::Button, "Restore defaults");
+    click_at(&mut harness, restore.center());
+    let (Source::Procedural { pattern: restored, .. }, _) = mask_fill(&harness, effect) else { panic!("still a procedural") };
+
+    assert_eq!(restored, Procedural::with_look(ProceduralKind::Clouds), "⟲ restores the look's defaults");
 }

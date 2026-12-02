@@ -43,10 +43,27 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
 
 /// `index` of a lattice brought into `0..period` when the lattice repeats every `period` cells
 pub(crate) fn wrap(index: i32, period: Option<u32>) -> i32 {
-    match period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0) {
-        Some(period) => index.rem_euclid(period),
+    match lattice_length(period) {
+        Some(length) => index.rem_euclid(length),
         None => index,
     }
+}
+
+/// The `COUNT` lattice indices from `first` on, each brought into `0..period` as [`wrap`] does, with one division for the whole run
+pub(crate) fn wrapped_run<const COUNT: usize>(first: i32, period: Option<u32>) -> [i32; COUNT] {
+    let Some(length) = lattice_length(period) else { return std::array::from_fn(|offset| first.wrapping_add(offset as i32)) };
+
+    let mut index = first.rem_euclid(length);
+    std::array::from_fn(|_| {
+        let current = index;
+        index = if index + 1 == length { 0 } else { index + 1 };
+        current
+    })
+}
+
+/// `period` as a count of lattice cells, None when the lattice never repeats
+fn lattice_length(period: Option<u32>) -> Option<i32> {
+    period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0)
 }
 
 /// `point` pushed up to `disorder` × [`DISORDER_REACH`] by a wave of one cycle per repeat, so the pattern still tiles

@@ -792,7 +792,14 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let path = native::path_param(p, "path", "file.open")?;
     let next = native::open_path(path)?;
     s.switch_to(next);
-    Ok(crate::inspect::session(s))
+
+    let warning = s.load_starter_environment();
+    let mut reply = crate::inspect::session(s);
+    if let Some(warning) = warning {
+        s.log.warn("Project", &warning);
+        reply["warning"] = json!(warning);
+    }
+    Ok(reply)
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -70,7 +70,8 @@ fn join(dir: &str, name: &str) -> String {
 }
 
 impl Headless {
-    pub fn new(session: Session, fs: Filesystem) -> Headless {
+    pub fn new(mut session: Session, fs: Filesystem) -> Headless {
+        session.starter_dir = texturecraft_engine::starter_environment_loader::starter_assets_dir();
         let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into());
         let brush_dir = std::path::Path::new(&home).join("Documents").join("TextureCraft").join("brushes");
         Self::new_with_brush_dir(session, fs, brush_dir)
@@ -188,7 +189,12 @@ impl Headless {
         let mut next = Session::from_project_bytes(&self.read(path)?)?;
         next.path = Some(path.to_string());
         next.modified = false;
-        Ok(self.replace(next))
+        let mut reply = self.replace(next);
+        if let Some(warning) = self.session.load_starter_environment() {
+            self.session.log.warn("Project", &warning);
+            reply["warning"] = Value::String(warning);
+        }
+        Ok(reply)
     }
 
     /// A new project from a mesh file: one texture set per material.

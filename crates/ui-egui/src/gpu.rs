@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
 use rayon::prelude::*;
 use texturecraft_engine::Session;
-use texturecraft_engine::compose::{DisplayKind, ImageRes, display_tile_bytes, kinds_for};
+use texturecraft_engine::compose::{DisplayKind, ImageRes, display_tile_bytes, environment_image, kinds_for};
 use texturecraft_engine::core::{AoMixing, BakedMap, Channel, LayerId};
 use texturecraft_engine::geom::{Mesh, glam::Vec2};
 use texturecraft_engine::session::ReleasedDab;
@@ -715,10 +715,10 @@ impl GpuLink {
         }
 
         let display = &session.doc.project.display;
-        let image = display.environment_resource().and_then(|name| session.images.get(name));
-        if self.env.0 != display.environment || self.env.1.as_ref().map(Weak::as_ptr) != image.map(Arc::as_ptr) {
-            self.env = (display.environment.clone(), image.map(Arc::downgrade));
-            out.env = Some((display.environment.clone(), image.cloned()));
+        let image = environment_image::resolve(display, &session.images);
+        if self.env.0 != display.environment || self.env.1.as_ref().map(Weak::as_ptr) != image.as_ref().map(Arc::as_ptr) {
+            self.env = (display.environment.clone(), image.as_ref().map(Arc::downgrade));
+            out.env = Some((display.environment.clone(), image));
         }
 
         for (texture_set, kinds) in std::mem::take(&mut *self.recreated.lock().unwrap_or_else(PoisonError::into_inner)) {

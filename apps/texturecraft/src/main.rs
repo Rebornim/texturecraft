@@ -395,7 +395,11 @@ fn main() {
     // The worker pool's size can only be set before its first job
     prefs.apply_work_threads();
     prefs.apply_resource_limits();
-    let session = initial_session(&args);
+    let mut session = initial_session(&args);
+    session.starter_dir = texturecraft_engine::starter_environment_loader::starter_assets_dir();
+    if let Some(warning) = session.load_starter_environment() {
+        session.log.warn("Project", warning);
+    }
 
     // Xwayland can forward pen input as pointer events on Wayland desktops
     #[cfg(target_os = "linux")]

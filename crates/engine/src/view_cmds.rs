@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use texturecraft_core::project::{ENVIRONMENTS, MAX_INDEX_OF_REFRACTION, MIN_INDEX_OF_REFRACTION};
+use texturecraft_core::starter_environment::{STARTER_ENVIRONMENTS, StarterEnvironment};
 use texturecraft_core::{BakedMap, Channel, EnvAlignment, ShadowMode, ToneMapping};
 
 use crate::commands::{CommandSpec, always, bad, boolp, can_redo, can_undo, color_param, f32p, strp, u64p, vec3};
@@ -312,10 +313,15 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("display.set", format!("no image resource `{name}` (import it with resource.import)")));
     }
 
-    if let Some(unknown) =
-        environment.as_deref().filter(|picked| !picked.starts_with(texturecraft_core::project::ENV_RESOURCE_PREFIX) && !ENVIRONMENTS.contains(picked))
-    {
-        return Err(bad("display.set", format!("unknown environment `{unknown}`: one of {}, or resource:<image>", ENVIRONMENTS.join(", "))));
+    let known = |picked: &str| {
+        picked.starts_with(texturecraft_core::project::ENV_RESOURCE_PREFIX) || ENVIRONMENTS.contains(&picked) || StarterEnvironment::find(picked).is_some()
+    };
+    if let Some(unknown) = environment.as_deref().filter(|picked| !known(picked)) {
+        let starter_names = STARTER_ENVIRONMENTS.map(|entry| entry.name);
+        return Err(bad(
+            "display.set",
+            format!("unknown environment `{unknown}`: one of {}, {}, or resource:<image>", ENVIRONMENTS.join(", "), starter_names.join(", ")),
+        ));
     }
 
     let scatter_color = color_param("display.set", p, "scatterColor")?;
@@ -394,6 +400,8 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
         s.camera.fov = s.doc.project.display.fov;
     }
 
+    // Load a starter environment before the sets it lights composite again
+    let warning = s.load_starter_environment();
     relight_environment(s, &environment_before, rotation_before_degrees);
     if saved_settings_changed {
         s.mark_modified();
@@ -401,7 +409,11 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
         s.revision = s.revision.wrapping_add(1);
     }
 
-    Ok(serde_json::to_value(&s.doc.project.display).unwrap_or(Value::Null))
+    let mut reply = serde_json::to_value(&s.doc.project.display).unwrap_or(Value::Null);
+    if let (Some(warning), Some(fields)) = (warning, reply.as_object_mut()) {
+        fields.insert("warning".into(), Value::String(warning));
+    }
+    Ok(reply)
 }
 
 /// After the viewport environment changed from `environment_before` turned
@@ -643,6 +655,41 @@ mod tests {
         execute(&mut s, "display.set", &json!({"alignment": alignment, "shadowMode": mode})).unwrap();
         let d = &s.doc.project.display;
         assert_eq!((d.env_alignment, d.shadow_mode), (EnvAlignment::Camera, ShadowMode::Intensive));
+    }
+
+    // Starter environments registered in the process-wide registry by this binary's tests: Satara Night only (Venice Sunset must stay unloaded)
+
+    /// A starter environment is a valid pick: its file is read from the session's starter folder into the image every renderer resolves
+    #[test]
+    fn display_set_accepts_starter_environment() {
+        let mut s = sphere_session();
+        let dir = tempfile::tempdir().unwrap();
+        let environments = dir.path().join("environments");
+        std::fs::create_dir_all(&environments).unwrap();
+        let mut hdr = Vec::new();
+        let sky = image::Rgb32FImage::from_fn(16, 8, |_, y| image::Rgb([if y < 2 { 20.0 } else { 0.25 }; 3]));
+        image::DynamicImage::ImageRgb32F(sky).write_to(&mut std::io::Cursor::new(&mut hdr), image::ImageFormat::Hdr).unwrap();
+        std::fs::write(environments.join("satara_night_2k.hdr"), hdr).unwrap();
+        s.starter_dir = Some(dir.path().to_path_buf());
+
+        let r = execute(&mut s, "display.set", &json!({"environment": "Satara Night"})).unwrap();
+
+        assert_eq!(r["environment"], json!("Satara Night"));
+        assert!(r.get("warning").is_none(), "{r}");
+        let shown = texturecraft_compose::environment_image::resolve(&s.doc.project.display, &s.images).unwrap();
+        assert!(shown.rgba[0][0] > 1.0, "the folder's image is shown");
+        assert!(s.doc.resources.is_empty(), "nothing is added to the project");
+    }
+
+    /// Without its file a starter environment is still set (projects keep the name) and the reply says what shows instead
+    #[test]
+    fn display_set_starter_environment_without_folder_warns() {
+        let mut s = sphere_session();
+
+        let r = execute(&mut s, "display.set", &json!({"environment": "Venice Sunset"})).unwrap();
+
+        assert_eq!(s.doc.project.display.environment, "Venice Sunset");
+        assert!(r["warning"].as_str().unwrap().contains("Sunset"), "{r}");
     }
 
     #[test]

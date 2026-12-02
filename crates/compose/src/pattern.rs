@@ -552,9 +552,7 @@ pub fn procedural_in(pattern: &Procedural, projection: &Projection, coords: &Coo
     let look_repeats = pattern.look_repeats();
     let pattern_scale = look_repeats.map_or(pattern.scale.max(MIN_PATTERN_SCALE), |repeats| repeats as f32);
 
-    // A look's whole repeats meet at the edges of projections that tile; 3D projections have no edge to meet
-    let tiles = matches!(projection, Projection::UvTile | Projection::Uv { .. } | Projection::Planar { placed: Some(_), .. } | Projection::Warp { .. });
-    let context = &PatternContext { period: look_repeats.filter(|_| tiles), ..*context };
+    let context = &PatternContext { period: look_period(look_repeats, projection), ..*context };
 
     // Evaluate two-dimensional patterns on a slice of the volume
     let flat = |point: Vec2| plane_value(pattern, look.as_ref(), pattern_scale, point.extend(0.0), context);
@@ -594,6 +592,12 @@ pub fn procedural_in(pattern: &Procedural, projection: &Projection, coords: &Coo
     };
 
     shape(pattern, value)
+}
+
+/// The repeats after which a look with `look_repeats` whole repeats meets itself through `projection`: its repeats where the projection tiles, None where it has no edge to meet (3D projections)
+pub fn look_period(look_repeats: Option<u32>, projection: &Projection) -> Option<u32> {
+    let tiles = matches!(projection, Projection::UvTile | Projection::Uv { .. } | Projection::Planar { placed: Some(_), .. } | Projection::Warp { .. });
+    look_repeats.filter(|_| tiles)
 }
 
 /// The texels per side `pattern`'s resolution draws it at for a UV tile of `uv_tile` texels per side in a texture set of `texture_set`, when that is coarser than the UV tile (a finer image changes nothing: patterns are evaluated per texel)

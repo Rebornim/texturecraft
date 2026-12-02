@@ -103,9 +103,17 @@ fn pattern(kind: u32, p: vec3<f32>, seed: u32) -> f32 {
     }
 }
 
+// The look families' opcodes (LOOK_OPCODES in gpu_composite_looks.rs)
+const FIRST_LOOK_OPCODE: u32 = 81u;
+const END_LOOK_OPCODE: u32 = 128u;
+
 fn raw_procedural(layer: Operation, p: vec3<f32>) -> f32 {
     if layer.ids.y == 80u {
         return tile_generator(u32(layer.high.w), p.xy);
+    }
+
+    if layer.ids.y >= FIRST_LOOK_OPCODE && layer.ids.y < END_LOOK_OPCODE {
+        return look_pattern(layer, p.xy);
     }
 
     return pattern(layer.ids.y, p, layer.ids.z);

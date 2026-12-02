@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use texturecraft_compose::cloud_octaves;
 use texturecraft_compose::pattern::look_period;
-use texturecraft_core::{PatternLook, Procedural, ProceduralKind, Projection};
+use texturecraft_core::{FurFlow, PatternLook, Procedural, ProceduralKind, Projection};
 
 use super::{Operation, ProceduralInputs};
 
@@ -45,6 +45,18 @@ const WEAVE_FABRIC: u32 = 0;
 const WEAVE_TWILL: u32 = 1;
 const WEAVE_STRIPS: u32 = 2;
 const WEAVE_BASKET: u32 = 3;
+
+/// The noise family (`look_noise` in WGSL): Smooth noise so far; its style, then its layers and squash
+const NOISE_OPCODE: u32 = 85;
+const NOISE_SMOOTH: u32 = 0;
+
+/// The cell fields (`look_cell_fields` in WGSL), drawn from the distance to the nearest cell point: Domed cells so far; its style, then its layers, roundness and variation
+const CELL_FIELDS_OPCODE: u32 = 86;
+const CELL_FIELDS_DOMES: u32 = 0;
+
+/// The strands (`look_strands` in WGSL), tapered strands rooted in a lattice: Fur so far; its style, then its flow (the FUR_FLOW_* values in WGSL) and waviness
+const STRANDS_OPCODE: u32 = 87;
+const STRANDS_FUR: u32 = 0;
 
 /// The cells' styles, their first family word (the CELLS_* styles in WGSL)
 const CELLS_ROUND: u32 = 0;
@@ -80,6 +92,18 @@ impl LookLowering {
             PatternLook::Twill { diagonal, disorder } => Some(LookLowering::weave(WEAVE_TWILL, diagonal, disorder)),
             PatternLook::StripWeave { diagonal } => Some(LookLowering::weave(WEAVE_STRIPS, diagonal, 0.0)),
             PatternLook::BasketWeave { diagonal } => Some(LookLowering::weave(WEAVE_BASKET, diagonal, 0.0)),
+            PatternLook::SmoothNoise { detail, stretch } => Some(LookLowering { opcode: NOISE_OPCODE, words: vec![NOISE_SMOOTH, detail, stretch] }),
+            PatternLook::DomedCells { detail, roundness, variation } => {
+                Some(LookLowering { opcode: CELL_FIELDS_OPCODE, words: vec![CELL_FIELDS_DOMES, detail, roundness.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::Fur { flow, waviness } => {
+                let flow = match flow {
+                    FurFlow::Straight => 0,
+                    FurFlow::Flowing => 1,
+                    FurFlow::Parted => 2,
+                };
+                Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_FUR, flow, waviness.to_bits()] })
+            }
 
             // Reworked in this pass: their looks change before they get WGSL
             PatternLook::Hammered { .. } | PatternLook::Brushed { .. } => None,
@@ -224,6 +248,33 @@ mod tests {
     fn crumpled_foil_matches_the_cpu() {
         // Creases are smooth (folds rise from them): no hard edge to flip
         assert_looks_match_cpu(&[gate_pattern(ProceduralKind::CrumpledFoil, PatternLook::CrumpledFoil)], 0);
+    }
+
+    #[test]
+    fn smooth_noise_matches_the_cpu() {
+        let looks =
+            [(1, 1), (8, 1), (1, 8), (8, 8)].map(|(detail, stretch)| gate_pattern(ProceduralKind::Perlin, PatternLook::SmoothNoise { detail, stretch }));
+
+        // Smooth noise: no hard edge to flip
+        assert_looks_match_cpu(&looks, 0);
+    }
+
+    #[test]
+    fn domed_cells_match_the_cpu() {
+        let looks = [(1, 0.3, 0.45), (5, 0.0, 1.0), (3, 1.0, 0.0)]
+            .map(|(detail, roundness, variation)| gate_pattern(ProceduralKind::Voronoi, PatternLook::DomedCells { detail, roundness, variation }));
+
+        // Domes blend where they meet: no hard edge to flip
+        assert_looks_match_cpu(&looks, 0);
+    }
+
+    #[test]
+    fn fur_matches_the_cpu() {
+        let looks = [(FurFlow::Straight, 0.35), (FurFlow::Flowing, 1.0), (FurFlow::Parted, 1.0)]
+            .map(|(flow, waviness)| gate_pattern(ProceduralKind::SmoothFur, PatternLook::Fur { flow, waviness }));
+
+        // Strands fade in and out at their ends and sides: no hard edge to flip
+        assert_looks_match_cpu(&looks, 0);
     }
 
     #[test]

@@ -23,6 +23,7 @@ mod decal_symmetry;
 mod distance_parameters;
 mod dripping_rust_parameters;
 mod filtering;
+mod fur_flow;
 mod generator_global;
 mod generator_grayscale;
 mod grayscale_conversion_parameters;
@@ -62,6 +63,7 @@ pub use decal_symmetry::DecalSymmetry;
 pub use distance_parameters::DistanceParameters;
 pub use dripping_rust_parameters::DrippingRustParameters;
 pub use filtering::Filtering;
+pub use fur_flow::FurFlow;
 pub use generator_global::GeneratorGlobal;
 pub use generator_grayscale::GeneratorGrayscale;
 pub use grayscale_conversion_parameters::GrayscaleConversionParameters;
@@ -3077,8 +3079,9 @@ mod tests {
 
     #[test]
     fn a_look_reads_only_on_a_kind_that_has_one() {
-        let stray = Procedural { look: PatternLook::default_for(ProceduralKind::Clouds), ..Procedural::new(ProceduralKind::Perlin) };
-        assert_eq!(stray.active_look(), None, "Perlin noise has no look to draw");
+        let lookless = ProceduralKind::ALL.into_iter().find(|kind| PatternLook::default_for(*kind).is_none()).expect("a kind without a look");
+        let stray = Procedural { look: PatternLook::default_for(ProceduralKind::Clouds), ..Procedural::new(lookless) };
+        assert_eq!(stray.active_look(), None, "{lookless:?} has no look to draw");
         assert_eq!(stray.look_repeats(), None);
 
         // Kinds added with their look have no earlier drawing: even a pattern saved without `look` draws it

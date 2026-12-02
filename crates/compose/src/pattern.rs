@@ -782,7 +782,7 @@ pub fn world_noise(pos: Vec3, scale: f32, seed: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use texturecraft_core::{OutputResolution, ResolutionMode};
+    use texturecraft_core::{FurFlow, OutputResolution, ResolutionMode};
 
     #[test]
     fn a_pattern_is_drawn_coarser_only_below_the_uv_tiles_resolution() {
@@ -1235,6 +1235,19 @@ mod tests {
                 ("smoothness", PatternLook::Brushed { streaks, rows, smoothness: 0.0, easing, vertical }),
                 ("easing", PatternLook::Brushed { streaks, rows, smoothness, easing: 1.0, vertical }),
                 ("vertical", PatternLook::Brushed { streaks, rows, smoothness, easing, vertical: !vertical }),
+            ],
+            PatternLook::SmoothNoise { detail, stretch } => {
+                vec![("detail", PatternLook::SmoothNoise { detail: 8, stretch }), ("stretch", PatternLook::SmoothNoise { detail, stretch: 8 })]
+            }
+            PatternLook::DomedCells { detail, roundness, variation } => vec![
+                ("detail", PatternLook::DomedCells { detail: 5, roundness, variation }),
+                ("roundness", PatternLook::DomedCells { detail, roundness: 1.0, variation }),
+                ("variation", PatternLook::DomedCells { detail, roundness, variation: 1.0 }),
+            ],
+            PatternLook::Fur { waviness, .. } => vec![
+                ("flowing", PatternLook::Fur { flow: FurFlow::Flowing, waviness }),
+                ("parted", PatternLook::Fur { flow: FurFlow::Parted, waviness }),
+                ("waviness", PatternLook::Fur { flow: FurFlow::Flowing, waviness: 1.0 }),
             ],
         }
     }

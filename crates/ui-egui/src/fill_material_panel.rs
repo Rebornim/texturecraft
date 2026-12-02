@@ -417,6 +417,11 @@ fn scale_and_contrast(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) ->
     let look_edit = look_rows(edited, |row| match row {
         LookRow::Slider { label, value, range, decimals } => sheet.slider(label, value, range, decimals),
         LookRow::Toggle { label, on } => sheet.toggle(label, on).then_some(false),
+        LookRow::Choice { label, chosen, options } => {
+            let indices: Vec<usize> = (0..options.len()).collect();
+            let (picked, _) = sheet.dropdown(label, *chosen, &indices, |index| options[index].to_string(), None);
+            picked.map(|index| *chosen = index).map(|()| false)
+        }
     });
     if let Some((look, merge)) = look_edit {
         edit = edit.or(Some(("look", look, merge)));

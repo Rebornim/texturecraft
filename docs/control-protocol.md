@@ -816,8 +816,8 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 ## Pattern looks
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
-Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches, Fabric weave,
-Twill weave, Strip weave and Basket weave. A look repeats seamlessly across the UV tile, so its `scale`
+Perlin noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
+Voronoi, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
 is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
 its kind's controls:
 
@@ -832,6 +832,9 @@ its kind's controls:
 | Faint cells | 1..256 (32) | `darkness` 0..1 (0.5): lines from light grey to black |
 | Fabric weave, Strip weave, Basket weave | 1..16 (1) | `diagonal` (false): turns the weave 45°, √2 larger so it still repeats whole |
 | Twill weave | 1..16 (1) | `diagonal` (true), `disorder` 0..1 (0): waves push the stitches up to about three stitches |
+| Perlin noise (smooth noise) | 1..64 (24), one noise cell per repeat | `detail` 1..8 (1) layers, each twice as fine; `stretch` 1..8 (1): each layer squashed that many times more than the last (up to 128), so coarse blots carry fine streaks across |
+| Voronoi (domed cells) | 1..256 (8), one cell per repeat | `detail` 1..5 (1) layers of cells, each twice as fine; `roundness` 0..1 (0.3): soft bells to round domes; `variation` 0..1 (0.45): how much the cells' brightness differs |
+| Smooth fur (fur) | 1..16 (2) | `flow` `straight` / `flowing` / `parted` (`straight`); `waviness` 0..1 (0.35): how far the flow bends the strands |
 | Brushed lines | 1..16 (1) | `streaks` 1..512 (4) tone changes along a row, `rows` 1..512 (256), `smoothness` 0..1 (1), `easing` 0..1 (0.5), `vertical` (false) |
 
 Picking such a kind with `layer.fill.set`, `effect.set` or `effect.add.fill` (`procedural`) gives it

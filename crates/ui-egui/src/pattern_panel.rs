@@ -4,7 +4,7 @@ use egui::{RichText, Ui};
 use egui_phosphor::regular as ic;
 use serde_json::{Value, json};
 use texturecraft_engine::core::{
-    OutputResolution, PatternLook, Procedural, ProceduralKind, ResolutionMode, Source, TileBlending, TileGenerator, TileInputDistribution, TileShape,
+    FurFlow, OutputResolution, PatternLook, Procedural, ProceduralKind, ResolutionMode, Source, TileBlending, TileGenerator, TileInputDistribution, TileShape,
     TileSizeMode, TileSymmetry,
 };
 
@@ -70,9 +70,40 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
             let vertical_edit = row(LookRow::Toggle { label: tr("Vertical"), on: vertical }).map(|merge| (json!({"vertical": *vertical}), merge));
             streaks_edit.or(rows_edit).or(smoothness_edit).or(easing_edit).or(vertical_edit)
         }
+        PatternLook::SmoothNoise { detail, stretch } => {
+            let detail_edit = whole_row(&mut row, tr("Detail"), detail, PatternLook::SMOOTH_NOISE_COUNTS).map(|merge| (json!({"detail": *detail}), merge));
+            let stretch_edit = whole_row(&mut row, tr("Stretch"), stretch, PatternLook::SMOOTH_NOISE_COUNTS).map(|merge| (json!({"stretch": *stretch}), merge));
+            detail_edit.or(stretch_edit)
+        }
+        PatternLook::DomedCells { detail, roundness, variation } => {
+            let detail_edit = whole_row(&mut row, tr("Detail"), detail, PatternLook::DOMED_CELLS_DETAIL).map(|merge| (json!({"detail": *detail}), merge));
+            let mut unit = |label, value: &mut f32| row(LookRow::Slider { label, value, range: UNIT_RANGE, decimals: 2 });
+            let roundness_edit = unit(tr("Roundness"), roundness).map(|merge| (json!({"roundness": *roundness}), merge));
+            let variation_edit = unit(tr("Variation"), variation).map(|merge| (json!({"variation": *variation}), merge));
+            detail_edit.or(roundness_edit).or(variation_edit)
+        }
+        PatternLook::Fur { flow, waviness } => {
+            let names = FurFlow::ALL.map(|option| tr(option.label()));
+            let mut chosen = FurFlow::ALL.iter().position(|option| option == flow).unwrap_or(0);
+            let flow_edit = row(LookRow::Choice { label: tr("Flow"), chosen: &mut chosen, options: &names }).map(|merge| {
+                *flow = FurFlow::ALL.get(chosen).copied().unwrap_or_default();
+                (json!({"flow": *flow}), merge)
+            });
+            let waviness_edit = row(LookRow::Slider { label: tr("Waviness"), value: waviness, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"waviness": *waviness}), merge));
+            flow_edit.or(waviness_edit)
+        }
     };
     edited.look = Some(look);
     edit
+}
+
+/// A whole-number slider over `range` through `row`
+fn whole_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, label: &str, count: &mut u32, range: std::ops::RangeInclusive<u32>) -> Option<bool> {
+    let mut value = *count as f32;
+    let merge = row(LookRow::Slider { label, value: &mut value, range: *range.start() as f32..=*range.end() as f32, decimals: 0 })?;
+    *count = (value.round() as u32).clamp(*range.start(), *range.end());
+    Some(merge)
 }
 
 /// A whole-number slider for one of Brushed's counts through `row`
@@ -236,6 +267,15 @@ fn pattern_parameters(app: &mut TextureCraftApp, ui: &mut Ui, target: &PatternTa
     let look_edit = look_rows(&mut edited, |row| match row {
         LookRow::Slider { label, value, range, decimals } => slider_edit(ui, label, value, range, decimals),
         LookRow::Toggle { label, on } => ui.checkbox(on, label).changed().then_some(false),
+        LookRow::Choice { label, chosen, options } => {
+            let before = *chosen;
+            combo(ui, label, options[before], |ui| {
+                for (index, option) in options.iter().enumerate() {
+                    ui.selectable_value(chosen, index, *option);
+                }
+            });
+            (*chosen != before).then_some(false)
+        }
     });
     if let Some((look, merge)) = look_edit {
         send(app, target, pattern, json!({"look": look, "merge": merge}));

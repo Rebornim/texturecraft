@@ -166,6 +166,11 @@ pub fn fbm(p: [f32; 3], octaves: u32, seed: u32, base: impl Fn([f32; 3], u32) ->
 
 /// Gradient noise on a plane in about 0..1 that repeats every `period` lattice cells along both axes (None: never). Its gradients point every way, so no lattice axis shows
 pub fn tiled_gradient(p: [f32; 2], period: Option<u32>, seed: u32) -> f32 {
+    tiled_gradient_by_axis(p, [period, period], seed)
+}
+
+/// [`tiled_gradient`] repeating every `periods[0]` lattice cells across and `periods[1]` down (None: never), for noise squashed along one axis that still tiles
+pub fn tiled_gradient_by_axis(p: [f32; 2], periods: [Option<u32>; 2], seed: u32) -> f32 {
     // A random gradient of up to √2 reaches about ±0.7 at a cell's middle
     const OUTPUT_SPREAD: f32 = 0.7;
 
@@ -174,11 +179,11 @@ pub fn tiled_gradient(p: [f32; 2], period: Option<u32>, seed: u32) -> f32 {
     let (sx, sy) = (smooth(fx), smooth(fy));
 
     // One division per axis: the next lattice line is one further on, or the first again where the period ends
-    let period = period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0);
-    let wrap = |index: i32| period.map_or(index, |period| index.rem_euclid(period));
-    let next = |wrapped: i32| if Some(wrapped.wrapping_add(1)) == period { 0 } else { wrapped.wrapping_add(1) };
-    let (x0, y0) = (wrap(ix), wrap(iy));
-    let (x1, y1) = (next(x0), next(y0));
+    let [across, down] = periods.map(|period| period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0));
+    let wrap = |index: i32, period: Option<i32>| period.map_or(index, |period| index.rem_euclid(period));
+    let next = |wrapped: i32, period: Option<i32>| if Some(wrapped.wrapping_add(1)) == period { 0 } else { wrapped.wrapping_add(1) };
+    let (x0, y0) = (wrap(ix, across), wrap(iy, down));
+    let (x1, y1) = (next(x0, across), next(y0, down));
 
     let corner = |x: i32, y: i32, dx: f32, dy: f32| {
         let hash = pcg3d(x as u32 ^ seed.wrapping_mul(0x27D4_EB2F), y as u32, seed);
@@ -209,6 +214,21 @@ mod tests {
 
         // Without a period the next cell along is another value
         assert_ne!(tiled_gradient([0.5, 0.5], None, 5), tiled_gradient([1.5, 0.5], None, 5));
+    }
+
+    #[test]
+    fn tiled_gradient_by_axis_repeats_every_period_of_its_own_axis() {
+        let periods = [Some(3), Some(12)];
+        for i in 0..400 {
+            let p = [(i as f32 * 0.137).fract() * 3.0, (i as f32 * 0.071).fract() * 12.0];
+            let here = tiled_gradient_by_axis(p, periods, 5);
+
+            assert!((here - tiled_gradient_by_axis([p[0] + 3.0, p[1]], periods, 5)).abs() < 1e-4, "across at {p:?}");
+            assert!((here - tiled_gradient_by_axis([p[0], p[1] + 12.0], periods, 5)).abs() < 1e-4, "down at {p:?}");
+        }
+
+        // Down, the shorter period of the other axis is no repeat
+        assert_ne!(tiled_gradient_by_axis([0.5, 0.5], periods, 5), tiled_gradient_by_axis([0.5, 3.5], periods, 5));
     }
 
     #[test]

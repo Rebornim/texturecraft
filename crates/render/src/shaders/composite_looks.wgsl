@@ -113,6 +113,75 @@ const TWILL_DISORDER_WAVES: u32 = 4u;
 const TWILL_ACROSS_SALT: u32 = 0x1F83D9ABu;
 const TWILL_DOWN_SALT: u32 = 0x5BE0CD19u;
 
+// The noise family's opcode and family words (NOISE_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_NOISE: u32 = 85u;
+const NOISE_STYLE: u32 = 1u;
+const NOISE_DETAIL: u32 = 2u;
+const NOISE_STRETCH: u32 = 3u;
+
+// Smooth noise's drawing values (the constants of smooth_noise.rs; its counts' range is PatternLook::SMOOTH_NOISE_COUNTS)
+const SMOOTH_ROUGHNESS: f32 = 0.5;
+const SMOOTH_GAIN: f32 = 1.3;
+const SMOOTH_MOST_LAYERS: u32 = 8u;
+const SMOOTH_MOST_SQUASHED: u32 = 128u;
+const LAYER_SEED_STRIDE: u32 = 31u;
+
+// The cell fields' opcode and family words (CELL_FIELDS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_CELL_FIELDS: u32 = 86u;
+const CELL_FIELDS_STYLE: u32 = 1u;
+const CELL_FIELDS_DETAIL: u32 = 2u;
+const CELL_FIELDS_ROUNDNESS: u32 = 3u;
+const CELL_FIELDS_VARIATION: u32 = 4u;
+
+// Domed cells' drawing values (the constants of domed_cells.rs; its layers' range is PatternLook::DOMED_CELLS_DETAIL)
+const DOME_RADIUS: f32 = 0.95;
+const DOME_SHARPEST_TIP: f32 = 0.02;
+const DOME_ROUNDEST_TIP: f32 = 1.0;
+const DOME_JITTER: f32 = 0.9;
+const DOME_LAYER_WEIGHT: f32 = 0.5;
+const DOME_MOST_LAYERS: u32 = 5u;
+
+// The strands' opcode and family words (STRANDS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_STRANDS: u32 = 87u;
+const STRANDS_STYLE: u32 = 1u;
+const FUR_FLOW: u32 = 2u;
+const FUR_WAVINESS: u32 = 3u;
+const FUR_FLOW_FLOWING: u32 = 1u;
+const FUR_FLOW_PARTED: u32 = 2u;
+
+// Fur's drawing values (the constants of fur.rs)
+const FUR_CELLS = vec2<u32>(30u, 2u);
+const FUR_STRANDS_PER_CELL: u32 = 6u;
+const FUR_LENGTH: f32 = 0.95;
+const FUR_SHORTEST: f32 = 0.6;
+const FUR_LENGTH_SPREAD: f32 = 0.4;
+const FUR_HALF_WIDTH: f32 = 0.16;
+const FUR_TAPER: f32 = 0.8;
+const FUR_SLANT: f32 = 1.6;
+const FUR_CURL: f32 = 0.6;
+const FUR_BRIGHTNESS: f32 = 1.0;
+const FUR_FLOOR: f32 = 0.1;
+const FUR_FADE_POWER: f32 = 0.35;
+const FUR_STRAIGHT_REACH: f32 = 0.05;
+const FUR_STRAIGHT_WAVES: u32 = 3u;
+const FUR_FLOWING_REACH: f32 = 0.6;
+const FUR_FLOWING_WAVES = vec2<u32>(1u, 2u);
+const FUR_PARTINGS: f32 = 2.0;
+const FUR_MOST_PARTED: f32 = 0.95;
+const FUR_SLOPE_STEP: f32 = 1e-3;
+const FUR_NARROWEST: f32 = 0.05;
+const FUR_WARP_SALT: u32 = 0x5Fu;
+const FUR_SLANT_SALT: u32 = 0x3Au;
+
+// The salts and strides of a lattice feature's hash (pattern_look::lattice_feature)
+const FEATURE_SEED_SALT: u32 = 0xC2B2AE35u;
+const FEATURE_SEED_STRIDE: u32 = 7u;
+const FEATURE_INDEX_STRIDE: u32 = 0x9E37u;
+
+// f32 π and τ, as std::f32::consts
+const LOOK_PI: f32 = 3.1415927;
+const LOOK_TAU: f32 = 6.2831855;
+
 // Farther than any cell point or edge a search finds: the start of a nearest search
 const LOOK_UNREACHED: f32 = 1e30;
 
@@ -162,6 +231,11 @@ fn tiled_gradient_corner(corner: vec2<i32>, seed: u32, offset: vec2<f32>) -> f32
 
 // Gradient noise on a plane in about 0..1 that repeats every `period` lattice cells (0: never), as noise::tiled_gradient
 fn tiled_gradient(p: vec2<f32>, period: u32, seed: u32) -> f32 {
+    return tiled_gradient_by_axis(p, vec2(period), seed);
+}
+
+// tiled_gradient repeating every `periods.x` lattice cells across and `periods.y` down (0: never), as noise::tiled_gradient_by_axis
+fn tiled_gradient_by_axis(p: vec2<f32>, periods: vec2<u32>, seed: u32) -> f32 {
     let base = floor(p);
     let f = p - base;
     let s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -169,10 +243,12 @@ fn tiled_gradient(p: vec2<f32>, period: u32, seed: u32) -> f32 {
     // The next lattice line is one further on, or the first again where the period ends
     var first = vec2<i32>(base);
     var next = first + 1;
-    if period > 0u && period <= 0x7fffffffu {
-        let length = i32(period);
-        first = ((first % length) + length) % length;
-        next = select(first + 1, vec2(0), first + 1 == vec2(length));
+    for (var axis = 0u; axis < 2u; axis++) {
+        if periods[axis] > 0u && periods[axis] <= 0x7fffffffu {
+            let length = i32(periods[axis]);
+            first[axis] = ((first[axis] % length) + length) % length;
+            next[axis] = select(first[axis] + 1, 0, first[axis] + 1 == length);
+        }
     }
 
     let top = lerp(tiled_gradient_corner(first, seed, f), tiled_gradient_corner(vec2(next.x, first.y), seed, f - vec2(1.0, 0.0)), s.x);
@@ -536,6 +612,143 @@ fn look_weave(layer: Operation, p: vec2<f32>) -> f32 {
     }
 }
 
+// Smooth noise (smooth_noise::value): layers of tiling gradient noise, each twice as fine as the last and squashed down more
+fn look_noise(layer: Operation, p: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let detail = clamp(look_word(layer, NOISE_DETAIL), 1u, SMOOTH_MOST_LAYERS);
+    let stretch = clamp(look_word(layer, NOISE_STRETCH), 1u, SMOOTH_MOST_LAYERS);
+
+    var sum = 0.0;
+    var amplitude = 1.0;
+    var total = 0.0;
+    var squash = 1u;
+    for (var index = 0u; index < detail; index++) {
+        squash = min(squash * stretch, SMOOTH_MOST_SQUASHED);
+        let across = 1u << index;
+        let down = across * squash;
+        let periods = vec2(look_lattice_period(period, across), look_lattice_period(period, down));
+        let at = vec2(p.x * f32(across), p.y * f32(down));
+        sum += amplitude * (tiled_gradient_by_axis(at, periods, seed + index * LAYER_SEED_STRIDE) - 0.5);
+        total += amplitude;
+        amplitude *= SMOOTH_ROUGHNESS;
+    }
+
+    return clamp(sum / total * SMOOTH_GAIN + 0.5, 0.0, 1.0);
+}
+
+// Three 0..1 random values of feature `index` of lattice cell `cell`, brought into `periods` first (0: never), as pattern_look::lattice_feature
+fn look_lattice_feature(cell: vec2<i32>, seed: u32, periods: vec2<u32>, index: u32) -> vec3<f32> {
+    let x = bitcast<u32>(look_wrap(cell.x, periods.x));
+    let y = bitcast<u32>(look_wrap(cell.y, periods.y));
+    let hash = pcg3d(vec3(x ^ (seed * FEATURE_SEED_SALT), y, seed * FEATURE_SEED_STRIDE + index * FEATURE_INDEX_STRIDE));
+    return vec3<f32>(hash) / 4294967296.0;
+}
+
+// One layer of Domed cells: every nearby cell's dome, the highest one drawn (domed_cells::dome)
+fn cell_dome(point: vec2<f32>, roundness: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    let base = floor(point);
+    let cell = vec2<i32>(base);
+    let f = point - base;
+
+    // A cone with a rounded tip, sqrt(d² + tip²) - tip
+    let tip = DOME_SHARPEST_TIP + (DOME_ROUNDEST_TIP - DOME_SHARPEST_TIP) * roundness * roundness;
+    let drop = sqrt(DOME_RADIUS * DOME_RADIUS + tip * tip) - tip;
+    var height = 0.0;
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let feature = look_lattice_feature(cell + vec2(dx, dy), seed, vec2(period), 0u);
+            let offset_x = f32(dx) + 0.5 + (feature.x - 0.5) * DOME_JITTER - f.x;
+            let offset_y = f32(dy) + 0.5 + (feature.y - 0.5) * DOME_JITTER - f.y;
+            let fall = sqrt(offset_x * offset_x + offset_y * offset_y + tip * tip) - tip;
+            height = max(height, max(1.0 - fall / drop, 0.0) * (1.0 - variation * feature.z));
+        }
+    }
+
+    return height;
+}
+
+// Domed cells (domed_cells::value): layers of domes, each twice as fine as the last
+fn look_cell_fields(layer: Operation, p: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let detail = clamp(look_word(layer, CELL_FIELDS_DETAIL), 1u, DOME_MOST_LAYERS);
+    let roundness = look_float(layer, CELL_FIELDS_ROUNDNESS);
+    let variation = look_float(layer, CELL_FIELDS_VARIATION);
+
+    var sum = 0.0;
+    var amplitude = 1.0;
+    var total = 0.0;
+    for (var index = 0u; index < detail; index++) {
+        let frequency = 1u << index;
+        sum += amplitude * cell_dome(p * f32(frequency), roundness, variation, seed + index * LAYER_SEED_STRIDE, look_lattice_period(period, frequency));
+        total += amplitude;
+        amplitude *= DOME_LAYER_WEIGHT;
+    }
+
+    return clamp(sum / total, 0.0, 1.0);
+}
+
+// How far across (in repeats) Fur's flow bends its lattice at `point` (fur::warp)
+fn fur_warp(point: vec2<f32>, flow: u32, waviness: f32, seed: u32, period: u32) -> f32 {
+    if flow == FUR_FLOW_FLOWING {
+        let periods = vec2(look_lattice_period(period, FUR_FLOWING_WAVES.x), look_lattice_period(period, FUR_FLOWING_WAVES.y));
+        let at = vec2(point.x * f32(FUR_FLOWING_WAVES.x), point.y * f32(FUR_FLOWING_WAVES.y));
+        return waviness * FUR_FLOWING_REACH * (tiled_gradient_by_axis(at, periods, seed ^ FUR_WARP_SALT) - 0.5);
+    }
+
+    // Strands fan out from the partings, most at the top of each repeat
+    if flow == FUR_FLOW_PARTED {
+        let fan = 0.5 - 0.5 * cos(LOOK_TAU * point.y);
+        return min(waviness, FUR_MOST_PARTED) * fan * sin(LOOK_TAU * FUR_PARTINGS * point.x) / (LOOK_TAU * FUR_PARTINGS);
+    }
+
+    let waves = f32(FUR_STRAIGHT_WAVES);
+    let periods = vec2(look_lattice_period(period, FUR_STRAIGHT_WAVES));
+    return waviness * FUR_STRAIGHT_REACH * (tiled_gradient_by_axis(vec2(point.x * waves, point.y * waves), periods, seed ^ FUR_WARP_SALT) - 0.5);
+}
+
+// Fur (fur::value): tapered strands rooted in a lattice laid along the flow, each searched in its own and the neighbouring cells
+fn look_strands(layer: Operation, point: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let flow = look_word(layer, FUR_FLOW);
+    let waviness = look_float(layer, FUR_WAVINESS);
+    let bend = fur_warp(point, flow, waviness, seed, period);
+
+    // Strands keep their width where the bend squeezes or spreads the lattice
+    let ahead = fur_warp(vec2(point.x + FUR_SLOPE_STEP, point.y), flow, waviness, seed, period);
+    let squeeze = max((point.x + FUR_SLOPE_STEP + ahead - point.x - bend) / FUR_SLOPE_STEP, FUR_NARROWEST);
+
+    let lattice = vec2((point.x + bend) * f32(FUR_CELLS.x), point.y * f32(FUR_CELLS.y));
+    let base = floor(lattice);
+    let cell = vec2<i32>(base);
+    let f = lattice - base;
+    let periods = vec2(look_lattice_period(period, FUR_CELLS.x), look_lattice_period(period, FUR_CELLS.y));
+
+    var tone = FUR_FLOOR;
+    for (var dy = 0; dy >= -1; dy--) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let at = cell + vec2(dx, dy);
+            for (var strand = 1u; strand <= FUR_STRANDS_PER_CELL; strand++) {
+                let feature = look_lattice_feature(at, seed, periods, strand);
+                let lean = (look_lattice_feature(at, seed ^ FUR_SLANT_SALT, periods, strand).x - 0.5) * FUR_SLANT;
+                let along = (f.y - f32(dy) - feature.y) / (FUR_LENGTH * (FUR_SHORTEST + FUR_LENGTH_SPREAD * feature.z));
+                if along < 0.0 || along > 1.0 {
+                    continue;
+                }
+
+                let off = (f32(dx) + feature.x - f.x) + (lean * along + (feature.z - 0.5) * FUR_CURL * along * along);
+                let half_width = FUR_HALF_WIDTH * squeeze * (1.0 - FUR_TAPER * along);
+                let profile = clamp(1.0 - abs(off) / half_width, 0.0, 1.0) * (0.5 + 0.5 * feature.z) * FUR_BRIGHTNESS;
+                tone = max(tone, profile * look_power(max(sin(along * LOOK_PI), 0.0), FUR_FADE_POWER));
+            }
+        }
+    }
+
+    return clamp(tone, 0.0, 1.0);
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -548,6 +761,9 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_CELLS: { return look_cells(layer, p); }
         case LOOK_CRUMPLED_FOIL: { return look_crumpled_foil(layer, p); }
         case LOOK_WEAVE: { return look_weave(layer, p); }
+        case LOOK_NOISE: { return look_noise(layer, p); }
+        case LOOK_CELL_FIELDS: { return look_cell_fields(layer, p); }
+        case LOOK_STRANDS: { return look_strands(layer, p); }
         default: { return 0.0; }
     }
 }

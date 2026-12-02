@@ -69,10 +69,11 @@ fn look_alone_edits_a_layer_fill_and_a_mask_fill_in_range() {
     assert_eq!(mask_pattern(&session, effect).look, Some(PatternLook::Clouds { disorder: 1.0 }), "out of range is clamped");
     assert!(execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": {"crumple": 1.0}})).is_err(), "unknown control");
 
-    let perlin = pattern_fill(&mut session, "Perlin noise");
+    let lookless = ProceduralKind::ALL.into_iter().find(|kind| PatternLook::default_for(*kind).is_none()).expect("a kind without a look");
+    let without = pattern_fill(&mut session, lookless.label());
     assert!(
-        execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": perlin, "look": {"disorder": 0.5}})).is_err(),
-        "Perlin noise has no look"
+        execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": without, "look": {"disorder": 0.5}})).is_err(),
+        "{lookless:?} has no look"
     );
 }
 

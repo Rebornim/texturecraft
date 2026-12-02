@@ -2,7 +2,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use super::ProceduralKind;
+use super::{FurFlow, ProceduralKind};
 
 /// A pattern's own controls beyond the ones every pattern shares, for the kinds drawn to tile: their scale is a whole number of repeats, so they meet themselves seamlessly at the edges of every repeat
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -88,6 +88,36 @@ pub enum PatternLook {
         #[serde(default)]
         vertical: bool,
     },
+    /// Smooth noise: tiling gradient noise, with finer layers and a squash across
+    SmoothNoise {
+        /// Layers of noise, each twice as fine as the last, 1 (one smooth layer) to 8
+        #[serde(default = "PatternLook::default_count")]
+        detail: u32,
+        /// How many times each layer is squashed down more than the one before, 1 (round blots) to 8 (fine layers in long streaks across)
+        #[serde(default = "PatternLook::default_count")]
+        stretch: u32,
+    },
+    /// Domed cells: each cell a dome, brightest in its middle
+    DomedCells {
+        /// Layers of cells, each twice as fine as the last, 1 to 5
+        #[serde(default = "PatternLook::default_count")]
+        detail: u32,
+        /// The domes' tips, 0 (pointed cones) to 1 (round domes)
+        #[serde(default = "PatternLook::default_roundness")]
+        roundness: f32,
+        /// How much the cells' brightness differs, 0 (all alike) to 1
+        #[serde(default = "PatternLook::default_variation")]
+        variation: f32,
+    },
+    /// Fur: short tapered strands laid along a flow
+    Fur {
+        /// How the strands run
+        #[serde(default)]
+        flow: FurFlow,
+        /// How far the flow bends the strands, 0 (not at all) to 1
+        #[serde(default = "PatternLook::default_waviness")]
+        waviness: f32,
+    },
 }
 
 impl PatternLook {
@@ -120,6 +150,37 @@ impl PatternLook {
 
     /// The scales of Crumpled foil: whole repeats of its facets
     const CRUMPLED_FOIL_SCALES: RangeInclusive<u32> = 1..=16;
+
+    /// The scales of Smooth noise: one noise cell per repeat, so the scale is the count across
+    const SMOOTH_NOISE_SCALES: RangeInclusive<u32> = 1..=64;
+    const SMOOTH_NOISE_SCALE: u32 = 24;
+
+    /// The range of Smooth noise's Detail and Stretch
+    pub const SMOOTH_NOISE_COUNTS: RangeInclusive<u32> = 1..=8;
+
+    /// The range of Domed cells' Detail
+    pub const DOMED_CELLS_DETAIL: RangeInclusive<u32> = 1..=5;
+    const DOMED_CELLS_SCALE: u32 = 8;
+
+    /// The scales of Fur: whole repeats of its strands
+    const FUR_SCALES: RangeInclusive<u32> = 1..=16;
+    const FUR_SCALE: u32 = 2;
+
+    fn default_count() -> u32 {
+        1
+    }
+
+    fn default_roundness() -> f32 {
+        0.37
+    }
+
+    fn default_variation() -> f32 {
+        0.35
+    }
+
+    fn default_waviness() -> f32 {
+        0.35
+    }
 
     fn default_depth() -> f32 {
         0.5
@@ -177,6 +238,13 @@ impl PatternLook {
                 easing: PatternLook::default_easing(),
                 vertical: false,
             }),
+            ProceduralKind::Perlin => Some(PatternLook::SmoothNoise { detail: PatternLook::default_count(), stretch: PatternLook::default_count() }),
+            ProceduralKind::Voronoi => Some(PatternLook::DomedCells {
+                detail: PatternLook::default_count(),
+                roundness: PatternLook::default_roundness(),
+                variation: PatternLook::default_variation(),
+            }),
+            ProceduralKind::SmoothFur => Some(PatternLook::Fur { flow: FurFlow::default(), waviness: PatternLook::default_waviness() }),
             _ => None,
         }
     }
@@ -206,7 +274,13 @@ impl PatternLook {
             PatternLook::Weave { .. } | PatternLook::Twill { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. } => {
                 PatternLook::WEAVE_SCALES
             }
-            PatternLook::Cells | PatternLook::CellOutlines { .. } | PatternLook::FaintCells { .. } | PatternLook::CellPatches => PatternLook::CELLS_SCALES,
+            PatternLook::Cells
+            | PatternLook::CellOutlines { .. }
+            | PatternLook::FaintCells { .. }
+            | PatternLook::CellPatches
+            | PatternLook::DomedCells { .. } => PatternLook::CELLS_SCALES,
+            PatternLook::SmoothNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
+            PatternLook::Fur { .. } => PatternLook::FUR_SCALES,
         })
     }
 
@@ -222,6 +296,9 @@ impl PatternLook {
                 *PatternLook::WEAVE_SCALES.start()
             }
             PatternLook::Cells | PatternLook::CellOutlines { .. } | PatternLook::FaintCells { .. } | PatternLook::CellPatches => PatternLook::CELLS_SCALE,
+            PatternLook::SmoothNoise { .. } => PatternLook::SMOOTH_NOISE_SCALE,
+            PatternLook::DomedCells { .. } => PatternLook::DOMED_CELLS_SCALE,
+            PatternLook::Fur { .. } => PatternLook::FUR_SCALE,
         })
     }
 
@@ -252,6 +329,16 @@ impl PatternLook {
             PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
                 PatternLook::Brushed { streaks: count(streaks), rows: count(rows), smoothness: unit(smoothness), easing: unit(easing), vertical }
             }
+            PatternLook::SmoothNoise { detail, stretch } => {
+                let counts = PatternLook::SMOOTH_NOISE_COUNTS;
+                PatternLook::SmoothNoise { detail: detail.clamp(*counts.start(), *counts.end()), stretch: stretch.clamp(*counts.start(), *counts.end()) }
+            }
+            PatternLook::DomedCells { detail, roundness, variation } => PatternLook::DomedCells {
+                detail: detail.clamp(*PatternLook::DOMED_CELLS_DETAIL.start(), *PatternLook::DOMED_CELLS_DETAIL.end()),
+                roundness: unit(roundness),
+                variation: unit(variation),
+            },
+            PatternLook::Fur { flow, waviness } => PatternLook::Fur { flow, waviness: unit(waviness) },
         }
     }
 }

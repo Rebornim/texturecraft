@@ -8,7 +8,7 @@ use crate::brushed::Brushed;
 use crate::cells_look::CellsLook;
 use crate::cloud_octaves::CloudOctaves;
 use crate::weave::Weave;
-use crate::{clouds, crumpled_foil, fine_noise, hammered};
+use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, hammered, smooth_noise};
 
 /// The farthest point (in repeats) a look is drawn at: past it a float holds no fraction of a repeat, and the densest lattice still stays inside `i32`
 pub(crate) const FARTHEST: f32 = 1_048_576.0;
@@ -39,6 +39,9 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
             Brushed { streaks, rows, smoothness, easing, vertical }.value(point, seed, period)
         }
+        PatternLook::SmoothNoise { detail, stretch } => smooth_noise::value(point, detail, stretch, seed, period),
+        PatternLook::DomedCells { detail, roundness, variation } => domed_cells::value(point, detail, roundness, variation, seed, period),
+        PatternLook::Fur { flow, waviness } => fur::value(point, flow, waviness, seed, period),
     }
 }
 
@@ -69,6 +72,25 @@ pub(crate) fn wrapped_run<const COUNT: usize>(first: i32, period: Option<u32>) -
         index = if index + 1 == length { 0 } else { index + 1 };
         current
     })
+}
+
+/// The lattice cell holding `x` and how far into it `x` lies
+pub(crate) fn lattice_cell(x: f32) -> (i32, f32) {
+    let base = x.floor();
+    (base as i32, x - base)
+}
+
+/// Three 0..1 random values of feature `index` of lattice cell `cell`, the cell brought into `periods` (across, down) first so the lattice repeats
+pub(crate) fn lattice_feature(cell: [i32; 2], seed: u32, periods: [Option<u32>; 2], index: u32) -> [f32; 3] {
+    const SEED_SALT: u32 = 0xC2B2_AE35;
+    const SEED_STRIDE: u32 = 7;
+    const INDEX_STRIDE: u32 = 0x9E37;
+    let hash = noise::pcg3d(
+        wrap(cell[0], periods[0]) as u32 ^ seed.wrapping_mul(SEED_SALT),
+        wrap(cell[1], periods[1]) as u32,
+        seed.wrapping_mul(SEED_STRIDE).wrapping_add(index.wrapping_mul(INDEX_STRIDE)),
+    );
+    hash.map(|component| component as f32 / u32::MAX as f32)
 }
 
 /// `period` as a count of lattice cells, None when the lattice never repeats

@@ -16,3 +16,21 @@ interfaces did not expose searchable results in this review environment.
 - [Adobe's published trademark list](https://www.adobe.com/cc-shared/assets/pdf/legal/documents/adobe-trademark-database-external.pdf)
 - [Painter generator documentation](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/effects/generators/dripping-rust)
 - [Designer fiberglass wear documentation](https://experienceleague.adobe.com/en/docs/substance-3d-designer/using/substance-graphs/nodes-reference-for-substance-graphs/node-library/mesh-based-generators/mask-generators/fiber-glass-edge-wear)
+
+## Pattern looks
+
+The patterns added with their looks are **Soft clouds**, **Dark clouds**,
+**Crumpled foil**, **Cell outlines**, **Faint cells**, **Cell patches** and
+**Strip weave**, and the looks' controls are **Disorder**, **Streaks**,
+**Rows**, **Smoothness**, **Easing**, **Vertical**, **Depth**, **Width**,
+**Darkness** and **Diagonal**. Each describes the drawn pattern or what the
+control changes, in ordinary words. The reference app's crumpled pattern is
+named Crumples; this one is Crumpled foil.
+
+On 2026-12-02, every name above was searched in Adobe's published trademark
+list (the 2026-11-09 copy in the Internet Archive; the live file refuses
+scripted downloads). None appeared. The nearest entries were Creative Cloud,
+Document Cloud and other "Cloud" product names, and Dreamweaver. The USPTO and
+WIPO search interfaces were not searched in this review environment.
+
+- [Adobe's published trademark list](https://www.adobe.com/cc-shared/assets/pdf/legal/documents/adobe-trademark-database-external.pdf)

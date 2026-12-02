@@ -31,8 +31,8 @@ pub(crate) fn value(point: Vec2, depth: f32, seed: u32, period: Option<u32>) -> 
     let row = point.y.floor() as i32;
 
     // The dent points around, from the point being drawn (odd rows sit half a cell across), two rows and columns out so every wall that can be lowest is among them
-    let mut dents = [Vec2::ZERO; SEARCH_SIDE * SEARCH_SIDE];
-    for (row_offset, row_dents) in (-SEARCH_REACH..=SEARCH_REACH).zip(dents.chunks_exact_mut(SEARCH_SIDE)) {
+    let mut dents = [[Vec2::ZERO; SEARCH_SIDE]; SEARCH_SIDE];
+    for (row_offset, row_dents) in (-SEARCH_REACH..=SEARCH_REACH).zip(dents.iter_mut()) {
         let lattice_row = row.wrapping_add(row_offset);
         let shift = if lattice_row.rem_euclid(2) == 1 { 0.5 } else { 0.0 };
         let first_column = ((point.x - shift).floor() as i32).wrapping_sub(SEARCH_REACH);
@@ -48,7 +48,7 @@ pub(crate) fn value(point: Vec2, depth: f32, seed: u32, period: Option<u32>) -> 
     // The surface is the lowest dent wall at each point, so two walls meet at a ridge; a smooth minimum rounds its crest the same from both sides
     let rise = |squared: f32| (squared + FLOOR * FLOOR).sqrt() - FLOOR;
     let rim = rise(RIM);
-    let surface = dents.iter().map(|dent| rise(dent.length_squared()) / rim).fold(f32::MAX, |lowest, wall| {
+    let surface = dents.as_flattened().iter().map(|dent| rise(dent.length_squared()) / rim).fold(f32::MAX, |lowest, wall| {
         let overlap = (RIDGE_ROUNDING - (lowest - wall).abs()).max(0.0) / RIDGE_ROUNDING;
         lowest.min(wall) - overlap * overlap * RIDGE_ROUNDING / 4.0
     });

@@ -12,6 +12,34 @@ const CLOUDS_MEAN: u32 = 7u;
 const CLOUDS_SPREAD: u32 = 8u;
 const CLOUDS_REACH: u32 = 9u;
 
+// The cells' opcode and family words (CELLS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_CELLS: u32 = 82u;
+const CELLS_STYLE: u32 = 1u;
+const CELLS_CONTROL: u32 = 2u;
+const CELLS_ROUND: u32 = 0u;
+const CELLS_OUTLINES: u32 = 1u;
+const CELLS_FAINT: u32 = 2u;
+
+// The cells' drawing values (the constants of cells_look.rs and cell_edge.rs)
+const CELLS_FALLOFF: f32 = 0.7;
+const CELLS_FALLOFF_POWER: f32 = 2.5;
+const OUTLINE_HALF_WIDTH: f32 = 0.0142;
+const OUTLINE_HALF_WIDTH_PER_STEP: f32 = 0.061;
+const OUTLINE_SOFTNESS: f32 = 0.008;
+const FAINT_LIGHTEST: f32 = 0.04;
+const FAINT_SPREAD: f32 = 0.34;
+const FAINT_CURVE: f32 = 1.5;
+const FAINT_WAVES: u32 = 2u;
+const FAINT_WANDER: f32 = 0.6;
+const FAINT_HALF_WIDTH: f32 = 0.0132;
+const FAINT_SOFTNESS: f32 = 0.004;
+const PATCH_TONE_SALT: i32 = 2;
+const EDGE_SALT: i32 = 3;
+const EDGE_PAIR_STRIDE: i32 = 0x01F3;
+
+// Farther than any cell point or edge a search finds: the start of a nearest search
+const LOOK_UNREACHED: f32 = 1e30;
+
 // The farthest point (in repeats) a look is drawn at, as pattern_look::FARTHEST
 const LOOK_FARTHEST: f32 = 1048576.0;
 
@@ -106,6 +134,133 @@ fn look_clouds(layer: Operation, p: vec2<f32>) -> f32 {
     return clamp(look_float(layer, CLOUDS_MEAN) + toned * look_float(layer, CLOUDS_SPREAD), 0.0, 1.0);
 }
 
+// Random 0..1 value of an integer lattice cell, as noise::cell_hash
+fn look_cell_hash(x: i32, y: i32, z: i32, seed: u32) -> f32 {
+    return f32(pcg3d(vec3(bitcast<u32>(x) ^ (seed * 0x9E3779B9u), bitcast<u32>(y), bitcast<u32>(z))).x) / 4294967296.0;
+}
+
+// `index` of a lattice brought into 0..period when it repeats every `period` cells (0: never), as pattern_look::wrap
+fn look_wrap(index: i32, period: u32) -> i32 {
+    if period == 0u || period > 0x7fffffffu {
+        return index;
+    }
+
+    let length = i32(period);
+    return ((index % length) + length) % length;
+}
+
+// x * x * (3 - 2x) of `value` from `start` to `end`, as organic::smoothstep
+fn look_smoothstep(start: f32, end: f32, value: f32) -> f32 {
+    let t = clamp((value - start) / (end - start), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// `base` to the power `exponent`, 0 at 0 as on the CPU
+fn look_power(base: f32, exponent: f32) -> f32 {
+    return select(0.0, pow(base, exponent), base > 0.0);
+}
+
+// The jittered point of the lattice cell at `lattice`, named by `cell` (lattice brought into the period), as nearest_cell::cell_point
+fn look_cell_point(lattice: vec2<i32>, cell: vec2<i32>, seed: u32) -> vec2<f32> {
+    return vec2<f32>(lattice) + vec2(look_cell_hash(cell.x, cell.y, 0, seed), look_cell_hash(cell.x, cell.y, 1, seed));
+}
+
+// The cell nearest a point (NearestCell): its lattice position, that position brought into the period, and the offset from the point to its point
+struct LookNearestCell {
+    lattice: vec2<i32>,
+    cell: vec2<i32>,
+    offset: vec2<f32>,
+}
+
+// The cell nearest `point`, as NearestCell::find
+fn look_nearest_cell(point: vec2<f32>, seed: u32, period: u32) -> LookNearestCell {
+    let base = vec2<i32>(floor(point));
+    var nearest = LookNearestCell(base, vec2(look_wrap(base.x, period), look_wrap(base.y, period)), vec2(LOOK_UNREACHED));
+    var nearest_squared = LOOK_UNREACHED;
+    for (var down = -1; down <= 1; down++) {
+        for (var across = -1; across <= 1; across++) {
+            let lattice = base + vec2(across, down);
+            let cell = vec2(look_wrap(lattice.x, period), look_wrap(lattice.y, period));
+            let offset = look_cell_point(lattice, cell, seed) - point;
+            let squared = dot(offset, offset);
+            if squared < nearest_squared {
+                nearest = LookNearestCell(lattice, cell, offset);
+                nearest_squared = squared;
+            }
+        }
+    }
+    return nearest;
+}
+
+// The nearest edge of a cell (CellEdge): its distance from the point, and the wrapped neighbour it parts the cell from
+struct LookCellEdge {
+    distance: f32,
+    other: vec2<i32>,
+}
+
+// The nearest edge of `nearest`'s cell, as NearestCell::edge
+fn look_cell_edge(nearest: LookNearestCell, point: vec2<f32>, seed: u32, period: u32) -> LookCellEdge {
+    var distance = LOOK_UNREACHED;
+    var other = nearest.cell;
+    for (var down = -2; down <= 2; down++) {
+        for (var across = -2; across <= 2; across++) {
+            if across == 0 && down == 0 {
+                continue;
+            }
+
+            let lattice = nearest.lattice + vec2(across, down);
+            let cell = vec2(look_wrap(lattice.x, period), look_wrap(lattice.y, period));
+            let offset = look_cell_point(lattice, cell, seed) - point;
+            let between = offset - nearest.offset;
+            let length = sqrt(dot(between, between));
+            if length > 0.0 {
+                let across_edge = dot(0.5 * (nearest.offset + offset), between * (1.0 / length));
+                if across_edge < distance {
+                    distance = across_edge;
+                    other = cell;
+                }
+            }
+        }
+    }
+    return LookCellEdge(distance, other);
+}
+
+// A random value 0..1 of the edge between cells `first` and `second`, the same from either (CellEdge::random)
+fn look_edge_random(first: vec2<i32>, second: vec2<i32>, seed: u32) -> f32 {
+    let first_lower = first.x < second.x || (first.x == second.x && first.y <= second.y);
+    let low = select(second, first, first_lower);
+    let high = select(first, second, first_lower);
+    return look_cell_hash(low.x * EDGE_PAIR_STRIDE + high.x, low.y * EDGE_PAIR_STRIDE + high.y, EDGE_SALT, seed);
+}
+
+// Cells, Cell outlines, Faint cells and Cell patches (CellsLook::value)
+fn look_cells(layer: Operation, point: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let nearest = look_nearest_cell(point, seed, period);
+    let style = look_word(layer, CELLS_STYLE);
+    if style == CELLS_ROUND {
+        return clamp(1.0 - CELLS_FALLOFF * look_power(length(nearest.offset), CELLS_FALLOFF_POWER), 0.0, 1.0);
+    }
+
+    if style == CELLS_OUTLINES {
+        let edge = OUTLINE_HALF_WIDTH + OUTLINE_HALF_WIDTH_PER_STEP * look_float(layer, CELLS_CONTROL);
+        return look_smoothstep(edge - OUTLINE_SOFTNESS, edge + OUTLINE_SOFTNESS, look_cell_edge(nearest, point, seed, period).distance);
+    }
+
+    if style == CELLS_FAINT {
+        let edge = look_cell_edge(nearest, point, seed, period);
+        let darkness = look_float(layer, CELLS_CONTROL);
+        let wave = tiled_gradient(point * f32(FAINT_WAVES), look_lattice_period(period, FAINT_WAVES), seed);
+        let random = look_edge_random(nearest.cell, edge.other, seed);
+        let own = (FAINT_LIGHTEST + FAINT_SPREAD * look_power(random, FAINT_CURVE)) * (1.0 - FAINT_WANDER + 2.0 * FAINT_WANDER * wave);
+        let line = select(own + (1.0 - own) * (2.0 * darkness - 1.0), own * (0.5 + darkness), darkness < 0.5);
+        return 1.0 - line * (1.0 - look_smoothstep(FAINT_HALF_WIDTH - FAINT_SOFTNESS, FAINT_HALF_WIDTH + FAINT_SOFTNESS, edge.distance));
+    }
+
+    return look_cell_hash(nearest.cell.x, nearest.cell.y, PATCH_TONE_SALT, seed);
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -115,6 +270,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
 
     switch layer.ids.y {
         case LOOK_CLOUDS: { return look_clouds(layer, p); }
+        case LOOK_CELLS: { return look_cells(layer, p); }
         default: { return 0.0; }
     }
 }

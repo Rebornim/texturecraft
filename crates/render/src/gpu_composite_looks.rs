@@ -31,6 +31,15 @@ const MAX_RECORD_OFFSET: u32 = 1 << 24;
 /// The cloud stack (`look_clouds` in WGSL): the Clouds family and Fine noise, octaves of tiling gradient noise raised and toned
 const CLOUDS_OPCODE: u32 = 81;
 
+/// The cells (`look_cells` in WGSL): Cells, Cell outlines, Faint cells and Cell patches around the nearest point of a jittered lattice
+const CELLS_OPCODE: u32 = 82;
+
+/// The cells' styles, their first family word (the CELLS_* styles in WGSL)
+const CELLS_ROUND: u32 = 0;
+const CELLS_OUTLINES: u32 = 1;
+const CELLS_FAINT: u32 = 2;
+const CELLS_PATCHES: u32 = 3;
+
 /// How a look family draws one look on the GPU
 struct LookLowering {
     /// The family's opcode, in [`LOOK_OPCODES`]
@@ -49,12 +58,13 @@ impl LookLowering {
                 let words = [octaves.base_frequency, octaves.octaves].into_iter().chain(tone.map(f32::to_bits)).collect();
                 Some(LookLowering { opcode: CLOUDS_OPCODE, words })
             }
+            // The style, then its control
+            PatternLook::Cells => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_ROUND, 0] }),
+            PatternLook::CellOutlines { width } => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_OUTLINES, width.to_bits()] }),
+            PatternLook::FaintCells { darkness } => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_FAINT, darkness.to_bits()] }),
+            PatternLook::CellPatches => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_PATCHES, 0] }),
             PatternLook::Hammered { .. }
             | PatternLook::CrumpledFoil
-            | PatternLook::Cells
-            | PatternLook::CellOutlines { .. }
-            | PatternLook::FaintCells { .. }
-            | PatternLook::CellPatches
             | PatternLook::Weave { .. }
             | PatternLook::Twill { .. }
             | PatternLook::StripWeave { .. }
@@ -173,5 +183,22 @@ mod tests {
 
         // Smooth noise: no hard edge to flip
         assert_looks_match_cpu(&clouds.chain(fine_noise).collect::<Vec<_>>(), 0);
+    }
+
+    #[test]
+    fn cells_match_the_cpu() {
+        let looks = [
+            (ProceduralKind::Cells, PatternLook::Cells),
+            (ProceduralKind::CellOutlines, PatternLook::CellOutlines { width: 0.0 }),
+            (ProceduralKind::CellOutlines, PatternLook::CellOutlines { width: PatternLook::default_outline_width() }),
+            (ProceduralKind::CellOutlines, PatternLook::CellOutlines { width: 4.0 }),
+            (ProceduralKind::FaintCells, PatternLook::FaintCells { darkness: 0.0 }),
+            (ProceduralKind::FaintCells, PatternLook::FaintCells { darkness: 1.0 }),
+            (ProceduralKind::CellPatches, PatternLook::CellPatches),
+        ];
+
+        // Cell borders, edges and outlines are hard decisions: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks.map(|(kind, look)| gate_pattern(kind, look)), flips);
     }
 }

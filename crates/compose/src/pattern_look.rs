@@ -78,3 +78,19 @@ fn disordered(point: Vec2, disorder: f32, seed: u32, period: Option<u32>) -> Vec
     let wave = |salt: u32| noise::tiled_gradient(point.to_array(), period, seed ^ salt) * 2.0 - 1.0;
     point + Vec2::new(wave(ACROSS_SALT), wave(DOWN_SALT)) * disorder * DISORDER_REACH
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wrapped_run_brings_each_index_into_the_period_as_wrap_does() {
+        for period in [None, Some(1), Some(2), Some(3), Some(5), Some(48)] {
+            for first in [-7, -5, -1, 0, 2, 4, 46, 1_000_003] {
+                let run = wrapped_run::<5>(first, period);
+
+                assert_eq!(run, std::array::from_fn(|offset| wrap(first + offset as i32, period)), "from {first} with period {period:?}");
+            }
+        }
+    }
+}

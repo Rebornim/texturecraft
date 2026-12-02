@@ -29,3 +29,21 @@ The labels describe TextureCraft's behavior in independent wording. The review
 compared them with the wording recorded in [#663](https://github.com/storytold/texturecraft/issues/663)
 and looked for exact phrase matches in painting software on 2026-12-01.
 Trademark registry coverage remains open.
+
+## Pattern looks
+
+The patterns added with their looks are **Soft clouds**, **Dark clouds**,
+**Crumpled foil**, **Cell outlines**, **Faint cells**, **Cell patches** and
+**Strip weave**, and the looks' controls are **Disorder**, **Streaks**,
+**Rows**, **Smoothness**, **Easing**, **Vertical**, **Depth**, **Width**,
+**Darkness** and **Diagonal**. Each describes the drawn pattern or what the
+control changes, in ordinary words. The reference app's crumpled pattern is
+named Crumples; this one is Crumpled foil.
+
+On 2026-12-02, every name above was searched in Adobe's published trademark
+list (the 2026-11-09 copy in the Internet Archive; the live file refuses
+scripted downloads). None appeared. The nearest entries were Creative Cloud,
+Document Cloud and other "Cloud" product names, and Dreamweaver. The USPTO and
+WIPO search interfaces were not searched in this review environment.
+
+- [Adobe's published trademark list](https://www.adobe.com/cc-shared/assets/pdf/legal/documents/adobe-trademark-database-external.pdf)

@@ -547,14 +547,17 @@ pub fn procedural(pattern: &Procedural, projection: &Projection, coords: &Coords
 
 /// Evaluate a procedural through a projection with what `context` gives it: its resolution and the images it reads
 pub fn procedural_in(pattern: &Procedural, projection: &Projection, coords: &Coords, context: &PatternContext) -> f32 {
-    let pattern_scale = repeats_per_unit(pattern);
+    // The look and its whole repeats are read once per texel, not once per sample; a look's scale is its repeats per projection unit
+    let look = pattern.active_look();
+    let look_repeats = pattern.look_repeats();
+    let pattern_scale = look_repeats.map_or(pattern.scale.max(MIN_PATTERN_SCALE), |repeats| repeats as f32);
 
     // A look's whole repeats meet at the edges of projections that tile; 3D projections have no edge to meet
     let tiles = matches!(projection, Projection::UvTile | Projection::Uv { .. } | Projection::Planar { placed: Some(_), .. } | Projection::Warp { .. });
-    let context = &PatternContext { period: pattern.look_repeats().filter(|_| tiles), ..*context };
+    let context = &PatternContext { period: look_repeats.filter(|_| tiles), ..*context };
 
     // Evaluate two-dimensional patterns on a slice of the volume
-    let flat = |point: Vec2| plane_value(pattern, point.extend(0.0), context);
+    let flat = |point: Vec2| plane_value(pattern, look.as_ref(), pattern_scale, point.extend(0.0), context);
     let value = match projection {
         Projection::UvTile => flat((coords.uv - coords.uv.floor()) * pattern_scale),
         Projection::Uv { scale, rotation, offset } => flat(place(coords.uv, Vec2::from(*scale), *rotation, Vec2::from(*offset)) * pattern_scale),
@@ -593,14 +596,6 @@ pub fn procedural_in(pattern: &Procedural, projection: &Projection, coords: &Coo
     shape(pattern, value)
 }
 
-/// Repeats of `pattern` per projection unit: its scale, a whole number in its kind's range with a look
-fn repeats_per_unit(pattern: &Procedural) -> f32 {
-    match pattern.look_repeats() {
-        Some(repeats) => repeats as f32,
-        None => pattern.scale.max(MIN_PATTERN_SCALE),
-    }
-}
-
 /// The texels per side `pattern`'s resolution draws it at for a UV tile of `uv_tile` texels per side in a texture set of `texture_set`, when that is coarser than the UV tile (a finer image changes nothing: patterns are evaluated per texel)
 pub fn pattern_pixels(pattern: &Procedural, uv_tile: u32, texture_set: u32) -> Option<u32> {
     if !pattern.resolution.can_reduce() {
@@ -611,21 +606,21 @@ pub fn pattern_pixels(pattern: &Procedural, uv_tile: u32, texture_set: u32) -> O
     (size < uv_tile).then_some(size)
 }
 
-/// The pattern at `point` of its plane, read from an image of `context.pixels` texels per repeat (bilinear) when given
-fn plane_value(pattern: &Procedural, point: Vec3, context: &PatternContext) -> f32 {
-    let cells = context.pixels.map(|pixels| pixels as f32 / repeats_per_unit(pattern)).filter(|cells| cells.is_finite() && *cells > 0.0);
-    let Some(cells) = cells else { return pattern_value(pattern, point, context) };
+/// The pattern drawn with `look`, `pattern_scale` repeats per projection unit, at `point` of its plane, read from an image of `context.pixels` texels per repeat (bilinear) when given
+fn plane_value(pattern: &Procedural, look: Option<&PatternLook>, pattern_scale: f32, point: Vec3, context: &PatternContext) -> f32 {
+    let cells = context.pixels.map(|pixels| pixels as f32 / pattern_scale).filter(|cells| cells.is_finite() && *cells > 0.0);
+    let Some(cells) = cells else { return pattern_value(pattern, look, point, context) };
 
     let grid = point.truncate() * cells - 0.5;
 
     // Non-finite grid coordinates cannot identify bilinear neighbors
     if !grid.is_finite() {
-        return pattern_value(pattern, point, context);
+        return pattern_value(pattern, look, point, context);
     }
 
     let base = grid.floor();
     let fraction = grid - base;
-    let at = |across: f32, down: f32| pattern_value(pattern, ((base + Vec2::new(across, down) + 0.5) / cells).extend(point.z), context);
+    let at = |across: f32, down: f32| pattern_value(pattern, look, ((base + Vec2::new(across, down) + 0.5) / cells).extend(point.z), context);
     let top_left = at(0.0, 0.0);
     let bottom_left = at(0.0, 1.0);
     let top = top_left + (at(1.0, 0.0) - top_left) * fraction.x;
@@ -633,10 +628,10 @@ fn plane_value(pattern: &Procedural, point: Vec3, context: &PatternContext) -> f
     top + (bottom - top) * fraction.y
 }
 
-/// The pattern at `point` of its plane, exactly
-fn pattern_value(pattern: &Procedural, point: Vec3, context: &PatternContext) -> f32 {
-    if let Some(look) = pattern.active_look() {
-        return pattern_look::value(pattern.kind, &look, point.truncate(), pattern.seed, context.period);
+/// The pattern drawn with `look` at `point` of its plane, exactly
+fn pattern_value(pattern: &Procedural, look: Option<&PatternLook>, point: Vec3, context: &PatternContext) -> f32 {
+    if let Some(look) = look {
+        return pattern_look::value(pattern.kind, look, point.truncate(), pattern.seed, context.period);
     }
 
     match (&pattern.tile, pattern.kind) {
@@ -1132,10 +1127,11 @@ mod tests {
 
         for kind in ProceduralKind::ALL {
             let pattern = Procedural::new(kind);
+            let look = pattern.active_look();
             for extreme in extremes {
                 for point in [Vec3::new(extreme, 0.125, 0.0), Vec3::new(0.125, extreme, 0.0)] {
-                    let expected = plane_value(&pattern, point, &exact);
-                    let actual = plane_value(&pattern, point, &coarse);
+                    let expected = plane_value(&pattern, look.as_ref(), pattern.scale, point, &exact);
+                    let actual = plane_value(&pattern, look.as_ref(), pattern.scale, point, &coarse);
 
                     assert!(actual == expected || (actual.is_nan() && expected.is_nan()), "{kind:?} at {point}: {actual} instead of {expected}");
                 }

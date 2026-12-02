@@ -21,10 +21,14 @@ const DARK_CLOUDS: CloudOctaves =
 
 /// The Clouds family member `kind` at `point` (in repeats), meeting itself every `period` repeats when given
 pub(crate) fn value(kind: ProceduralKind, point: Vec2, seed: u32, period: Option<u32>) -> f32 {
-    let octaves = match kind {
+    octaves(kind).value(point, seed, period)
+}
+
+/// The octaves and tone of the Clouds family member `kind`
+pub(crate) fn octaves(kind: ProceduralKind) -> &'static CloudOctaves {
+    match kind {
         ProceduralKind::SoftClouds => &SOFT_CLOUDS,
         ProceduralKind::DarkClouds => &DARK_CLOUDS,
         _ => &CLOUDS,
-    };
-    octaves.value(point, seed, period)
+    }
 }

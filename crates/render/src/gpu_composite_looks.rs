@@ -11,6 +11,7 @@
 
 use std::ops::Range;
 
+use texturecraft_compose::cloud_octaves;
 use texturecraft_compose::pattern::look_period;
 use texturecraft_core::{PatternLook, Procedural, ProceduralKind, Projection};
 
@@ -27,6 +28,9 @@ const FIRST_FAMILY_WORD: usize = 1;
 /// The largest record offset `high[3]` holds exactly
 const MAX_RECORD_OFFSET: u32 = 1 << 24;
 
+/// The cloud stack (`look_clouds` in WGSL): the Clouds family and Fine noise, octaves of tiling gradient noise raised and toned
+const CLOUDS_OPCODE: u32 = 81;
+
 /// How a look family draws one look on the GPU
 struct LookLowering {
     /// The family's opcode, in [`LOOK_OPCODES`]
@@ -37,11 +41,15 @@ struct LookLowering {
 
 impl LookLowering {
     /// How `look` of `kind` draws on the GPU, None while its family has no WGSL
-    fn of(_kind: ProceduralKind, look: &PatternLook) -> Option<LookLowering> {
+    fn of(kind: ProceduralKind, look: &PatternLook) -> Option<LookLowering> {
         match look {
-            PatternLook::Clouds { .. }
-            | PatternLook::Noise { .. }
-            | PatternLook::Hammered { .. }
+            PatternLook::Clouds { .. } | PatternLook::Noise { .. } => {
+                let (octaves, reach) = cloud_octaves(kind, look)?;
+                let tone = [octaves.persistence, octaves.gamma, octaves.raised_mean, octaves.raised_spread, octaves.mean, octaves.spread, reach];
+                let words = [octaves.base_frequency, octaves.octaves].into_iter().chain(tone.map(f32::to_bits)).collect();
+                Some(LookLowering { opcode: CLOUDS_OPCODE, words })
+            }
+            PatternLook::Hammered { .. }
             | PatternLook::CrumpledFoil
             | PatternLook::Cells
             | PatternLook::CellOutlines { .. }
@@ -82,9 +90,57 @@ pub(super) fn lower(pattern: &Procedural, projection: &Projection, op: &mut Oper
 
 #[cfg(test)]
 mod tests {
-    use texturecraft_core::{ChannelKind, Sampling, Source};
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use texturecraft_compose::{BakedMaps, ImageStore, PixelStore};
+    use texturecraft_core::{Channel, ChannelKind, Effect, EffectKind, Fill, Layer, LayerKind, Mask, MaskBackground, Project, Sampling, Source, TextureSet};
+    use texturecraft_geom::primitives;
 
     use super::*;
+    use crate::gpu_composite::oracle::{OracleCase, Tolerance, assert_matches_cpu, headless};
+
+    /// The texels per side of the GPU safety cases, as the gate and `material_patterns_match_cpu_as_fills_and_masks` run them
+    const SIZE: u32 = 128;
+
+    /// `look` on `kind` with the gate's shared controls (scale, seed, contrast, balance, invert)
+    fn gate_pattern(kind: ProceduralKind, look: PatternLook) -> Procedural {
+        Procedural { scale: 9.7, seed: 73, contrast: 1.1, balance: -0.03, invert: true, look: Some(look), ..Procedural::new(kind) }
+    }
+
+    /// Composite each of `patterns` on the GPU and the CPU in the gate's two cases (a UV fill, a triplanar fill in a mask) and compare the Base Color, allowing `flips` texels across hard edges
+    fn assert_looks_match_cpu(patterns: &[Procedural], flips: usize) {
+        let Some(mut gpu) = headless() else { return };
+        let mesh = Arc::new(primitives::plane(1.0, 1));
+        let (pixels, baked, images) = (PixelStore::default(), BakedMaps::default(), ImageStore::default());
+        let uv = Projection::Uv { scale: [1.15, 0.76], rotation: 13.0, offset: [-0.51, 0.12] };
+        let triplanar =
+            Projection::Triplanar { scale: 0.65, sharpness: 6.0, offset: [-0.23, 0.12, 0.43], uv: Default::default(), projector: Default::default() };
+        for pattern in patterns {
+            for (projection, in_mask) in [(&uv, false), (&triplanar, true)] {
+                let source = Source::Procedural { pattern: pattern.clone(), low: [0.0; 3], high: [1.0; 3], ramp: Vec::new() };
+                let mut project = Project::new("Look", "builtin:plane");
+                project.texture_sets.push(TextureSet::new("Plane", 0, SIZE));
+                let fill = Fill {
+                    sources: BTreeMap::from([(Channel::BaseColor, if in_mask { Source::Uniform([0.9; 3]) } else { source.clone() })]),
+                    projection: projection.clone(),
+                    ..Fill::default()
+                };
+                let mut layer = Layer::new(project.alloc_id(), "Look fill", LayerKind::Fill(fill), &[Channel::BaseColor]);
+                if in_mask {
+                    let mut mask = Mask::new(MaskBackground::Black);
+                    let effect = EffectKind::Fill { source, projection: projection.clone(), sampling: Sampling::SAVED_BEFORE };
+                    mask.effects.push(Effect::new(project.alloc_id(), effect));
+                    layer.mask = Some(mask);
+                }
+                project.insert_layer(0, layer, None, false).expect("a layer at the top");
+
+                let case = OracleCase::new(&project, &pixels, &baked, &images, &mesh);
+                let label = format!("{:?} {:?}, mask={in_mask}", pattern.kind, pattern.look);
+                assert_matches_cpu(&mut gpu, &case, Tolerance { lsb: 3, ..Tolerance::POINT }.with_flips(flips), &label);
+            }
+        }
+    }
 
     #[test]
     fn a_pattern_with_a_look_never_composites_as_its_kinds_earlier_drawing() {
@@ -107,5 +163,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn cloud_stacks_match_the_cpu() {
+        let kinds = [ProceduralKind::Clouds, ProceduralKind::SoftClouds, ProceduralKind::DarkClouds];
+        let clouds = kinds.into_iter().flat_map(|kind| [0.0, 1.0].map(|disorder| gate_pattern(kind, PatternLook::Clouds { disorder })));
+        let fine_noise = [0.0, 1.0].map(|disorder| gate_pattern(ProceduralKind::Noise, PatternLook::Noise { disorder }));
+
+        // Smooth noise: no hard edge to flip
+        assert_looks_match_cpu(&clouds.chain(fine_noise).collect::<Vec<_>>(), 0);
     }
 }

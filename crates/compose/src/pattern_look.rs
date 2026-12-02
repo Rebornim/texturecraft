@@ -6,6 +6,7 @@ use texturecraft_texel::noise;
 
 use crate::brushed::Brushed;
 use crate::cells_look::CellsLook;
+use crate::cloud_octaves::CloudOctaves;
 use crate::weave::Weave;
 use crate::{clouds, crumpled_foil, fine_noise, hammered};
 
@@ -38,6 +39,15 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
             Brushed { streaks, rows, smoothness, easing, vertical }.value(point, seed, period)
         }
+    }
+}
+
+/// The octaves `look` of `kind` sums and how far its Disorder pushes a point (in repeats), for the looks drawn as a stack of cloud octaves (the Clouds family and Fine noise): the GPU reads the same table
+pub fn cloud_octaves(kind: ProceduralKind, look: &PatternLook) -> Option<(&'static CloudOctaves, f32)> {
+    match *look {
+        PatternLook::Clouds { disorder } => Some((clouds::octaves(kind), disorder * DISORDER_REACH)),
+        PatternLook::Noise { disorder } => Some((&fine_noise::FINE_NOISE, disorder * DISORDER_REACH)),
+        _ => None,
     }
 }
 

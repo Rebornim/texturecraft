@@ -89,6 +89,7 @@ mod weave;
 mod working_field;
 
 pub use below::{BelowCache, StackKey};
+pub use cloud_octaves::CloudOctaves;
 pub use display::{DisplayKind, display_tile_bytes, kinds_for, tile_bytes};
 pub use effect_histogram::EffectHistogram;
 pub use eval::{
@@ -100,6 +101,7 @@ pub use flatten_folder_error::FlattenFolderError;
 pub use mask_gray::MaskGray;
 pub use padding_maps::PaddingMaps;
 pub use pattern_context::PatternContext;
+pub use pattern_look::cloud_octaves;
 pub use projector_depth_cache::ProjectorDepthCache;
 pub use seam_padding_input::SeamPaddingInput;
 pub use solo::solo_project;

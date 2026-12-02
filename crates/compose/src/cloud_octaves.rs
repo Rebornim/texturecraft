@@ -1,8 +1,9 @@
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-/// How a Clouds look sums octaves of tiling gradient noise and maps the sum to its tone
-pub(crate) struct CloudOctaves {
+/// How a Clouds look (or Fine noise, one octave) sums octaves of tiling gradient noise and maps the sum to its tone
+#[derive(Debug)]
+pub struct CloudOctaves {
     /// Cycles per repeat of the first octave; each next octave doubles it
     pub base_frequency: u32,
     pub octaves: u32,

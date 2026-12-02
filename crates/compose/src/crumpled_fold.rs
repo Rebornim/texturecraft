@@ -32,17 +32,18 @@ impl CrumpledFold {
         for down in -2..=2 {
             for across in -2..=2 {
                 let lattice = (nearest.lattice.0.wrapping_add(across), nearest.lattice.1.wrapping_add(down));
+                let cell = (wrap(lattice.0, lattice_period), wrap(lattice.1, lattice_period));
                 let distance = if lattice == nearest.lattice {
                     0.0
                 } else {
-                    let offset = cell_point(lattice, seed, lattice_period) - point;
+                    let offset = cell_point(lattice, cell, seed) - point;
                     let Some(direction) = (offset - nearest.offset).try_normalize() else { continue };
                     let distance = (0.5 * (nearest.offset + offset)).dot(direction);
                     crease = crease.min(distance);
                     distance
                 };
 
-                let height = noise::cell_hash(wrap(lattice.0, lattice_period), wrap(lattice.1, lattice_period), HEIGHT_SALT, seed);
+                let height = noise::cell_hash(cell.0, cell.1, HEIGHT_SALT, seed);
                 let weight = (-distance / BLEND).exp();
                 own += weight * height;
                 weights += weight;

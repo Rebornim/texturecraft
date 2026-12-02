@@ -101,6 +101,11 @@ fn look_edits_whole_number_and_toggle_controls() {
     assert_eq!((streaks, rows, smoothness, vertical), (12, 512, 0.25, true), "rows past the range are clamped");
     let Some(PatternLook::Brushed { easing: default_easing, .. }) = PatternLook::default_for(ProceduralKind::Brushed) else { panic!("Brushed has a look") };
     assert_eq!(easing, default_easing, "a control not given stays");
+
+    let look = json!({"streaks": 64.0, "rows": -3});
+    execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": look})).unwrap();
+    let Some(PatternLook::Brushed { streaks, rows, .. }) = roughness_pattern(&session, layer).look else { panic!("a Brushed look") };
+    assert_eq!((streaks, rows), (64, 1), "a whole-number control takes a number written as a float, and one below the range is clamped");
 }
 
 #[test]

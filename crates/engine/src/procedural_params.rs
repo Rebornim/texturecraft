@@ -106,7 +106,13 @@ fn edited_look(command: &str, edits: &Value, current: &PatternLook) -> Result<Pa
             return Err(bad(command, format!("unknown look control `{key}`")));
         }
 
-        controls.insert(field, value.clone());
+        // A whole-number control takes any number, rounded and clamped like `scale`, so 64.0 or -1 sets it instead of failing
+        let whole = controls[&field].is_u64().then(|| value.as_f64()).flatten();
+        let value = match whole {
+            Some(number) => Value::from(number.round().clamp(0.0, f64::from(u32::MAX)) as u64),
+            None => value.clone(),
+        };
+        controls.insert(field, value);
     }
 
     let look: PatternLook = serde_json::from_value(saved).map_err(|error| bad(command, format!("bad look control: {error}")))?;

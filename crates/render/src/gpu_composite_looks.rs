@@ -34,6 +34,18 @@ const CLOUDS_OPCODE: u32 = 81;
 /// The cells (`look_cells` in WGSL): Cells, Cell outlines, Faint cells and Cell patches around the nearest point of a jittered lattice
 const CELLS_OPCODE: u32 = 82;
 
+/// Crumpled foil (`look_crumpled_foil` in WGSL): folds at three sizes under broad light and shade; no family words
+const CRUMPLED_FOIL_OPCODE: u32 = 83;
+
+/// The weaves (`look_weave` in WGSL): Fabric, Twill, Strip and Basket weave
+const WEAVE_OPCODE: u32 = 84;
+
+/// The weaves' styles, their first family word (the WEAVE_* styles in WGSL), then whether turned 45° and the Twill's Disorder
+const WEAVE_FABRIC: u32 = 0;
+const WEAVE_TWILL: u32 = 1;
+const WEAVE_STRIPS: u32 = 2;
+const WEAVE_BASKET: u32 = 3;
+
 /// The cells' styles, their first family word (the CELLS_* styles in WGSL)
 const CELLS_ROUND: u32 = 0;
 const CELLS_OUTLINES: u32 = 1;
@@ -51,7 +63,7 @@ struct LookLowering {
 impl LookLowering {
     /// How `look` of `kind` draws on the GPU, None while its family has no WGSL
     fn of(kind: ProceduralKind, look: &PatternLook) -> Option<LookLowering> {
-        match look {
+        match *look {
             PatternLook::Clouds { .. } | PatternLook::Noise { .. } => {
                 let (octaves, reach) = cloud_octaves(kind, look)?;
                 let tone = [octaves.persistence, octaves.gamma, octaves.raised_mean, octaves.raised_spread, octaves.mean, octaves.spread, reach];
@@ -63,14 +75,20 @@ impl LookLowering {
             PatternLook::CellOutlines { width } => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_OUTLINES, width.to_bits()] }),
             PatternLook::FaintCells { darkness } => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_FAINT, darkness.to_bits()] }),
             PatternLook::CellPatches => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_PATCHES, 0] }),
-            PatternLook::Hammered { .. }
-            | PatternLook::CrumpledFoil
-            | PatternLook::Weave { .. }
-            | PatternLook::Twill { .. }
-            | PatternLook::StripWeave { .. }
-            | PatternLook::BasketWeave { .. }
-            | PatternLook::Brushed { .. } => None,
+            PatternLook::CrumpledFoil => Some(LookLowering { opcode: CRUMPLED_FOIL_OPCODE, words: Vec::new() }),
+            PatternLook::Weave { diagonal } => Some(LookLowering::weave(WEAVE_FABRIC, diagonal, 0.0)),
+            PatternLook::Twill { diagonal, disorder } => Some(LookLowering::weave(WEAVE_TWILL, diagonal, disorder)),
+            PatternLook::StripWeave { diagonal } => Some(LookLowering::weave(WEAVE_STRIPS, diagonal, 0.0)),
+            PatternLook::BasketWeave { diagonal } => Some(LookLowering::weave(WEAVE_BASKET, diagonal, 0.0)),
+
+            // Reworked in this pass: their looks change before they get WGSL
+            PatternLook::Hammered { .. } | PatternLook::Brushed { .. } => None,
         }
+    }
+
+    /// A weave of `style`, turned 45° when `diagonal`, pushed around by `disorder` (Twill only)
+    fn weave(style: u32, diagonal: bool, disorder: f32) -> LookLowering {
+        LookLowering { opcode: WEAVE_OPCODE, words: vec![style, u32::from(diagonal), disorder.to_bits()] }
     }
 
     /// The record's words for a look drawn through a projection that tiles every `period` repeats
@@ -200,5 +218,28 @@ mod tests {
         // Cell borders, edges and outlines are hard decisions: allow 0.1 % of the texels to flip
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&looks.map(|(kind, look)| gate_pattern(kind, look)), flips);
+    }
+
+    #[test]
+    fn crumpled_foil_matches_the_cpu() {
+        // Creases are smooth (folds rise from them): no hard edge to flip
+        assert_looks_match_cpu(&[gate_pattern(ProceduralKind::CrumpledFoil, PatternLook::CrumpledFoil)], 0);
+    }
+
+    #[test]
+    fn weaves_match_the_cpu() {
+        let looks = [false, true].into_iter().flat_map(|diagonal| {
+            [
+                (ProceduralKind::Weave, PatternLook::Weave { diagonal }),
+                (ProceduralKind::Twill, PatternLook::Twill { diagonal, disorder: 0.0 }),
+                (ProceduralKind::Twill, PatternLook::Twill { diagonal, disorder: 1.0 }),
+                (ProceduralKind::StripWeave, PatternLook::StripWeave { diagonal }),
+                (ProceduralKind::BasketWeave, PatternLook::BasketWeave { diagonal }),
+            ]
+        });
+
+        // Strip edges and block borders are hard steps: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks.map(|(kind, look)| gate_pattern(kind, look)).collect::<Vec<_>>(), flips);
     }
 }

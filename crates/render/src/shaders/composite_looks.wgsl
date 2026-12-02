@@ -37,6 +37,82 @@ const PATCH_TONE_SALT: i32 = 2;
 const EDGE_SALT: i32 = 3;
 const EDGE_PAIR_STRIDE: i32 = 0x01F3;
 
+// Crumpled foil's opcode and drawing values (CRUMPLED_FOIL_OPCODE; the constants of crumpled_foil.rs and crumpled_fold.rs)
+const LOOK_CRUMPLED_FOIL: u32 = 83u;
+const FOIL_WARP_CELLS: u32 = 3u;
+const FOIL_WARP: f32 = 0.08;
+const FOIL_FINE_WARP_CELLS: u32 = 7u;
+const FOIL_FINE_WARP: f32 = 0.07;
+const FOIL_FOLD_CELLS = array<u32, 3>(4u, 7u, 15u);
+const FOIL_FOLD_WEIGHTS = array<f32, 3>(1.0, 0.6, 0.24);
+const FOIL_LIP: f32 = 0.08;
+const FOIL_LIP_WIDTH: f32 = 0.07;
+const FOIL_SOFT_WIDTH: f32 = 0.2;
+const FOIL_SOFT_HEIGHT: f32 = 0.6;
+const FOIL_LOWEST_FOLD: f32 = 0.25;
+const FOIL_MASK_CELLS: u32 = 4u;
+const FOIL_MASK_FLOOR: f32 = 0.2;
+const FOIL_MASK_RANGE = vec2(0.35, 0.65);
+const FOIL_SHADE_CELLS: u32 = 2u;
+const FOIL_SHADE: f32 = 0.85;
+const FOIL_TONE_SCALE: f32 = 1.7017;
+const FOIL_TONE_CURVE: f32 = 1.3462;
+const FOIL_WARP_ACROSS_SALT: u32 = 0x3C6EF372u;
+const FOIL_WARP_DOWN_SALT: u32 = 0xA54FF53Au;
+const FOIL_FINE_WARP_ACROSS_SALT: u32 = 0x510E527Fu;
+const FOIL_FINE_WARP_DOWN_SALT: u32 = 0x9B05688Cu;
+const FOIL_SHADE_SALT: u32 = 0x1F83D9ABu;
+const FOIL_FOLD_SALTS = array<u32, 3>(0u, 0x5BE0CD19u, 0x6A09E667u);
+const FOIL_MASK_SALTS = array<u32, 3>(0u, 0xBB67AE85u, 0x3C6EF373u);
+const FOLD_BLEND: f32 = 0.05;
+const FOLD_HEIGHT_SALT: i32 = 2;
+
+// The weaves' opcode and family words (WEAVE_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_WEAVE: u32 = 84u;
+const WEAVE_STYLE: u32 = 1u;
+const WEAVE_DIAGONAL: u32 = 2u;
+const WEAVE_DISORDER: u32 = 3u;
+const WEAVE_FABRIC: u32 = 0u;
+const WEAVE_TWILL: u32 = 1u;
+const WEAVE_STRIPS: u32 = 2u;
+
+// The weaves' drawing values (the constants of weave.rs)
+const FABRIC_BLOCKS: f32 = 2.0;
+const FABRIC_THREADS: f32 = 5.0;
+const FABRIC_THREAD_HALF_WIDTH: f32 = 0.42;
+const FABRIC_THREAD_END: f32 = 0.11;
+const STRIP_CELLS: f32 = 2.0;
+const STRIP_WIDTH: f32 = 0.389;
+const BASKET_STRIP_WIDTH: f32 = 0.749;
+const STRIP_SHADOW_LENGTH: f32 = 0.0625;
+const STRIP_SHADOW_DEPTH: f32 = 0.24;
+const TWILL_CELLS: f32 = 16.0;
+const TWILL_COLUMN_OFFSET: f32 = 0.6135;
+const TWILL_STITCH_START: f32 = 1.1163;
+const TWILL_STITCH_LENGTH: f32 = 2.3844;
+const TWILL_SPINE_TILT: f32 = 0.0641;
+const TWILL_SPINE_BEND: f32 = -0.6906;
+const TWILL_TUBE_WIDTH = vec2(0.145, 0.0837);
+const TWILL_TUBE_TONE = vec2(1.2572, 0.5812);
+const TWILL_TUBE_RISE: f32 = 0.9834;
+const TWILL_TUBE_FALL: f32 = 0.6121;
+const TWILL_BODY_TONE = vec2(0.9918, 0.3891);
+const TWILL_BODY_EDGES = vec2(-0.3398, -0.2331);
+const TWILL_BODY_EDGE_SOFTNESS: f32 = 0.3;
+const TWILL_BODY_LEAN: f32 = -0.3;
+const TWILL_BODY_START: f32 = 0.4699;
+const TWILL_BODY_RISE: f32 = 0.7659;
+const TWILL_BODY_END: f32 = 2.1075;
+const TWILL_BODY_FALL: f32 = 0.3198;
+const TWILL_HOLE = vec2(0.2857, 0.5195);
+const TWILL_HOLE_RADII = vec2(0.107, 0.2006);
+const TWILL_HOLE_SLANT: f32 = -1.0714;
+const TWILL_HOLE_DEPTH: f32 = 0.6828;
+const TWILL_DISORDER_REACH: f32 = 3.0;
+const TWILL_DISORDER_WAVES: u32 = 4u;
+const TWILL_ACROSS_SALT: u32 = 0x1F83D9ABu;
+const TWILL_DOWN_SALT: u32 = 0x5BE0CD19u;
+
 // Farther than any cell point or edge a search finds: the start of a nearest search
 const LOOK_UNREACHED: f32 = 1e30;
 
@@ -261,6 +337,205 @@ fn look_cells(layer: Operation, point: vec2<f32>) -> f32 {
     return look_cell_hash(nearest.cell.x, nearest.cell.y, PATCH_TONE_SALT, seed);
 }
 
+// Gradient noise of `cells` per repeat at `point` (in repeats), about 0..1, as crumpled_foil::wave
+fn foil_wave(point: vec2<f32>, cells: u32, seed: u32, period: u32) -> f32 {
+    return tiled_gradient(point * f32(cells), look_lattice_period(period, cells), seed);
+}
+
+// How far from the nearest crease a point is (x, in cells) and its fold's own height blended across creases (y), as CrumpledFold::at
+fn foil_fold(at: vec2<f32>, cells: u32, seed: u32, period: u32) -> vec2<f32> {
+    let lattice_period = look_lattice_period(period, cells);
+    let point = at * f32(cells);
+    let nearest = look_nearest_cell(point, seed, lattice_period);
+    var crease = LOOK_UNREACHED;
+    var own = 0.0;
+    var weights = 0.0;
+    for (var down = -2; down <= 2; down++) {
+        for (var across = -2; across <= 2; across++) {
+            let lattice = nearest.lattice + vec2(across, down);
+            let cell = vec2(look_wrap(lattice.x, lattice_period), look_wrap(lattice.y, lattice_period));
+            var distance = 0.0;
+            if across != 0 || down != 0 {
+                let offset = look_cell_point(lattice, cell, seed) - point;
+                let between = offset - nearest.offset;
+                let length = sqrt(dot(between, between));
+                if !(length > 0.0) {
+                    continue;
+                }
+
+                distance = dot(0.5 * (nearest.offset + offset), between * (1.0 / length));
+                crease = min(crease, distance);
+            }
+
+            let weight = exp(-distance / FOLD_BLEND);
+            own += weight * look_cell_hash(cell.x, cell.y, FOLD_HEIGHT_SALT, seed);
+            weights += weight;
+        }
+    }
+    return vec2(crease, own / weights);
+}
+
+// Crumpled foil (crumpled_foil::value)
+fn look_crumpled_foil(layer: Operation, point: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let bend = vec2(foil_wave(point, FOIL_WARP_CELLS, seed ^ FOIL_WARP_ACROSS_SALT, period), foil_wave(point, FOIL_WARP_CELLS, seed ^ FOIL_WARP_DOWN_SALT, period));
+    let bent = point + (bend - 0.5) * FOIL_WARP;
+    let fine_bend =
+        vec2(foil_wave(point, FOIL_FINE_WARP_CELLS, seed ^ FOIL_FINE_WARP_ACROSS_SALT, period), foil_wave(point, FOIL_FINE_WARP_CELLS, seed ^ FOIL_FINE_WARP_DOWN_SALT, period));
+    let finer = bent + (fine_bend - 0.5) * FOIL_FINE_WARP;
+
+    var height = 0.0;
+    for (var index = 0u; index < 3u; index++) {
+        let fold = foil_fold(select(finer, bent, index == 0u), FOIL_FOLD_CELLS[index], seed ^ FOIL_FOLD_SALTS[index], period);
+        let crease = fold.x;
+        var stands = FOIL_LOWEST_FOLD + (1.0 - FOIL_LOWEST_FOLD) * fold.y;
+        let soft = crease / FOIL_SOFT_WIDTH;
+        var rise = FOIL_SOFT_HEIGHT * (1.0 - exp(-(soft * soft)));
+        if index == 0u {
+            rise = crease + FOIL_LIP * (1.0 - exp(-crease / FOIL_LIP_WIDTH));
+        } else {
+            let showing = look_smoothstep(FOIL_MASK_RANGE.x, FOIL_MASK_RANGE.y, foil_wave(point, FOIL_MASK_CELLS, seed ^ FOIL_MASK_SALTS[index], period));
+            stands *= FOIL_MASK_FLOOR + (1.0 - FOIL_MASK_FLOOR) * showing;
+            if index == 1u {
+                rise = crease;
+            }
+        }
+        height += FOIL_FOLD_WEIGHTS[index] * stands * rise;
+    }
+
+    let shaded = max(height * (1.0 - FOIL_SHADE + 2.0 * FOIL_SHADE * foil_wave(point, FOIL_SHADE_CELLS, seed ^ FOIL_SHADE_SALT, period)), 0.0);
+    return min(FOIL_TONE_SCALE * look_power(shaded, FOIL_TONE_CURVE), 1.0);
+}
+
+// x - 2 floor(x / 2): x brought into 0..2 like f32::rem_euclid(2.0)
+fn weave_rem2(x: f32) -> f32 {
+    return x - 2.0 * floor(x * 0.5);
+}
+
+// Fabric weave (weave::fabric)
+fn weave_fabric(point: vec2<f32>) -> f32 {
+    let block = point * FABRIC_BLOCKS;
+    let corner = floor(block);
+    let inside = block - corner;
+    let down = weave_rem2(corner.x + corner.y) < 1.0;
+    let across = select(inside.y, inside.x, down);
+    let along = select(inside.x, inside.y, down);
+    let threads = across * FABRIC_THREADS;
+    let from_middle = (threads - trunc(threads) - 0.5) / FABRIC_THREAD_HALF_WIDTH;
+    let profile = max(1.0 - from_middle * from_middle, 0.0);
+    let end = clamp(min(along, 1.0 - along) / FABRIC_THREAD_END, 0.0, 1.0);
+    return profile * (1.0 - (1.0 - end) * (1.0 - end));
+}
+
+// A strip's tone `along` its cell, on top of the crossing or not (the tone closure of weave::strips)
+fn weave_strip_tone(along: f32, on_top: bool, half: f32, width: f32, sinking: bool) -> f32 {
+    let past = abs(along - 0.5) - half;
+    if sinking {
+        let toward = clamp(past / (1.0 - width), 0.0, 1.0);
+        return select(toward, 1.0 - toward, on_top);
+    }
+
+    if on_top {
+        return 1.0;
+    }
+
+    return 1.0 - STRIP_SHADOW_DEPTH * clamp(1.0 - past / STRIP_SHADOW_LENGTH, 0.0, 1.0);
+}
+
+// Strip weave (`sinking` false) and Basket weave (`sinking` true), as weave::strips
+fn weave_strips(point: vec2<f32>, width: f32, sinking: bool) -> f32 {
+    let cell = point * STRIP_CELLS;
+    let corner = floor(cell);
+    let inside = cell - corner;
+    let half = width * 0.5;
+    let in_down = abs(inside.x - 0.5) < half;
+    let in_across = abs(inside.y - 0.5) < half;
+    if in_down && in_across {
+        return 1.0;
+    }
+
+    let down_on_top = (weave_rem2(corner.x + corner.y) < 1.0) != sinking;
+    if in_down {
+        return weave_strip_tone(inside.y, down_on_top, half, width, sinking);
+    }
+
+    if in_across {
+        return weave_strip_tone(inside.x, !down_on_top, half, width, sinking);
+    }
+
+    return 0.0;
+}
+
+// One twill stitch `across` cells from its column's middle and `down` cells from its top (weave::twill_stitch)
+fn twill_stitch(across: f32, down: f32) -> f32 {
+    let along_stitch = down / TWILL_STITCH_LENGTH;
+    let from_spine = across - TWILL_SPINE_TILT * (along_stitch - 0.5) - TWILL_SPINE_BEND * (along_stitch - 0.5) * (along_stitch - 0.5);
+    let width = select(TWILL_TUBE_WIDTH.x, TWILL_TUBE_WIDTH.y, from_spine >= 0.0);
+    let tube_tone = TWILL_TUBE_TONE.x + (TWILL_TUBE_TONE.y - TWILL_TUBE_TONE.x) * clamp(along_stitch, 0.0, 1.0);
+    let spread = from_spine / width;
+    let tube = exp(-0.5 * spread * spread)
+        * tube_tone
+        * look_smoothstep(0.0, TWILL_TUBE_RISE, down)
+        * (1.0 - look_smoothstep(TWILL_STITCH_LENGTH - TWILL_TUBE_FALL, TWILL_STITCH_LENGTH, down));
+
+    let leaning = from_spine - TWILL_BODY_LEAN * (along_stitch - 0.5);
+    let body_share = clamp((down - TWILL_BODY_START) / (TWILL_BODY_END - TWILL_BODY_START), 0.0, 1.0);
+    let body = (TWILL_BODY_TONE.x + (TWILL_BODY_TONE.y - TWILL_BODY_TONE.x) * body_share)
+        * look_smoothstep(TWILL_BODY_EDGES.x - TWILL_BODY_EDGE_SOFTNESS, TWILL_BODY_EDGES.x + TWILL_BODY_EDGE_SOFTNESS, leaning)
+        * (1.0 - look_smoothstep(TWILL_BODY_EDGES.y - TWILL_BODY_EDGE_SOFTNESS, TWILL_BODY_EDGES.y + TWILL_BODY_EDGE_SOFTNESS, leaning))
+        * look_smoothstep(TWILL_BODY_START, TWILL_BODY_START + TWILL_BODY_RISE, down)
+        * (1.0 - look_smoothstep(TWILL_BODY_END - TWILL_BODY_FALL, TWILL_BODY_END, down));
+    return max(tube, body);
+}
+
+// Twill weave (weave::twill)
+fn weave_twill(point: vec2<f32>) -> f32 {
+    let cell = point * TWILL_CELLS;
+    let sheared = cell.x - 0.5 * cell.y;
+    let nearest = floor(2.0 * (sheared - TWILL_COLUMN_OFFSET) + 0.5);
+    var value = 0.0;
+    for (var shift = -1.0; shift <= 1.0; shift += 1.0) {
+        let column = nearest + shift;
+        let across = sheared - (TWILL_COLUMN_OFFSET + 0.5 * column);
+        let down = weave_rem2(cell.y - (TWILL_STITCH_START + column));
+        value = max(max(value, twill_stitch(across, down)), twill_stitch(across, down + 2.0));
+    }
+
+    let offset = cell - TWILL_HOLE;
+    let hole = offset - floor(offset + 0.5);
+    let scaled = hole / TWILL_HOLE_RADII;
+    let reach = dot(scaled, scaled) + TWILL_HOLE_SLANT * hole.x * hole.y;
+    return clamp(value * (1.0 - TWILL_HOLE_DEPTH * exp(-0.5 * reach)), 0.0, 1.0);
+}
+
+// The weaves (Weave::value)
+fn look_weave(layer: Operation, p: vec2<f32>) -> f32 {
+    let style = look_word(layer, WEAVE_STYLE);
+    var point = p;
+    let disorder = look_float(layer, WEAVE_DISORDER);
+    if style == WEAVE_TWILL && disorder > 0.0 {
+        // Pushed by waves that repeat with the pattern (weave::twill_pushed)
+        let seed = layer.ids.z;
+        let wave_period = look_lattice_period(look_period(layer), TWILL_DISORDER_WAVES);
+        let waves = p * f32(TWILL_DISORDER_WAVES);
+        let wave = vec2(tiled_gradient(waves, wave_period, seed ^ TWILL_ACROSS_SALT), tiled_gradient(waves, wave_period, seed ^ TWILL_DOWN_SALT)) * 2.0 - 1.0;
+        point = p + wave * (disorder * TWILL_DISORDER_REACH / TWILL_CELLS);
+    }
+
+    // A shift of one repeat across or down moves half a repeat along each turned axis
+    if look_word(layer, WEAVE_DIAGONAL) != 0u {
+        point = vec2(point.x + point.y, point.y - point.x) * 0.5;
+    }
+
+    switch style {
+        case WEAVE_FABRIC: { return weave_fabric(point); }
+        case WEAVE_TWILL: { return weave_twill(point); }
+        case WEAVE_STRIPS: { return weave_strips(point, STRIP_WIDTH, false); }
+        default: { return weave_strips(point, BASKET_STRIP_WIDTH, true); }
+    }
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -271,6 +546,8 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     switch layer.ids.y {
         case LOOK_CLOUDS: { return look_clouds(layer, p); }
         case LOOK_CELLS: { return look_cells(layer, p); }
+        case LOOK_CRUMPLED_FOIL: { return look_crumpled_foil(layer, p); }
+        case LOOK_WEAVE: { return look_weave(layer, p); }
         default: { return 0.0; }
     }
 }

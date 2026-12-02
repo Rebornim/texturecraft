@@ -468,6 +468,8 @@ pub enum ProceduralKind {
     CrumpledFoil,
     /// Gradient (Perlin-style) noise.
     Perlin,
+    /// Thin dark creases between brighter bulges, finer layers inside coarse ones
+    RidgedNoise,
     /// Fine high-frequency noise.
     Noise,
     /// Worley / cellular noise.
@@ -561,12 +563,13 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 50] = [
+    pub const ALL: [ProceduralKind; 51] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
         ProceduralKind::CrumpledFoil,
         ProceduralKind::Perlin,
+        ProceduralKind::RidgedNoise,
         ProceduralKind::Noise,
         ProceduralKind::Cells,
         ProceduralKind::CellOutlines,
@@ -618,6 +621,7 @@ impl ProceduralKind {
         match self {
             ProceduralKind::Clouds => "Clouds",
             ProceduralKind::SoftClouds => "Soft clouds",
+            ProceduralKind::RidgedNoise => "Ridged noise",
             ProceduralKind::DarkClouds => "Dark clouds",
             ProceduralKind::CrumpledFoil => "Crumpled foil",
             ProceduralKind::Perlin => "Perlin noise",
@@ -3093,6 +3097,7 @@ mod tests {
             ProceduralKind::FaintCells,
             ProceduralKind::CellPatches,
             ProceduralKind::StripWeave,
+            ProceduralKind::RidgedNoise,
         ];
         for kind in added {
             let lookless = Procedural { look: None, ..Procedural::new(kind) };

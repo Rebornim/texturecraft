@@ -118,6 +118,8 @@ const LOOK_NOISE: u32 = 85u;
 const NOISE_STYLE: u32 = 1u;
 const NOISE_DETAIL: u32 = 2u;
 const NOISE_STRETCH: u32 = 3u;
+const NOISE_SHARPNESS: u32 = 3u;
+const NOISE_RIDGED: u32 = 1u;
 
 // Smooth noise's drawing values (the constants of smooth_noise.rs; its counts' range is PatternLook::SMOOTH_NOISE_COUNTS)
 const SMOOTH_ROUGHNESS: f32 = 0.5;
@@ -126,12 +128,33 @@ const SMOOTH_MOST_LAYERS: u32 = 8u;
 const SMOOTH_MOST_SQUASHED: u32 = 128u;
 const LAYER_SEED_STRIDE: u32 = 31u;
 
+// Ridged noise's drawing values (the RIDGE_* constants of smooth_noise.rs)
+const RIDGE_FOLD: f32 = 3.2;
+const RIDGE_MIDDLE: f32 = 0.6;
+const RIDGE_GAIN: f32 = 0.8;
+const RIDGE_SOFTEST_POWER: f32 = 1.0;
+const RIDGE_POWER_RANGE: f32 = 0.8;
+
 // The cell fields' opcode and family words (CELL_FIELDS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
 const LOOK_CELL_FIELDS: u32 = 86u;
 const CELL_FIELDS_STYLE: u32 = 1u;
 const CELL_FIELDS_DETAIL: u32 = 2u;
 const CELL_FIELDS_ROUNDNESS: u32 = 3u;
 const CELL_FIELDS_VARIATION: u32 = 4u;
+const CELL_FIELDS_DEPTH: u32 = 2u;
+const CELL_FIELDS_DENTS: u32 = 1u;
+
+// Hammered's drawing values (the constants of hammered.rs)
+const DENTS: u32 = 55u;
+const DENT_JITTER: f32 = 0.6;
+const DENT_RADIUS: f32 = 1.0;
+const DENT_SMALLEST: f32 = 0.95;
+const DENT_SIZE_SPREAD: f32 = 0.1;
+const DENT_SURFACE: f32 = 0.85;
+const DENT_DEEPEST: f32 = 1.2;
+const DENT_WAVINESS: f32 = 0.08;
+const DENT_WAVE_LAYERS: u32 = 2u;
+const DENT_WAVE_SALT: u32 = 9u;
 
 // Domed cells' drawing values (the constants of domed_cells.rs; its layers' range is PatternLook::DOMED_CELLS_DETAIL)
 const DOME_RADIUS: f32 = 0.95;
@@ -146,6 +169,23 @@ const LOOK_STRANDS: u32 = 87u;
 const STRANDS_STYLE: u32 = 1u;
 const FUR_FLOW: u32 = 2u;
 const FUR_WAVINESS: u32 = 3u;
+const STRANDS_HAIRLINES: u32 = 1u;
+const HAIRLINE_LENGTH: u32 = 2u;
+const HAIRLINE_ROWS: u32 = 3u;
+const HAIRLINE_VERTICAL: u32 = 4u;
+
+// Brushed's drawing values (the constants of brushed.rs; its rows' range is PatternLook::BRUSHED_ROWS)
+const HAIRLINES_PER_CELL: u32 = 3u;
+const HAIRLINE_LENGTH_SPREAD: f32 = 0.5;
+const HAIRLINE_HALF_WIDTH: f32 = 0.25;
+const HAIRLINE_WIDTH_SPREAD: f32 = 0.35;
+const HAIRLINE_FADE: f32 = 0.3;
+const HAIRLINE_CONTRAST: f32 = 0.9;
+const HAIRLINE_ROW_TONE: f32 = 0.5;
+const HAIRLINE_ROWS_PER_TONE_WAVE: u32 = 4u;
+const HAIRLINE_SHAPE_SALT: u32 = 0x3Au;
+const HAIRLINE_ROW_TONE_SALT: u32 = 0x61u;
+const HAIRLINE_MOST_CELLS: f32 = 65535.0;
 const FUR_FLOW_FLOWING: u32 = 1u;
 const FUR_FLOW_PARTED: u32 = 2u;
 
@@ -612,11 +652,33 @@ fn look_weave(layer: Operation, p: vec2<f32>) -> f32 {
     }
 }
 
-// Smooth noise (smooth_noise::value): layers of tiling gradient noise, each twice as fine as the last and squashed down more
+// Ridged noise (smooth_noise::ridged_value): layers of tiling gradient noise, each twice as fine as the last, folded into creases where it crosses mid grey
+fn ridged_noise(p: vec2<f32>, detail: u32, sharpness: f32, seed: u32, period: u32) -> f32 {
+    let power = RIDGE_SOFTEST_POWER - RIDGE_POWER_RANGE * clamp(sharpness, 0.0, 1.0);
+    var sum = 0.0;
+    var amplitude = 1.0;
+    var total = 0.0;
+    for (var index = 0u; index < detail; index++) {
+        let frequency = 1u << index;
+        let periods = vec2(look_lattice_period(period, frequency));
+        let noise = tiled_gradient_by_axis(p * f32(frequency), periods, seed + index * LAYER_SEED_STRIDE);
+        let fold = clamp(abs(noise - 0.5) * RIDGE_FOLD, 0.0, 1.0);
+        sum += amplitude * look_power(fold, power);
+        total += amplitude;
+        amplitude *= SMOOTH_ROUGHNESS;
+    }
+
+    return clamp((sum / total - RIDGE_MIDDLE) * RIDGE_GAIN + 0.5, 0.0, 1.0);
+}
+
+// Smooth noise (smooth_noise::value): layers of tiling gradient noise, each twice as fine as the last and squashed down more; or Ridged noise
 fn look_noise(layer: Operation, p: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
     let detail = clamp(look_word(layer, NOISE_DETAIL), 1u, SMOOTH_MOST_LAYERS);
+    if look_word(layer, NOISE_STYLE) == NOISE_RIDGED {
+        return ridged_noise(p, detail, look_float(layer, NOISE_SHARPNESS), seed, period);
+    }
     let stretch = clamp(look_word(layer, NOISE_STRETCH), 1u, SMOOTH_MOST_LAYERS);
 
     var sum = 0.0;
@@ -668,10 +730,48 @@ fn cell_dome(point: vec2<f32>, roundness: f32, variation: f32, seed: u32, period
     return height;
 }
 
-// Domed cells (domed_cells::value): layers of domes, each twice as fine as the last
+// Hammered (hammered::value): the deepest of the nine nearby dents, over a slow two-layer wave
+fn hammered(p: vec2<f32>, depth: f32, roundness: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    let lattice_period = look_lattice_period(period, DENTS);
+    let point = p * f32(DENTS);
+    let base = floor(point);
+    let cell = vec2<i32>(base);
+    let f = point - base;
+
+    var deepest = 0.0;
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let feature = look_lattice_feature(cell + vec2(dx, dy), seed, vec2(lattice_period), 0u);
+            let offset_x = f32(dx) + 0.5 + (feature.x - 0.5) * DENT_JITTER - f.x;
+            let offset_y = f32(dy) + 0.5 + (feature.y - 0.5) * DENT_JITTER - f.y;
+            let reach = sqrt(offset_x * offset_x + offset_y * offset_y) / (DENT_RADIUS * (DENT_SMALLEST + DENT_SIZE_SPREAD * feature.x));
+            let profile = roundness * (1.0 - reach * reach) + (1.0 - roundness) * (1.0 - reach);
+            deepest = max(deepest, max(profile, 0.0) * (1.0 - variation * feature.z));
+        }
+    }
+
+    var wave = 0.0;
+    var amplitude = 0.5;
+    var total = 0.0;
+    for (var index = 0u; index < DENT_WAVE_LAYERS; index++) {
+        let frequency = 1u << index;
+        let periods = vec2(look_lattice_period(lattice_period, frequency));
+        wave += amplitude * tiled_gradient_by_axis(point * f32(frequency), periods, seed + DENT_WAVE_SALT + index * LAYER_SEED_STRIDE);
+        total += amplitude;
+        amplitude *= 0.5;
+    }
+
+    return clamp(DENT_SURFACE - DENT_DEEPEST * depth * deepest + DENT_WAVINESS * (wave / total - 0.5), 0.0, 1.0);
+}
+
+// Domed cells (domed_cells::value): layers of domes, each twice as fine as the last; or Hammered
 fn look_cell_fields(layer: Operation, p: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
+    if look_word(layer, CELL_FIELDS_STYLE) == CELL_FIELDS_DENTS {
+        let depth = look_float(layer, CELL_FIELDS_DEPTH);
+        return hammered(p, depth, look_float(layer, CELL_FIELDS_ROUNDNESS), look_float(layer, CELL_FIELDS_VARIATION), seed, period);
+    }
     let detail = clamp(look_word(layer, CELL_FIELDS_DETAIL), 1u, DOME_MOST_LAYERS);
     let roundness = look_float(layer, CELL_FIELDS_ROUNDNESS);
     let variation = look_float(layer, CELL_FIELDS_VARIATION);
@@ -708,10 +808,52 @@ fn fur_warp(point: vec2<f32>, flow: u32, waviness: f32, seed: u32, period: u32) 
     return waviness * FUR_STRAIGHT_REACH * (tiled_gradient_by_axis(vec2(point.x * waves, point.y * waves), periods, seed ^ FUR_WARP_SALT) - 0.5);
 }
 
-// Fur (fur::value): tapered strands rooted in a lattice laid along the flow, each searched in its own and the neighbouring cells
+// The quintic ease, flat at both ends (brushed::ease)
+fn hairline_ease(t: f32) -> f32 {
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+// Brushed (brushed::Brushed::value): fine hairlines rooted in a lattice of rows, each a little lighter or darker, over a slow tone across the rows
+fn brushed(p: vec2<f32>, length: f32, rows_word: u32, vertical: bool, seed: u32, period: u32) -> f32 {
+    let point = select(p, vec2(p.y, p.x), vertical);
+    let rows = max(rows_word, 1u);
+    let cells_along = u32(clamp(floor(1.0 / max(length, 1.17549435e-38) + 0.5), 1.0, HAIRLINE_MOST_CELLS));
+    let periods = vec2(look_lattice_period(period, rows), look_lattice_period(period, cells_along));
+    let lattice = vec2(point.y * f32(rows), point.x * f32(cells_along));
+    let base = floor(lattice);
+    let cell = vec2<i32>(base);
+    let f = lattice - base;
+
+    var lines = 0.0;
+    for (var db = 0; db >= -1; db--) {
+        for (var da = -1; da <= 1; da++) {
+            let at = cell + vec2(da, db);
+            for (var line = 1u; line <= HAIRLINES_PER_CELL; line++) {
+                let feature = look_lattice_feature(at, seed, periods, line);
+                let shape = look_lattice_feature(at, seed ^ HAIRLINE_SHAPE_SALT, periods, line);
+                let along = (f.y - f32(db) - feature.y) / (1.0 - HAIRLINE_LENGTH_SPREAD * shape.x);
+                let off = f32(da) + feature.x - f.x;
+                let across = hairline_ease(clamp(1.0 - abs(off) / (HAIRLINE_HALF_WIDTH + HAIRLINE_WIDTH_SPREAD * shape.z), 0.0, 1.0));
+                let fade = hairline_ease(clamp(along / HAIRLINE_FADE, 0.0, 1.0)) * hairline_ease(clamp((1.0 - along) / HAIRLINE_FADE, 0.0, 1.0));
+                lines += (feature.z - 0.5) * across * fade;
+            }
+        }
+    }
+
+    let row_waves = max(rows / HAIRLINE_ROWS_PER_TONE_WAVE, 1u);
+    let tone_periods = vec2(period, look_lattice_period(period, row_waves));
+    let row_tone = tiled_gradient_by_axis(vec2(point.x, point.y * f32(row_waves)), tone_periods, seed ^ HAIRLINE_ROW_TONE_SALT) - 0.5;
+    return clamp(0.5 + HAIRLINE_CONTRAST * (lines + HAIRLINE_ROW_TONE * row_tone), 0.0, 1.0);
+}
+
+// Fur (fur::value): tapered strands rooted in a lattice laid along the flow, each searched in its own and the neighbouring cells; or Brushed
 fn look_strands(layer: Operation, point: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
+    if look_word(layer, STRANDS_STYLE) == STRANDS_HAIRLINES {
+        let vertical = look_word(layer, HAIRLINE_VERTICAL) != 0u;
+        return brushed(point, look_float(layer, HAIRLINE_LENGTH), look_word(layer, HAIRLINE_ROWS), vertical, seed, period);
+    }
     let flow = look_word(layer, FUR_FLOW);
     let waviness = look_float(layer, FUR_WAVINESS);
     let bend = fur_warp(point, flow, waviness, seed, period);

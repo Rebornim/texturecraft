@@ -34,9 +34,12 @@ Trademark registry coverage remains open.
 
 The patterns added with their looks are **Soft clouds**, **Dark clouds**,
 **Crumpled foil**, **Cell outlines**, **Faint cells**, **Cell patches** and
-**Strip weave**, and the looks' controls are **Disorder**, **Streaks**,
-**Rows**, **Smoothness**, **Easing**, **Vertical**, **Depth**, **Width**,
-**Darkness** and **Diagonal**. Each describes the drawn pattern or what the
+**Strip weave**, and the looks' controls are **Disorder**,
+**Rows**, **Vertical**, **Depth**, **Width**,
+**Darkness** and **Diagonal**. **Ridged noise** and the controls **Detail**,
+**Stretch**, **Roundness**, **Variation**, **Flow**, **Waviness**,
+**Sharpness** and **Streak length** came later in this pass: they are plain
+descriptive words, not yet searched as below. Each describes the drawn pattern or what the
 control changes, in ordinary words. The reference app's crumpled pattern is
 named Crumples; this one is Crumpled foil.
 

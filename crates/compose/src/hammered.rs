@@ -1,56 +1,103 @@
-//! Hammered: round dents packed edge to edge, each a dish with a rounded floor and even walls around a point of a staggered lattice, meeting the next at a crisp ridge
+//! Hammered: shallow round dents of their own size and depth around the points of a jittered lattice, the surface at each point as low as the deepest dent there, so dents meet in low crisp ridges without a step
 
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-use crate::pattern_look::{wrap, wrapped_run};
+use crate::pattern_look::{lattice_cell, lattice_feature};
 
-/// Dents across one repeat; even, so the staggered rows meet themselves across the repeat's edge
-const DENTS: u32 = 48;
-
-/// The rows and columns searched for dents either side of the point being drawn, and the side of that square
-const SEARCH_REACH: i32 = 2;
-const SEARCH_SIDE: usize = 2 * SEARCH_REACH as usize + 1;
+/// Dents across one repeat (the approved direction's 110 across two repeats, Hammered's default scale)
+pub(crate) const DENTS: u32 = 55;
 
 /// How far a dent's point strays from the middle of its lattice cell, as a share of the cell
-const JITTER: f32 = 0.5;
+const JITTER: f32 = 0.6;
 
-/// The squared distance (in cells) from a dent's point where its bowl reaches the ridge; the few farther points sit on the ridge
-const RIM: f32 = 0.6;
+/// A dent's radius, in cells, and how much each dent's own size differs from it (a dent spans 0.95 to 1.05 radii)
+const RADIUS: f32 = 1.0;
+const SMALLEST: f32 = 0.95;
+const SIZE_SPREAD: f32 = 0.1;
 
-/// A dent's wall rises at an even slope from a floor rounded over about this distance (cells), so it reads as a struck dish, not a flat facet
-const FLOOR: f32 = 0.3;
+/// The undented surface's tone and how far the deepest dent at Depth 1 takes it down
+const SURFACE: f32 = 0.85;
+const DEEPEST: f32 = 1.2;
 
-/// How far apart (in height, of 1) two walls can be and still round the ridge between them: a few hundredths of a cell either side
-const RIDGE_ROUNDING: f32 = 0.15;
+/// How much a slow two-layer wave (one and two waves per dent) moves the tone, so the metal isn't perfectly even
+const WAVINESS: f32 = 0.08;
+const WAVE_LAYERS: u32 = 2;
+const WAVE_SALT: u32 = 9;
 
-/// Hammered at `point` (in repeats), with dents `depth` deep (0 flat at 1, 1 down to 0), meeting itself every `period` repeats when given
-pub(crate) fn value(point: Vec2, depth: f32, seed: u32, period: Option<u32>) -> f32 {
+/// The seed step between the wave's layers, so their lattices don't line up
+const LAYER_SEED_STRIDE: u32 = 31;
+
+/// Hammered at `point` (in repeats) with dents `depth` deep, `roundness` round and `variation` different in depth, meeting itself every `period` repeats when given
+pub(crate) fn value(point: Vec2, depth: f32, roundness: f32, variation: f32, seed: u32, period: Option<u32>) -> f32 {
     let lattice_period = period.map(|repeats| repeats.saturating_mul(DENTS));
     let point = point * DENTS as f32;
-    let row = point.y.floor() as i32;
+    let ((ix, fx), (iy, fy)) = (lattice_cell(point.x), lattice_cell(point.y));
 
-    // The dent points around, from the point being drawn (odd rows sit half a cell across), two rows and columns out so every wall that can be lowest is among them
-    let mut dents = [[Vec2::ZERO; SEARCH_SIDE]; SEARCH_SIDE];
-    for (row_offset, row_dents) in (-SEARCH_REACH..=SEARCH_REACH).zip(dents.iter_mut()) {
-        let lattice_row = row.wrapping_add(row_offset);
-        let shift = if lattice_row.rem_euclid(2) == 1 { 0.5 } else { 0.0 };
-        let first_column = ((point.x - shift).floor() as i32).wrapping_sub(SEARCH_REACH);
-        let cell_row = wrap(lattice_row, lattice_period);
-        let cell_columns = wrapped_run::<SEARCH_SIDE>(first_column, lattice_period);
-        for ((column_offset, slot), cell_column) in (0..).zip(row_dents.iter_mut()).zip(cell_columns) {
-            let lattice_column = first_column.wrapping_add(column_offset);
-            let stray = |salt: i32| (noise::cell_hash(cell_column, cell_row, salt, seed) - 0.5) * JITTER + 0.5;
-            *slot = Vec2::new(lattice_column as f32 + shift + stray(0), lattice_row as f32 + stray(1)) - point;
+    // The deepest dent of the nine around: a max of continuous dents is continuous, so ridges have no step
+    let mut deepest: f32 = 0.0;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let [a, b, c] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, [lattice_period, lattice_period], 0);
+            let offset_x = dx as f32 + 0.5 + (a - 0.5) * JITTER - fx;
+            let offset_y = dy as f32 + 0.5 + (b - 0.5) * JITTER - fy;
+            let reach = (offset_x * offset_x + offset_y * offset_y).sqrt() / (RADIUS * (SMALLEST + SIZE_SPREAD * a));
+
+            // A round dish (1 - reach²) blended toward a cone (1 - reach)
+            let profile = roundness * (1.0 - reach * reach) + (1.0 - roundness) * (1.0 - reach);
+            deepest = deepest.max(profile.max(0.0) * (1.0 - variation * c));
         }
     }
 
-    // The surface is the lowest dent wall at each point, so two walls meet at a ridge; a smooth minimum rounds its crest the same from both sides
-    let rise = |squared: f32| (squared + FLOOR * FLOOR).sqrt() - FLOOR;
-    let rim = rise(RIM);
-    let surface = dents.as_flattened().iter().map(|dent| rise(dent.length_squared()) / rim).fold(f32::MAX, |lowest, wall| {
-        let overlap = (RIDGE_ROUNDING - (lowest - wall).abs()).max(0.0) / RIDGE_ROUNDING;
-        lowest.min(wall) - overlap * overlap * RIDGE_ROUNDING / 4.0
-    });
-    1.0 - depth * (1.0 - surface.clamp(0.0, 1.0))
+    (SURFACE - DEEPEST * depth * deepest + WAVINESS * (wave(point, seed, lattice_period) - 0.5)).clamp(0.0, 1.0)
+}
+
+/// The slow wave: two layers of tiling gradient noise, one and two waves per dent
+fn wave(point: Vec2, seed: u32, period: Option<u32>) -> f32 {
+    let (mut sum, mut amplitude, mut total) = (0.0, 0.5, 0.0);
+    for layer in 0..WAVE_LAYERS {
+        let frequency = 1u32 << layer;
+        let layer_period = period.map(|cells| cells.saturating_mul(frequency));
+        let at = [point.x * frequency as f32, point.y * frequency as f32];
+        sum +=
+            amplitude * noise::tiled_gradient_by_axis(at, [layer_period, layer_period], seed.wrapping_add(WAVE_SALT).wrapping_add(layer * LAYER_SEED_STRIDE));
+        total += amplitude;
+        amplitude *= 0.5;
+    }
+
+    sum / total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The mean squared tone change between neighbouring points a tenth of a dent apart: how hard the surface lights
+    fn relief(depth: f32) -> f32 {
+        let (side, step) = (48, 0.1 / DENTS as f32);
+        let mut sum = 0.0;
+        for index in 0..side * side {
+            let point = Vec2::new((index % side) as f32 + 0.37, (index / side) as f32 + 0.61) / side as f32;
+            let here = value(point, depth, 0.8, 0.2, 3, Some(1));
+            sum += (value(point + Vec2::new(step, 0.0), depth, 0.8, 0.2, 3, Some(1)) - here).powi(2);
+        }
+        sum / (side * side) as f32
+    }
+
+    #[test]
+    fn deeper_dents_light_harder_and_the_rest_is_a_gentle_wave() {
+        assert!(relief(1.0) > 10.0 * relief(0.0), "{} vs {}", relief(1.0), relief(0.0));
+    }
+
+    #[test]
+    fn dents_meet_without_a_step() {
+        // Along a line through many dents, no neighbouring samples a hundredth of a dent apart jump more than the dent slope allows
+        let step = 0.01 / DENTS as f32;
+        let mut previous = value(Vec2::new(0.0, 0.3), 1.0, 0.8, 0.2, 3, Some(1));
+        for index in 1..4000 {
+            let here = value(Vec2::new(index as f32 * step, 0.3), 1.0, 0.8, 0.2, 3, Some(1));
+            assert!((here - previous).abs() < 0.05, "a step of {} at {index}", (here - previous).abs());
+            previous = here;
+        }
+    }
 }

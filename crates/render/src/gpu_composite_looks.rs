@@ -46,17 +46,20 @@ const WEAVE_TWILL: u32 = 1;
 const WEAVE_STRIPS: u32 = 2;
 const WEAVE_BASKET: u32 = 3;
 
-/// The noise family (`look_noise` in WGSL): Smooth noise so far; its style, then its layers and squash
+/// The noise family (`look_noise` in WGSL): Smooth noise (its style, then its layers and squash) and Ridged noise (its style, then its layers and sharpness)
 const NOISE_OPCODE: u32 = 85;
 const NOISE_SMOOTH: u32 = 0;
+const NOISE_RIDGED: u32 = 1;
 
-/// The cell fields (`look_cell_fields` in WGSL), drawn from the distance to the nearest cell point: Domed cells so far; its style, then its layers, roundness and variation
+/// The cell fields (`look_cell_fields` in WGSL), drawn from the distance to the nearby cell points: Domed cells (its style, then its layers, roundness and variation) and Hammered (its style, then its depth, roundness and variation)
 const CELL_FIELDS_OPCODE: u32 = 86;
 const CELL_FIELDS_DOMES: u32 = 0;
+const CELL_FIELDS_DENTS: u32 = 1;
 
-/// The strands (`look_strands` in WGSL), tapered strands rooted in a lattice: Fur so far; its style, then its flow (the FUR_FLOW_* values in WGSL) and waviness
+/// The strands (`look_strands` in WGSL), tapered strands rooted in a lattice: Fur (its style, then its flow, the FUR_FLOW_* values in WGSL, and waviness) and Brushed (its style, then its length, rows and whether vertical)
 const STRANDS_OPCODE: u32 = 87;
 const STRANDS_FUR: u32 = 0;
+const STRANDS_HAIRLINES: u32 = 1;
 
 /// The cells' styles, their first family word (the CELLS_* styles in WGSL)
 const CELLS_ROUND: u32 = 0;
@@ -93,6 +96,9 @@ impl LookLowering {
             PatternLook::StripWeave { diagonal } => Some(LookLowering::weave(WEAVE_STRIPS, diagonal, 0.0)),
             PatternLook::BasketWeave { diagonal } => Some(LookLowering::weave(WEAVE_BASKET, diagonal, 0.0)),
             PatternLook::SmoothNoise { detail, stretch } => Some(LookLowering { opcode: NOISE_OPCODE, words: vec![NOISE_SMOOTH, detail, stretch] }),
+            PatternLook::RidgedNoise { detail, sharpness } => {
+                Some(LookLowering { opcode: NOISE_OPCODE, words: vec![NOISE_RIDGED, detail, sharpness.to_bits()] })
+            }
             PatternLook::DomedCells { detail, roundness, variation } => {
                 Some(LookLowering { opcode: CELL_FIELDS_OPCODE, words: vec![CELL_FIELDS_DOMES, detail, roundness.to_bits(), variation.to_bits()] })
             }
@@ -104,9 +110,12 @@ impl LookLowering {
                 };
                 Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_FUR, flow, waviness.to_bits()] })
             }
-
-            // Reworked in this pass: their looks change before they get WGSL
-            PatternLook::Hammered { .. } | PatternLook::Brushed { .. } => None,
+            PatternLook::Hammered { depth, roundness, variation } => {
+                Some(LookLowering { opcode: CELL_FIELDS_OPCODE, words: vec![CELL_FIELDS_DENTS, depth.to_bits(), roundness.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::Brushed { length, rows, vertical } => {
+                Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_HAIRLINES, length.to_bits(), rows, u32::from(vertical)] })
+            }
         }
     }
 
@@ -256,6 +265,33 @@ mod tests {
             [(1, 1), (8, 1), (1, 8), (8, 8)].map(|(detail, stretch)| gate_pattern(ProceduralKind::Perlin, PatternLook::SmoothNoise { detail, stretch }));
 
         // Smooth noise: no hard edge to flip
+        assert_looks_match_cpu(&looks, 0);
+    }
+
+    #[test]
+    fn ridged_noise_matches_the_cpu() {
+        let looks =
+            [(4, 0.5), (1, 0.0), (8, 1.0)].map(|(detail, sharpness)| gate_pattern(ProceduralKind::RidgedNoise, PatternLook::RidgedNoise { detail, sharpness }));
+
+        // Creases fold the noise without a step: no hard edge to flip
+        assert_looks_match_cpu(&looks, 0);
+    }
+
+    #[test]
+    fn hammered_matches_the_cpu() {
+        let looks = [(0.5, 0.8, 0.2), (1.0, 0.0, 1.0), (0.0, 1.0, 0.0)]
+            .map(|(depth, roundness, variation)| gate_pattern(ProceduralKind::Hammered, PatternLook::Hammered { depth, roundness, variation }));
+
+        // Dents meet where the deeper one takes over, without a step: no hard edge to flip
+        assert_looks_match_cpu(&looks, 0);
+    }
+
+    #[test]
+    fn brushed_matches_the_cpu() {
+        let looks = [(0.5, 256, false), (1.0, 64, true), (0.03, 512, false)]
+            .map(|(length, rows, vertical)| gate_pattern(ProceduralKind::Brushed, PatternLook::Brushed { length, rows, vertical }));
+
+        // Hairlines ease in and out along and across: no hard edge to flip
         assert_looks_match_cpu(&looks, 0);
     }
 

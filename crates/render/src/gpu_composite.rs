@@ -813,7 +813,8 @@ fn pattern_opcode(kind: ProceduralKind) -> Option<u32> {
         | ProceduralKind::CellOutlines
         | ProceduralKind::FaintCells
         | ProceduralKind::CellPatches
-        | ProceduralKind::StripWeave => None,
+        | ProceduralKind::StripWeave
+        | ProceduralKind::RidgedNoise => None,
     }
 }
 

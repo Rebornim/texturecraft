@@ -43,6 +43,10 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
         }
         ProceduralKind::CellPatches => pattern_look::value(kind, &PatternLook::CellPatches, p.truncate(), seed, None),
         ProceduralKind::StripWeave => pattern_look::value(kind, &PatternLook::StripWeave { diagonal: false }, p.truncate(), seed, None),
+        ProceduralKind::RidgedNoise => {
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RidgedNoise { detail: 4, sharpness: 0.5 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -1219,7 +1223,11 @@ mod tests {
         match look {
             PatternLook::Clouds { .. } => vec![("disorder", PatternLook::Clouds { disorder: 1.0 })],
             PatternLook::Noise { .. } => vec![("disorder", PatternLook::Noise { disorder: 1.0 })],
-            PatternLook::Hammered { .. } => vec![("depth", PatternLook::Hammered { depth: 1.0 })],
+            PatternLook::Hammered { depth, roundness, variation } => vec![
+                ("depth", PatternLook::Hammered { depth: 1.0, roundness, variation }),
+                ("roundness", PatternLook::Hammered { depth, roundness: 0.0, variation }),
+                ("variation", PatternLook::Hammered { depth, roundness, variation: 1.0 }),
+            ],
             PatternLook::CrumpledFoil | PatternLook::Cells | PatternLook::CellPatches => vec![],
             PatternLook::CellOutlines { .. } => vec![("width", PatternLook::CellOutlines { width: 4.0 })],
             PatternLook::Weave { diagonal } => vec![("diagonal", PatternLook::Weave { diagonal: !diagonal })],
@@ -1229,15 +1237,16 @@ mod tests {
             PatternLook::StripWeave { diagonal } => vec![("diagonal", PatternLook::StripWeave { diagonal: !diagonal })],
             PatternLook::BasketWeave { diagonal } => vec![("diagonal", PatternLook::BasketWeave { diagonal: !diagonal })],
             PatternLook::FaintCells { .. } => vec![("darkness", PatternLook::FaintCells { darkness: 1.0 })],
-            PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => vec![
-                ("streaks", PatternLook::Brushed { streaks: streaks + 5, rows, smoothness, easing, vertical }),
-                ("rows", PatternLook::Brushed { streaks, rows: rows / 4, smoothness, easing, vertical }),
-                ("smoothness", PatternLook::Brushed { streaks, rows, smoothness: 0.0, easing, vertical }),
-                ("easing", PatternLook::Brushed { streaks, rows, smoothness, easing: 1.0, vertical }),
-                ("vertical", PatternLook::Brushed { streaks, rows, smoothness, easing, vertical: !vertical }),
+            PatternLook::Brushed { length, rows, vertical } => vec![
+                ("length", PatternLook::Brushed { length: 1.0, rows, vertical }),
+                ("rows", PatternLook::Brushed { length, rows: rows / 4, vertical }),
+                ("vertical", PatternLook::Brushed { length, rows, vertical: !vertical }),
             ],
             PatternLook::SmoothNoise { detail, stretch } => {
                 vec![("detail", PatternLook::SmoothNoise { detail: 8, stretch }), ("stretch", PatternLook::SmoothNoise { detail, stretch: 8 })]
+            }
+            PatternLook::RidgedNoise { detail, sharpness } => {
+                vec![("detail", PatternLook::RidgedNoise { detail: 1, sharpness }), ("sharpness", PatternLook::RidgedNoise { detail, sharpness: 1.0 })]
             }
             PatternLook::DomedCells { detail, roundness, variation } => vec![
                 ("detail", PatternLook::DomedCells { detail: 5, roundness, variation }),
@@ -1323,13 +1332,11 @@ mod tests {
         for pattern in look_patterns() {
             let default = pattern.look.expect("a look pattern");
             let edited = match default {
-                // Every control moved, with rows the 64-texel grid doesn't sample exactly on their edges (there rounding picks the row)
-                PatternLook::Brushed { .. } => PatternLook::Brushed { streaks: 9, rows: 64, smoothness: 0.3, easing: 1.0, vertical: true },
+                // Every control moved
+                PatternLook::Brushed { .. } => PatternLook::Brushed { length: 0.3, rows: 64, vertical: true },
                 _ => look_edits(default).last().map_or(default, |(_, look)| *look),
             };
 
-            // Brushed's rows are hard-edged: a point that rounding puts exactly on a row's edge may read the next row in another tile
-            let allowed = if pattern.kind == ProceduralKind::Brushed { POINTS * 3 / 50 } else { 0 };
             for (scale, look) in [(1.0, default), (3.0, edited), (7.0, edited)] {
                 let pattern = Procedural { scale, look: Some(look), ..pattern.clone() };
                 for pixels in [None, Some(64)] {
@@ -1349,13 +1356,7 @@ mod tests {
                         }
                     }
 
-                    assert!(
-                        mismatches.len() <= allowed,
-                        "{:?} scale {scale} {pixels:?}: {} differ, first {:?}",
-                        pattern.kind,
-                        mismatches.len(),
-                        mismatches.first()
-                    );
+                    assert!(mismatches.is_empty(), "{:?} scale {scale} {pixels:?}: {} differ, first {:?}", pattern.kind, mismatches.len(), mismatches.first());
                 }
             }
         }
@@ -1435,13 +1436,17 @@ mod tests {
     fn hammered_dents_go_as_deep_as_their_depth() {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Hammered);
-        for depth in [0.0, 0.5, 1.0] {
-            let values = tile_values(&Procedural { look: Some(PatternLook::Hammered { depth }), ..pattern.clone() }, &Projection::default(), SIZE);
-            let (lowest, highest) = values.iter().fold((f32::MAX, f32::MIN), |(low, high), value| (low.min(*value), high.max(*value)));
+        let range = |depth: f32| {
+            let look = PatternLook::Hammered { depth, roundness: 0.8, variation: 0.2 };
+            let values = tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &Projection::default(), SIZE);
+            values.iter().fold((f32::MAX, f32::MIN), |(low, high), value| (low.min(*value), high.max(*value)))
+        };
 
-            // The ridges stay at the top; the dents' middles reach down by the depth
-            assert!(highest > 0.999 && (lowest - (1.0 - depth)).abs() < 0.05, "depth {depth}: {lowest}..{highest}");
-        }
+        // Depth 0 leaves only the gentle wave; deeper dents reach further down and spread the tones wider
+        let (flat, half, full) = (range(0.0), range(0.5), range(1.0));
+        assert!(flat.1 - flat.0 < 0.15, "depth 0: {flat:?}");
+        assert!(full.0 < half.0 - 0.1 && half.0 < flat.0 - 0.1, "{flat:?} {half:?} {full:?}");
+        assert!(full.1 - full.0 > half.1 - half.0 && half.1 - half.0 > flat.1 - flat.0, "{flat:?} {half:?} {full:?}");
     }
 
     #[test]
@@ -1558,22 +1563,12 @@ mod tests {
     }
 
     #[test]
-    fn brushed_rows_step_between_their_tones() {
+    fn brushed_hairlines_run_across_around_mid_grey() {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Brushed);
         let values = tile_values(&pattern, &Projection::default(), SIZE);
         let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
-        assert!((mean - 0.49).abs() < 0.05 && (0.2..0.29).contains(&spread), "mean {mean}, spread {spread}");
-
-        // Smoothness 0 holds each tone for its whole step: a row of four steps has at most five runs (one is cut at the edge)
-        let stepped =
-            Procedural { look: Some(PatternLook::Brushed { streaks: 4, rows: 256, smoothness: 0.0, easing: 0.5, vertical: false }), ..pattern.clone() };
-        let stepped = tile_values(&stepped, &Projection::default(), SIZE);
-        for row in stepped.chunks(SIZE).step_by(17) {
-            let mut tones: Vec<u32> = row.iter().map(|value| value.to_bits()).collect();
-            tones.dedup();
-            assert!(tones.len() <= 5, "{} runs", tones.len());
-        }
+        assert!((mean - 0.5).abs() < 0.05 && spread > 0.02, "mean {mean}, spread {spread}");
 
         // Rows run across: along a row it changes slowly, across rows quickly
         let along: f32 = values.chunks(SIZE).flat_map(|row| row.windows(2).map(|pair| (pair[1] - pair[0]).abs())).sum();

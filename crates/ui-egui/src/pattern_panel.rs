@@ -43,8 +43,12 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         PatternLook::Clouds { disorder } | PatternLook::Noise { disorder } => {
             row(LookRow::Slider { label: tr("Disorder"), value: disorder, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"disorder": *disorder}), merge))
         }
-        PatternLook::Hammered { depth } => {
-            row(LookRow::Slider { label: tr("Depth"), value: depth, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"depth": *depth}), merge))
+        PatternLook::Hammered { depth, roundness, variation } => {
+            let mut unit = |label, value: &mut f32| row(LookRow::Slider { label, value, range: UNIT_RANGE, decimals: 2 });
+            let depth_edit = unit(tr("Depth"), depth).map(|merge| (json!({"depth": *depth}), merge));
+            let roundness_edit = unit(tr("Roundness"), roundness).map(|merge| (json!({"roundness": *roundness}), merge));
+            let variation_edit = unit(tr("Variation"), variation).map(|merge| (json!({"variation": *variation}), merge));
+            depth_edit.or(roundness_edit).or(variation_edit)
         }
         PatternLook::CrumpledFoil | PatternLook::Cells | PatternLook::CellPatches => None,
         PatternLook::CellOutlines { width } => row(LookRow::Slider { label: tr("Width"), value: width, range: PatternLook::OUTLINE_WIDTHS, decimals: 2 })
@@ -61,14 +65,18 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         PatternLook::FaintCells { darkness } => {
             row(LookRow::Slider { label: tr("Darkness"), value: darkness, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"darkness": *darkness}), merge))
         }
-        PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
-            let streaks_edit = count_row(&mut row, tr("Streaks"), streaks).map(|merge| (json!({"streaks": *streaks}), merge));
-            let rows_edit = count_row(&mut row, tr("Rows"), rows).map(|merge| (json!({"rows": *rows}), merge));
-            let mut unit = |label, value: &mut f32| row(LookRow::Slider { label, value, range: UNIT_RANGE, decimals: 2 });
-            let smoothness_edit = unit(tr("Smoothness"), smoothness).map(|merge| (json!({"smoothness": *smoothness}), merge));
-            let easing_edit = unit(tr("Easing"), easing).map(|merge| (json!({"easing": *easing}), merge));
+        PatternLook::Brushed { length, rows, vertical } => {
+            let length_edit = row(LookRow::Slider { label: tr("Streak length"), value: length, range: PatternLook::SHORTEST_STREAK..=1.0, decimals: 2 })
+                .map(|merge| (json!({"length": *length}), merge));
+            let rows_edit = whole_row(&mut row, tr("Rows"), rows, PatternLook::BRUSHED_ROWS).map(|merge| (json!({"rows": *rows}), merge));
             let vertical_edit = row(LookRow::Toggle { label: tr("Vertical"), on: vertical }).map(|merge| (json!({"vertical": *vertical}), merge));
-            streaks_edit.or(rows_edit).or(smoothness_edit).or(easing_edit).or(vertical_edit)
+            length_edit.or(rows_edit).or(vertical_edit)
+        }
+        PatternLook::RidgedNoise { detail, sharpness } => {
+            let detail_edit = whole_row(&mut row, tr("Detail"), detail, PatternLook::SMOOTH_NOISE_COUNTS).map(|merge| (json!({"detail": *detail}), merge));
+            let sharpness_edit = row(LookRow::Slider { label: tr("Sharpness"), value: sharpness, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"sharpness": *sharpness}), merge));
+            detail_edit.or(sharpness_edit)
         }
         PatternLook::SmoothNoise { detail, stretch } => {
             let detail_edit = whole_row(&mut row, tr("Detail"), detail, PatternLook::SMOOTH_NOISE_COUNTS).map(|merge| (json!({"detail": *detail}), merge));
@@ -103,15 +111,6 @@ fn whole_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, label: &str, cou
     let mut value = *count as f32;
     let merge = row(LookRow::Slider { label, value: &mut value, range: *range.start() as f32..=*range.end() as f32, decimals: 0 })?;
     *count = (value.round() as u32).clamp(*range.start(), *range.end());
-    Some(merge)
-}
-
-/// A whole-number slider for one of Brushed's counts through `row`
-fn count_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, label: &str, count: &mut u32) -> Option<bool> {
-    let range = *PatternLook::BRUSHED_COUNTS.start() as f32..=*PatternLook::BRUSHED_COUNTS.end() as f32;
-    let mut value = *count as f32;
-    let merge = row(LookRow::Slider { label, value: &mut value, range, decimals: 0 })?;
-    *count = value.round() as u32;
     Some(merge)
 }
 

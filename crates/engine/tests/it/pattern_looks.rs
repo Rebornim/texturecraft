@@ -95,18 +95,22 @@ fn look_edits_whole_number_and_toggle_controls() {
     let mut session = session();
     let layer = pattern_fill(&mut session, "Brushed lines");
 
-    let look = json!({"streaks": 12, "rows": 9999, "smoothness": 0.25, "vertical": true});
+    let look = json!({"rows": 9999, "vertical": true});
     execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": look})).unwrap();
-    let Some(PatternLook::Brushed { streaks, rows, smoothness, easing, vertical }) = roughness_pattern(&session, layer).look else { panic!("a Brushed look") };
+    let Some(PatternLook::Brushed { length, rows, vertical }) = roughness_pattern(&session, layer).look else { panic!("a Brushed look") };
 
-    assert_eq!((streaks, rows, smoothness, vertical), (12, 512, 0.25, true), "rows past the range are clamped");
-    let Some(PatternLook::Brushed { easing: default_easing, .. }) = PatternLook::default_for(ProceduralKind::Brushed) else { panic!("Brushed has a look") };
-    assert_eq!(easing, default_easing, "a control not given stays");
+    assert_eq!((rows, vertical), (512, true), "rows past the range are clamped");
+    let Some(PatternLook::Brushed { length: default_length, .. }) = PatternLook::default_for(ProceduralKind::Brushed) else { panic!("Brushed has a look") };
+    assert_eq!(length, default_length, "a control not given stays");
 
-    let look = json!({"streaks": 64.0, "rows": -3});
+    let look = json!({"rows": 64.0, "length": 0.0});
     execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": look})).unwrap();
-    let Some(PatternLook::Brushed { streaks, rows, .. }) = roughness_pattern(&session, layer).look else { panic!("a Brushed look") };
-    assert_eq!((streaks, rows), (64, 1), "a whole-number control takes a number written as a float, and one below the range is clamped");
+    let Some(PatternLook::Brushed { length, rows, .. }) = roughness_pattern(&session, layer).look else { panic!("a Brushed look") };
+    assert_eq!(
+        (length, rows),
+        (PatternLook::SHORTEST_STREAK, 64),
+        "a whole-number control takes a number written as a float, and a length below the range is clamped"
+    );
 }
 
 #[test]

@@ -26,7 +26,7 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
     match *look {
         PatternLook::Clouds { disorder } => clouds::value(kind, disordered(point, disorder, seed, period), seed, period),
         PatternLook::Noise { disorder } => fine_noise::value(disordered(point, disorder, seed, period), seed, period),
-        PatternLook::Hammered { depth } => hammered::value(point, depth, seed, period),
+        PatternLook::Hammered { depth, roundness, variation } => hammered::value(point, depth, roundness, variation, seed, period),
         PatternLook::CrumpledFoil => crumpled_foil::value(point, seed, period),
         PatternLook::Cells => CellsLook::Round.value(point, seed, period),
         PatternLook::CellOutlines { width } => CellsLook::Outlines { width }.value(point, seed, period),
@@ -36,10 +36,9 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::Twill { diagonal, disorder } => Weave::Twill { disorder }.value(point, diagonal, seed, period),
         PatternLook::StripWeave { diagonal } => Weave::Strips.value(point, diagonal, seed, period),
         PatternLook::BasketWeave { diagonal } => Weave::Basket.value(point, diagonal, seed, period),
-        PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
-            Brushed { streaks, rows, smoothness, easing, vertical }.value(point, seed, period)
-        }
+        PatternLook::Brushed { length, rows, vertical } => Brushed { length, rows, vertical }.value(point, seed, period),
         PatternLook::SmoothNoise { detail, stretch } => smooth_noise::value(point, detail, stretch, seed, period),
+        PatternLook::RidgedNoise { detail, sharpness } => smooth_noise::ridged_value(point, detail, sharpness, seed, period),
         PatternLook::DomedCells { detail, roundness, variation } => domed_cells::value(point, detail, roundness, variation, seed, period),
         PatternLook::Fur { flow, waviness } => fur::value(point, flow, waviness, seed, period),
     }

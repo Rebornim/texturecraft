@@ -19,11 +19,17 @@ pub enum PatternLook {
         #[serde(default)]
         disorder: f32,
     },
-    /// Hammered: round dents packed edge to edge
+    /// Hammered: shallow round dents packed edge to edge, meeting in low ridges
     Hammered {
-        /// How deep the dents go, 0 (flat) to 1 (from the top of the range to the bottom)
+        /// How deep the dents go, 0 (flat) to 1
         #[serde(default = "PatternLook::default_depth")]
         depth: f32,
+        /// The dents' shape, 0 (cone-like facets) to 1 (round dishes)
+        #[serde(default = "PatternLook::default_dent_roundness")]
+        roundness: f32,
+        /// How much the dents' depth differs, 0 (all alike) to 1
+        #[serde(default = "PatternLook::default_dent_variation")]
+        variation: f32,
     },
     /// Crumpled foil: no controls beyond the shared ones
     CrumpledFoil,
@@ -70,21 +76,15 @@ pub enum PatternLook {
         #[serde(default)]
         diagonal: bool,
     },
-    /// Brushed: rows of random tone streaked along their length
+    /// Brushed: fine hairlines along the brushing, each a little lighter or darker than the metal
     Brushed {
-        /// Tone changes along each row per repeat
-        #[serde(default = "PatternLook::default_streaks")]
-        streaks: u32,
-        /// Rows per repeat
+        /// How long the hairlines run, 0 (short dashes) to 1 (across the whole repeat)
+        #[serde(default = "PatternLook::default_streak_length")]
+        length: f32,
+        /// Rows of hairlines per repeat
         #[serde(default = "PatternLook::default_rows")]
         rows: u32,
-        /// How much of each step along a row is blended, 0 (hard steps) to 1 (a blend from one tone's middle to the next)
-        #[serde(default = "PatternLook::default_smoothness")]
-        smoothness: f32,
-        /// The blend's curve, 0 (straight) to 1 (eased at both ends)
-        #[serde(default = "PatternLook::default_easing")]
-        easing: f32,
-        /// Runs the rows down instead of across
+        /// Runs the hairlines down instead of across
         #[serde(default)]
         vertical: bool,
     },
@@ -96,6 +96,15 @@ pub enum PatternLook {
         /// How many times each layer is squashed down more than the one before, 1 (round blots) to 8 (fine layers in long streaks across)
         #[serde(default = "PatternLook::default_count")]
         stretch: u32,
+    },
+    /// Ridged noise: layers of tiling gradient noise folded into thin dark creases between brighter bulges
+    RidgedNoise {
+        /// Layers of creases, each twice as fine as the last, 1 to 8
+        #[serde(default = "PatternLook::default_ridged_detail")]
+        detail: u32,
+        /// How thin the creases are, 0 (wide soft valleys) to 1 (sharp hairlines)
+        #[serde(default = "PatternLook::default_sharpness")]
+        sharpness: f32,
     },
     /// Domed cells: each cell a dome, brightest in its middle
     DomedCells {
@@ -131,8 +140,11 @@ impl PatternLook {
     /// The scales of Brushed: whole repeats of its rows and streaks
     const BRUSHED_SCALES: RangeInclusive<u32> = 1..=16;
 
-    /// The range of Brushed's streak and row counts
-    pub const BRUSHED_COUNTS: RangeInclusive<u32> = 1..=512;
+    /// The range of Brushed's row count
+    pub const BRUSHED_ROWS: RangeInclusive<u32> = 1..=512;
+
+    /// The shortest hairlines Brushed draws, as a share of the repeat
+    pub const SHORTEST_STREAK: f32 = 0.03;
 
     /// The scales of Hammered: whole repeats of its dents
     const HAMMERED_SCALES: RangeInclusive<u32> = 1..=32;
@@ -154,6 +166,9 @@ impl PatternLook {
     /// The scales of Smooth noise: one noise cell per repeat, so the scale is the count across
     const SMOOTH_NOISE_SCALES: RangeInclusive<u32> = 1..=64;
     const SMOOTH_NOISE_SCALE: u32 = 24;
+
+    /// The scales of Ridged noise: one noise cell per repeat, as Smooth noise
+    const RIDGED_NOISE_SCALE: u32 = 24;
 
     /// The range of Smooth noise's Detail and Stretch
     pub const SMOOTH_NOISE_COUNTS: RangeInclusive<u32> = 1..=8;
@@ -186,6 +201,26 @@ impl PatternLook {
         0.5
     }
 
+    fn default_dent_roundness() -> f32 {
+        0.8
+    }
+
+    fn default_dent_variation() -> f32 {
+        0.2
+    }
+
+    fn default_ridged_detail() -> u32 {
+        4
+    }
+
+    fn default_sharpness() -> f32 {
+        0.5
+    }
+
+    fn default_streak_length() -> f32 {
+        0.5
+    }
+
     /// The width of a new Cell outlines look
     pub fn default_outline_width() -> f32 {
         2.0
@@ -200,20 +235,8 @@ impl PatternLook {
         true
     }
 
-    fn default_streaks() -> u32 {
-        4
-    }
-
     fn default_rows() -> u32 {
         256
-    }
-
-    fn default_smoothness() -> f32 {
-        1.0
-    }
-
-    fn default_easing() -> f32 {
-        0.5
     }
 
     /// The look a pattern of `kind` starts with, or None when the kind has none
@@ -221,7 +244,11 @@ impl PatternLook {
         match kind {
             ProceduralKind::Clouds | ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => Some(PatternLook::Clouds { disorder: 0.0 }),
             ProceduralKind::Noise => Some(PatternLook::Noise { disorder: 0.0 }),
-            ProceduralKind::Hammered => Some(PatternLook::Hammered { depth: PatternLook::default_depth() }),
+            ProceduralKind::Hammered => Some(PatternLook::Hammered {
+                depth: PatternLook::default_depth(),
+                roundness: PatternLook::default_dent_roundness(),
+                variation: PatternLook::default_dent_variation(),
+            }),
             ProceduralKind::CrumpledFoil => Some(PatternLook::CrumpledFoil),
             ProceduralKind::Weave => Some(PatternLook::Weave { diagonal: false }),
             ProceduralKind::Twill => Some(PatternLook::Twill { diagonal: PatternLook::default_twill_diagonal(), disorder: 0.0 }),
@@ -231,14 +258,13 @@ impl PatternLook {
             ProceduralKind::CellOutlines => Some(PatternLook::CellOutlines { width: PatternLook::default_outline_width() }),
             ProceduralKind::FaintCells => Some(PatternLook::FaintCells { darkness: PatternLook::default_line_darkness() }),
             ProceduralKind::CellPatches => Some(PatternLook::CellPatches),
-            ProceduralKind::Brushed => Some(PatternLook::Brushed {
-                streaks: PatternLook::default_streaks(),
-                rows: PatternLook::default_rows(),
-                smoothness: PatternLook::default_smoothness(),
-                easing: PatternLook::default_easing(),
-                vertical: false,
-            }),
+            ProceduralKind::Brushed => {
+                Some(PatternLook::Brushed { length: PatternLook::default_streak_length(), rows: PatternLook::default_rows(), vertical: false })
+            }
             ProceduralKind::Perlin => Some(PatternLook::SmoothNoise { detail: PatternLook::default_count(), stretch: PatternLook::default_count() }),
+            ProceduralKind::RidgedNoise => {
+                Some(PatternLook::RidgedNoise { detail: PatternLook::default_ridged_detail(), sharpness: PatternLook::default_sharpness() })
+            }
             ProceduralKind::Voronoi => Some(PatternLook::DomedCells {
                 detail: PatternLook::default_count(),
                 roundness: PatternLook::default_roundness(),
@@ -260,6 +286,7 @@ impl PatternLook {
                 | ProceduralKind::FaintCells
                 | ProceduralKind::CellPatches
                 | ProceduralKind::StripWeave
+                | ProceduralKind::RidgedNoise
         )
     }
 
@@ -279,7 +306,7 @@ impl PatternLook {
             | PatternLook::FaintCells { .. }
             | PatternLook::CellPatches
             | PatternLook::DomedCells { .. } => PatternLook::CELLS_SCALES,
-            PatternLook::SmoothNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
+            PatternLook::SmoothNoise { .. } | PatternLook::RidgedNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALES,
         })
     }
@@ -297,6 +324,7 @@ impl PatternLook {
             }
             PatternLook::Cells | PatternLook::CellOutlines { .. } | PatternLook::FaintCells { .. } | PatternLook::CellPatches => PatternLook::CELLS_SCALE,
             PatternLook::SmoothNoise { .. } => PatternLook::SMOOTH_NOISE_SCALE,
+            PatternLook::RidgedNoise { .. } => PatternLook::RIDGED_NOISE_SCALE,
             PatternLook::DomedCells { .. } => PatternLook::DOMED_CELLS_SCALE,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALE,
         })
@@ -310,11 +338,12 @@ impl PatternLook {
     /// This look with every control in range (a saved project is hostile input)
     pub fn clamped(&self) -> PatternLook {
         let unit = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
-        let count = |value: u32| value.clamp(*PatternLook::BRUSHED_COUNTS.start(), *PatternLook::BRUSHED_COUNTS.end());
         match *self {
             PatternLook::Clouds { disorder } => PatternLook::Clouds { disorder: unit(disorder) },
             PatternLook::Noise { disorder } => PatternLook::Noise { disorder: unit(disorder) },
-            PatternLook::Hammered { depth } => PatternLook::Hammered { depth: unit(depth) },
+            PatternLook::Hammered { depth, roundness, variation } => {
+                PatternLook::Hammered { depth: unit(depth), roundness: unit(roundness), variation: unit(variation) }
+            }
             PatternLook::CrumpledFoil => PatternLook::CrumpledFoil,
             PatternLook::Weave { diagonal } => PatternLook::Weave { diagonal },
             PatternLook::Twill { diagonal, disorder } => PatternLook::Twill { diagonal, disorder: unit(disorder) },
@@ -326,12 +355,18 @@ impl PatternLook {
             },
             PatternLook::FaintCells { darkness } => PatternLook::FaintCells { darkness: unit(darkness) },
             PatternLook::CellPatches => PatternLook::CellPatches,
-            PatternLook::Brushed { streaks, rows, smoothness, easing, vertical } => {
-                PatternLook::Brushed { streaks: count(streaks), rows: count(rows), smoothness: unit(smoothness), easing: unit(easing), vertical }
-            }
+            PatternLook::Brushed { length, rows, vertical } => PatternLook::Brushed {
+                length: if length.is_finite() { length.clamp(PatternLook::SHORTEST_STREAK, 1.0) } else { 1.0 },
+                rows: rows.clamp(*PatternLook::BRUSHED_ROWS.start(), *PatternLook::BRUSHED_ROWS.end()),
+                vertical,
+            },
             PatternLook::SmoothNoise { detail, stretch } => {
                 let counts = PatternLook::SMOOTH_NOISE_COUNTS;
                 PatternLook::SmoothNoise { detail: detail.clamp(*counts.start(), *counts.end()), stretch: stretch.clamp(*counts.start(), *counts.end()) }
+            }
+            PatternLook::RidgedNoise { detail, sharpness } => {
+                let counts = PatternLook::SMOOTH_NOISE_COUNTS;
+                PatternLook::RidgedNoise { detail: detail.clamp(*counts.start(), *counts.end()), sharpness: unit(sharpness) }
             }
             PatternLook::DomedCells { detail, roundness, variation } => PatternLook::DomedCells {
                 detail: detail.clamp(*PatternLook::DOMED_CELLS_DETAIL.start(), *PatternLook::DOMED_CELLS_DETAIL.end()),

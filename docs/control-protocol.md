@@ -816,7 +816,7 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 ## Pattern looks
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
-Perlin noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
+Perlin noise, Ridged noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
 Voronoi, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
 is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
 its kind's controls:
@@ -825,7 +825,7 @@ its kind's controls:
 |---|---|---|
 | Clouds, Soft clouds, Dark clouds | 1..8 (1) | `disorder` 0..1 (0) |
 | Fine noise | 1..32 (16), one blot cell per repeat | `disorder` 0..1 (0) |
-| Hammered | 1..32 (2), 48 dents across per repeat | `depth` 0..1 (0.5): dents go from 1 down to 1 − depth |
+| Hammered | 1..32 (2), 55 dents across per repeat | `depth` 0..1 (0.5): how deep the dents go; `roundness` 0..1 (0.8): cone-like facets to round dishes; `variation` 0..1 (0.2): how much the dents' depth differs |
 | Crumpled foil | 1..16 (1), 4 folds across per repeat, with finer folds of 7 and 15 | none beyond the shared controls |
 | Cells, Cell patches | 1..256 (32), one cell per repeat | none beyond the shared controls |
 | Cell outlines | 1..256 (32) | `width` 0..4 (2): outlines from a hairline to wide |
@@ -833,9 +833,10 @@ its kind's controls:
 | Fabric weave, Strip weave, Basket weave | 1..16 (1) | `diagonal` (false): turns the weave 45°, √2 larger so it still repeats whole |
 | Twill weave | 1..16 (1) | `diagonal` (true), `disorder` 0..1 (0): waves push the stitches up to about three stitches |
 | Perlin noise (smooth noise) | 1..64 (24), one noise cell per repeat | `detail` 1..8 (1) layers, each twice as fine; `stretch` 1..8 (1): each layer squashed that many times more than the last (up to 128), so coarse blots carry fine streaks across |
-| Voronoi (domed cells) | 1..256 (8), one cell per repeat | `detail` 1..5 (1) layers of cells, each twice as fine; `roundness` 0..1 (0.3): soft bells to round domes; `variation` 0..1 (0.45): how much the cells' brightness differs |
+| Ridged noise | 1..64 (24), one noise cell per repeat | `detail` 1..8 (4) layers of creases, each twice as fine; `sharpness` 0..1 (0.5): wide soft valleys to thin hairline creases |
+| Voronoi (domed cells) | 1..256 (8), one cell per repeat | `detail` 1..5 (1) layers of cells, each twice as fine; `roundness` 0..1 (0.37): pointed cones to round domes; `variation` 0..1 (0.35): how much the cells' brightness differs |
 | Smooth fur (fur) | 1..16 (2) | `flow` `straight` / `flowing` / `parted` (`straight`); `waviness` 0..1 (0.35): how far the flow bends the strands |
-| Brushed lines | 1..16 (1) | `streaks` 1..512 (4) tone changes along a row, `rows` 1..512 (256), `smoothness` 0..1 (1), `easing` 0..1 (0.5), `vertical` (false) |
+| Brushed lines | 1..16 (1) | `length` 0.03..1 (0.5): hairlines from short dashes to the whole repeat; `rows` 1..512 (256) rows of hairlines per repeat; `vertical` (false) |
 
 Picking such a kind with `layer.fill.set`, `effect.set` or `effect.add.fill` (`procedural`) gives it
 its look; `look: {disorder: 0.4}` edits the controls (alone, it edits the current pattern);

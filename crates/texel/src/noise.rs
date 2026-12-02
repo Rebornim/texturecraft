@@ -172,16 +172,20 @@ pub fn tiled_gradient(p: [f32; 2], period: Option<u32>, seed: u32) -> f32 {
     let (ix, fx) = cell(p[0]);
     let (iy, fy) = cell(p[1]);
     let (sx, sy) = (smooth(fx), smooth(fy));
-    let wrap = |index: i32| match period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0) {
-        Some(period) => index.rem_euclid(period),
-        None => index,
-    };
-    let corner = |dx: i32, dy: i32| {
-        let hash = pcg3d(wrap(ix.wrapping_add(dx)) as u32 ^ seed.wrapping_mul(0x27D4_EB2F), wrap(iy.wrapping_add(dy)) as u32, seed);
+
+    // One division per axis: the next lattice line is one further on, or the first again where the period ends
+    let period = period.and_then(|period| i32::try_from(period).ok()).filter(|period| *period > 0);
+    let wrap = |index: i32| period.map_or(index, |period| index.rem_euclid(period));
+    let next = |wrapped: i32| if Some(wrapped.wrapping_add(1)) == period { 0 } else { wrapped.wrapping_add(1) };
+    let (x0, y0) = (wrap(ix), wrap(iy));
+    let (x1, y1) = (next(x0), next(y0));
+
+    let corner = |x: i32, y: i32, dx: f32, dy: f32| {
+        let hash = pcg3d(x as u32 ^ seed.wrapping_mul(0x27D4_EB2F), y as u32, seed);
         let [gx, gy] = [hash[0], hash[1]].map(|component| component as f32 / u32::MAX as f32 * 2.0 - 1.0);
-        gx * (fx - dx as f32) + gy * (fy - dy as f32)
+        gx * (fx - dx) + gy * (fy - dy)
     };
-    let v = lerp(lerp(corner(0, 0), corner(1, 0), sx), lerp(corner(0, 1), corner(1, 1), sx), sy);
+    let v = lerp(lerp(corner(x0, y0, 0.0, 0.0), corner(x1, y0, 1.0, 0.0), sx), lerp(corner(x0, y1, 0.0, 1.0), corner(x1, y1, 1.0, 1.0), sx), sy);
     (v / OUTPUT_SPREAD * 0.5 + 0.5).clamp(0.0, 1.0)
 }
 

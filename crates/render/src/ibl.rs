@@ -183,7 +183,7 @@ fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha
     let sa_texel = 4.0 * PI / (source.width as f32 * source.height as f32);
     let top_lod = pyramid.len().saturating_sub(1) as f32;
     // With n = v, each sample's half vector, n·l and pyramid level depend only on its index: tabulate them once per level
-    let table: Vec<(Vec3, f32, f32)> = (0..samples)
+    let table: Vec<(Vec3, f32, usize, f32)> = (0..samples)
         .filter_map(|i| {
             let xi = hammersley(i, samples);
             let phi = TAU * xi.x;
@@ -197,13 +197,15 @@ fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha
             let dd = a * a / (PI * ((cos_t * cos_t) * (a * a - 1.0) + 1.0).powi(2)).max(1e-8);
             let sa_sample = 1.0 / (samples as f32 * dd / 4.0 + 1e-6);
             let lod = (0.5 * (sa_sample / sa_texel).log2() + 1.0).max(min_lod).clamp(0.0, top_lod);
-            Some((Vec3::new(sin_t * phi.cos(), sin_t * phi.sin(), cos_t), ndl, if trilinear { lod } else { lod.round() }))
+            let lod = if trilinear { lod } else { lod.round() };
+
+            // The finer pyramid level the sample reads and how far toward the next coarser one it blends
+            let finer = lod.floor() as usize;
+            Some((Vec3::new(sin_t * phi.cos(), sin_t * phi.sin(), cos_t), ndl, finer, lod - finer as f32))
         })
         .collect();
     let wsum: f32 = table.iter().map(|t| t.1).sum();
-    let fetch = |d: Vec3, lod: f32| -> Vec3 {
-        let finer = lod.floor() as usize;
-        let blend = lod - finer as f32;
+    let fetch = |d: Vec3, finer: usize, blend: f32| -> Vec3 {
         let from_finer = pyramid.get(finer).map_or(Vec3::ZERO, |p| p.sample(d));
         match pyramid.get(finer + 1) {
             Some(coarser) if blend > 1e-3 => from_finer.lerp(coarser.sample(d), blend),
@@ -218,9 +220,9 @@ fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha
             let tx = up.cross(n).normalize();
             let ty = n.cross(tx);
             let mut acc = Vec3::ZERO;
-            for (hv, ndl, lod) in &table {
+            for (hv, ndl, finer, blend) in &table {
                 let hw = tx * hv.x + ty * hv.y + n * hv.z;
-                acc += fetch(hw * (2.0 * hv.z) - n, *lod) * *ndl;
+                acc += fetch(hw * (2.0 * hv.z) - n, *finer, *blend) * *ndl;
             }
             *px = (acc / wsum.max(1e-6)).to_array();
         }

@@ -64,6 +64,14 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
                 PatternLook::default_for(kind).unwrap_or(PatternLook::RoundGradient { around: true, centre_x: 0.5, centre_y: 0.5, angle: 0.0, radius: 0.5 });
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
+        ProceduralKind::Houndstooth => {
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Houndstooth { teeth: 1, threads: 0.0 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
+        ProceduralKind::Chevron => {
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Chevron { columns: 4, dash: 2, threads: 0.0 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -1353,6 +1361,25 @@ mod tests {
                 ("gap", PatternLook::Herringbone { zigzags, length, gap: 0.3, variation }),
                 ("variation", PatternLook::Herringbone { zigzags, length, gap, variation: 0.0 }),
             ],
+            PatternLook::GooseEye { bands, width, threads } => vec![
+                ("bands", PatternLook::GooseEye { bands: 7, width, threads }),
+                ("width", PatternLook::GooseEye { bands, width: 0.55, threads }),
+                ("threads", PatternLook::GooseEye { bands, width, threads: 1.0 }),
+            ],
+            PatternLook::DiamondBrocade { width, length, split, threads } => vec![
+                ("width", PatternLook::DiamondBrocade { width: 0.15, length, split, threads }),
+                ("length", PatternLook::DiamondBrocade { width, length: 0.4, split, threads }),
+                ("split", PatternLook::DiamondBrocade { width, length, split: 0.06, threads }),
+                ("threads", PatternLook::DiamondBrocade { width, length, split, threads: 1.0 }),
+            ],
+            PatternLook::Houndstooth { teeth, threads } => {
+                vec![("teeth", PatternLook::Houndstooth { teeth: 3, threads }), ("threads", PatternLook::Houndstooth { teeth, threads: 1.0 })]
+            }
+            PatternLook::Chevron { columns, dash, threads } => vec![
+                ("columns", PatternLook::Chevron { columns: 7, dash, threads }),
+                ("dash", PatternLook::Chevron { columns, dash: 3, threads }),
+                ("threads", PatternLook::Chevron { columns, dash, threads: 1.0 }),
+            ],
             PatternLook::Fur { waviness, .. } => vec![
                 ("flowing", PatternLook::Fur { flow: FurFlow::Flowing, waviness }),
                 ("parted", PatternLook::Fur { flow: FurFlow::Parted, waviness }),
@@ -1690,9 +1717,13 @@ mod tests {
                 assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, GRID), defaults, "{:?} {control}", pattern.kind);
             }
 
-            // Woven looks are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part); nor does one change tiles or a checker at Variation 0, halftone dots but cloudy ones, stripes, wave scales or ramps
+            // Woven looks and prints are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part); nor does one change tiles or a checker at Variation 0, halftone dots but cloudy ones, stripes, wave scales or ramps
             let look = pattern.look.expect("a look pattern");
             let regular = matches!(look, PatternLook::Weave { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. })
+                || matches!(
+                    look,
+                    PatternLook::GooseEye { .. } | PatternLook::DiamondBrocade { .. } | PatternLook::Houndstooth { .. } | PatternLook::Chevron { .. }
+                )
                 || matches!(look, PatternLook::Twill { disorder, .. } if disorder <= 0.0)
                 || matches!(look, PatternLook::Tiles { variation, .. } | PatternLook::Bricks { variation, .. } | PatternLook::Hexagons { variation, .. } if variation <= 0.0)
                 || matches!(look, PatternLook::Checker { variation, .. } if variation <= 0.0)

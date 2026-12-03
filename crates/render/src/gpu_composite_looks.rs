@@ -79,6 +79,13 @@ const PLANKS_OPCODE: u32 = 90;
 const PLANKS_STRIPS: u32 = 0;
 const PLANKS_HERRINGBONE: u32 = 1;
 
+/// The print looks (`look_prints` in WGSL), flat two-tone woven prints: Goose-eye (its style, then bands, width, threads), Diamond brocade (width, length, split, threads), Houndstooth (teeth, threads) and Chevron (columns, dash, threads)
+const PRINTS_OPCODE: u32 = 91;
+const PRINTS_GOOSE_EYE: u32 = 0;
+const PRINTS_BROCADE: u32 = 1;
+const PRINTS_HOUNDSTOOTH: u32 = 2;
+const PRINTS_CHEVRON: u32 = 3;
+
 /// The line, dot and ramp looks in the tile family: Checker (its style, then variation and dark), Stripes (width, softness, slant), Halftone dots (dots, size, tone), Wave scales (rings, line, outline, shade), Gradient (direction, mirror, curve) and Round gradient (around, centre across and down, angle, radius)
 const GEO_CHECKER: u32 = 5;
 const GEO_STRIPES: u32 = 6;
@@ -169,6 +176,18 @@ impl LookLowering {
             }
             PatternLook::Herringbone { zigzags, length, gap, variation } => {
                 Some(LookLowering { opcode: PLANKS_OPCODE, words: vec![PLANKS_HERRINGBONE, zigzags, length, gap.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::GooseEye { bands, width, threads } => {
+                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_GOOSE_EYE, bands, width.to_bits(), threads.to_bits()] })
+            }
+            PatternLook::DiamondBrocade { width, length, split, threads } => {
+                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_BROCADE, width.to_bits(), length.to_bits(), split.to_bits(), threads.to_bits()] })
+            }
+            PatternLook::Houndstooth { teeth, threads } => {
+                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_HOUNDSTOOTH, teeth, threads.to_bits()] })
+            }
+            PatternLook::Chevron { columns, dash, threads } => {
+                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_CHEVRON, columns, dash, threads.to_bits()] })
             }
             PatternLook::Checker { variation, dark } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_CHECKER, variation.to_bits(), dark.to_bits()] })
@@ -431,6 +450,24 @@ mod tests {
         ];
 
         // Joints and the growth rings' latewood lines are sharp steps: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks, flips);
+    }
+
+    #[test]
+    fn prints_match_the_cpu() {
+        let looks = [
+            gate_pattern(ProceduralKind::GooseEye, PatternLook::GooseEye { bands: 4, width: 0.28, threads: 0.0 }),
+            gate_pattern(ProceduralKind::GooseEye, PatternLook::GooseEye { bands: 8, width: 0.6, threads: 1.0 }),
+            gate_pattern(ProceduralKind::DiamondBrocade, PatternLook::DiamondBrocade { width: 0.25, length: 0.61, split: 0.028, threads: 0.0 }),
+            gate_pattern(ProceduralKind::DiamondBrocade, PatternLook::DiamondBrocade { width: 0.125, length: 0.6875, split: 0.0625, threads: 0.5 }),
+            gate_pattern(ProceduralKind::Houndstooth, PatternLook::Houndstooth { teeth: 1, threads: 0.0 }),
+            gate_pattern(ProceduralKind::Houndstooth, PatternLook::Houndstooth { teeth: 3, threads: 1.0 }),
+            gate_pattern(ProceduralKind::Chevron, PatternLook::Chevron { columns: 4, dash: 2, threads: 0.0 }),
+            gate_pattern(ProceduralKind::Chevron, PatternLook::Chevron { columns: 7, dash: 3, threads: 1.0 }),
+        ];
+
+        // Every edge of a print is a sharp step: allow 0.1 % of the texels to flip
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&looks, flips);
     }

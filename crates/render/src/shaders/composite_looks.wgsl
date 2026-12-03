@@ -322,6 +322,29 @@ const PLANKS_FIRST: u32 = 2u;
 const PLANKS_STRIPS: u32 = 0u;
 const PLANKS_HERRINGBONE: u32 = 1u;
 
+// The print looks' opcode and family words (PRINTS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_PRINTS: u32 = 91u;
+const PRINTS_STYLE: u32 = 1u;
+const PRINTS_FIRST: u32 = 2u;
+const PRINTS_GOOSE_EYE: u32 = 0u;
+const PRINTS_BROCADE: u32 = 1u;
+const PRINTS_HOUNDSTOOTH: u32 = 2u;
+const PRINTS_CHEVRON: u32 = 3u;
+
+// The print looks' drawing values (the constants of prints.rs)
+const MOTIF_SHIFT: vec2<f32> = vec2<f32>(1.0 / 3000.0, 1.0 / 7000.0);
+const GOOSE_EYE_THREADS: f32 = 32.0;
+const BROCADE_THREADS: f32 = 32.0;
+const HOUNDSTOOTH_THREADS: f32 = 16.0;
+const CHEVRON_THREADS: u32 = 2u;
+const THREAD_GAP: f32 = 0.55;
+const SHADED_DARK: f32 = 0.12;
+const SHADED_RANGE: f32 = 0.8;
+const BAND_PHASE: f32 = 0.16;
+const GOOSE_EYE_LINE: f32 = 0.03;
+const CORNER_DIAMOND: f32 = 0.25;
+const EDGE_DIAMOND: f32 = 0.1;
+
 // The board looks' drawing values (the constants of planks.rs)
 const RING_BEND: f32 = 0.132;
 const GRAIN_FIBRES: f32 = 0.5;
@@ -1689,6 +1712,104 @@ fn look_planks(layer: Operation, p: vec2<f32>) -> f32 {
     }
 }
 
+// A print's tone with woven threads shading it (prints::shaded)
+fn prints_shaded(p: vec2<f32>, light: bool, threads: f32, count: f32) -> f32 {
+    let print = select(0.0, 1.0, light);
+    if threads <= 0.0 {
+        return print;
+    }
+
+    let cell = floor(p * count);
+    let inside = p * count - cell;
+    let sum = i32(cell.x) + i32(cell.y);
+    let warp = ((sum % 4) + 4) % 4 < 2;
+    let over = select(inside.y, inside.x, warp);
+    let along = select(inside.x, inside.y, warp);
+    let rise = sin(over * 3.14159265);
+    let crown = select(0.0, pow(rise, 0.6), rise > 0.0) * (0.75 + 0.25 * sin(along * 3.14159265));
+    let thread = THREAD_GAP + (1.0 - THREAD_GAP) * crown;
+    let woven = (SHADED_DARK + SHADED_RANGE * print) * thread;
+    return print + (woven - print) * threads;
+}
+
+// Goose-eye twill (prints::goose_eye)
+fn prints_goose_eye(p: vec2<f32>, bands: u32, width: f32, threads: f32) -> f32 {
+    let f = p - floor(p);
+    let across = abs(f.x - 0.5);
+    let fold = min(f.y, 1.0 - f.y);
+    let b = (across - fold + BAND_PHASE) * f32(bands);
+    let band = b - floor(b);
+    let edge = across < GOOSE_EYE_LINE || across > 0.5 - GOOSE_EYE_LINE;
+    return prints_shaded(p, band < width || edge, threads, GOOSE_EYE_THREADS);
+}
+
+// Diamond brocade (prints::diamond_brocade)
+fn prints_brocade(p: vec2<f32>, width: f32, length: f32, split: f32, threads: f32) -> f32 {
+    let f = p - floor(p);
+    let u = f.x - 0.5;
+    let v = f.y - 0.5;
+    let rising = abs(u + v);
+    let falling = abs(u - v);
+    let arms = (falling < width && rising < length) || (rising < width && falling < length);
+    let arm_line = arms && min(rising, falling) < split;
+    let cu = select(f.x - 1.0, f.x, f.x < 0.5);
+    let cv = select(f.y - 1.0, f.y, f.y < 0.5);
+    let corner = abs(cu) + abs(cv) < CORNER_DIAMOND;
+    let corner_line = corner && min(abs(cu + cv), abs(cu - cv)) < split;
+    let edge = abs(u) + abs(cv) < EDGE_DIAMOND || abs(cu) + abs(v) < EDGE_DIAMOND;
+    let dark = (arms && !arm_line) || (corner && !corner_line) || edge;
+    return prints_shaded(p, !dark, threads, BROCADE_THREADS);
+}
+
+// Houndstooth (prints::houndstooth)
+fn prints_houndstooth(p: vec2<f32>, teeth: u32, threads: f32) -> f32 {
+    let f = p - floor(p);
+    let right = f.x >= 0.5;
+    let low = f.y >= 0.5;
+    let b = (f.x + f.y) * 2.0 * f32(teeth);
+    let banded = b - floor(b) >= 0.5;
+    var dark = select(banded, !banded, right);
+    if low != right {
+        dark = low;
+    }
+    return prints_shaded(p, !dark, threads, HOUNDSTOOTH_THREADS);
+}
+
+// The rows of cells per Chevron motif (prints::chevron_rows)
+fn prints_chevron_rows(columns: u32, dash: u32) -> u32 {
+    let step = 2u * dash;
+    return step * max((2u * columns + dash) / step, 1u);
+}
+
+// Chevron (prints::chevron)
+fn prints_chevron(p: vec2<f32>, columns: u32, dash: u32, threads: f32) -> f32 {
+    let wide = 2u * columns;
+    let tall = prints_chevron_rows(columns, dash);
+    let column = i32(floor(p.x * f32(wide)));
+    let row = i32(floor(p.y * f32(tall)));
+    let c = i32(columns);
+    let d = i32(dash);
+    let k = ((column % (2 * c)) + 2 * c) % (2 * c);
+    let step = select(k - c + d, c - 1 - k, k < c);
+    let dark = (((row - step) % (2 * d)) + 2 * d) % (2 * d) < d;
+    return prints_shaded(p, !dark, threads, f32(wide * CHEVRON_THREADS * 2u));
+}
+
+fn look_prints(layer: Operation, p: vec2<f32>) -> f32 {
+    let q = p + MOTIF_SHIFT;
+    let first = look_word(layer, PRINTS_FIRST);
+    let second = look_word(layer, PRINTS_FIRST + 1u);
+    let third = look_float(layer, PRINTS_FIRST + 2u);
+    let fourth = look_float(layer, PRINTS_FIRST + 3u);
+    switch look_word(layer, PRINTS_STYLE) {
+        case PRINTS_GOOSE_EYE: { return prints_goose_eye(q, first, bitcast<f32>(second), third); }
+        case PRINTS_BROCADE: { return prints_brocade(q, bitcast<f32>(first), bitcast<f32>(second), third, fourth); }
+        case PRINTS_HOUNDSTOOTH: { return prints_houndstooth(q, first, bitcast<f32>(second)); }
+        case PRINTS_CHEVRON: { return prints_chevron(q, first, second, third); }
+        default: { return 0.0; }
+    }
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -1707,6 +1828,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_SPOTS: { return look_spots(layer, p); }
         case LOOK_GEO: { return look_geo(layer, p); }
         case LOOK_PLANKS: { return look_planks(layer, p); }
+        case LOOK_PRINTS: { return look_prints(layer, p); }
         default: { return 0.0; }
     }
 }

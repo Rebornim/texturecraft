@@ -325,6 +325,54 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_round_radius")]
         radius: f32,
     },
+    /// Goose-eye twill: nested chevrons mirrored side to side and top to bottom, closing into diamonds, one motif per repeat
+    GooseEye {
+        /// How many light bands a half motif holds, 2 to 8
+        #[serde(default = "PatternLook::default_bands")]
+        bands: u32,
+        /// How much of each band is light, 0.15 to 0.6
+        #[serde(default = "PatternLook::default_band_width")]
+        width: f32,
+        /// How strongly woven threads shade the print, 0 (a flat print) to 1
+        #[serde(default)]
+        threads: f32,
+    },
+    /// Diamond brocade: a large X of two crossing bars split by thin lines, with diamonds at the corners and edges, one motif per repeat
+    DiamondBrocade {
+        /// How wide a bar is, 0.125 to 0.3125 of the motif
+        #[serde(default = "PatternLook::default_arm_width")]
+        width: f32,
+        /// How far a bar reaches from the centre, 0.375 to 0.6875 of the motif
+        #[serde(default = "PatternLook::default_arm_length")]
+        length: f32,
+        /// How wide the light lines splitting the bars are, 0.015 to 0.0625 of the motif
+        #[serde(default = "PatternLook::default_split")]
+        split: f32,
+        /// How strongly woven threads shade the print, 0 (a flat print) to 1
+        #[serde(default)]
+        threads: f32,
+    },
+    /// Houndstooth: a dark and a light quarter joined by diagonal bands that make the teeth, one motif per repeat
+    Houndstooth {
+        /// How many bands a quarter holds, 1 (the classic check) to 3
+        #[serde(default = "PatternLook::default_count")]
+        teeth: u32,
+        /// How strongly woven threads shade the print, 0 (a flat print) to 1
+        #[serde(default)]
+        threads: f32,
+    },
+    /// Chevron: dashes on a square grid stepping down one column after another, then back up, into V shapes, one V per repeat
+    Chevron {
+        /// How many columns each side of a V holds, 2 to 12
+        #[serde(default = "PatternLook::default_chevron_columns")]
+        columns: u32,
+        /// How many cells a dash runs down, 1 to 4
+        #[serde(default = "PatternLook::default_dash")]
+        dash: u32,
+        /// How strongly woven threads shade the print, 0 (a flat print) to 1
+        #[serde(default)]
+        threads: f32,
+    },
     /// Fur: short tapered strands laid along a flow
     Fur {
         /// How the strands run
@@ -421,6 +469,19 @@ impl PatternLook {
     /// The scales of the board looks: whole repeats of their layout
     const BOARDS_SCALES: RangeInclusive<u32> = 1..=16;
 
+    /// The ranges of the print looks' controls
+    pub const BANDS: RangeInclusive<u32> = 2..=8;
+    pub const BAND_WIDTHS: RangeInclusive<f32> = 0.15..=0.6;
+    pub const ARM_WIDTHS: RangeInclusive<f32> = 0.125..=0.3125;
+    pub const ARM_LENGTHS: RangeInclusive<f32> = 0.375..=0.6875;
+    pub const SPLITS: RangeInclusive<f32> = 0.015..=0.0625;
+    pub const TEETH: RangeInclusive<u32> = 1..=3;
+    pub const CHEVRON_COLUMNS: RangeInclusive<u32> = 2..=12;
+    pub const DASHES: RangeInclusive<u32> = 1..=4;
+
+    /// The print looks' scale: motifs per repeat
+    const PRINTS_SCALE: u32 = 3;
+
     /// The scales of the tile looks: whole repeats of their cells
     const TILES_SCALES: RangeInclusive<u32> = 1..=64;
     const TILES_SCALE: u32 = 10;
@@ -482,6 +543,34 @@ impl PatternLook {
 
     fn default_plank_variation() -> f32 {
         0.8
+    }
+
+    fn default_bands() -> u32 {
+        4
+    }
+
+    fn default_band_width() -> f32 {
+        0.28
+    }
+
+    fn default_arm_width() -> f32 {
+        0.25
+    }
+
+    fn default_arm_length() -> f32 {
+        0.61
+    }
+
+    fn default_split() -> f32 {
+        0.028
+    }
+
+    fn default_chevron_columns() -> u32 {
+        4
+    }
+
+    fn default_dash() -> u32 {
+        2
     }
 
     fn default_roundness() -> f32 {
@@ -740,6 +829,19 @@ impl PatternLook {
                 gap: PatternLook::default_board_gap(),
                 variation: PatternLook::default_plank_variation(),
             }),
+            ProceduralKind::GooseEye => {
+                Some(PatternLook::GooseEye { bands: PatternLook::default_bands(), width: PatternLook::default_band_width(), threads: 0.0 })
+            }
+            ProceduralKind::DiamondBrocade => Some(PatternLook::DiamondBrocade {
+                width: PatternLook::default_arm_width(),
+                length: PatternLook::default_arm_length(),
+                split: PatternLook::default_split(),
+                threads: 0.0,
+            }),
+            ProceduralKind::Houndstooth => Some(PatternLook::Houndstooth { teeth: PatternLook::default_count(), threads: 0.0 }),
+            ProceduralKind::Chevron => {
+                Some(PatternLook::Chevron { columns: PatternLook::default_chevron_columns(), dash: PatternLook::default_dash(), threads: 0.0 })
+            }
             ProceduralKind::Checker => Some(PatternLook::Checker { variation: 0.0, dark: 0.0 }),
             ProceduralKind::Stripes => {
                 Some(PatternLook::Stripes { width: PatternLook::default_stripe_width(), softness: 0.0, slant: PatternLook::default_slant() })
@@ -782,6 +884,8 @@ impl PatternLook {
                 | ProceduralKind::RandomTiles
                 | ProceduralKind::TreadPlate
                 | ProceduralKind::RoundGradient
+                | ProceduralKind::Houndstooth
+                | ProceduralKind::Chevron
         )
     }
 
@@ -814,7 +918,11 @@ impl PatternLook {
             | PatternLook::HalftoneDots { .. }
             | PatternLook::WaveScales { .. }
             | PatternLook::Gradient { .. }
-            | PatternLook::RoundGradient { .. } => PatternLook::TILES_SCALES,
+            | PatternLook::RoundGradient { .. }
+            | PatternLook::GooseEye { .. }
+            | PatternLook::DiamondBrocade { .. }
+            | PatternLook::Houndstooth { .. }
+            | PatternLook::Chevron { .. } => PatternLook::TILES_SCALES,
             PatternLook::StripFlooring { .. } | PatternLook::Herringbone { .. } => PatternLook::BOARDS_SCALES,
         })
     }
@@ -843,6 +951,9 @@ impl PatternLook {
             PatternLook::Hexagons { .. } => PatternLook::HEXAGONS_SCALE,
             PatternLook::TreadPlate { .. } => PatternLook::TREAD_PLATE_SCALE,
             PatternLook::StripFlooring { .. } | PatternLook::Herringbone { .. } => *PatternLook::BOARDS_SCALES.start(),
+            PatternLook::GooseEye { .. } | PatternLook::DiamondBrocade { .. } | PatternLook::Houndstooth { .. } | PatternLook::Chevron { .. } => {
+                PatternLook::PRINTS_SCALE
+            }
             PatternLook::Checker { .. } => PatternLook::CHECKER_SCALE,
             PatternLook::Stripes { .. } => PatternLook::STRIPES_SCALE,
             PatternLook::HalftoneDots { .. } => PatternLook::HALFTONE_SCALE,
@@ -943,6 +1054,25 @@ impl PatternLook {
                 length: length.clamp(*PatternLook::PLANK_LENGTHS.start(), *PatternLook::PLANK_LENGTHS.end()),
                 gap: within(gap, PatternLook::BOARD_GAPS),
                 variation: unit(variation),
+            },
+            PatternLook::GooseEye { bands, width, threads } => PatternLook::GooseEye {
+                bands: bands.clamp(*PatternLook::BANDS.start(), *PatternLook::BANDS.end()),
+                width: within(width, PatternLook::BAND_WIDTHS),
+                threads: unit(threads),
+            },
+            PatternLook::DiamondBrocade { width, length, split, threads } => PatternLook::DiamondBrocade {
+                width: within(width, PatternLook::ARM_WIDTHS),
+                length: within(length, PatternLook::ARM_LENGTHS),
+                split: within(split, PatternLook::SPLITS),
+                threads: unit(threads),
+            },
+            PatternLook::Houndstooth { teeth, threads } => {
+                PatternLook::Houndstooth { teeth: teeth.clamp(*PatternLook::TEETH.start(), *PatternLook::TEETH.end()), threads: unit(threads) }
+            }
+            PatternLook::Chevron { columns, dash, threads } => PatternLook::Chevron {
+                columns: columns.clamp(*PatternLook::CHEVRON_COLUMNS.start(), *PatternLook::CHEVRON_COLUMNS.end()),
+                dash: dash.clamp(*PatternLook::DASHES.start(), *PatternLook::DASHES.end()),
+                threads: unit(threads),
             },
             PatternLook::Checker { variation, dark } => PatternLook::Checker { variation: unit(variation), dark: unit(dark) },
             PatternLook::Stripes { width, softness, slant } => PatternLook::Stripes {

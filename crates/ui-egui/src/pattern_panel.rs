@@ -190,6 +190,30 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
                 .map(|merge| (json!({"variation": *variation}), merge));
             zigzags_edit.or(length_edit).or(gap_edit).or(variation_edit)
         }
+        PatternLook::GooseEye { bands, width, threads } => {
+            let bands_edit = whole_row(&mut row, tr("Bands"), bands, PatternLook::BANDS).map(|merge| (json!({"bands": *bands}), merge));
+            let width_edit = row(LookRow::Slider { label: tr("Band width"), value: width, range: PatternLook::BAND_WIDTHS, decimals: 2 })
+                .map(|merge| (json!({"width": *width}), merge));
+            bands_edit.or(width_edit).or(threads_row(&mut row, threads))
+        }
+        PatternLook::DiamondBrocade { width, length, split, threads } => {
+            let width_edit = row(LookRow::Slider { label: tr("Arm width"), value: width, range: PatternLook::ARM_WIDTHS, decimals: 3 })
+                .map(|merge| (json!({"width": *width}), merge));
+            let length_edit = row(LookRow::Slider { label: tr("Arm length"), value: length, range: PatternLook::ARM_LENGTHS, decimals: 3 })
+                .map(|merge| (json!({"length": *length}), merge));
+            let split_edit = row(LookRow::Slider { label: tr("Split"), value: split, range: PatternLook::SPLITS, decimals: 3 })
+                .map(|merge| (json!({"split": *split}), merge));
+            width_edit.or(length_edit).or(split_edit).or(threads_row(&mut row, threads))
+        }
+        PatternLook::Houndstooth { teeth, threads } => {
+            let teeth_edit = whole_row(&mut row, tr("Teeth"), teeth, PatternLook::TEETH).map(|merge| (json!({"teeth": *teeth}), merge));
+            teeth_edit.or(threads_row(&mut row, threads))
+        }
+        PatternLook::Chevron { columns, dash, threads } => {
+            let columns_edit = whole_row(&mut row, tr("Columns"), columns, PatternLook::CHEVRON_COLUMNS).map(|merge| (json!({"columns": *columns}), merge));
+            let dash_edit = whole_row(&mut row, tr("Dash length"), dash, PatternLook::DASHES).map(|merge| (json!({"dash": *dash}), merge));
+            columns_edit.or(dash_edit).or(threads_row(&mut row, threads))
+        }
         PatternLook::Checker { variation, dark } => {
             let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
                 .map(|merge| (json!({"variation": *variation}), merge));
@@ -268,6 +292,11 @@ fn whole_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, label: &str, cou
     let merge = row(LookRow::Slider { label, value: &mut value, range: *range.start() as f32..=*range.end() as f32, decimals: 0 })?;
     *count = (value.round() as u32).clamp(*range.start(), *range.end());
     Some(merge)
+}
+
+/// The woven-thread shading row the print looks share
+fn threads_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, threads: &mut f32) -> Option<(Value, bool)> {
+    row(LookRow::Slider { label: tr("Thread shading"), value: threads, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"threads": *threads}), merge))
 }
 
 /// The settings of `pattern`: its attributes, resolution, parameters and, for the Tile Generator, its image inputs

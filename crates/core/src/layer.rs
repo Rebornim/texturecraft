@@ -564,6 +564,10 @@ pub enum ProceduralKind {
     StripWeave,
     /// A goose-eye twill: diagonal ribs that turn back into small diamonds.
     GooseEye,
+    /// Houndstooth: a two-tone check whose squares end in four-pointed teeth
+    Houndstooth,
+    /// Chevron: rows of dashes stepping down and back up into V shapes
+    Chevron,
     /// Raw silk with slubs: threads that swell here and there.
     SlubSilk,
     /// Strip flooring: long boards with staggered butt joints (0 = gap).
@@ -575,7 +579,7 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 55] = [
+    pub const ALL: [ProceduralKind; 57] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
@@ -627,6 +631,8 @@ impl ProceduralKind {
         ProceduralKind::BasketWeave,
         ProceduralKind::StripWeave,
         ProceduralKind::GooseEye,
+        ProceduralKind::Houndstooth,
+        ProceduralKind::Chevron,
         ProceduralKind::SlubSilk,
         ProceduralKind::StripFlooring,
         ProceduralKind::KnottyWood,
@@ -686,6 +692,8 @@ impl ProceduralKind {
             ProceduralKind::BasketWeave => "Basket weave",
             ProceduralKind::StripWeave => "Strip weave",
             ProceduralKind::GooseEye => "Goose-eye twill",
+            ProceduralKind::Houndstooth => "Houndstooth",
+            ProceduralKind::Chevron => "Chevron",
             ProceduralKind::SlubSilk => "Slub silk",
             ProceduralKind::StripFlooring => "Strip flooring",
             ProceduralKind::KnottyWood => "Knotty wood",
@@ -3122,6 +3130,8 @@ mod tests {
             ProceduralKind::RandomTiles,
             ProceduralKind::TreadPlate,
             ProceduralKind::RoundGradient,
+            ProceduralKind::Houndstooth,
+            ProceduralKind::Chevron,
         ];
         for kind in added {
             let lookless = Procedural { look: None, ..Procedural::new(kind) };

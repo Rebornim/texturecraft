@@ -8,7 +8,7 @@ use crate::brushed::Brushed;
 use crate::cells_look::CellsLook;
 use crate::cloud_octaves::CloudOctaves;
 use crate::weave::Weave;
-use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, geo, geo_lines, hammered, planks, smooth_noise, spots};
+use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, geo, geo_lines, hammered, planks, prints, smooth_noise, spots};
 
 /// The farthest point (in repeats) a look is drawn at: past it a float holds no fraction of a repeat, and the densest lattice still stays inside `i32`
 pub(crate) const FARTHEST: f32 = 1_048_576.0;
@@ -50,6 +50,10 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::TreadPlate { bars, length, width, base, grain } => geo::tread_plate(point, bars, [length, width], base, grain, seed, period),
         PatternLook::StripFlooring { rows, boards, gap, variation } => planks::strip_flooring(point, rows, boards, gap, variation, seed, period),
         PatternLook::Herringbone { zigzags, length, gap, variation } => planks::herringbone(point, zigzags, length, gap, variation, seed, period),
+        PatternLook::GooseEye { bands, width, threads } => prints::goose_eye(point, bands, width, threads),
+        PatternLook::DiamondBrocade { width, length, split, threads } => prints::diamond_brocade(point, width, length, split, threads),
+        PatternLook::Houndstooth { teeth, threads } => prints::houndstooth(point, teeth, threads),
+        PatternLook::Chevron { columns, dash, threads } => prints::chevron(point, columns, dash, threads),
         PatternLook::Checker { variation, dark } => geo_lines::checker(point, variation, dark, seed, period),
         PatternLook::Stripes { width, softness, slant } => geo_lines::stripes(point, width, softness, slant),
         PatternLook::HalftoneDots { dots, size, tone } => geo_lines::halftone_dots(point, dots, size, tone, seed, period),

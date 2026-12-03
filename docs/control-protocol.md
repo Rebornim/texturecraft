@@ -817,7 +817,7 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
 Perlin noise, Ridged noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
-Voronoi, Pores, Moss, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Strip flooring, Herringbone planks, Checker, Stripes, Halftone dots, Wave scales, Gradient, Round gradient, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
+Voronoi, Pores, Moss, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Strip flooring, Herringbone planks, Goose-eye twill, Diamond brocade, Houndstooth, Chevron, Checker, Stripes, Halftone dots, Wave scales, Gradient, Round gradient, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
 is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
 its kind's controls:
 
@@ -844,6 +844,10 @@ its kind's controls:
 | Tread plate | 1..64 (4), two cells per repeat | `bars` 1..5 (1) raised bars per cell along its diagonal; `length` 0.15..0.48 (0.46); `width` 0.03..0.15 (0.13); `base` 0..0.5 (0.12) plate height; `grain` 0..0.3 (0.05) plate mottling |
 | Strip flooring | 1..16 (1), the whole floor per repeat | `rows` 4..24 (12) rows of boards per repeat; `boards` 1..6 (2) boards per row per repeat, their end joints staggered; `gap` 0..0.3 (0.03) joint width, of a board's width; `variation` 0..1 (0.9) board-to-board tone |
 | Herringbone planks | 1..16 (1), the whole floor per repeat | `zigzags` 1..6 (2) zig-zags per repeat across and down; `length` 2..6 (4) plank length, in plank widths; `gap` 0..0.3 (0.03) joint width, of a plank's width; `variation` 0..1 (0.8) plank-to-plank tone |
+| Goose-eye twill | 1..64 (3), one motif per repeat | `bands` 2..8 (4) light bands per half motif; `width` 0.15..0.6 (0.28) the light share of a band; `threads` 0..1 (0) woven-thread shading over the print |
+| Diamond brocade | 1..64 (3), one motif per repeat | `width` 0.125..0.3125 (0.25) and `length` 0.375..0.6875 (0.61) of the crossing bars, of the motif; `split` 0.015..0.0625 (0.028) the light lines splitting them; `threads` 0..1 (0) |
+| Houndstooth | 1..64 (3), one motif per repeat | `teeth` 1..3 (1) diagonal bands per quarter; `threads` 0..1 (0) |
+| Chevron | 1..64 (3), one V per repeat | `columns` 2..12 (4) columns of cells each side of a V; `dash` 1..4 (2) cells per dash (and per gap); `threads` 0..1 (0) |
 | Checker | 1..64 (1), two squares each way per repeat | `variation` 0..1 (0): how much the light squares' greys differ; `dark` 0..1 (0): the dark squares' tone |
 | Stripes | 1..64 (10), one light and one dark stripe per repeat | `width` 0..1 (0.5) the light stripe's share; `softness` 0..0.5 (0) edge width; `slant` -3..3 (-1): repeats across per repeat down |
 | Halftone dots | 1..64 (1) | `dots` 4..64 (24) dots along a repeat; `size` 0.3..0.72 (0.672) a full-tone dot's radius (past 0.5 they merge); `tone` `ramp` / `mirrored` / `cloudy` (`ramp`) |

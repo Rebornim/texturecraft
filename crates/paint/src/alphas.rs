@@ -15,6 +15,8 @@ pub use crate::alpha_option::AlphaOption;
 
 use crate::brush::smoothstep;
 
+mod shapes;
+
 /// Size in pixels of the finest mip level.
 pub const BASE: usize = 512;
 /// Size of the coarsest mip level.
@@ -223,7 +225,7 @@ static LIBRARY: LazyLock<Vec<LibraryAlpha>> = LazyLock::new(|| {
         let retired = matches!(maker, Maker::Glyph(_)) || RETIRED.contains(&id.as_str());
         LibraryAlpha { id, label, category, maker, options, image: OnceLock::new(), retired }
     };
-    let shapes = SHAPES.iter().map(|&(id, label, cat, options, make)| entry(id.into(), label.into(), cat, options, Maker::Shape(make)));
+    let shapes = SHAPES.iter().chain(shapes::SHAPES).map(|&(id, label, cat, options, make)| entry(id.into(), label.into(), cat, options, Maker::Shape(make)));
     let glyphs = GLYPHS
         .iter()
         .map(|&(c, strokes)| entry(format!("letter_{}", c.to_ascii_lowercase()), format!("Stencil {c}"), LETTERS, &[THICKNESS], Maker::Glyph(strokes)));
@@ -240,8 +242,8 @@ pub fn shelf() -> impl Iterator<Item = &'static LibraryAlpha> {
     library().iter().filter(|alpha| alpha.on_shelf())
 }
 
-/// Alphas taken off the shelf with no replacement; every stencil letter is retired too. They still load by id and label.
-const RETIRED: [&str; 4] = ["speckle", "leaf", "fabric", "bricks"];
+/// Alphas taken off the shelf, replaced by a newer look or dropped; every stencil letter is retired too. They still load by id and label
+const RETIRED: [&str; 6] = ["speckle", "leaf", "fabric", "bricks", "star_5", "star_6"];
 
 /// A library alpha by id or label (case, spaces, `_` and `-` ignored).
 pub fn find(name: &str) -> Option<&'static LibraryAlpha> {

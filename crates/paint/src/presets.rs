@@ -135,7 +135,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Stars",
         category: DETAIL,
         recipe: |b| {
-            library(b, "star_5");
+            library(b, "star_pointed");
             (b.jitter_size, b.jitter_angle, b.jitter_position, b.spacing) = (0.6, 1.0, 2.0, 1.5);
         },
     },
@@ -194,7 +194,7 @@ mod tests {
             assert_eq!(b, b.sanitized(), "{}", p.id);
             assert_eq!((b.size, b.lazy, b.backface_culling, b.alpha_image.as_deref()), (0.1, 12.0, false, None), "{}", p.id);
             if let Some(id) = &b.alpha_library {
-                assert!(crate::alphas::find(id).is_some(), "{}: library alpha {id}", p.id);
+                assert!(crate::alphas::find(id).is_some_and(|alpha| alpha.on_shelf()), "{}: library alpha {id} on the shelf", p.id);
             }
             assert_eq!(find_preset(p.label).map(|f| f.id), Some(p.id));
         }

@@ -6,7 +6,7 @@ use texturecraft_core::FurFlow;
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-use crate::pattern_look::{lattice_cell, lattice_feature};
+use crate::pattern_look::{lattice_cell, wrapped_feature, wrapped_run};
 
 // The strands' drawing values: dense, fine strands, the brightest one showing where they cross, so the coat reads as fur rather than loose hairs
 
@@ -59,19 +59,21 @@ pub(crate) fn value(point: Vec2, flow: FurFlow, waviness: f32, seed: u32, period
 
     let ((ix, fx), (iy, fy)) = (lattice_cell((point.x + bend) * CELLS[0] as f32), lattice_cell(point.y * CELLS[1] as f32));
     let periods = CELLS.map(|cells| period.map(|repeats| repeats.saturating_mul(cells)));
+    let (columns, rows) = (wrapped_run::<3>(ix.wrapping_sub(1), periods[0]), wrapped_run::<2>(iy.wrapping_sub(1), periods[1]));
 
     let mut tone = FLOOR;
     for dy in [0, -1] {
         for dx in [-1, 0, 1] {
-            let cell = [ix.wrapping_add(dx), iy.wrapping_add(dy)];
+            let cell = [columns[(dx + 1) as usize], rows[(dy + 1) as usize]];
             for strand in 1..=STRANDS_PER_CELL {
-                let [root, start, own] = lattice_feature(cell, seed, periods, strand);
-                let lean = (lattice_feature(cell, seed ^ SLANT_SALT, periods, strand)[0] - 0.5) * SLANT;
+                let [root, start, own] = wrapped_feature(cell, seed, strand);
                 let along = (fy - dy as f32 - start) / (LENGTH * (SHORTEST + LENGTH_SPREAD * own));
                 if !(0.0..=1.0).contains(&along) {
                     continue;
                 }
 
+                // A strand that doesn't reach the point needs no lean
+                let lean = (wrapped_feature(cell, seed ^ SLANT_SALT, strand)[0] - 0.5) * SLANT;
                 let from_strand = (dx as f32 + root - fx) + (lean * along + (own - 0.5) * CURL * along * along);
                 let half_width = HALF_WIDTH * squeeze * (1.0 - TAPER * along);
                 let profile = (1.0 - from_strand.abs() / half_width).clamp(0.0, 1.0) * (0.5 + 0.5 * own) * BRIGHTNESS;

@@ -3,6 +3,7 @@
 use egui::{Sense, Stroke, Ui};
 use egui_phosphor::regular as ic;
 use texturecraft_engine::core::project::{DisplaySettings, ENV_RESOURCE_PREFIX};
+use texturecraft_engine::core::starter_environment::StarterEnvironment;
 use texturecraft_render::ibl::ENVIRONMENTS;
 
 use crate::TextureCraftApp;
@@ -25,7 +26,11 @@ const TILE_ROUNDING: f32 = 3.0;
 /// The label, the slot and the picker; true when Import HDR was picked
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut DisplaySettings) -> bool {
     let tokens = Tokens::get(ui.ctx());
-    let shown = display.environment_resource().unwrap_or(&display.environment).to_owned();
+    let shown = match display.environment_resource() {
+        Some(resource) => resource.to_owned(),
+        None if StarterEnvironment::find(&display.environment).is_some() => tr(&display.environment).to_owned(),
+        None => display.environment.clone(),
+    };
     let mut import_hdr = false;
     ui.horizontal(|ui| {
         ui.label(tr("Environment Map"));
@@ -72,6 +77,8 @@ fn grid(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut DisplaySettings, p
     let words = query_field::words(&query_field::show(ui, popup_id.with("query"), ENVIRONMENT_QUERY), ENVIRONMENT_QUERY);
     let mut hdrs: Vec<String> = app.session.images.iter().filter(|(_, image)| !image.srgb).map(|(name, _)| name.clone()).collect();
     hdrs.sort();
+    let starter_dir = app.session.starter_dir.clone();
+    let starters = app.starter_environments.in_folder(starter_dir.as_deref());
     let mut picked = None;
     egui::ScrollArea::vertical().max_height(PICKER_HEIGHT).show(ui, |ui| {
         ui.set_min_height(PICKER_HEIGHT);
@@ -84,6 +91,28 @@ fn grid(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut DisplaySettings, p
                 }
                 if response.clicked() {
                     picked = Some(name.to_owned());
+                }
+            }
+            // Installed starter environments exist only with a starter folder
+            for (entry, dir) in starters.iter().filter_map(|entry| Some((entry, starter_dir.as_deref()?))) {
+                let label = tr(entry.name);
+                if !query_field::matches(&words, entry.name) && !query_field::matches(&words, label) {
+                    continue;
+                }
+
+                let response = crate::shelf::tile(
+                    ui,
+                    &mut app.thumbs,
+                    |ui, thumbs| thumbs.starter_environment(ui.ctx(), entry, dir),
+                    || ShelfPreview::StarterEnvironment { entry, dir: dir.to_path_buf() },
+                    label,
+                    None,
+                );
+                if display.environment == entry.name {
+                    ui.painter().rect_stroke(response.rect, TILE_ROUNDING, Stroke::new(CURRENT_OUTLINE_WIDTH, tokens.accent), egui::StrokeKind::Inside);
+                }
+                if response.clicked() {
+                    picked = Some(entry.name.to_owned());
                 }
             }
             for name in hdrs.iter().filter(|name| query_field::matches(&words, name)) {

@@ -89,7 +89,10 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   chips, hexagon tiles, wave scales, herringbone planks, halftone dots, diamond brocade, Truchet
   arcs, smooth fur, mackerel sky, soft billow, reptile scales, young bark, rotting flesh,
   camouflage, knit stitches, basket weave, goose-eye twill, slub silk, strip flooring, knotty
-  wood…) or your own **images**. Patterns and images support UV, tri-planar, planar, spherical,
+  wood, moss, digital camo, random tiles, tread plate, round gradient, houndstooth, chevron…) or
+  your own **images**. Most patterns are drawn with a **look**: they tile seamlessly at whole-number
+  scales and add controls of their own (such as Disorder, Mortar, Rows or Fuzz); patterns saved
+  before their kind had a look keep their earlier drawing. Patterns and images support UV, tri-planar, planar, spherical,
   cylindrical and decal projection. The fill's properties expose UV scale, rotation and offset,
   tri-planar blend sharpness and offset, planar axis and offset, and cylindrical axis. Set the
   pattern resolution separately for each source. Each channel takes its own image, such as a

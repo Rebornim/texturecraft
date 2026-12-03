@@ -56,6 +56,9 @@ const FLUFF_CELLS: u32 = 3;
 const WANDER_ACROSS: f32 = 2.0;
 const WANDER_DOWN: f32 = 0.6;
 
+/// The weight of the second, twice as fine sway across against the first
+const WANDER_FINER_WEIGHT: f32 = 0.5;
+
 /// The bends' noise cell size, in lattice units across and down: columns sway over about five columns and eight stitch rows
 const WANDER_CELL: [u32; 2] = [5, 16];
 
@@ -134,7 +137,10 @@ fn bend(point: Vec2, wander: f32, seed: u32, period: Option<u32>) -> Vec2 {
     let sway = |octave: u32, salt: u32| {
         noise::tiled_gradient_by_axis((at * octave as f32).into(), [times(across_cells, octave), times(down_cells, octave)], seed.wrapping_add(salt)) - 0.5
     };
-    Vec2::new(wander * WANDER_ACROSS * (sway(1, WANDER_SALTS[0]) + 0.5 * sway(2, WANDER_SALTS[1])), wander * WANDER_DOWN * sway(1, WANDER_SALTS[2]))
+    Vec2::new(
+        wander * WANDER_ACROSS * (sway(1, WANDER_SALTS[0]) + WANDER_FINER_WEIGHT * sway(2, WANDER_SALTS[1])),
+        wander * WANDER_DOWN * sway(1, WANDER_SALTS[2]),
+    )
 }
 
 /// A thin bright line where noise `value` (0..1) crosses its middle: 0 until `thinness` of the way to the crossing, 1 on it

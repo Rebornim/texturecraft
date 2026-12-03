@@ -8,9 +8,12 @@ use crate::moss::layers;
 const WARP_ACROSS_SALT: u32 = 1001;
 const WARP_DOWN_SALT: u32 = 2002;
 
+/// How much each finer layer of a warp wave weighs against the one before
+const WARP_ROUGHNESS: f32 = 0.5;
+
 /// `point` pushed around by `amount` of two slow noise waves of `octaves` layers from `frequency` cells per repeat, so the bent look still tiles
 fn warp(point: Vec2, period: Option<u32>, seed: u32, amount: f32, frequency: u32, octaves: u32) -> Vec2 {
-    let wave = |salt: u32| layers(point, period, seed.wrapping_add(salt), octaves, frequency, 0.5, 1) - 0.5;
+    let wave = |salt: u32| layers(point, period, seed.wrapping_add(salt), octaves, frequency, WARP_ROUGHNESS, 1) - 0.5;
     point + Vec2::new(wave(WARP_ACROSS_SALT), wave(WARP_DOWN_SALT)) * amount
 }
 

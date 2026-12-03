@@ -1,6 +1,6 @@
 // Patterns drawn with a look: one opcode per look family (gpu_composite_looks.rs), each reading its record in the side table
 
-// The cloud stack's opcode and its family words (CLOUDS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The cloud stack's opcode and its family words (CLOUDS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_CLOUDS: u32 = 81u;
 const CLOUDS_BASE_FREQUENCY: u32 = 1u;
 const CLOUDS_OCTAVES: u32 = 2u;
@@ -12,7 +12,7 @@ const CLOUDS_MEAN: u32 = 7u;
 const CLOUDS_SPREAD: u32 = 8u;
 const CLOUDS_REACH: u32 = 9u;
 
-// The cells' opcode and family words (CELLS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The cells' opcode and family words (CELLS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_CELLS: u32 = 82u;
 const CELLS_STYLE: u32 = 1u;
 const CELLS_CONTROL: u32 = 2u;
@@ -67,7 +67,7 @@ const FOIL_MASK_SALTS = array<u32, 3>(0u, 0xBB67AE85u, 0x3C6EF373u);
 const FOLD_BLEND: f32 = 0.05;
 const FOLD_HEIGHT_SALT: i32 = 2;
 
-// The weaves' opcode and family words (WEAVE_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The weaves' opcode and family words (WEAVE_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_WEAVE: u32 = 84u;
 const WEAVE_STYLE: u32 = 1u;
 const WEAVE_DIAGONAL: u32 = 2u;
@@ -113,7 +113,7 @@ const TWILL_DISORDER_WAVES: u32 = 4u;
 const TWILL_ACROSS_SALT: u32 = 0x1F83D9ABu;
 const TWILL_DOWN_SALT: u32 = 0x5BE0CD19u;
 
-// The noise family's opcode and family words (NOISE_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The noise family's opcode and family words (NOISE_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_NOISE: u32 = 85u;
 const NOISE_STYLE: u32 = 1u;
 const NOISE_DETAIL: u32 = 2u;
@@ -135,7 +135,7 @@ const RIDGE_GAIN: f32 = 0.8;
 const RIDGE_SOFTEST_POWER: f32 = 1.0;
 const RIDGE_POWER_RANGE: f32 = 0.8;
 
-// The cell fields' opcode and family words (CELL_FIELDS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The cell fields' opcode and family words (CELL_FIELDS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_CELL_FIELDS: u32 = 86u;
 const CELL_FIELDS_STYLE: u32 = 1u;
 const CELL_FIELDS_DETAIL: u32 = 2u;
@@ -166,7 +166,7 @@ const DOME_JITTER: f32 = 0.9;
 const DOME_LAYER_WEIGHT: f32 = 0.5;
 const DOME_MOST_LAYERS: u32 = 5u;
 
-// The strands' opcode and family words (STRANDS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The strands' opcode and family words (STRANDS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_STRANDS: u32 = 87u;
 const STRANDS_STYLE: u32 = 1u;
 const FUR_FLOW: u32 = 2u;
@@ -206,7 +206,7 @@ const FUR_NARROWEST: f32 = 0.05;
 const FUR_WARP_SALT: u32 = 0x5Fu;
 const FUR_SLANT_SALT: u32 = 0x3Au;
 
-// Moss's opcode and family words (MOSS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// Moss's opcode and family words (MOSS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_MOSS: u32 = 88u;
 const MOSS_FIRST: u32 = 1u;
 const MOSS_SECOND: u32 = 2u;
@@ -215,6 +215,7 @@ const MOSS_THIRD: u32 = 3u;
 // Moss's drawing values (the constants of moss.rs; the warp salts are camouflage.rs's)
 const CAMO_WARP_ACROSS_SALT: u32 = 1001u;
 const CAMO_WARP_DOWN_SALT: u32 = 2002u;
+const CAMO_WARP_ROUGHNESS: f32 = 0.5;
 const FINE_GRAIN_SALT: u32 = 9001u;
 const FINE_GRAIN_ROUGHNESS: f32 = 0.6;
 const FINE_GRAIN_SHIFT: f32 = 0.25;
@@ -270,7 +271,7 @@ const FEATURE_SEED_SALT: u32 = 0xC2B2AE35u;
 const FEATURE_SEED_STRIDE: u32 = 7u;
 const FEATURE_INDEX_STRIDE: u32 = 0x9E37u;
 
-// The tile looks' opcode and family words (GEO_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The tile looks' opcode and family words (GEO_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_GEO: u32 = 89u;
 const GEO_STYLE: u32 = 1u;
 const GEO_FIRST: u32 = 2u;
@@ -298,14 +299,14 @@ const CAMO_HASH_SEED_SALT: u32 = 0x2545F491u;
 const CAMO_HASH_SEED_STRIDE: u32 = 131u;
 const CAMO_SIZE_BITS: u32 = 16u;
 
-// The board looks' opcode and family words (PLANKS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The board looks' opcode and family words (PLANKS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_PLANKS: u32 = 90u;
 const PLANKS_STYLE: u32 = 1u;
 const PLANKS_FIRST: u32 = 2u;
 const PLANKS_STRIPS: u32 = 0u;
 const PLANKS_HERRINGBONE: u32 = 1u;
 
-// The print looks' opcode and family words (PRINTS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// The print looks' opcode and family words (PRINTS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_PRINTS: u32 = 91u;
 const PRINTS_STYLE: u32 = 1u;
 const PRINTS_FIRST: u32 = 2u;
@@ -314,13 +315,14 @@ const PRINTS_BROCADE: u32 = 1u;
 const PRINTS_HOUNDSTOOTH: u32 = 2u;
 const PRINTS_CHEVRON: u32 = 3u;
 
-// Knit's opcode and words (KNIT_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// Knit's opcode and words (KNIT_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_KNIT: u32 = 92u;
 const KNIT_FUZZ: u32 = 1u;
 const KNIT_SLANT: u32 = 2u;
 const KNIT_WANDER: u32 = 3u;
 const KNIT_WANDER_ACROSS: f32 = 2.0;
 const KNIT_WANDER_DOWN: f32 = 0.6;
+const KNIT_WANDER_FINER_WEIGHT: f32 = 0.5;
 const KNIT_WANDER_CELL: vec2<u32> = vec2(5u, 16u);
 const KNIT_WANDER_THICKNESS: f32 = 0.35;
 const KNIT_WANDER_TONE: f32 = 0.25;
@@ -469,7 +471,7 @@ const SHORTEST_BAR: f32 = 0.05;
 const TREAD_CELLS: f32 = 2.0;
 const PLATE_GRAIN_CELLS: u32 = 4u;
 
-// Camouflage's opcode and words (CAMOUFLAGE_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+// Camouflage's opcode and words (CAMOUFLAGE_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_CAMOUFLAGE: u32 = 93u;
 const CAMOUFLAGE_COVERAGE: u32 = 1u;
 const CAMOUFLAGE_WOBBLE: u32 = 2u;
@@ -1523,6 +1525,7 @@ fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, 
         if bars > 1u {
             reach = min(reach, BAR_REACH - abs(bar_offset) - BAR_MARGIN);
         }
+
         // An outer bar with no room left in its cell is left out, not drawn inside out
         if reach <= 0.0 {
             continue;
@@ -1853,8 +1856,8 @@ fn prints_shaded(p: vec2<f32>, light: bool, threads: f32, count: f32) -> f32 {
     let warp = ((sum % 4) + 4) % 4 < 2;
     let over = select(inside.y, inside.x, warp);
     let along = select(inside.x, inside.y, warp);
-    let rise = sin(over * 3.14159265);
-    let crown = select(0.0, pow(rise, THREAD_CROWN_POWER), rise > 0.0) * (THREAD_END + THREAD_SWELL * sin(along * 3.14159265));
+    let rise = sin(over * LOOK_PI);
+    let crown = select(0.0, pow(rise, THREAD_CROWN_POWER), rise > 0.0) * (THREAD_END + THREAD_SWELL * sin(along * LOOK_PI));
     let thread = THREAD_GAP + (1.0 - THREAD_GAP) * crown;
     let woven = (SHADED_DARK + SHADED_RANGE * print) * thread;
     return print + (woven - print) * threads;
@@ -1973,7 +1976,7 @@ fn knit_bend(p: vec2<f32>, wander: f32, seed: u32, period: u32) -> vec2<f32> {
     let across = tiled_gradient_by_axis(at, cells, seed + KNIT_WANDER_SALTS.x) - 0.5;
     let finer = tiled_gradient_by_axis(at * 2.0, vec2(look_lattice_period(cells.x, 2u), look_lattice_period(cells.y, 2u)), seed + KNIT_WANDER_SALTS.y) - 0.5;
     let down = tiled_gradient_by_axis(at, cells, seed + KNIT_WANDER_SALTS.z) - 0.5;
-    return vec2(wander * KNIT_WANDER_ACROSS * (across + 0.5 * finer), wander * KNIT_WANDER_DOWN * down);
+    return vec2(wander * KNIT_WANDER_ACROSS * (across + KNIT_WANDER_FINER_WEIGHT * finer), wander * KNIT_WANDER_DOWN * down);
 }
 
 // Knit stitches at `p` (in stitch columns) (knit::knit)
@@ -2019,8 +2022,8 @@ fn look_knit(layer: Operation, p: vec2<f32>) -> f32 {
 
 // `p` pushed around by `amount` of two slow noise waves (camouflage::warp)
 fn camouflage_warp(p: vec2<f32>, period: u32, seed: u32, amount: f32, frequency: u32, octaves: u32) -> vec2<f32> {
-    let across = moss_layers(p, period, seed + CAMO_WARP_ACROSS_SALT, octaves, frequency, 0.5, 1u) - 0.5;
-    let down = moss_layers(p, period, seed + CAMO_WARP_DOWN_SALT, octaves, frequency, 0.5, 1u) - 0.5;
+    let across = moss_layers(p, period, seed + CAMO_WARP_ACROSS_SALT, octaves, frequency, CAMO_WARP_ROUGHNESS, 1u) - 0.5;
+    let down = moss_layers(p, period, seed + CAMO_WARP_DOWN_SALT, octaves, frequency, CAMO_WARP_ROUGHNESS, 1u) - 0.5;
     return p + vec2(across, down) * amount;
 }
 

@@ -7,7 +7,7 @@
 //! | [`PERIOD_WORD`] | the repeats after which the look meets itself, 0 when it never does |
 //! | [`FIRST_FAMILY_WORD`].. | the family's words: the hidden values of the kind drawn (read from compose's own tables, so both sides draw one preset), then the look's controls, f32 bits or counts in the order the family's WGSL reads them |
 //!
-//! A look whose record doesn't fit lowers to None, so its layer composites on the CPU rather than with its kind's earlier drawing
+//! A look that can't draw on the GPU, or whose record doesn't fit, lowers to None, so its layer composites on the CPU rather than with its kind's earlier drawing
 
 use std::ops::Range;
 

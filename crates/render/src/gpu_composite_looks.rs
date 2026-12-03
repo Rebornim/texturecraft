@@ -457,7 +457,7 @@ mod tests {
             gate_pattern(ProceduralKind::Tiles, PatternLook::Tiles { size: 1.2, softness: 0.0, variation: 1.0 }),
             gate_pattern(ProceduralKind::Bricks, PatternLook::Bricks { mortar: 0.031, offset: 0.5, bevel: 0.0, variation: 0.0 }),
             gate_pattern(ProceduralKind::Bricks, PatternLook::Bricks { mortar: 0.2, offset: 0.0, bevel: 0.25, variation: 1.0 }),
-            gate_pattern(ProceduralKind::RandomTiles, PatternLook::RandomTiles { splits: 3, gap: 0.008, bevel: 0.05, variation: 0.0 }),
+            gate_pattern(ProceduralKind::RandomTiles, PatternLook::RandomTiles { splits: 1, gap: 0.02, bevel: 0.06, variation: 0.0 }),
             gate_pattern(ProceduralKind::RandomTiles, PatternLook::RandomTiles { splits: 4, gap: 0.1, bevel: 0.0, variation: 1.0 }),
             gate_pattern(ProceduralKind::HexagonTiles, PatternLook::Hexagons { outline: 0.095, gap: 0.056, fill: 0.0, variation: 0.0 }),
             gate_pattern(ProceduralKind::HexagonTiles, PatternLook::Hexagons { outline: 0.3, gap: 0.0, fill: 1.0, variation: 1.0 }),

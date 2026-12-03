@@ -56,7 +56,7 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
         ProceduralKind::RandomTiles => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RandomTiles { splits: 3, gap: 0.008, bevel: 0.05, variation: 0.0 });
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RandomTiles { splits: 1, gap: 0.02, bevel: 0.06, variation: 0.0 });
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
         ProceduralKind::TreadPlate => {

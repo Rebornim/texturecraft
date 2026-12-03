@@ -13,7 +13,7 @@ const SQRT_3: f32 = 1.732_050_8;
 const HEXAGON_ROW: f32 = SQRT_3 * 0.5;
 
 /// Random tiles: the chance a piece is split at each depth, how much longer one side must be than the other to choose the cut, and where a cut may fall
-const SPLIT_CHANCES: [f32; 4] = [0.9, 0.6, 0.35, 0.3];
+const SPLIT_CHANCES: [f32; 4] = [0.2, 0.35, 0.3, 0.3];
 const LONGER_SIDE: f32 = 1.3;
 const CUT_FROM: f32 = 0.3;
 const CUT_SPREAD: f32 = 0.4;
@@ -87,19 +87,78 @@ pub(crate) fn bricks(point: Vec2, mortar: f32, offset: f32, bevel: f32, variatio
     brick * (1.0 - variation * tone)
 }
 
-/// Random tiles at `point` (in repeats): one square cell per repeat, each row shifted at random, each cell split in two up to `splits` times across its longer side
+/// Random tiles' base cells per repeat: two, so the joints' weave (which repeats every two cells) always meets itself
+const RANDOM_TILE_CELLS: u32 = 2;
+
+/// How far a joint strays from its grid line, in cells: under half, so a point's tile is always among the four nearest cells
+const JOINT_REACH: f32 = 0.45;
+
+/// The feature indices of the vertical and horizontal joints, and the step between split levels' features
+const VERTICAL_JOINT: u32 = 1;
+const HORIZONTAL_JOINT: u32 = 2;
+const SPLIT_LEVEL_STRIDE: u32 = 16;
+
+/// Where the vertical joint on column line `i` of row `j` lies (in cells), and its random value: at a corner where `i + j` is odd it runs on through the next row
+fn vertical_joint(i: i32, j: i32, seed: u32, periods: [Option<u32>; 2]) -> (f32, f32) {
+    let first_row = j.wrapping_sub(i.wrapping_add(j).wrapping_add(1) & 1);
+    let [value, _, _] = lattice_feature([i, first_row], seed, periods, VERTICAL_JOINT);
+    (i as f32 + JOINT_REACH * (value * 2.0 - 1.0), value)
+}
+
+/// Where the horizontal joint on row line `j` of column `i` lies (in cells), and its random value: at a corner where `i + j` is even it runs on through the next column
+fn horizontal_joint(i: i32, j: i32, seed: u32, periods: [Option<u32>; 2]) -> (f32, f32) {
+    let first_column = i.wrapping_sub(i.wrapping_add(j) & 1);
+    let [value, _, _] = lattice_feature([first_column, j], seed, periods, HORIZONTAL_JOINT);
+    (j as f32 + JOINT_REACH * (value * 2.0 - 1.0), value)
+}
+
+/// One tile: its base cell, its edges (in cells) and whether it is longer than a cell either way
+#[derive(Clone, Copy)]
+struct Tile {
+    cell: [i32; 2],
+    left: f32,
+    right: f32,
+    top: f32,
+    bottom: f32,
+    long: bool,
+}
+
+/// The base tile holding `(x, y)` (in cells): every grid corner is a T, the joint running through it taking turns between across and down, and every joint two cells long, moved off its line at random
+fn base_tile(x: f32, y: f32, seed: u32, periods: [Option<u32>; 2]) -> Tile {
+    let ((ix, fx), (iy, fy)) = (lattice_cell(x), lattice_cell(y));
+    let first_i = ix - i32::from(fx < 0.5);
+    let first_j = iy - i32::from(fy < 0.5);
+
+    let mut found = Tile { cell: [ix, iy], left: ix as f32, right: ix as f32 + 1.0, top: iy as f32, bottom: iy as f32 + 1.0, long: false };
+    for j in [first_j, first_j.wrapping_add(1)] {
+        for i in [first_i, first_i.wrapping_add(1)] {
+            let (left, left_value) = vertical_joint(i, j, seed, periods);
+            let (right, right_value) = vertical_joint(i.wrapping_add(1), j, seed, periods);
+            let (top, top_value) = horizontal_joint(i, j, seed, periods);
+            let (bottom, bottom_value) = horizontal_joint(i, j.wrapping_add(1), seed, periods);
+            if x >= left && x < right && y >= top && y < bottom {
+                // Longer than a cell when its far joint moved out further than its near one: compared on the random values, so no rounding decides it
+                found = Tile { cell: [i, j], left, right, top, bottom, long: right_value > left_value || bottom_value > top_value };
+            }
+        }
+    }
+
+    found
+}
+
+/// Random tiles at `point` (in repeats): two cells per repeat whose joints are each moved at random and meet in T shapes, so no joint runs on past two cells; tiles longer than a cell may be split, then every piece again up to `splits` times across its longer side
 pub(crate) fn random_tiles(point: Vec2, splits: u32, gap: f32, bevel: f32, variation: f32, seed: u32, period: Option<u32>) -> f32 {
-    let periods = [period, period];
-    let (iy, fy) = lattice_cell(point.y);
-    let [row_shift, _, _] = lattice_feature([0, iy], seed, periods, 0);
-    let (ix, fx) = lattice_cell(point.x + row_shift);
+    let periods = [times(period, RANDOM_TILE_CELLS); 2];
+    let at = point * RANDOM_TILE_CELLS as f32;
+    let tile = base_tile(at.x, at.y, seed, periods);
+    let (mut left, mut right, mut top, mut bottom) = (tile.left, tile.right, tile.top, tile.bottom);
 
     // Walk down the cuts to the piece holding the point, numbering pieces as a binary tree
-    let (mut left, mut right, mut top, mut bottom) = (0.0_f32, 1.0_f32, 0.0_f32, 1.0_f32);
     let mut node = 1_u32;
     let cut_seed = seed.wrapping_add(CUT_SALT);
-    for chance in SPLIT_CHANCES.iter().take(splits as usize) {
-        let [split, axis, at] = lattice_feature([ix, iy], cut_seed, periods, node);
+    for (level, chance) in SPLIT_CHANCES.iter().enumerate().take(splits as usize) {
+        let index = node.wrapping_add(SPLIT_LEVEL_STRIDE * (level as u32 + 1));
+        let [split, axis, cut] = lattice_feature(tile.cell, cut_seed, periods, index);
         let (width, height) = (right - left, bottom - top);
         let across = if width > height * LONGER_SIDE {
             true
@@ -108,10 +167,10 @@ pub(crate) fn random_tiles(point: Vec2, splits: u32, gap: f32, bevel: f32, varia
         } else {
             axis < 0.5
         };
-        let t = CUT_FROM + CUT_SPREAD * at;
+        let t = CUT_FROM + CUT_SPREAD * cut;
         let (cut_x, cut_y) = (left + width * t, top + height * t);
-        let (before_x, before_y) = (fx < cut_x, fy < cut_y);
-        if split < *chance {
+        let (before_x, before_y) = (at.x < cut_x, at.y < cut_y);
+        if split < *chance && (level > 0 || tile.long) {
             if across {
                 if before_x { right = cut_x } else { left = cut_x }
             } else if before_y {
@@ -125,14 +184,14 @@ pub(crate) fn random_tiles(point: Vec2, splits: u32, gap: f32, bevel: f32, varia
         }
     }
 
-    let edge = (fx - left).min(right - fx).min((fy - top).min(bottom - fy)) - gap * 0.5;
-    let tile = ramp_up(edge, bevel);
+    let edge = (at.x - left).min(right - at.x).min((at.y - top).min(bottom - at.y)) - gap * 0.5;
+    let value = ramp_up(edge, bevel);
     if variation <= 0.0 {
-        return tile;
+        return value;
     }
 
-    let [tone, _, _] = lattice_feature([ix, iy], seed.wrapping_add(TONE_SALT), periods, node.wrapping_add(TONE_INDEX));
-    tile * (1.0 - variation * tone)
+    let [tone, _, _] = lattice_feature(tile.cell, seed.wrapping_add(TONE_SALT), periods, node.wrapping_add(TONE_INDEX));
+    value * (1.0 - variation * tone)
 }
 
 /// The rows of hexagons per repeat: whole and even so a repeat holds whole rows, None when the lattice never repeats
@@ -261,6 +320,17 @@ mod tests {
         // Joint texels (exactly 0): more splits, more joints
         let joints = |splits| grid(256, 2, |p, period| random_tiles(p, splits, 0.02, 0.0, 0.0, 11, period)).iter().filter(|v| **v == 0.0).count();
         assert!(joints(4) > joints(0), "splits add joints");
+    }
+
+    #[test]
+    fn random_tiles_joints_never_run_across_the_repeat() {
+        // Rows of a square lattice would leave whole lines of joint: here every line of texels crosses tiles too
+        let side = 256;
+        let values = grid(side, 4, |p, period| random_tiles(p, 0, 0.04, 0.0, 0.0, 5, period));
+        let joint_share = |line: &mut dyn Iterator<Item = f32>| line.filter(|v| *v == 0.0).count() as f32 / side as f32;
+        let widest_row = (0..side).map(|y| joint_share(&mut (0..side).map(|x| values[y * side + x]))).fold(0.0, f32::max);
+        let widest_column = (0..side).map(|x| joint_share(&mut (0..side).map(|y| values[y * side + x]))).fold(0.0, f32::max);
+        assert!(widest_row < 0.7 && widest_column < 0.7, "joints run across: rows {widest_row}, columns {widest_column}");
     }
 
     #[test]

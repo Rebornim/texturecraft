@@ -416,7 +416,12 @@ const RAMP_DOWN: u32 = 2u;
 const GEO_NARROWEST_RAMP: f32 = 1.5e-2;
 const GEO_SQRT_3: f32 = 1.7320508;
 const GEO_HEXAGON_ROW: f32 = 0.8660254;
-const SPLIT_CHANCES = array<f32, 4>(0.9, 0.6, 0.35, 0.3);
+const SPLIT_CHANCES = array<f32, 4>(0.2, 0.35, 0.3, 0.3);
+const RANDOM_TILE_CELLS: u32 = 2u;
+const JOINT_REACH: f32 = 0.45;
+const VERTICAL_JOINT: u32 = 1u;
+const HORIZONTAL_JOINT: u32 = 2u;
+const SPLIT_LEVEL_STRIDE: u32 = 16u;
 const LONGER_SIDE: f32 = 1.3;
 const CUT_FROM: f32 = 0.3;
 const CUT_SPREAD: f32 = 0.4;
@@ -1341,27 +1346,61 @@ fn geo_bricks(p: vec2<f32>, mortar: f32, offset: f32, bevel: f32, variation: f32
     return brick * (1.0 - variation * tone);
 }
 
-// Random tiles (geo::random_tiles)
+// Where the vertical joint on column line `i` of row `j` lies (in cells), and its random value (geo::vertical_joint)
+fn geo_vertical_joint(i: i32, j: i32, seed: u32, periods: vec2<u32>) -> vec2<f32> {
+    let first_row = j - ((i + j + 1) & 1);
+    let value = look_lattice_feature(vec2(i, first_row), seed, periods, VERTICAL_JOINT).x;
+    return vec2(f32(i) + JOINT_REACH * (value * 2.0 - 1.0), value);
+}
+
+// Where the horizontal joint on row line `j` of column `i` lies (in cells), and its random value (geo::horizontal_joint)
+fn geo_horizontal_joint(i: i32, j: i32, seed: u32, periods: vec2<u32>) -> vec2<f32> {
+    let first_column = i - ((i + j) & 1);
+    let value = look_lattice_feature(vec2(first_column, j), seed, periods, HORIZONTAL_JOINT).x;
+    return vec2(f32(j) + JOINT_REACH * (value * 2.0 - 1.0), value);
+}
+
+// Random tiles (geo::random_tiles, geo::base_tile)
 fn geo_random_tiles(p: vec2<f32>, splits: u32, gap: f32, bevel: f32, variation: f32, seed: u32, period: u32) -> f32 {
-    let periods = vec2(period);
-    let row = floor(p.y);
-    let fy = p.y - row;
-    let iy = i32(row);
-    let row_shift = look_lattice_feature(vec2(0, iy), seed, periods, 0u).x;
-    let x = p.x + row_shift;
-    let column = floor(x);
-    let fx = x - column;
-    let cell = vec2(i32(column), iy);
+    let periods = vec2(look_lattice_period(period, RANDOM_TILE_CELLS));
+    let at = p * f32(RANDOM_TILE_CELLS);
+    let base = floor(at);
+    let whole = vec2<i32>(base);
+    let f = at - base;
+    let first_i = whole.x - select(0, 1, f.x < 0.5);
+    let first_j = whole.y - select(0, 1, f.y < 0.5);
+
+    // The base tile: every grid corner is a T, every joint two cells long and moved off its line at random
+    var cell = whole;
+    var left = base.x;
+    var right = base.x + 1.0;
+    var top = base.y;
+    var bottom = base.y + 1.0;
+    var stretched = false;
+    for (var dj = 0; dj < 2; dj++) {
+        for (var di = 0; di < 2; di++) {
+            let i = first_i + di;
+            let j = first_j + dj;
+            let near_x = geo_vertical_joint(i, j, seed, periods);
+            let far_x = geo_vertical_joint(i + 1, j, seed, periods);
+            let near_y = geo_horizontal_joint(i, j, seed, periods);
+            let far_y = geo_horizontal_joint(i, j + 1, seed, periods);
+            if at.x >= near_x.x && at.x < far_x.x && at.y >= near_y.x && at.y < far_y.x {
+                cell = vec2(i, j);
+                left = near_x.x;
+                right = far_x.x;
+                top = near_y.x;
+                bottom = far_y.x;
+                stretched = far_x.y > near_x.y || far_y.y > near_y.y;
+            }
+        }
+    }
 
     // Walk down the cuts to the piece holding the point, numbering pieces as a binary tree
-    var left = 0.0;
-    var right = 1.0;
-    var top = 0.0;
-    var bottom = 1.0;
     var node = 1u;
     let cut_seed = seed + CUT_SALT;
     for (var depth = 0u; depth < min(splits, 4u); depth++) {
-        let cut = look_lattice_feature(cell, cut_seed, periods, node);
+        let cut = look_lattice_feature(cell, cut_seed, periods, node + SPLIT_LEVEL_STRIDE * (depth + 1u));
         let width = right - left;
         let height = bottom - top;
         var across = cut.y < 0.5;
@@ -1373,9 +1412,9 @@ fn geo_random_tiles(p: vec2<f32>, splits: u32, gap: f32, bevel: f32, variation: 
         let t = CUT_FROM + CUT_SPREAD * cut.z;
         let cut_x = left + width * t;
         let cut_y = top + height * t;
-        let before_x = fx < cut_x;
-        let before_y = fy < cut_y;
-        if cut.x < SPLIT_CHANCES[depth] {
+        let before_x = at.x < cut_x;
+        let before_y = at.y < cut_y;
+        if cut.x < SPLIT_CHANCES[depth] && (depth > 0u || stretched) {
             if across {
                 if before_x { right = cut_x; } else { left = cut_x; }
             } else if before_y {
@@ -1389,7 +1428,7 @@ fn geo_random_tiles(p: vec2<f32>, splits: u32, gap: f32, bevel: f32, variation: 
         }
     }
 
-    let edge = min(min(fx - left, right - fx), min(fy - top, bottom - fy)) - gap * 0.5;
+    let edge = min(min(at.x - left, right - at.x), min(at.y - top, bottom - at.y)) - gap * 0.5;
     let tile = geo_ramp_up(edge, bevel);
     if variation <= 0.0 {
         return tile;

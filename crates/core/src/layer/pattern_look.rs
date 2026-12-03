@@ -184,9 +184,9 @@ pub enum PatternLook {
         #[serde(default)]
         variation: f32,
     },
-    /// Random tiles: rows of square cells, each row shifted, each cell split into smaller rectangles
+    /// Random tiles: rectangles of many sizes whose joints meet in T shapes and never run on past two cells, some split into smaller ones
     RandomTiles {
-        /// How many times a cell may be split, 0 to 4
+        /// How many times a tile may be split, 0 to 4
         #[serde(default = "PatternLook::default_splits")]
         splits: u32,
         /// How wide the flat joints are, 0 (none) to 0.1 of a cell
@@ -528,7 +528,7 @@ impl PatternLook {
     const TILES_SCALES: RangeInclusive<u32> = 1..=64;
     const TILES_SCALE: u32 = 10;
     const BRICKS_SCALE: u32 = 4;
-    const RANDOM_TILES_SCALE: u32 = 4;
+    const RANDOM_TILES_SCALE: u32 = 5;
     const HEXAGONS_SCALE: u32 = 5;
     const TREAD_PLATE_SCALE: u32 = 4;
 
@@ -752,15 +752,15 @@ impl PatternLook {
     }
 
     fn default_splits() -> u32 {
-        3
+        1
     }
 
     fn default_tile_gap() -> f32 {
-        0.008
+        0.02
     }
 
     fn default_tile_bevel() -> f32 {
-        0.05
+        0.06
     }
 
     fn default_hexagon_outline() -> f32 {

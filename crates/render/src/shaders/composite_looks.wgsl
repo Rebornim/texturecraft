@@ -314,6 +314,18 @@ const GEO_HALFTONE_DOTS: u32 = 7u;
 const GEO_WAVE_SCALES: u32 = 8u;
 const GEO_GRADIENT: u32 = 9u;
 const GEO_ROUND_GRADIENT: u32 = 10u;
+const GEO_DIGITAL_CAMO: u32 = 11u;
+
+// Digital camo's drawing values (the constants of digital_camo.rs)
+const CAMO_DARK: f32 = 0.318;
+const CAMO_GROUND: f32 = 0.44;
+const CAMO_LIGHT: f32 = 0.659;
+const CAMO_LAYER_SIZES: array<f32, 4> = array(1.0, 1.0, 0.5, 0.5);
+const CAMO_LAYER_DRAWN: array<u32, 4> = array(256u, 256u, 230u, 230u);
+const CAMO_LAYER_SEED_STRIDE: u32 = 1013u;
+const CAMO_HASH_SEED_SALT: u32 = 0x2545F491u;
+const CAMO_HASH_SEED_STRIDE: u32 = 131u;
+const CAMO_SIZE_BITS: u32 = 16u;
 
 // The board looks' opcode and family words (PLANKS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
 const LOOK_PLANKS: u32 = 90u;
@@ -1282,6 +1294,92 @@ fn geo_ramp_up(edge: f32, width: f32) -> f32 {
     return geo_step(edge);
 }
 
+// The shape cell of a Digital camo layer holding block `block`: `cells` shape cells in `blocks` blocks when repeating (`blocks` > 0), else cells `size` blocks wide (digital_camo::Axis::cell)
+fn camo_cell(block: i32, blocks: i32, cells: i32, size: i32) -> i32 {
+    if blocks > 0 {
+        return camo_floor_div(block * cells, blocks);
+    }
+    return camo_floor_div(block, size);
+}
+
+// The first block of shape cell `cell` (digital_camo::Axis::start)
+fn camo_start(cell: i32, blocks: i32, cells: i32, size: i32) -> i32 {
+    if blocks > 0 {
+        return camo_floor_div(cell * blocks + cells - 1, cells);
+    }
+    return cell * size;
+}
+
+// `a` / `b` rounded down, for `b` > 0
+fn camo_floor_div(a: i32, b: i32) -> i32 {
+    let quotient = a / b;
+    if a % b != 0 && a < 0 {
+        return quotient - 1;
+    }
+    return quotient;
+}
+
+// `count` × `size` rounded to a whole number, at least 1 (digital_camo::whole)
+fn camo_whole(count: f32, size: f32) -> i32 {
+    return max(i32(round(count * size)), 1);
+}
+
+// Digital camo (digital_camo::digital_camo)
+fn geo_digital_camo(p: vec2<f32>, blocks: u32, shape: u32, shares: vec2<f32>, layers: u32, seed: u32, period: u32) -> f32 {
+    let per_repeat = i32(max(blocks, 1u));
+    let repeat = i32(period) * per_repeat;
+    var block = vec2<i32>(floor(p * f32(per_repeat)));
+    if repeat > 0 {
+        block = vec2(look_wrap(block.x, u32(repeat)), look_wrap(block.y, u32(repeat)));
+    }
+
+    var tone = CAMO_GROUND;
+    for (var index = 0u; index < min(layers, 4u); index++) {
+        let size = camo_whole(f32(shape), CAMO_LAYER_SIZES[index]);
+        var cells = 0;
+        if repeat > 0 {
+            cells = max(i32(round(f32(repeat) / f32(size))), 1);
+        }
+        let widest = camo_whole(f32(size), 2.0);
+        let narrowest = size;
+        let tallest = size;
+        let shortest = camo_whole(f32(size), 0.5);
+        let layer_seed = seed + index * CAMO_LAYER_SEED_STRIDE;
+        let home = vec2(camo_cell(block.x, repeat, cells, size), camo_cell(block.y, repeat, cells, size));
+
+        // A rectangle reaches at most two shape cells right and one down
+        for (var dy = -1; dy <= 0; dy++) {
+            for (var dx = -2; dx <= 0; dx++) {
+                let cell = home + vec2(dx, dy);
+                var wrapped = cell;
+                if repeat > 0 {
+                    wrapped = vec2(look_wrap(cell.x, u32(cells)), look_wrap(cell.y, u32(cells)));
+                }
+                let hash = pcg3d(vec3(bitcast<u32>(wrapped.x) ^ (layer_seed * CAMO_HASH_SEED_SALT), bitcast<u32>(wrapped.y), layer_seed * CAMO_HASH_SEED_STRIDE));
+                let start = vec2(camo_start(cell.x, repeat, cells, size), camo_start(cell.y, repeat, cells, size));
+                let cell_size = vec2(camo_start(cell.x + 1, repeat, cells, size), camo_start(cell.y + 1, repeat, cells, size)) - start;
+                let left = i32(hash.x % u32(max(cell_size.x, 1)));
+                let top = i32(hash.y % u32(max(cell_size.y, 1)));
+                let width = min(narrowest + i32((hash.x >> CAMO_SIZE_BITS) % u32(widest - narrowest + 1)), camo_start(cell.x + 3, repeat, cells, size) - start.x - left);
+                let height = min(shortest + i32((hash.y >> CAMO_SIZE_BITS) % u32(tallest - shortest + 1)), camo_start(cell.y + 2, repeat, cells, size) - start.y - top);
+
+                let inside = block - start - vec2(left, top);
+                if inside.x >= 0 && inside.x < width && inside.y >= 0 && inside.y < height && (hash.z & 255u) < CAMO_LAYER_DRAWN[index] {
+                    let chance = f32(hash.z) / 4294967296.0;
+                    if chance < shares.x {
+                        tone = CAMO_DARK;
+                    } else if chance < shares.x + shares.y {
+                        tone = CAMO_LIGHT;
+                    } else {
+                        tone = CAMO_GROUND;
+                    }
+                }
+            }
+        }
+    }
+    return tone;
+}
+
 // Tiles (geo::tiles)
 fn geo_tiles(p: vec2<f32>, size: f32, softness: f32, variation: f32, seed: u32, period: u32) -> f32 {
     let cell = floor(p);
@@ -1616,6 +1714,10 @@ fn look_geo(layer: Operation, p: vec2<f32>) -> f32 {
         case GEO_ROUND_GRADIENT: {
             let radius = look_float(layer, GEO_FIRST + 4u);
             return geo_round_gradient(p, look_word(layer, GEO_FIRST) != 0u, vec2(second, third), fourth, radius);
+        }
+        case GEO_DIGITAL_CAMO: {
+            let layers = look_word(layer, GEO_FIRST + 4u);
+            return geo_digital_camo(p, look_word(layer, GEO_FIRST), look_word(layer, GEO_FIRST + 1u), vec2(third, fourth), layers, seed, period);
         }
         default: { return 0.0; }
     }

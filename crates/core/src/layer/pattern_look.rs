@@ -142,6 +142,24 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_moss_grain")]
         grain: f32,
     },
+    /// Digital camo: square blocks in three flat tones, gathered into stepped blobs and bars
+    DigitalCamo {
+        /// Blocks across one repeat, 2 to 32
+        #[serde(default = "PatternLook::default_camo_blocks")]
+        blocks: u32,
+        /// How many blocks across the shapes are, 2 to 12
+        #[serde(default = "PatternLook::default_camo_shape")]
+        shape: u32,
+        /// The share of shapes in the dark tone, 0.1 to 0.6
+        #[serde(default = "PatternLook::default_camo_dark")]
+        dark: f32,
+        /// The share of shapes in the light tone, 0.1 to 0.6
+        #[serde(default = "PatternLook::default_camo_light")]
+        light: f32,
+        /// How many layers of shapes are painted over each other, 1 to 4
+        #[serde(default = "PatternLook::default_camo_layers")]
+        layers: u32,
+    },
     /// Tiles: square tiles in rows and columns with grout between
     Tiles {
         /// How much of its cell a tile covers, 0 (none) to 1.2 (the tiles run together)
@@ -452,6 +470,14 @@ impl PatternLook {
     const SKIN_PORES_SCALE: u32 = 4;
     const MOSS_SCALE: u32 = 8;
 
+    /// The ranges of Digital camo's controls, and its scales: whole repeats of its blocks
+    pub const CAMO_BLOCKS: RangeInclusive<u32> = 2..=32;
+    pub const CAMO_SHAPES: RangeInclusive<u32> = 2..=12;
+    pub const CAMO_SHARES: RangeInclusive<f32> = 0.1..=0.6;
+    pub const CAMO_LAYERS: RangeInclusive<u32> = 1..=4;
+    const DIGITAL_CAMO_SCALES: RangeInclusive<u32> = 1..=16;
+    const DIGITAL_CAMO_SCALE: u32 = 4;
+
     /// The ranges of the tile looks' controls
     pub const TILE_SIZES: RangeInclusive<f32> = 0.0..=1.2;
     pub const TILE_SOFTNESS: RangeInclusive<f32> = 0.0..=0.5;
@@ -641,6 +667,26 @@ impl PatternLook {
         0.7
     }
 
+    fn default_camo_blocks() -> u32 {
+        8
+    }
+
+    fn default_camo_shape() -> u32 {
+        4
+    }
+
+    fn default_camo_dark() -> f32 {
+        0.34
+    }
+
+    fn default_camo_light() -> f32 {
+        0.3
+    }
+
+    fn default_camo_layers() -> u32 {
+        4
+    }
+
     fn default_stripe_width() -> f32 {
         0.5
     }
@@ -816,6 +862,13 @@ impl PatternLook {
                 clump_size: PatternLook::default_size(),
                 grain: PatternLook::default_moss_grain(),
             }),
+            ProceduralKind::DigitalCamo => Some(PatternLook::DigitalCamo {
+                blocks: PatternLook::default_camo_blocks(),
+                shape: PatternLook::default_camo_shape(),
+                dark: PatternLook::default_camo_dark(),
+                light: PatternLook::default_camo_light(),
+                layers: PatternLook::default_camo_layers(),
+            }),
             ProceduralKind::Tiles => {
                 Some(PatternLook::Tiles { size: PatternLook::default_tile_size(), softness: PatternLook::default_softness(), variation: 0.0 })
             }
@@ -906,6 +959,7 @@ impl PatternLook {
                 | ProceduralKind::StripWeave
                 | ProceduralKind::RidgedNoise
                 | ProceduralKind::Moss
+                | ProceduralKind::DigitalCamo
                 | ProceduralKind::RandomTiles
                 | ProceduralKind::TreadPlate
                 | ProceduralKind::RoundGradient
@@ -933,6 +987,7 @@ impl PatternLook {
             PatternLook::SmoothNoise { .. } | PatternLook::RidgedNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALES,
             PatternLook::SkinPores { .. } | PatternLook::Moss { .. } => PatternLook::SPOTS_SCALES,
+            PatternLook::DigitalCamo { .. } => PatternLook::DIGITAL_CAMO_SCALES,
             PatternLook::Tiles { .. }
             | PatternLook::Bricks { .. }
             | PatternLook::RandomTiles { .. }
@@ -971,6 +1026,7 @@ impl PatternLook {
             PatternLook::Fur { .. } => PatternLook::FUR_SCALE,
             PatternLook::SkinPores { .. } => PatternLook::SKIN_PORES_SCALE,
             PatternLook::Moss { .. } => PatternLook::MOSS_SCALE,
+            PatternLook::DigitalCamo { .. } => PatternLook::DIGITAL_CAMO_SCALE,
             PatternLook::Tiles { .. } => PatternLook::TILES_SCALE,
             PatternLook::Bricks { .. } => PatternLook::BRICKS_SCALE,
             PatternLook::RandomTiles { .. } => PatternLook::RANDOM_TILES_SCALE,
@@ -1040,6 +1096,13 @@ impl PatternLook {
             PatternLook::Moss { coverage, clump_size, grain } => {
                 PatternLook::Moss { coverage: unit(coverage), clump_size: within(clump_size, PatternLook::CLUMP_SIZES), grain: unit(grain) }
             }
+            PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => PatternLook::DigitalCamo {
+                blocks: blocks.clamp(*PatternLook::CAMO_BLOCKS.start(), *PatternLook::CAMO_BLOCKS.end()),
+                shape: shape.clamp(*PatternLook::CAMO_SHAPES.start(), *PatternLook::CAMO_SHAPES.end()),
+                dark: within(dark, PatternLook::CAMO_SHARES),
+                light: within(light, PatternLook::CAMO_SHARES),
+                layers: layers.clamp(*PatternLook::CAMO_LAYERS.start(), *PatternLook::CAMO_LAYERS.end()),
+            },
             PatternLook::Tiles { size, softness, variation } => PatternLook::Tiles {
                 size: within(size, PatternLook::TILE_SIZES),
                 softness: within(softness, PatternLook::TILE_SOFTNESS),

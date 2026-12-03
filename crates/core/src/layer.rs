@@ -522,6 +522,8 @@ pub enum ProceduralKind {
     Pores,
     /// Domed clumps of moss gathered into masses, dark gaps between
     Moss,
+    /// Square blocks in three flat tones gathered into stepped blobs and bars
+    DigitalCamo,
     /// Rectangular tiles of mixed sizes, rows shifted (0 = joint)
     RandomTiles,
     /// Raised rounded bars on a metal plate, laid diagonally
@@ -579,7 +581,7 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 57] = [
+    pub const ALL: [ProceduralKind; 58] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
@@ -610,6 +612,7 @@ impl ProceduralKind {
         ProceduralKind::Smudges,
         ProceduralKind::Pores,
         ProceduralKind::Moss,
+        ProceduralKind::DigitalCamo,
         ProceduralKind::RandomTiles,
         ProceduralKind::TreadPlate,
         ProceduralKind::RoundGradient,
@@ -671,6 +674,7 @@ impl ProceduralKind {
             ProceduralKind::Smudges => "Fingerprints",
             ProceduralKind::Pores => "Pores",
             ProceduralKind::Moss => "Moss",
+            ProceduralKind::DigitalCamo => "Digital camo",
             ProceduralKind::RandomTiles => "Random tiles",
             ProceduralKind::TreadPlate => "Tread plate",
             ProceduralKind::RoundGradient => "Round gradient",
@@ -3127,6 +3131,7 @@ mod tests {
             ProceduralKind::StripWeave,
             ProceduralKind::RidgedNoise,
             ProceduralKind::Moss,
+            ProceduralKind::DigitalCamo,
             ProceduralKind::RandomTiles,
             ProceduralKind::TreadPlate,
             ProceduralKind::RoundGradient,

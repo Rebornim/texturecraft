@@ -97,6 +97,9 @@ const GEO_WAVE_SCALES: u32 = 8;
 const GEO_GRADIENT: u32 = 9;
 const GEO_ROUND_GRADIENT: u32 = 10;
 
+/// Digital camo in the tile family: its style, then blocks, shape, dark, light and layers
+const GEO_DIGITAL_CAMO: u32 = 11;
+
 /// The cells' styles, their first family word (the CELLS_* styles in WGSL)
 const CELLS_ROUND: u32 = 0;
 const CELLS_OUTLINES: u32 = 1;
@@ -157,6 +160,9 @@ impl LookLowering {
             }
             PatternLook::Moss { coverage, clump_size, grain } => {
                 Some(LookLowering { opcode: SPOTS_OPCODE, words: vec![SPOTS_MOSS, coverage.to_bits(), clump_size.to_bits(), grain.to_bits()] })
+            }
+            PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_DIGITAL_CAMO, blocks, shape, dark.to_bits(), light.to_bits(), layers] })
             }
             PatternLook::Tiles { size, softness, variation } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_TILES, size.to_bits(), softness.to_bits(), variation.to_bits()] })
@@ -422,6 +428,17 @@ mod tests {
         // Whether a cell holds a blob is a hard decision on a random value: allow 0.1 % of the texels to flip
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&pores.into_iter().chain(moss).collect::<Vec<_>>(), flips);
+    }
+
+    #[test]
+    fn digital_camo_matches_the_cpu() {
+        let looks = [(8, 4, 0.34, 0.3, 4), (32, 12, 0.6, 0.1, 1), (2, 3, 0.1, 0.6, 2), (13, 5, 0.34, 0.3, 3)].map(|(blocks, shape, dark, light, layers)| {
+            gate_pattern(ProceduralKind::DigitalCamo, PatternLook::DigitalCamo { blocks, shape, dark, light, layers })
+        });
+
+        // Which block a texel lies in is a hard decision on its position: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks, flips);
     }
 
     #[test]

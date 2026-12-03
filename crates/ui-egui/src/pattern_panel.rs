@@ -119,6 +119,16 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
                 row(LookRow::Slider { label: tr("Grain"), value: grain, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"grain": *grain}), merge));
             coverage_edit.or(size_edit).or(grain_edit)
         }
+        PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {
+            let blocks_edit = whole_row(&mut row, tr("Blocks"), blocks, PatternLook::CAMO_BLOCKS).map(|merge| (json!({"blocks": *blocks}), merge));
+            let shape_edit = whole_row(&mut row, tr("Shape size"), shape, PatternLook::CAMO_SHAPES).map(|merge| (json!({"shape": *shape}), merge));
+            let dark_edit = row(LookRow::Slider { label: tr("Dark"), value: dark, range: PatternLook::CAMO_SHARES, decimals: 2 })
+                .map(|merge| (json!({"dark": *dark}), merge));
+            let light_edit = row(LookRow::Slider { label: tr("Light"), value: light, range: PatternLook::CAMO_SHARES, decimals: 2 })
+                .map(|merge| (json!({"light": *light}), merge));
+            let layers_edit = whole_row(&mut row, tr("Layers"), layers, PatternLook::CAMO_LAYERS).map(|merge| (json!({"layers": *layers}), merge));
+            blocks_edit.or(shape_edit).or(dark_edit).or(light_edit).or(layers_edit)
+        }
         PatternLook::Tiles { size, softness, variation } => {
             let size_edit = row(LookRow::Slider { label: tr("Size"), value: size, range: PatternLook::TILE_SIZES, decimals: 2 })
                 .map(|merge| (json!({"size": *size}), merge));

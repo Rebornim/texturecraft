@@ -51,6 +51,10 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
             let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Moss { coverage: 0.5, clump_size: 1.0, grain: 0.7 });
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
+        ProceduralKind::DigitalCamo => {
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::DigitalCamo { blocks: 8, shape: 4, dark: 0.34, light: 0.3, layers: 4 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
         ProceduralKind::RandomTiles => {
             let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RandomTiles { splits: 3, gap: 0.008, bevel: 0.05, variation: 0.0 });
             pattern_look::value(kind, &look, p.truncate(), seed, None)
@@ -1289,6 +1293,13 @@ mod tests {
                 ("coverage", PatternLook::Moss { coverage: 1.0, clump_size, grain }),
                 ("clump_size", PatternLook::Moss { coverage, clump_size: 0.5, grain }),
                 ("grain", PatternLook::Moss { coverage, clump_size, grain: 0.0 }),
+            ],
+            PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => vec![
+                ("blocks", PatternLook::DigitalCamo { blocks: 3, shape, dark, light, layers }),
+                ("shape", PatternLook::DigitalCamo { blocks, shape: 2, dark, light, layers }),
+                ("dark", PatternLook::DigitalCamo { blocks, shape, dark: 0.6, light, layers }),
+                ("light", PatternLook::DigitalCamo { blocks, shape, dark, light: 0.6, layers }),
+                ("layers", PatternLook::DigitalCamo { blocks, shape, dark, light, layers: 1 }),
             ],
             PatternLook::Tiles { size, softness, variation } => vec![
                 ("size", PatternLook::Tiles { size: 0.4, softness, variation }),

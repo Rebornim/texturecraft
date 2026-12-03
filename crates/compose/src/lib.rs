@@ -20,6 +20,7 @@ mod crumpled_foil;
 mod crumpled_fold;
 mod curvature_size_level;
 pub mod curvature_sizes;
+mod digital_camo;
 pub mod display;
 mod distance_envelope;
 mod domed_cells;

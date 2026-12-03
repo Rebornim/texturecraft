@@ -816,6 +816,7 @@ fn pattern_opcode(kind: ProceduralKind) -> Option<u32> {
         | ProceduralKind::StripWeave
         | ProceduralKind::RidgedNoise
         | ProceduralKind::Moss
+        | ProceduralKind::DigitalCamo
         | ProceduralKind::RandomTiles
         | ProceduralKind::TreadPlate
         | ProceduralKind::RoundGradient

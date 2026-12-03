@@ -93,19 +93,23 @@ impl EnvironmentJob {
 
         shared.running = Some(request.0.clone());
         drop(shared);
-        let (shared, prepare, wake) = (Arc::clone(&self.shared), Arc::clone(&self.prepare), Arc::clone(&self.wake));
-        let mut work = Some(move || run(&shared, &prepare, &wake, request));
+
+        // A thread that can't start drops its job, so the request is filtered here instead of staying "running" forever
+        #[cfg(not(target_arch = "wasm32"))]
+        let request = {
+            let (shared, prepare, wake) = (Arc::clone(&self.shared), Arc::clone(&self.prepare), Arc::clone(&self.wake));
+            let queued = request.clone();
+            match std::thread::Builder::new().name("environment filter".into()).spawn(move || run(&shared, &prepare, &wake, queued)) {
+                Ok(_) => return,
+                Err(error) => {
+                    log::warn!("No thread to filter the environment on ({error}); filtering it on the UI thread");
+                    request
+                }
+            }
+        };
 
         // The browser has no threads: filter here (it keeps the cheap filter there)
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(job) = work.take() {
-            if let Err(error) = std::thread::Builder::new().name("environment filter".into()).spawn(job) {
-                log::warn!("No thread to filter the environment on ({error}); filtering it on the UI thread");
-            }
-        }
-        if let Some(job) = work {
-            job();
-        }
+        run(&self.shared, &self.prepare, &self.wake, request);
     }
 }
 

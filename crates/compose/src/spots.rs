@@ -35,7 +35,7 @@ fn layer(point: Vec2, frequency: u32, squash: u32, period: Option<u32>, seed: u3
 }
 
 /// `octaves` noise layers from `frequency` on, each twice as fine and `roughness` as strong as the last, around mid grey
-fn layers(point: Vec2, period: Option<u32>, seed: u32, octaves: u32, frequency: u32, roughness: f32, squash: u32) -> f32 {
+pub(crate) fn layers(point: Vec2, period: Option<u32>, seed: u32, octaves: u32, frequency: u32, roughness: f32, squash: u32) -> f32 {
     let (mut sum, mut amplitude, mut total) = (0.0, 1.0, 0.0);
     for octave in 0..octaves {
         let octave_seed = seed.wrapping_add(octave.wrapping_mul(LAYER_SEED_STRIDE));

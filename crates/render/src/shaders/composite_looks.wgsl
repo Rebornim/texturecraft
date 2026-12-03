@@ -450,6 +450,22 @@ const SHORTEST_BAR: f32 = 0.05;
 const TREAD_CELLS: f32 = 2.0;
 const PLATE_GRAIN_CELLS: u32 = 4u;
 
+// Camouflage's opcode and words (CAMOUFLAGE_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_CAMOUFLAGE: u32 = 93u;
+const CAMOUFLAGE_COVERAGE: u32 = 1u;
+const CAMOUFLAGE_WOBBLE: u32 = 2u;
+
+// Camouflage's drawing values (the constants of camouflage.rs)
+const CAMO_TONES: array<f32, 4> = array<f32, 4>(0.337, 0.22, 0.369, 0.506);
+const CAMO_CUT_OFFSETS: array<f32, 3> = array<f32, 3>(0.59, 0.83, 0.97);
+const CAMO_LAYERS: u32 = 3u;
+const CAMO_ROUGHNESS: f32 = 0.45;
+const CAMO_WARP_CELLS: u32 = 2u;
+const CAMO_WARP_LAYERS: u32 = 2u;
+const CAMO_CUT_SPREAD: f32 = 0.0937;
+const CAMO_COVERAGE_REACH: f32 = 1.6;
+const CAMO_FIELD_SALT: u32 = 101u;
+
 // f32 π and τ, as std::f32::consts
 const LOOK_PI: f32 = 3.1415927;
 const LOOK_TAU: f32 = 6.2831855;
@@ -1998,6 +2014,41 @@ fn look_knit(layer: Operation, p: vec2<f32>) -> f32 {
     return clamp(value, 0.0, 1.0);
 }
 
+// `p` pushed around by `amount` of two slow noise waves (camouflage::warp)
+fn camouflage_warp(p: vec2<f32>, period: u32, seed: u32, amount: f32, frequency: u32, octaves: u32) -> vec2<f32> {
+    let across = spots_layers(p, period, seed + SPOTS_WARP_ACROSS_SALT, octaves, frequency, 0.5, 1u) - 0.5;
+    let down = spots_layers(p, period, seed + SPOTS_WARP_DOWN_SALT, octaves, frequency, 0.5, 1u) - 0.5;
+    return p + vec2(across, down) * amount;
+}
+
+// `p` moved into the first `period` repeats (camouflage::within_one_period); a point already inside stays as it is
+fn camouflage_within_period(p: vec2<f32>, period: u32) -> vec2<f32> {
+    if period == 0u {
+        return p;
+    }
+    let span = f32(period);
+    let wrapped = p - floor(p / span) * span;
+    return select(wrapped, p, p >= vec2(0.0) & p < vec2(span));
+}
+
+// Woodland camouflage (camouflage::camouflage): three warped blob fields, each cut hard into its tone over the base
+fn look_camouflage(layer: Operation, point: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let coverage = look_float(layer, CAMOUFLAGE_COVERAGE);
+    let p = camouflage_within_period(point, period);
+    let bent = camouflage_warp(p, period, seed, look_float(layer, CAMOUFLAGE_WOBBLE), CAMO_WARP_CELLS, CAMO_WARP_LAYERS);
+    var tone = CAMO_TONES[0];
+    for (var index = 0u; index < 3u; index++) {
+        let field = spots_layers(bent, period, seed + CAMO_FIELD_SALT * (index + 1u), CAMO_LAYERS, 1u, CAMO_ROUGHNESS, 1u);
+        let cut = 0.5 + CAMO_CUT_SPREAD * (CAMO_CUT_OFFSETS[index] + CAMO_COVERAGE_REACH * (0.5 - coverage));
+        if field - cut > 0.0 {
+            tone = CAMO_TONES[index + 1u];
+        }
+    }
+    return tone;
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -2018,6 +2069,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_PLANKS: { return look_planks(layer, p); }
         case LOOK_PRINTS: { return look_prints(layer, p); }
         case LOOK_KNIT: { return look_knit(layer, p); }
+        case LOOK_CAMOUFLAGE: { return look_camouflage(layer, p); }
         default: { return 0.0; }
     }
 }

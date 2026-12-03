@@ -89,6 +89,9 @@ const PRINTS_CHEVRON: u32 = 3;
 /// Knit stitches (`look_knit` in WGSL): fuzz, then slant
 const KNIT_OPCODE: u32 = 92;
 
+/// Woodland camouflage (`look_camouflage` in WGSL), warped tiling noise cut hard into blobs: coverage, then wobble
+const CAMOUFLAGE_OPCODE: u32 = 93;
+
 /// The line, dot and ramp looks in the tile family: Checker (its style, then variation and dark), Stripes (width, softness, slant), Halftone dots (dots, size, tone), Wave scales (rings, line, outline, shade), Gradient (direction, mirror, curve) and Round gradient (around, centre across and down, angle, radius)
 const GEO_CHECKER: u32 = 5;
 const GEO_STRIPES: u32 = 6;
@@ -164,6 +167,7 @@ impl LookLowering {
             PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_DIGITAL_CAMO, blocks, shape, dark.to_bits(), light.to_bits(), layers] })
             }
+            PatternLook::Camouflage { coverage, wobble } => Some(LookLowering { opcode: CAMOUFLAGE_OPCODE, words: vec![coverage.to_bits(), wobble.to_bits()] }),
             PatternLook::Tiles { size, softness, variation } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_TILES, size.to_bits(), softness.to_bits(), variation.to_bits()] })
             }
@@ -437,6 +441,16 @@ mod tests {
         });
 
         // Which block a texel lies in is a hard decision on its position: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks, flips);
+    }
+
+    #[test]
+    fn camouflage_matches_the_cpu() {
+        let looks = [(0.5, 0.3), (1.0, 1.0), (0.0, 0.0)]
+            .map(|(coverage, wobble)| gate_pattern(ProceduralKind::Camouflage, PatternLook::Camouflage { coverage, wobble }));
+
+        // A blob's edge is a hard cut: allow 0.1 % of the texels to flip there
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&looks, flips);
     }

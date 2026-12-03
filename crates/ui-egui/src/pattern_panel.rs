@@ -129,6 +129,13 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
             let layers_edit = whole_row(&mut row, tr("Layers"), layers, PatternLook::CAMO_LAYERS).map(|merge| (json!({"layers": *layers}), merge));
             blocks_edit.or(shape_edit).or(dark_edit).or(light_edit).or(layers_edit)
         }
+        PatternLook::Camouflage { coverage, wobble } => {
+            let coverage_edit = row(LookRow::Slider { label: tr("Coverage"), value: coverage, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"coverage": *coverage}), merge));
+            let wobble_edit =
+                row(LookRow::Slider { label: tr("Wobble"), value: wobble, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"wobble": *wobble}), merge));
+            coverage_edit.or(wobble_edit)
+        }
         PatternLook::Tiles { size, softness, variation } => {
             let size_edit = row(LookRow::Slider { label: tr("Size"), value: size, range: PatternLook::TILE_SIZES, decimals: 2 })
                 .map(|merge| (json!({"size": *size}), merge));

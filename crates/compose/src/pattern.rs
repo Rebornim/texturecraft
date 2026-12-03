@@ -1294,6 +1294,9 @@ mod tests {
                 ("clump_size", PatternLook::Moss { coverage, clump_size: 0.5, grain }),
                 ("grain", PatternLook::Moss { coverage, clump_size, grain: 0.0 }),
             ],
+            PatternLook::Camouflage { coverage, wobble } => {
+                vec![("coverage", PatternLook::Camouflage { coverage: 0.0, wobble }), ("wobble", PatternLook::Camouflage { coverage, wobble: 1.0 })]
+            }
             PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => vec![
                 ("blocks", PatternLook::DigitalCamo { blocks: 3, shape, dark, light, layers }),
                 ("shape", PatternLook::DigitalCamo { blocks, shape: 2, dark, light, layers }),

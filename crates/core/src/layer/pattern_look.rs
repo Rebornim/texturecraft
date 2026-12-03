@@ -142,6 +142,15 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_moss_grain")]
         grain: f32,
     },
+    /// Woodland camouflage: soft-edged blobs in dark, mid and light tones over a base, one large blob field per repeat
+    Camouflage {
+        /// How much of the base the blobs cover, 0 to 1
+        #[serde(default = "PatternLook::default_coverage")]
+        coverage: f32,
+        /// How much the blob edges wander, 0 (smooth) to 1
+        #[serde(default = "PatternLook::default_wobble")]
+        wobble: f32,
+    },
     /// Digital camo: square blocks in three flat tones, gathered into stepped blobs and bars
     DigitalCamo {
         /// Blocks across one repeat, 2 to 32
@@ -470,6 +479,10 @@ impl PatternLook {
     const SKIN_PORES_SCALE: u32 = 4;
     const MOSS_SCALE: u32 = 8;
 
+    /// The scales of Camouflage: whole repeats of its noise
+    const CAMOUFLAGE_SCALES: RangeInclusive<u32> = 1..=16;
+    const CAMOUFLAGE_SCALE: u32 = 8;
+
     /// The ranges of Digital camo's controls, and its scales: whole repeats of its blocks
     pub const CAMO_BLOCKS: RangeInclusive<u32> = 2..=32;
     pub const CAMO_SHAPES: RangeInclusive<u32> = 2..=12;
@@ -667,6 +680,10 @@ impl PatternLook {
         0.7
     }
 
+    fn default_wobble() -> f32 {
+        0.3
+    }
+
     fn default_camo_blocks() -> u32 {
         8
     }
@@ -862,6 +879,7 @@ impl PatternLook {
                 clump_size: PatternLook::default_size(),
                 grain: PatternLook::default_moss_grain(),
             }),
+            ProceduralKind::Camouflage => Some(PatternLook::Camouflage { coverage: PatternLook::default_coverage(), wobble: PatternLook::default_wobble() }),
             ProceduralKind::DigitalCamo => Some(PatternLook::DigitalCamo {
                 blocks: PatternLook::default_camo_blocks(),
                 shape: PatternLook::default_camo_shape(),
@@ -987,6 +1005,7 @@ impl PatternLook {
             PatternLook::SmoothNoise { .. } | PatternLook::RidgedNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALES,
             PatternLook::SkinPores { .. } | PatternLook::Moss { .. } => PatternLook::SPOTS_SCALES,
+            PatternLook::Camouflage { .. } => PatternLook::CAMOUFLAGE_SCALES,
             PatternLook::DigitalCamo { .. } => PatternLook::DIGITAL_CAMO_SCALES,
             PatternLook::Tiles { .. }
             | PatternLook::Bricks { .. }
@@ -1026,6 +1045,7 @@ impl PatternLook {
             PatternLook::Fur { .. } => PatternLook::FUR_SCALE,
             PatternLook::SkinPores { .. } => PatternLook::SKIN_PORES_SCALE,
             PatternLook::Moss { .. } => PatternLook::MOSS_SCALE,
+            PatternLook::Camouflage { .. } => PatternLook::CAMOUFLAGE_SCALE,
             PatternLook::DigitalCamo { .. } => PatternLook::DIGITAL_CAMO_SCALE,
             PatternLook::Tiles { .. } => PatternLook::TILES_SCALE,
             PatternLook::Bricks { .. } => PatternLook::BRICKS_SCALE,
@@ -1096,6 +1116,7 @@ impl PatternLook {
             PatternLook::Moss { coverage, clump_size, grain } => {
                 PatternLook::Moss { coverage: unit(coverage), clump_size: within(clump_size, PatternLook::CLUMP_SIZES), grain: unit(grain) }
             }
+            PatternLook::Camouflage { coverage, wobble } => PatternLook::Camouflage { coverage: unit(coverage), wobble: unit(wobble) },
             PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => PatternLook::DigitalCamo {
                 blocks: blocks.clamp(*PatternLook::CAMO_BLOCKS.start(), *PatternLook::CAMO_BLOCKS.end()),
                 shape: shape.clamp(*PatternLook::CAMO_SHAPES.start(), *PatternLook::CAMO_SHAPES.end()),

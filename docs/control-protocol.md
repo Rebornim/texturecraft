@@ -817,7 +817,7 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
 Perlin noise, Ridged noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
-Voronoi, Pores, Moss, Digital camo, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Strip flooring, Herringbone planks, Goose-eye twill, Diamond brocade, Houndstooth, Chevron, Knit stitches, Checker, Stripes, Halftone dots, Wave scales, Gradient, Round gradient, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
+Voronoi, Pores, Moss, Camouflage, Digital camo, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Strip flooring, Herringbone planks, Goose-eye twill, Diamond brocade, Houndstooth, Chevron, Knit stitches, Checker, Stripes, Halftone dots, Wave scales, Gradient, Round gradient, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
 is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
 its kind's controls:
 
@@ -837,6 +837,7 @@ its kind's controls:
 | Voronoi (domed cells) | 1..256 (8), one cell per repeat | `detail` 1..5 (1) layers of cells, each twice as fine; `roundness` 0..1 (0.37): pointed cones to round domes; `variation` 0..1 (0.35): how much the cells' brightness differs |
 | Pores (skin pores) | 1..16 (4) | `pores` 0..1 (0.6): the share of places holding a pore; `pore_size` 0.4..2 (1); `creases` 0..1 (0.7): how deep the fine creases cut |
 | Moss | 1..16 (8) | `coverage` 0..1 (0.5): how much the clump masses cover; `clump_size` 0.5..1 (1); `grain` 0..1 (0.7): fine flecks and grain |
+| Camouflage | 1..16 (8) | `coverage` 0..1 (0.5): how much of the base the dark, mid and light blobs cover; `wobble` 0..1 (0.3): how much the blob edges wander. Saved without a look, it keeps its earlier drawing |
 | Digital camo | 1..16 (4) | `blocks` 2..32 (8) square blocks across one repeat; `shape` 2..12 (4): how many blocks across the shapes are; `dark` 0.1..0.6 (0.34) and `light` 0.1..0.6 (0.3): the shares of shapes in the dark and light tones; `layers` 1..4 (4): layers of shapes painted over each other |
 | Tiles | 1..64 (10), one tile per repeat | `size` 0..1.2 (0.765): how much of its cell a tile covers; `softness` 0..0.5 (0.235): sharp to soft edges; `variation` 0..1 (0): how much the tiles' brightness differs |
 | Bricks | 1..64 (4), one brick per repeat across, two rows down | `mortar` 0..0.2 (0.031) joint width; `offset` 0..0.5 (0.5): stacked to half a brick; `bevel` 0..0.25 (0) rounded edges; `variation` 0..1 (0) |

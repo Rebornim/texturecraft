@@ -11,6 +11,7 @@ pub mod axis_frame;
 mod baked_maps;
 pub mod below;
 mod brushed;
+mod camouflage;
 mod cell_edge;
 mod cells_look;
 mod channel_store;

@@ -1480,7 +1480,8 @@ fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, 
         if bars > 1u {
             reach = min(reach, BAR_REACH - abs(off) - BAR_MARGIN);
         }
-        if abs(reach) < 1.1920929e-7 {
+        // An outer bar with no room left in its cell is left out, not drawn inside out
+        if reach <= 0.0 {
             continue;
         }
 

@@ -262,7 +262,8 @@ pub(crate) fn tread_plate(point: Vec2, bars: u32, bar: [f32; 2], base: f32, grai
         if bars > 1 {
             reach = reach.min(BAR_REACH - off.abs() - BAR_MARGIN);
         }
-        if reach.abs() < f32::EPSILON {
+        // An outer bar with no room left in its cell is left out, not drawn inside out
+        if reach <= 0.0 {
             continue;
         }
 
@@ -350,6 +351,16 @@ mod tests {
         let low = plate.iter().filter(|v| (**v - 0.12).abs() < 1e-6).count();
         assert!(low > plate.len() / 2, "most of the plate sits at its base");
         assert!(plate.iter().any(|v| *v > 0.9), "the bars rise to the top");
+    }
+
+    #[test]
+    fn tread_plate_outer_bars_with_no_room_leave_the_corners_bare() {
+        let (base, bars, bar) = (0.12, 5, [0.46, 0.15]);
+
+        // Across a cell's diagonal near its corner, where an outer bar would sit if it had room
+        let corner = Vec2::new(0.0333 / TREAD_CELLS, 0.9667 / TREAD_CELLS);
+        let plate = tread_plate(corner, bars, bar, base, 0.0, 5, None);
+        assert!((plate - base).abs() < 1e-6, "the corner stays at the plate's base, not {plate}");
     }
 
     #[test]

@@ -3,7 +3,7 @@
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-use crate::pattern_look::{lattice_cell, lattice_feature};
+use crate::pattern_look::{lattice_cell, wrapped_feature, wrapped_run};
 
 /// Dents across one repeat: at Hammered's default scale of two repeats, 110 small hammer blows across the pattern
 pub(crate) const DENTS: u32 = 55;
@@ -37,12 +37,13 @@ pub(crate) fn value(point: Vec2, depth: f32, roundness: f32, variation: f32, see
     let lattice_period = period.map(|repeats| repeats.saturating_mul(DENTS));
     let point = point * DENTS as f32;
     let ((ix, fx), (iy, fy)) = (lattice_cell(point.x), lattice_cell(point.y));
+    let (columns, rows) = (wrapped_run::<3>(ix.wrapping_sub(1), lattice_period), wrapped_run::<3>(iy.wrapping_sub(1), lattice_period));
 
     // The deepest dent of the nine around: a max of continuous dents is continuous, so ridges have no step
     let mut deepest: f32 = 0.0;
     for dy in -1..=1 {
         for dx in -1..=1 {
-            let [jitter_x, jitter_y, depth_random] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, [lattice_period, lattice_period], 0);
+            let [jitter_x, jitter_y, depth_random] = wrapped_feature([columns[(dx + 1) as usize], rows[(dy + 1) as usize]], seed, 0);
             let offset_x = dx as f32 + 0.5 + (jitter_x - 0.5) * JITTER - fx;
             let offset_y = dy as f32 + 0.5 + (jitter_y - 0.5) * JITTER - fy;
 

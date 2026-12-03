@@ -108,12 +108,17 @@ pub(crate) fn lattice_cell(x: f32) -> (i32, f32) {
 
 /// Three 0..1 random values of feature `index` of lattice cell `cell`, the cell brought into `periods` (across, down) first so the lattice repeats
 pub(crate) fn lattice_feature(cell: [i32; 2], seed: u32, periods: [Option<u32>; 2], index: u32) -> [f32; 3] {
+    wrapped_feature([wrap(cell[0], periods[0]), wrap(cell[1], periods[1])], seed, index)
+}
+
+/// [`lattice_feature`] of a cell already brought into its periods, for loops that wrap a whole run of cells at once with [`wrapped_run`]
+pub(crate) fn wrapped_feature(wrapped: [i32; 2], seed: u32, index: u32) -> [f32; 3] {
     const SEED_SALT: u32 = 0xC2B2_AE35;
     const SEED_STRIDE: u32 = 7;
     const INDEX_STRIDE: u32 = 0x9E37;
     let hash = noise::pcg3d(
-        wrap(cell[0], periods[0]) as u32 ^ seed.wrapping_mul(SEED_SALT),
-        wrap(cell[1], periods[1]) as u32,
+        wrapped[0] as u32 ^ seed.wrapping_mul(SEED_SALT),
+        wrapped[1] as u32,
         seed.wrapping_mul(SEED_STRIDE).wrapping_add(index.wrapping_mul(INDEX_STRIDE)),
     );
     hash.map(|component| component as f32 / u32::MAX as f32)

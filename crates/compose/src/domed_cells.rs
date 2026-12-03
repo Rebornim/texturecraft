@@ -3,7 +3,7 @@
 use texturecraft_core::PatternLook;
 use texturecraft_geom::glam::Vec2;
 
-use crate::pattern_look::{lattice_cell, lattice_feature};
+use crate::pattern_look::{lattice_cell, wrapped_feature, wrapped_run};
 
 /// A dome's radius, in cells: about a cell, so neighbouring domes meet halfway down and only the corners where three meet reach the floor
 const RADIUS: f32 = 0.95;
@@ -40,7 +40,7 @@ pub(crate) fn value(point: Vec2, detail: u32, roundness: f32, variation: f32, se
 /// One layer: every nearby cell's dome, the highest one drawn, so neighbouring domes meet in a crease without a step in height or tone
 fn dome(point: Vec2, roundness: f32, variation: f32, seed: u32, period: Option<u32>) -> f32 {
     let ((ix, fx), (iy, fy)) = (lattice_cell(point.x), lattice_cell(point.y));
-    let periods = [period, period];
+    let (columns, rows) = (wrapped_run::<3>(ix.wrapping_sub(1), period), wrapped_run::<3>(iy.wrapping_sub(1), period));
 
     // A cone with a rounded tip, sqrt(d² + tip²) - tip: straight sides, so no rim lights as a bevel
     let tip = SHARPEST_TIP + (ROUNDEST_TIP - SHARPEST_TIP) * roundness * roundness;
@@ -48,7 +48,7 @@ fn dome(point: Vec2, roundness: f32, variation: f32, seed: u32, period: Option<u
     let mut height: f32 = 0.0;
     for dy in -1..=1 {
         for dx in -1..=1 {
-            let [jitter_x, jitter_y, height_random] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, periods, 0);
+            let [jitter_x, jitter_y, height_random] = wrapped_feature([columns[(dx + 1) as usize], rows[(dy + 1) as usize]], seed, 0);
             let offset_x = dx as f32 + 0.5 + (jitter_x - 0.5) * JITTER - fx;
             let offset_y = dy as f32 + 0.5 + (jitter_y - 0.5) * JITTER - fy;
             let fall = (offset_x * offset_x + offset_y * offset_y + tip * tip).sqrt() - tip;
@@ -83,7 +83,7 @@ mod tests {
         let mut ratios: Vec<f32> = (0..64)
             .flat_map(|index| {
                 let cell = [index % 8, index / 8];
-                let [a, b, _] = lattice_feature(cell, seed, [period, period], 0);
+                let [a, b, _] = wrapped_feature(cell, seed, 0);
                 let point = Vec2::new(cell[0] as f32 + 0.5 + (a - 0.5) * JITTER, cell[1] as f32 + 0.5 + (b - 0.5) * JITTER);
                 [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y].map(|direction| fall(point, direction, 0.3, 0.4) / fall(point, direction, 0.15, 0.25).max(1e-6))
             })

@@ -8,12 +8,18 @@
 use std::f32::consts::{PI, TAU};
 
 use rayon::prelude::*;
-use texturecraft_compose::ImageRes;
-use texturecraft_compose::environment_key_light::EnvironmentKeyLight;
 use texturecraft_compose::environment_sky;
-use texturecraft_core::starter_environment::StarterEnvironment;
-use texturecraft_core::starter_key_light::StarterKeyLight;
 use texturecraft_geom::glam::{Vec2, Vec3};
+
+mod env_light;
+mod lod_curve;
+mod prefiltered;
+mod prepared_environment;
+
+pub use env_light::EnvLight;
+pub use lod_curve::LodCurve;
+pub use prefiltered::Prefiltered;
+pub use prepared_environment::PreparedEnvironment;
 
 /// An equirect HDR image (linear RGB).
 #[derive(Clone, Debug)]
@@ -115,13 +121,6 @@ fn hammersley(i: u32, n: u32) -> Vec2 {
     Vec2::new(i as f32 / n as f32, i.reverse_bits() as f32 * 2.328_306_4e-10)
 }
 
-/// How roughness picks a level: `Linear` (`rough * (levels-1)`, drawn environments) or `Perceptual` (`sqrt(rough) * (levels-1)`, images)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LodCurve {
-    Linear,
-    Perceptual,
-}
-
 /// The level (fractional, for a trilinear lookup) that holds roughness `rough`
 pub fn roughness_to_lod(rough: f32, curve: LodCurve, levels: u32) -> f32 {
     let last = levels.saturating_sub(1) as f32;
@@ -158,150 +157,12 @@ pub fn image_levels(height: u32) -> u32 {
     height.max(1).ilog2().clamp(LEGACY_LEVELS, 8)
 }
 
-/// A prefiltered environment: the mip chain the shaders sample, the curve that indexes it, its diffuse light and its key light
-#[derive(Clone, Debug)]
-pub struct Prefiltered {
-    pub levels: Vec<EnvImage>,
-    pub curve: LodCurve,
-    /// Diffuse irradiance ([`sh9`]) of what the levels hold, without an extracted key light
-    pub sh: [[f32; 3]; 9],
-    pub light: EnvLight,
-}
-
-/// Where an environment's key light (the one that casts shadows) comes from
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EnvLight {
-    /// The display's fixed light, as before environment images
-    Fixed,
-    /// Pulled out of the image: always on, since the image no longer holds its energy
-    Extracted(EnvironmentKeyLight),
-    /// The display's light turned toward `dir` (environment space), its strength times `scale`
-    Toward { dir: [f32; 3], scale: f32 },
-}
-
 /// The key light colour and spread when the light is not an extracted one (white, spread 0: the shaders leave it as it is)
 pub const PLAIN_KEY_LIGHT: [f32; 4] = [1.0, 1.0, 1.0, 0.0];
-
-/// An image lights from its brightest side only when the side stands out by this much (first SH band over the constant one)
-const MIN_SIDEDNESS: f32 = 0.1;
-
-fn luminance(c: [f32; 3]) -> f32 {
-    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-}
-
-impl EnvLight {
-    /// `Globals.light` (before the environment's turn) and `Globals.key_light` from the display's `light` (environment space, w 0 = off)
-    pub fn key_light(&self, light: [f32; 4]) -> ([f32; 4], [f32; 4]) {
-        match *self {
-            EnvLight::Extracted(k) => {
-                let strength = luminance(k.irradiance).max(1e-6);
-                let [r, g, b] = k.irradiance.map(|v| v / strength);
-                ([k.dir[0], k.dir[1], k.dir[2], strength], [r, g, b, k.spread])
-            }
-            _ if light[3] <= 0.0 => (light, PLAIN_KEY_LIGHT),
-            EnvLight::Toward { dir: [x, y, z], scale } => ([x, y, z, light[3] * scale], PLAIN_KEY_LIGHT),
-            EnvLight::Fixed => (light, PLAIN_KEY_LIGHT),
-        }
-    }
-
-    /// Toward the brightest side of the diffuse light `sh`, or the fixed light when no side stands out
-    fn brightest_side(sh: &[[f32; 3]; 9]) -> EnvLight {
-        let band = Vec3::new(luminance(sh[3]), luminance(sh[1]), luminance(sh[2]));
-        if band.length() < MIN_SIDEDNESS * luminance(sh[0]) {
-            return EnvLight::Fixed;
-        }
-
-        EnvLight::Toward { dir: band.normalize().to_array(), scale: 1.0 }
-    }
-}
 
 /// The unit direction `elevation_deg` above the horizon at `azimuth_deg` (the equirect's u times 360)
 pub fn direction_of(elevation_deg: f32, azimuth_deg: f32) -> Vec3 {
     dir_of(azimuth_deg / 360.0, 0.5 - elevation_deg / 180.0)
-}
-
-impl Prefiltered {
-    /// A built-in environment's chain (the filter every project had before environment images)
-    pub fn built_in(env: &EnvImage) -> Prefiltered {
-        Prefiltered { levels: prefilter(env, LEGACY_LEVELS), curve: LodCurve::Linear, sh: sh9(env), light: EnvLight::Fixed }
-    }
-
-    /// An image's chain: unclamped, more levels on the perceptual curve; the browser keeps the drawn filter (too slow without threads)
-    pub fn image(env: &EnvImage) -> Prefiltered {
-        if cfg!(target_arch = "wasm32") {
-            return Self::built_in(env);
-        }
-
-        let sh = sh9(env);
-        Prefiltered { levels: prefilter_image(env, image_levels(env.height)), curve: LodCurve::Perceptual, sh, light: EnvLight::brightest_side(&sh) }
-    }
-
-    /// An image's chain and key light found as `key` says; an extracted light leaves the rough levels and SH, level 0 keeps it for mirrors
-    pub fn lit_image(env: &EnvImage, key: StarterKeyLight) -> Prefiltered {
-        if cfg!(target_arch = "wasm32") {
-            return Self::built_in(env);
-        }
-
-        match key {
-            StarterKeyLight::Toward { elevation_deg, azimuth_deg, scale } => {
-                Prefiltered { light: EnvLight::Toward { dir: direction_of(elevation_deg, azimuth_deg).to_array(), scale }, ..Self::image(env) }
-            }
-            StarterKeyLight::FromImage => match EnvironmentKeyLight::extract(env.width, env.height, &env.data) {
-                Some((rest, light)) => {
-                    let rest = EnvImage { data: rest, ..env.clone() };
-                    let levels = prefilter_image_from(env, &rest, image_levels(env.height));
-                    Prefiltered { levels, curve: LodCurve::Perceptual, sh: sh9(&rest), light: EnvLight::Extracted(light) }
-                }
-                None => Self::image(env),
-            },
-        }
-    }
-
-    /// The value for `Globals.env.y` (see [`lod_scale`])
-    pub fn lod_scale(&self) -> f32 {
-        lod_scale(self.curve, self.levels.len() as u32)
-    }
-
-    /// The level for roughness `rough` (see [`roughness_to_lod`])
-    pub fn lod(&self, rough: f32) -> f32 {
-        roughness_to_lod(rough, self.curve, self.levels.len() as u32)
-    }
-}
-
-/// An environment ready to upload: what [`Prefiltered`] holds, with each level packed as the GPU texture's f16 RGBA texels
-#[derive(Clone, Debug)]
-pub struct PreparedEnvironment {
-    /// The environment's name (a starter or built-in one, or `resource:<name>`)
-    pub name: String,
-    /// Whether the levels come from an image rather than a built-in environment drawn in code
-    pub is_image: bool,
-    /// Each level's width, height and texels, finest first
-    pub levels: Vec<(u32, u32, Vec<u8>)>,
-    pub curve: LodCurve,
-    pub sh: [[f32; 3]; 9],
-    pub light: EnvLight,
-}
-
-impl PreparedEnvironment {
-    /// Filters environment `name`: `image` when it holds a usable one (an import or a starter file), else the built-in of that name
-    pub fn new(name: &str, image: Option<&ImageRes>) -> PreparedEnvironment {
-        let imported = image.and_then(|image| EnvImage::from_rgba(image.width, image.height, &image.rgba, image.srgb));
-        let filtered = match &imported {
-            Some(env) => Prefiltered::lit_image(env, StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light)),
-            None => Prefiltered::built_in(&environment(name, environment_sky::VIEWPORT_WIDTH)),
-        };
-        let pack = |level: &EnvImage| -> Vec<u8> {
-            level.data.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(|v| half::f16::from_f32(v).to_le_bytes()).collect()
-        };
-        PreparedEnvironment {
-            name: name.to_owned(),
-            is_image: imported.is_some(),
-            levels: filtered.levels.iter().map(|level| (level.width, level.height, pack(level))).collect(),
-            curve: filtered.curve,
-            sh: filtered.sh,
-            light: filtered.light,
-        }
-    }
 }
 
 /// The source pyramid of filtered importance sampling: `env`, then box halvings down to 8 wide
@@ -419,6 +280,8 @@ pub fn sh9(env: &EnvImage) -> [[f32; 3]; 9] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use texturecraft_compose::ImageRes;
+    use texturecraft_core::starter_key_light::StarterKeyLight;
 
     #[test]
     fn uv_and_direction_round_trip() {

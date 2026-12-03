@@ -6,14 +6,14 @@ use texturecraft_engine::compose::ImageRes;
 
 /// An environment by name and image identity (a re-imported or reloaded image differs); the weak pointer keeps the address from being reused
 #[derive(Clone, Debug)]
-pub(super) struct EnvKey {
+pub(super) struct EnvironmentKey {
     pub(super) name: String,
     image: Option<Weak<ImageRes>>,
 }
 
-impl EnvKey {
-    pub(super) fn new(name: &str, image: Option<&Arc<ImageRes>>) -> EnvKey {
-        EnvKey { name: name.to_owned(), image: image.map(Arc::downgrade) }
+impl EnvironmentKey {
+    pub(super) fn new(name: &str, image: Option<&Arc<ImageRes>>) -> EnvironmentKey {
+        EnvironmentKey { name: name.to_owned(), image: image.map(Arc::downgrade) }
     }
 
     /// Whether its image still exists: a key whose image was dropped (its project closed, a starter one evicted) never matches again
@@ -22,8 +22,8 @@ impl EnvKey {
     }
 }
 
-impl PartialEq for EnvKey {
-    fn eq(&self, other: &EnvKey) -> bool {
+impl PartialEq for EnvironmentKey {
+    fn eq(&self, other: &EnvironmentKey) -> bool {
         self.name == other.name
             && match (&self.image, &other.image) {
                 (Some(a), Some(b)) => Weak::ptr_eq(a, b),

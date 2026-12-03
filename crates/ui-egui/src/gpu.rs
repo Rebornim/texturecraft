@@ -62,6 +62,7 @@ mod device_stroke;
 mod environment_job;
 mod environment_key;
 mod environment_worker;
+mod environment_worker_state;
 mod lit_environment;
 mod mask_preview;
 mod set_compositor;

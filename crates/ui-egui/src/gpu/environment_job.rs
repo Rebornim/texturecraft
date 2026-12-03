@@ -6,21 +6,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 use texturecraft_engine::compose::ImageRes;
 use texturecraft_render::ibl::PreparedEnvironment;
 
-use super::environment_key::EnvKey;
-use super::environment_worker::{Prepare, Request, Wake, WorkerState, run};
+use super::environment_key::EnvironmentKey;
+use super::environment_worker::{Prepare, Request, Wake, run};
+use super::environment_worker_state::EnvironmentWorkerState;
 
 /// Filtered environments kept: the shown one and the last two, about 21 MB each for a 2K image
 const KEPT: usize = 3;
 
 /// The viewport's environment filtering: at most one job running and one waiting, results kept by environment
 pub struct EnvironmentJob {
-    shared: Arc<Mutex<WorkerState>>,
+    shared: Arc<Mutex<EnvironmentWorkerState>>,
     prepare: Prepare,
     wake: Wake,
     /// Filtered environments, least recently used first
-    kept: VecDeque<(EnvKey, Arc<PreparedEnvironment>)>,
+    kept: VecDeque<(EnvironmentKey, Arc<PreparedEnvironment>)>,
     /// The environment the renderer shows
-    shown: Option<EnvKey>,
+    shown: Option<EnvironmentKey>,
 }
 
 impl EnvironmentJob {
@@ -35,7 +36,7 @@ impl EnvironmentJob {
 
     /// Environment `name` showing `image` is wanted: its filtered levels to show now, else None (shown already, or the old one stays while it filters)
     pub fn poll(&mut self, name: &str, image: Option<Arc<ImageRes>>) -> Option<Arc<PreparedEnvironment>> {
-        let key = EnvKey::new(name, image.as_ref());
+        let key = EnvironmentKey::new(name, image.as_ref());
         if self.shown.as_ref() == Some(&key) {
             return None;
         }
@@ -65,11 +66,11 @@ impl EnvironmentJob {
         self.shown = None;
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, WorkerState> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, EnvironmentWorkerState> {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&mut self, key: EnvKey, prepared: Arc<PreparedEnvironment>) {
+    fn keep(&mut self, key: EnvironmentKey, prepared: Arc<PreparedEnvironment>) {
         self.kept.retain(|(kept, _)| *kept != key);
         self.kept.push_back((key, prepared));
         while self.kept.len() > KEPT {

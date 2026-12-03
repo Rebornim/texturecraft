@@ -5,6 +5,10 @@ use texturecraft_texel::noise;
 
 use crate::pattern_look::{lattice_cell, lattice_feature};
 
+mod tile;
+
+use tile::Tile;
+
 /// The narrowest soft edge drawn as a ramp: below it an edge is a sharp step, so the GPU and the CPU never disagree across a sliver of a ramp
 const NARROWEST_RAMP: f32 = 1.5e-2;
 
@@ -110,17 +114,6 @@ fn horizontal_joint(i: i32, j: i32, seed: u32, periods: [Option<u32>; 2]) -> (f3
     let first_column = i.wrapping_sub(i.wrapping_add(j) & 1);
     let [value, _, _] = lattice_feature([first_column, j], seed, periods, HORIZONTAL_JOINT);
     (j as f32 + JOINT_REACH * (value * 2.0 - 1.0), value)
-}
-
-/// One tile: its base cell, its edges (in cells) and whether it is longer than a cell either way
-#[derive(Clone, Copy)]
-struct Tile {
-    cell: [i32; 2],
-    left: f32,
-    right: f32,
-    top: f32,
-    bottom: f32,
-    long: bool,
 }
 
 /// The base tile holding `(x, y)` (in cells): every grid corner is a T, the joint running through it taking turns between across and down, and every joint two cells long, moved off its line at random

@@ -4,19 +4,15 @@ use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
 mod axis;
+mod rectangle_layer;
 
 use axis::Axis;
+use rectangle_layer::RectangleLayer;
 
 /// The tones: dark, the mid ground and light (dark written as a fraction: its decimal reads as 1/pi to clippy)
 const DARK: f32 = 318.0 / 1000.0;
 const GROUND: f32 = 0.44;
 const LIGHT: f32 = 0.659;
-
-/// One layer of rectangles: its shape cells' size against Shape size, and how many of its cells drop a rectangle, out of 256
-struct RectangleLayer {
-    size: f32,
-    drawn: u32,
-}
 
 /// The layers, painted in order: two of big bars a shape cell or two wide, then two of smaller bars and notches half as large
 const LAYERS: [RectangleLayer; 4] = [

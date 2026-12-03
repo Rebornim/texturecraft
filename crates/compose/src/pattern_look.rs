@@ -9,7 +9,7 @@ use crate::cells_look::CellsLook;
 use crate::cloud_octaves::CloudOctaves;
 use crate::weave::Weave;
 use crate::{
-    camouflage, clouds, crumpled_foil, digital_camo, domed_cells, fine_noise, fur, geo, geo_lines, hammered, knit, planks, prints, smooth_noise, spots,
+    camouflage, clouds, crumpled_foil, digital_camo, domed_cells, fine_noise, fur, hammered, knit, line_looks, moss, planks, prints, smooth_noise, tile_looks,
 };
 
 /// The farthest point (in repeats) a look is drawn at: past it a float holds no fraction of a repeat, and the densest lattice still stays inside `i32`
@@ -43,16 +43,16 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::RidgedNoise { detail, sharpness } => smooth_noise::ridged_value(point, detail, sharpness, seed, period),
         PatternLook::DomedCells { detail, roundness, variation } => domed_cells::value(point, detail, roundness, variation, seed, period),
         PatternLook::Fur { flow, waviness } => fur::value(point, flow, waviness, seed, period),
-        PatternLook::Moss { coverage, clump_size, grain } => spots::moss(point, coverage, clump_size, grain, seed, period),
+        PatternLook::Moss { coverage, clump_size, grain } => moss::moss(point, coverage, clump_size, grain, seed, period),
         PatternLook::Camouflage { coverage, wobble } => camouflage::camouflage(point, coverage, wobble, seed, period),
         PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {
             digital_camo::digital_camo(point, blocks, shape, [dark, light], layers, seed, period)
         }
-        PatternLook::Tiles { size, softness, variation } => geo::tiles(point, size, softness, variation, seed, period),
-        PatternLook::Bricks { mortar, offset, bevel, variation } => geo::bricks(point, mortar, offset, bevel, variation, seed, period),
-        PatternLook::RandomTiles { splits, gap, bevel, variation } => geo::random_tiles(point, splits, gap, bevel, variation, seed, period),
-        PatternLook::Hexagons { outline, gap, fill, variation } => geo::hexagons(point, outline, gap, fill, variation, seed, period),
-        PatternLook::TreadPlate { bars, length, width, base, grain } => geo::tread_plate(point, bars, [length, width], base, grain, seed, period),
+        PatternLook::Tiles { size, softness, variation } => tile_looks::tiles(point, size, softness, variation, seed, period),
+        PatternLook::Bricks { mortar, offset, bevel, variation } => tile_looks::bricks(point, mortar, offset, bevel, variation, seed, period),
+        PatternLook::RandomTiles { splits, gap, bevel, variation } => tile_looks::random_tiles(point, splits, gap, bevel, variation, seed, period),
+        PatternLook::Hexagons { outline, gap, fill, variation } => tile_looks::hexagons(point, outline, gap, fill, variation, seed, period),
+        PatternLook::TreadPlate { bars, length, width, base, grain } => tile_looks::tread_plate(point, bars, [length, width], base, grain, seed, period),
         PatternLook::StripFlooring { rows, boards, gap, variation } => planks::strip_flooring(point, rows, boards, gap, variation, seed, period),
         PatternLook::Herringbone { zigzags, length, gap, variation } => planks::herringbone(point, zigzags, length, gap, variation, seed, period),
         PatternLook::GooseEye { bands, width, threads } => prints::goose_eye(point, bands, width, threads),
@@ -60,13 +60,13 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::Houndstooth { teeth, threads } => prints::houndstooth(point, teeth, threads),
         PatternLook::Chevron { columns, dash, threads } => prints::chevron(point, columns, dash, threads),
         PatternLook::Knit { fuzz, slant, wander } => knit::knit(point, fuzz, slant, wander, seed, period),
-        PatternLook::Checker { variation, dark } => geo_lines::checker(point, variation, dark, seed, period),
-        PatternLook::Stripes { width, softness, slant } => geo_lines::stripes(point, width, softness, slant),
-        PatternLook::HalftoneDots { dots, size, tone } => geo_lines::halftone_dots(point, dots, size, tone, seed, period),
-        PatternLook::WaveScales { rings, line, outline, shade } => geo_lines::wave_scales(point, rings, line, outline, shade),
-        PatternLook::Gradient { direction, mirror, curve } => geo_lines::gradient(point, direction, mirror, curve),
+        PatternLook::Checker { variation, dark } => line_looks::checker(point, variation, dark, seed, period),
+        PatternLook::Stripes { width, softness, slant } => line_looks::stripes(point, width, softness, slant),
+        PatternLook::HalftoneDots { dots, size, tone } => line_looks::halftone_dots(point, dots, size, tone, seed, period),
+        PatternLook::WaveScales { rings, line, outline, shade } => line_looks::wave_scales(point, rings, line, outline, shade),
+        PatternLook::Gradient { direction, mirror, curve } => line_looks::gradient(point, direction, mirror, curve),
         PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => {
-            geo_lines::round_gradient(point, around, Vec2::new(centre_x, centre_y), angle, radius)
+            line_looks::round_gradient(point, around, Vec2::new(centre_x, centre_y), angle, radius)
         }
     }
 }

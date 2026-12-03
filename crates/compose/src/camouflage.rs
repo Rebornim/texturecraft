@@ -2,7 +2,7 @@
 
 use texturecraft_geom::glam::Vec2;
 
-use crate::spots::layers;
+use crate::moss::layers;
 
 /// The seed offsets of a warp's two waves, so they don't repeat the noise they bend
 const WARP_ACROSS_SALT: u32 = 1001;

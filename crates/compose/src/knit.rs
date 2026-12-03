@@ -5,8 +5,8 @@ use std::f32::consts::PI;
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-use crate::geo::times;
 use crate::pattern_look::{lattice_cell, lattice_feature};
+use crate::tile_looks::times;
 
 /// Stitch rows per column width: a stitch is half as tall as it is wide
 const ROWS_PER_COLUMN: f32 = 2.0;

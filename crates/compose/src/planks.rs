@@ -3,8 +3,8 @@
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-use crate::geo::times;
 use crate::pattern_look::{lattice_cell, lattice_feature, wrap};
+use crate::tile_looks::times;
 
 /// The wood grain: how far its slow wave bends the growth rings, how strong the fibres and the weathered patches are, and the tone under them
 const RING_BEND: f32 = 0.132;

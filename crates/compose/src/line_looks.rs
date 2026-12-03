@@ -6,8 +6,8 @@ use texturecraft_core::{FULL_TURN_DEGREES, HalftoneTone, RampDirection};
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
-use crate::geo::{soft_step, times};
 use crate::pattern_look::{lattice_cell, lattice_feature};
+use crate::tile_looks::{soft_step, times};
 
 /// Halftone dots: the lightest dot's radius (of the dot spacing), so even the lightest tone leaves a speck
 const SMALLEST_DOT: f32 = 0.008;

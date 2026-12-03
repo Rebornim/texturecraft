@@ -206,18 +206,18 @@ const FUR_NARROWEST: f32 = 0.05;
 const FUR_WARP_SALT: u32 = 0x5Fu;
 const FUR_SLANT_SALT: u32 = 0x3Au;
 
-// The spots' opcode and family words (SPOTS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
-const LOOK_SPOTS: u32 = 88u;
-const SPOTS_FIRST: u32 = 1u;
-const SPOTS_SECOND: u32 = 2u;
-const SPOTS_THIRD: u32 = 3u;
+// Moss's opcode and family words (MOSS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_MOSS: u32 = 88u;
+const MOSS_FIRST: u32 = 1u;
+const MOSS_SECOND: u32 = 2u;
+const MOSS_THIRD: u32 = 3u;
 
-// The spots' drawing values (the constants of spots.rs)
-const SPOTS_WARP_ACROSS_SALT: u32 = 1001u;
-const SPOTS_WARP_DOWN_SALT: u32 = 2002u;
-const SPOTS_GRAIN_SALT: u32 = 9001u;
-const SPOTS_GRAIN_ROUGHNESS: f32 = 0.6;
-const SPOTS_GRAIN_SHIFT: f32 = 0.25;
+// Moss's drawing values (the constants of moss.rs; the warp salts are camouflage.rs's)
+const CAMO_WARP_ACROSS_SALT: u32 = 1001u;
+const CAMO_WARP_DOWN_SALT: u32 = 2002u;
+const FINE_GRAIN_SALT: u32 = 9001u;
+const FINE_GRAIN_ROUGHNESS: f32 = 0.6;
+const FINE_GRAIN_SHIFT: f32 = 0.25;
 const BLOB_JITTER: f32 = 0.8;
 const BLOB_PRESENCE_SPREAD: f32 = 7.0;
 const BLOB_SIZE_SPREAD: f32 = 13.0;
@@ -428,7 +428,7 @@ const BOARD_SALT: u32 = 0x3Cu;
 const PLANK_SALT: u32 = 0x2Bu;
 const VERTICAL_PLANKS: i32 = 4096;
 
-// The line, dot and ramp looks' drawing values (the constants of geo_lines.rs) and their choices' words (HalftoneTone, RampDirection)
+// The line, dot and ramp looks' drawing values (the constants of line_looks.rs) and their choices' words (HalftoneTone, RampDirection)
 const SMALLEST_DOT: f32 = 0.008;
 const CLOUDY_CYCLES: u32 = 3u;
 const CLOUDY_LAYERS: u32 = 3u;
@@ -446,7 +446,7 @@ const RAMP_UP: u32 = 0u;
 const RAMP_LEFT: u32 = 3u;
 const RAMP_DOWN: u32 = 2u;
 
-// The tile looks' drawing values (the constants of geo.rs)
+// The tile looks' drawing values (the constants of tile_looks.rs)
 const GEO_NARROWEST_RAMP: f32 = 1.5e-2;
 const GEO_SQRT_3: f32 = 1.7320508;
 const GEO_HEXAGON_ROW: f32 = 0.8660254;
@@ -1138,8 +1138,8 @@ fn look_strands(layer: Operation, point: vec2<f32>) -> f32 {
     return clamp(tone, 0.0, 1.0);
 }
 
-// `octaves` noise layers from `frequency` cells per repeat on (`squash` times as many down), each twice as fine and `roughness` as strong as the last, around mid grey (spots::layers)
-fn spots_layers(p: vec2<f32>, period: u32, seed: u32, octaves: u32, frequency: u32, roughness: f32, squash: u32) -> f32 {
+// `octaves` noise layers from `frequency` cells per repeat on (`squash` times as many down), each twice as fine and `roughness` as strong as the last, around mid grey (moss::layers)
+fn moss_layers(p: vec2<f32>, period: u32, seed: u32, octaves: u32, frequency: u32, roughness: f32, squash: u32) -> f32 {
     var sum = 0.0;
     var amplitude = 1.0;
     var total = 0.0;
@@ -1155,14 +1155,14 @@ fn spots_layers(p: vec2<f32>, period: u32, seed: u32, octaves: u32, frequency: u
     return sum / total + 0.5;
 }
 
-// Fine grain (spots::grain)
-fn spots_grain(p: vec2<f32>, period: u32, seed: u32, frequency: u32, octaves: u32) -> f32 {
-    let shifted = p + vec2(SPOTS_GRAIN_SHIFT / f32(frequency));
-    return spots_layers(shifted, period, seed + SPOTS_GRAIN_SALT, octaves, frequency, SPOTS_GRAIN_ROUGHNESS, 1u);
+// Fine grain (moss::grain)
+fn moss_grain(p: vec2<f32>, period: u32, seed: u32, frequency: u32, octaves: u32) -> f32 {
+    let shifted = p + vec2(FINE_GRAIN_SHIFT / f32(frequency));
+    return moss_layers(shifted, period, seed + FINE_GRAIN_SALT, octaves, frequency, FINE_GRAIN_ROUGHNESS, 1u);
 }
 
-// The brightest of the nine nearby cells' blobs (spots::blobs): a clump's dome lit from above
-fn spots_blobs(p: vec2<f32>, frequency: u32, period: u32, seed: u32, density: f32, sizes: vec3<f32>, ragged: f32) -> f32 {
+// The brightest of the nine nearby cells' blobs (moss::blobs): a clump's dome lit from above
+fn moss_blobs(p: vec2<f32>, frequency: u32, period: u32, seed: u32, density: f32, sizes: vec3<f32>, ragged: f32) -> f32 {
     let at = p * f32(frequency);
     let base = floor(at);
     let cell = vec2<i32>(base);
@@ -1191,38 +1191,38 @@ fn spots_blobs(p: vec2<f32>, frequency: u32, period: u32, seed: u32, density: f3
     return brightest;
 }
 
-// Moss (spots::moss): domed clumps at three sizes with torn edges, gathered into masses, with grain, flecks and holes
+// Moss (moss::moss): domed clumps at three sizes with torn edges, gathered into masses, with grain, flecks and holes
 fn moss(p: vec2<f32>, coverage: f32, clump_size: f32, grain: f32, seed: u32, period: u32) -> f32 {
-    let field = spots_layers(p, period, seed + MASS_SALT, MASS_LAYERS, MASS_CELLS, MASS_ROUGHNESS, MASS_SQUASH);
+    let field = moss_layers(p, period, seed + MASS_SALT, MASS_LAYERS, MASS_CELLS, MASS_ROUGHNESS, MASS_SQUASH);
     let mass = clamp((field - 0.5) * MASS_HARDNESS + (coverage - 0.5) * MASS_COVERAGE_REACH + 0.5, 0.0, 1.0);
-    let tear = (spots_layers(p, period, seed + TEAR_SALT, TEAR_LAYERS, TEAR_CELLS, TEAR_ROUGHNESS, 1u) - 0.5) * TEAR;
+    let tear = (moss_layers(p, period, seed + TEAR_SALT, TEAR_LAYERS, TEAR_CELLS, TEAR_ROUGHNESS, 1u) - 0.5) * TEAR;
 
     var clumps = 0.0;
     for (var index = 0u; index < 3u; index++) {
         let sizes = vec3(CLUMP_SMALLEST[index] * clump_size, CLUMP_LARGEST[index] * clump_size, CLUMP_SKEW);
-        let lit = spots_blobs(p, CLUMP_CELLS[index], period, seed + CLUMP_SALT * index, CLUMP_DENSITIES[index], sizes, tear);
+        let lit = moss_blobs(p, CLUMP_CELLS[index], period, seed + CLUMP_SALT * index, CLUMP_DENSITIES[index], sizes, tear);
         clumps = max(clumps, lit * (1.0 - CLUMP_LAYER_DIMMING * f32(index)));
     }
 
-    let fine = spots_grain(p, period, seed + MOSS_GRAIN_SALT, MOSS_GRAIN_CELLS, MOSS_GRAIN_LAYERS);
-    let speck = clamp((spots_grain(p, period, seed + SPECK_SALT, SPECK_CELLS, SPECK_LAYERS) - SPECK_FROM) * SPECK_HARDNESS, 0.0, 1.0) * grain;
-    let holes = clamp((HOLE_BELOW - spots_grain(p, period, seed + HOLE_SALT, HOLE_CELLS, HOLE_LAYERS)) * HOLE_HARDNESS, 0.0, 1.0);
+    let fine = moss_grain(p, period, seed + MOSS_GRAIN_SALT, MOSS_GRAIN_CELLS, MOSS_GRAIN_LAYERS);
+    let speck = clamp((moss_grain(p, period, seed + SPECK_SALT, SPECK_CELLS, SPECK_LAYERS) - SPECK_FROM) * SPECK_HARDNESS, 0.0, 1.0) * grain;
+    let holes = clamp((HOLE_BELOW - moss_grain(p, period, seed + HOLE_SALT, HOLE_CELLS, HOLE_LAYERS)) * HOLE_HARDNESS, 0.0, 1.0);
     let grained = 1.0 + (fine - 0.5) * MOSS_GRAIN * grain;
     let lit = (CLUMP_FLOOR + CLUMP_LIGHT * clumps * clumps) * mass * grained * (1.0 - HOLE_DEPTH * holes);
     return clamp(MOSS_GROUND + MOSS_GROUND_GRAIN * fine * fine + lit + speck * SPECK_TONE * (SPECK_BARE + mass), 0.0, 1.0);
 }
 
 // Moss
-fn look_spots(layer: Operation, p: vec2<f32>) -> f32 {
-    return moss(p, look_float(layer, SPOTS_FIRST), look_float(layer, SPOTS_SECOND), look_float(layer, SPOTS_THIRD), layer.ids.z, look_period(layer));
+fn look_moss(layer: Operation, p: vec2<f32>) -> f32 {
+    return moss(p, look_float(layer, MOSS_FIRST), look_float(layer, MOSS_SECOND), look_float(layer, MOSS_THIRD), layer.ids.z, look_period(layer));
 }
 
-// 1 where `edge` is above 0, else 0 (geo::step)
+// 1 where `edge` is above 0, else 0 (tile_looks::step)
 fn geo_step(edge: f32) -> f32 {
     return select(0.0, 1.0, edge > 0.0);
 }
 
-// 0 below `at`, 1 above it, or an S-curve `width` wide centred on it when that's a ramp wide enough (geo::soft_step)
+// 0 below `at`, 1 above it, or an S-curve `width` wide centred on it when that's a ramp wide enough (tile_looks::soft_step)
 fn geo_soft_step(at: f32, width: f32) -> f32 {
     if width >= GEO_NARROWEST_RAMP {
         let t = clamp((at + width * 0.5) / width, 0.0, 1.0);
@@ -1232,7 +1232,7 @@ fn geo_soft_step(at: f32, width: f32) -> f32 {
     return geo_step(at);
 }
 
-// 0 at `edge` and below, rising to 1 across `width` when it's a ramp wide enough, else a sharp step (geo::ramp_up)
+// 0 at `edge` and below, rising to 1 across `width` when it's a ramp wide enough, else a sharp step (tile_looks::ramp_up)
 fn geo_ramp_up(edge: f32, width: f32) -> f32 {
     if width >= GEO_NARROWEST_RAMP {
         return clamp(edge / width, 0.0, 1.0);
@@ -1327,7 +1327,7 @@ fn geo_digital_camo(p: vec2<f32>, blocks: u32, shape: u32, shares: vec2<f32>, la
     return tone;
 }
 
-// Tiles (geo::tiles)
+// Tiles (tile_looks::tiles)
 fn geo_tiles(p: vec2<f32>, size: f32, softness: f32, variation: f32, seed: u32, period: u32) -> f32 {
     let cell = floor(p);
     let f = p - cell;
@@ -1341,7 +1341,7 @@ fn geo_tiles(p: vec2<f32>, size: f32, softness: f32, variation: f32, seed: u32, 
     return tile * (1.0 - variation * tone);
 }
 
-// Bricks (geo::bricks)
+// Bricks (tile_looks::bricks)
 fn geo_bricks(p: vec2<f32>, mortar: f32, offset: f32, bevel: f32, variation: f32, seed: u32, period: u32) -> f32 {
     let row = floor(p.y * 2.0);
     let fy = p.y * 2.0 - row;
@@ -1360,21 +1360,21 @@ fn geo_bricks(p: vec2<f32>, mortar: f32, offset: f32, bevel: f32, variation: f32
     return brick * (1.0 - variation * tone);
 }
 
-// Where the vertical joint on column line `i` of row `j` lies (in cells), and its random value (geo::vertical_joint)
+// Where the vertical joint on column line `i` of row `j` lies (in cells), and its random value (tile_looks::vertical_joint)
 fn geo_vertical_joint(i: i32, j: i32, seed: u32, periods: vec2<u32>) -> vec2<f32> {
     let first_row = j - ((i + j + 1) & 1);
     let value = look_lattice_feature(vec2(i, first_row), seed, periods, VERTICAL_JOINT).x;
     return vec2(f32(i) + JOINT_REACH * (value * 2.0 - 1.0), value);
 }
 
-// Where the horizontal joint on row line `j` of column `i` lies (in cells), and its random value (geo::horizontal_joint)
+// Where the horizontal joint on row line `j` of column `i` lies (in cells), and its random value (tile_looks::horizontal_joint)
 fn geo_horizontal_joint(i: i32, j: i32, seed: u32, periods: vec2<u32>) -> vec2<f32> {
     let first_column = i - ((i + j) & 1);
     let value = look_lattice_feature(vec2(first_column, j), seed, periods, HORIZONTAL_JOINT).x;
     return vec2(f32(j) + JOINT_REACH * (value * 2.0 - 1.0), value);
 }
 
-// Random tiles (geo::random_tiles, geo::base_tile)
+// Random tiles (tile_looks::random_tiles, tile_looks::base_tile)
 fn geo_random_tiles(p: vec2<f32>, splits: u32, gap: f32, bevel: f32, variation: f32, seed: u32, period: u32) -> f32 {
     let periods = vec2(look_lattice_period(period, RANDOM_TILE_CELLS));
     let at = p * f32(RANDOM_TILE_CELLS);
@@ -1452,7 +1452,7 @@ fn geo_random_tiles(p: vec2<f32>, splits: u32, gap: f32, bevel: f32, variation: 
     return tile * (1.0 - variation * tone);
 }
 
-// Hexagons (geo::hexagons)
+// Hexagons (tile_looks::hexagons)
 fn geo_hexagons(p: vec2<f32>, outline: f32, gap: f32, fill: f32, variation: f32, seed: u32, period: u32) -> f32 {
     var rows = 0u;
     var y = p.y;
@@ -1502,7 +1502,7 @@ fn geo_hexagons(p: vec2<f32>, outline: f32, gap: f32, fill: f32, variation: f32,
     return shade * (1.0 - variation * tone);
 }
 
-// Tread plate (geo::tread_plate)
+// Tread plate (tile_looks::tread_plate)
 fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, grain: f32, seed: u32, period: u32) -> f32 {
     let scaled = p * TREAD_CELLS;
     let cell = floor(scaled);
@@ -1543,12 +1543,12 @@ fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, 
     return clamp(plate, 0.0, 1.0);
 }
 
-// How far into its repeat `x` lies (geo_lines::fraction)
+// How far into its repeat `x` lies (line_looks::fraction)
 fn geo_fraction(x: f32) -> f32 {
     return x - floor(x);
 }
 
-// Checker (geo_lines::checker)
+// Checker (line_looks::checker)
 fn geo_checker(p: vec2<f32>, variation: f32, dark: f32, seed: u32, period: u32) -> f32 {
     let cell = vec2<i32>(floor(p * 2.0));
     if ((cell.x + cell.y) % 2 + 2) % 2 != 0 {
@@ -1563,7 +1563,7 @@ fn geo_checker(p: vec2<f32>, variation: f32, dark: f32, seed: u32, period: u32) 
     return 1.0 + (grey - 1.0) * variation;
 }
 
-// Stripes (geo_lines::stripes)
+// Stripes (line_looks::stripes)
 fn geo_stripes(p: vec2<f32>, width: f32, softness: f32, slant: i32) -> f32 {
     let along = geo_fraction(p.x + f32(slant) * p.y);
     let half = width * 0.5;
@@ -1571,7 +1571,7 @@ fn geo_stripes(p: vec2<f32>, width: f32, softness: f32, slant: i32) -> f32 {
     return geo_soft_step(inside, softness);
 }
 
-// The tone of Halftone dots' dot at lattice position `dot` (geo_lines::dot_tone)
+// The tone of Halftone dots' dot at lattice position `dot` (line_looks::dot_tone)
 fn geo_dot_tone(dot: vec2<f32>, dots: u32, tone: u32, seed: u32, period: u32) -> f32 {
     let count = f32(dots);
     let down = (dot.y - floor(dot.y / count) * count) / count + 0.5 / count;
@@ -1596,7 +1596,7 @@ fn geo_dot_tone(dot: vec2<f32>, dots: u32, tone: u32, seed: u32, period: u32) ->
     return clamp(sum / total * CLOUDY_GAIN + 0.5, 0.0, 1.0);
 }
 
-// Halftone dots (geo_lines::halftone_dots)
+// Halftone dots (line_looks::halftone_dots)
 fn geo_halftone_dots(p: vec2<f32>, dots: u32, size: f32, tone: u32, seed: u32, period: u32) -> f32 {
     let scaled = p * f32(dots);
     let base = floor(scaled);
@@ -1615,12 +1615,12 @@ fn geo_halftone_dots(p: vec2<f32>, dots: u32, size: f32, tone: u32, seed: u32, p
     return 0.0;
 }
 
-// 0 up to `at`, rising to 1 across `width` (geo_lines::ramp)
+// 0 up to `at`, rising to 1 across `width` (line_looks::ramp)
 fn geo_ramp(x: f32, at: f32, width: f32) -> f32 {
     return clamp((x - at) / width, 0.0, 1.0);
 }
 
-// Wave scales (geo_lines::wave_scales)
+// Wave scales (line_looks::wave_scales)
 fn geo_wave_scales(p: vec2<f32>, rings: u32, line: f32, outline: f32, shade: f32) -> f32 {
     let row = i32(floor(p.y / SCALE_ROW));
     for (var offset = SCALE_ROWS_REACHING; offset >= -SCALE_ROWS_REACHING; offset--) {
@@ -1647,7 +1647,7 @@ fn geo_wave_scales(p: vec2<f32>, rings: u32, line: f32, outline: f32, shade: f32
     return 0.0;
 }
 
-// Gradient (geo_lines::gradient)
+// Gradient (line_looks::gradient)
 fn geo_gradient(p: vec2<f32>, direction: u32, mirror: bool, curve: f32) -> f32 {
     let vertical = direction == RAMP_UP || direction == RAMP_DOWN;
     let along = geo_fraction(select(p.x, p.y, vertical));
@@ -1660,7 +1660,7 @@ fn geo_gradient(p: vec2<f32>, direction: u32, mirror: bool, curve: f32) -> f32 {
     return select(0.0, pow(ramp, curve), ramp > 0.0);
 }
 
-// Round gradient (geo_lines::round_gradient)
+// Round gradient (line_looks::round_gradient)
 fn geo_round_gradient(p: vec2<f32>, around: bool, centre: vec2<f32>, angle: f32, radius: f32) -> f32 {
     let offset = vec2(geo_fraction(p.x), geo_fraction(p.y)) - centre;
     if around {
@@ -2019,8 +2019,8 @@ fn look_knit(layer: Operation, p: vec2<f32>) -> f32 {
 
 // `p` pushed around by `amount` of two slow noise waves (camouflage::warp)
 fn camouflage_warp(p: vec2<f32>, period: u32, seed: u32, amount: f32, frequency: u32, octaves: u32) -> vec2<f32> {
-    let across = spots_layers(p, period, seed + SPOTS_WARP_ACROSS_SALT, octaves, frequency, 0.5, 1u) - 0.5;
-    let down = spots_layers(p, period, seed + SPOTS_WARP_DOWN_SALT, octaves, frequency, 0.5, 1u) - 0.5;
+    let across = moss_layers(p, period, seed + CAMO_WARP_ACROSS_SALT, octaves, frequency, 0.5, 1u) - 0.5;
+    let down = moss_layers(p, period, seed + CAMO_WARP_DOWN_SALT, octaves, frequency, 0.5, 1u) - 0.5;
     return p + vec2(across, down) * amount;
 }
 
@@ -2043,7 +2043,7 @@ fn look_camouflage(layer: Operation, point: vec2<f32>) -> f32 {
     let bent = camouflage_warp(p, period, seed, look_float(layer, CAMOUFLAGE_WOBBLE), CAMO_WARP_CELLS, CAMO_WARP_LAYERS);
     var tone = CAMO_TONES[0];
     for (var index = 0u; index < 3u; index++) {
-        let field = spots_layers(bent, period, seed + CAMO_FIELD_SALT * (index + 1u), CAMO_LAYERS, 1u, CAMO_ROUGHNESS, 1u);
+        let field = moss_layers(bent, period, seed + CAMO_FIELD_SALT * (index + 1u), CAMO_LAYERS, 1u, CAMO_ROUGHNESS, 1u);
         let cut = 0.5 + CAMO_CUT_SPREAD * (CAMO_CUT_OFFSETS[index] + CAMO_COVERAGE_REACH * (0.5 - coverage));
         if field - cut > 0.0 {
             tone = CAMO_TONES[index + 1u];
@@ -2067,7 +2067,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_NOISE: { return look_noise(layer, p); }
         case LOOK_CELL_FIELDS: { return look_cell_fields(layer, p); }
         case LOOK_STRANDS: { return look_strands(layer, p); }
-        case LOOK_SPOTS: { return look_spots(layer, p); }
+        case LOOK_MOSS: { return look_moss(layer, p); }
         case LOOK_GEO: { return look_geo(layer, p); }
         case LOOK_PLANKS: { return look_planks(layer, p); }
         case LOOK_PRINTS: { return look_prints(layer, p); }

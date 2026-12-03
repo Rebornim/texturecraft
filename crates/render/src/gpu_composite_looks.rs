@@ -11,11 +11,15 @@
 
 use std::ops::Range;
 
-use texturecraft_compose::cloud_octaves;
 use texturecraft_compose::pattern::look_period;
-use texturecraft_core::{FurFlow, PatternLook, Procedural, ProceduralKind, Projection};
+use texturecraft_core::{Procedural, Projection};
 
 use super::{Operation, ProceduralInputs};
+
+#[path = "gpu_composite_looks/look_lowering.rs"]
+mod look_lowering;
+
+use look_lowering::LookLowering;
 
 /// The opcodes of the look families (`ids[1]`): above the extended patterns and the Tile Generator (48..=80), below the GPU port packages (128..)
 pub(super) const LOOK_OPCODES: Range<u32> = 81..128;
@@ -61,8 +65,8 @@ const STRANDS_OPCODE: u32 = 87;
 const STRANDS_FUR: u32 = 0;
 const STRANDS_BRUSHED: u32 = 1;
 
-/// The spots (`look_spots` in WGSL), scattered blobs on a jittered lattice over tiling noise: Moss (coverage, clump size and grain)
-const SPOTS_OPCODE: u32 = 88;
+/// Moss (`look_moss` in WGSL), scattered blobs on a jittered lattice over tiling noise: coverage, clump size, then grain
+const MOSS_OPCODE: u32 = 88;
 
 /// The tile looks (`look_geo` in WGSL), shapes on a lattice of whole cells: Tiles (its style, then size, softness and variation), Bricks (mortar, offset, bevel, variation), Random tiles (splits, gap, bevel, variation), Hexagons (outline, gap, fill, variation) and Tread plate (bars, length, width, base, grain)
 const GEO_OPCODE: u32 = 89;
@@ -107,135 +111,6 @@ const CELLS_OUTLINES: u32 = 1;
 const CELLS_FAINT: u32 = 2;
 const CELLS_PATCHES: u32 = 3;
 
-/// How a look family draws one look on the GPU
-struct LookLowering {
-    /// The family's opcode, in [`LOOK_OPCODES`]
-    opcode: u32,
-    /// The family's words of the record
-    words: Vec<u32>,
-}
-
-impl LookLowering {
-    /// How `look` of `kind` draws on the GPU, None when a Clouds or Fine noise look has no octaves for `kind`
-    fn of(kind: ProceduralKind, look: &PatternLook) -> Option<LookLowering> {
-        match *look {
-            PatternLook::Clouds { .. } | PatternLook::Noise { .. } => {
-                let (octaves, reach) = cloud_octaves(kind, look)?;
-                let tone = [octaves.persistence, octaves.gamma, octaves.raised_mean, octaves.raised_spread, octaves.mean, octaves.spread, reach];
-                let words = [octaves.base_frequency, octaves.octaves].into_iter().chain(tone.map(f32::to_bits)).collect();
-                Some(LookLowering { opcode: CLOUDS_OPCODE, words })
-            }
-            // The style, then its control
-            PatternLook::Cells => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_ROUND, 0] }),
-            PatternLook::CellOutlines { width } => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_OUTLINES, width.to_bits()] }),
-            PatternLook::FaintCells { darkness } => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_FAINT, darkness.to_bits()] }),
-            PatternLook::CellPatches => Some(LookLowering { opcode: CELLS_OPCODE, words: vec![CELLS_PATCHES, 0] }),
-            PatternLook::CrumpledFoil => Some(LookLowering { opcode: CRUMPLED_FOIL_OPCODE, words: Vec::new() }),
-            PatternLook::Weave { diagonal } => Some(LookLowering::weave(WEAVE_FABRIC, diagonal, 0.0)),
-            PatternLook::Twill { diagonal, disorder } => Some(LookLowering::weave(WEAVE_TWILL, diagonal, disorder)),
-            PatternLook::StripWeave { diagonal } => Some(LookLowering::weave(WEAVE_STRIPS, diagonal, 0.0)),
-            PatternLook::BasketWeave { diagonal } => Some(LookLowering::weave(WEAVE_BASKET, diagonal, 0.0)),
-            PatternLook::SmoothNoise { detail, stretch } => Some(LookLowering { opcode: NOISE_OPCODE, words: vec![NOISE_SMOOTH, detail, stretch] }),
-            PatternLook::RidgedNoise { detail, sharpness } => {
-                Some(LookLowering { opcode: NOISE_OPCODE, words: vec![NOISE_RIDGED, detail, sharpness.to_bits()] })
-            }
-            PatternLook::DomedCells { detail, roundness, variation } => {
-                Some(LookLowering { opcode: CELL_FIELDS_OPCODE, words: vec![CELL_FIELDS_DOMES, detail, roundness.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::Fur { flow, waviness } => {
-                let flow = match flow {
-                    FurFlow::Straight => 0,
-                    FurFlow::Flowing => 1,
-                    FurFlow::Parted => 2,
-                };
-                Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_FUR, flow, waviness.to_bits()] })
-            }
-            PatternLook::Hammered { depth, roundness, variation } => {
-                Some(LookLowering { opcode: CELL_FIELDS_OPCODE, words: vec![CELL_FIELDS_DENTS, depth.to_bits(), roundness.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::Brushed { length, rows, vertical } => {
-                Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_BRUSHED, length.to_bits(), rows, u32::from(vertical)] })
-            }
-            PatternLook::Moss { coverage, clump_size, grain } => {
-                Some(LookLowering { opcode: SPOTS_OPCODE, words: vec![coverage.to_bits(), clump_size.to_bits(), grain.to_bits()] })
-            }
-            PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_DIGITAL_CAMO, blocks, shape, dark.to_bits(), light.to_bits(), layers] })
-            }
-            PatternLook::Camouflage { coverage, wobble } => Some(LookLowering { opcode: CAMOUFLAGE_OPCODE, words: vec![coverage.to_bits(), wobble.to_bits()] }),
-            PatternLook::Tiles { size, softness, variation } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_TILES, size.to_bits(), softness.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::Bricks { mortar, offset, bevel, variation } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_BRICKS, mortar.to_bits(), offset.to_bits(), bevel.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::RandomTiles { splits, gap, bevel, variation } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_RANDOM_TILES, splits, gap.to_bits(), bevel.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::Hexagons { outline, gap, fill, variation } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_HEXAGONS, outline.to_bits(), gap.to_bits(), fill.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::TreadPlate { bars, length, width, base, grain } => Some(LookLowering {
-                opcode: GEO_OPCODE,
-                words: vec![GEO_TREAD_PLATE, bars, length.to_bits(), width.to_bits(), base.to_bits(), grain.to_bits()],
-            }),
-            PatternLook::StripFlooring { rows, boards, gap, variation } => {
-                Some(LookLowering { opcode: PLANKS_OPCODE, words: vec![PLANKS_STRIPS, rows, boards, gap.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::Herringbone { zigzags, length, gap, variation } => {
-                Some(LookLowering { opcode: PLANKS_OPCODE, words: vec![PLANKS_HERRINGBONE, zigzags, length, gap.to_bits(), variation.to_bits()] })
-            }
-            PatternLook::GooseEye { bands, width, threads } => {
-                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_GOOSE_EYE, bands, width.to_bits(), threads.to_bits()] })
-            }
-            PatternLook::DiamondBrocade { width, length, split, threads } => {
-                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_BROCADE, width.to_bits(), length.to_bits(), split.to_bits(), threads.to_bits()] })
-            }
-            PatternLook::Houndstooth { teeth, threads } => {
-                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_HOUNDSTOOTH, teeth, threads.to_bits()] })
-            }
-            PatternLook::Chevron { columns, dash, threads } => {
-                Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_CHEVRON, columns, dash, threads.to_bits()] })
-            }
-            PatternLook::Knit { fuzz, slant, wander } => {
-                Some(LookLowering { opcode: KNIT_OPCODE, words: vec![fuzz.to_bits(), slant.to_bits(), wander.to_bits()] })
-            }
-            PatternLook::Checker { variation, dark } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_CHECKER, variation.to_bits(), dark.to_bits()] })
-            }
-            PatternLook::Stripes { width, softness, slant } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_STRIPES, width.to_bits(), softness.to_bits(), slant.cast_unsigned()] })
-            }
-            PatternLook::HalftoneDots { dots, size, tone } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_HALFTONE_DOTS, dots, size.to_bits(), tone as u32] })
-            }
-            PatternLook::WaveScales { rings, line, outline, shade } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_WAVE_SCALES, rings, line.to_bits(), outline.to_bits(), shade.to_bits()] })
-            }
-            PatternLook::Gradient { direction, mirror, curve } => {
-                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_GRADIENT, direction as u32, u32::from(mirror), curve.to_bits()] })
-            }
-            PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => Some(LookLowering {
-                opcode: GEO_OPCODE,
-                words: vec![GEO_ROUND_GRADIENT, u32::from(around), centre_x.to_bits(), centre_y.to_bits(), angle.to_bits(), radius.to_bits()],
-            }),
-        }
-    }
-
-    /// A weave of `style`, turned 45° when `diagonal`, pushed around by `disorder` (Twill only)
-    fn weave(style: u32, diagonal: bool, disorder: f32) -> LookLowering {
-        LookLowering { opcode: WEAVE_OPCODE, words: vec![style, u32::from(diagonal), disorder.to_bits()] }
-    }
-
-    /// The record's words for a look drawn through a projection that tiles every `period` repeats
-    fn record(&self, period: Option<u32>) -> Vec<u32> {
-        let mut record = vec![0; FIRST_FAMILY_WORD];
-        record[PERIOD_WORD] = period.unwrap_or(0);
-        record.extend_from_slice(&self.words);
-        record
-    }
-}
-
 /// Lowers `pattern`'s look into `op` after `source_operation` filled the shared pattern words, leaving a pattern without a look as it is; None when the look can't draw on the GPU or its record doesn't fit
 pub(super) fn lower(pattern: &Procedural, projection: &Projection, op: &mut Operation, inputs: &mut ProceduralInputs) -> Option<()> {
     let Some(look) = pattern.active_look() else { return Some(()) };
@@ -259,8 +134,8 @@ mod tests {
 
     use texturecraft_compose::{BakedMaps, ImageStore, PixelStore};
     use texturecraft_core::{
-        Channel, ChannelKind, Effect, EffectKind, Fill, HalftoneTone, Layer, LayerKind, Mask, MaskBackground, Project, RampDirection, Sampling, Source,
-        TextureSet,
+        Channel, ChannelKind, Effect, EffectKind, Fill, FurFlow, HalftoneTone, Layer, LayerKind, Mask, MaskBackground, PatternLook, ProceduralKind, Project,
+        RampDirection, Sampling, Source, TextureSet,
     };
     use texturecraft_geom::primitives;
 
@@ -419,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn spots_match_the_cpu() {
+    fn moss_matches_the_cpu() {
         let moss = [(0.5, 1.0, 0.7), (1.0, 0.5, 1.0), (0.0, 1.0, 0.0)]
             .map(|(coverage, clump_size, grain)| gate_pattern(ProceduralKind::Moss, PatternLook::Moss { coverage, clump_size, grain }));
 

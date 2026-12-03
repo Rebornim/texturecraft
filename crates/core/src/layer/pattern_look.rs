@@ -463,7 +463,7 @@ impl PatternLook {
     pub const CLUMP_SIZES: RangeInclusive<f32> = 0.5..=1.0;
 
     /// The scales of Moss: whole repeats of its blobs
-    const SPOTS_SCALES: RangeInclusive<u32> = 1..=16;
+    const MOSS_SCALES: RangeInclusive<u32> = 1..=16;
     const MOSS_SCALE: u32 = 8;
 
     /// The scales of Camouflage: whole repeats of its noise
@@ -984,7 +984,7 @@ impl PatternLook {
             | PatternLook::DomedCells { .. } => PatternLook::CELLS_SCALES,
             PatternLook::SmoothNoise { .. } | PatternLook::RidgedNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALES,
-            PatternLook::Moss { .. } => PatternLook::SPOTS_SCALES,
+            PatternLook::Moss { .. } => PatternLook::MOSS_SCALES,
             PatternLook::Camouflage { .. } => PatternLook::CAMOUFLAGE_SCALES,
             PatternLook::DigitalCamo { .. } => PatternLook::DIGITAL_CAMO_SCALES,
             PatternLook::Tiles { .. }

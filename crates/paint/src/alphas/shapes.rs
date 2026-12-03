@@ -1,12 +1,20 @@
 //! Basic shape alphas from straight-edged signed distances: stars, outlines, arrows and soft height profiles; the parent's helpers are only read here
 
-use super::{AlphaControl, AlphaOption, BASIC, Gen, LibraryAlphaParams, ShapeDef, THICKNESS, fill, len, seg};
+use std::f32::consts::PI;
+
+use super::{AlphaControl, AlphaOption, BASIC, Gen, LibraryAlphaParams, ShapeDef, THICKNESS, fill, len, ngon, seg};
 
 const POINTS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Points", 3.0, 12.0, 5.0);
 
 pub(super) const SHAPES: &[ShapeDef] = &[
     ("star_pointed", "Pointed star", BASIC, &[POINTS, THICKNESS], |p| star(p, false)),
     ("star_faceted", "Faceted star", BASIC, &[POINTS, THICKNESS], |p| star(p, true)),
+    ("outline_circle", "Circle outline", BASIC, &[THICKNESS], |p| outline(p, 0.25, |x, y| len(x, y) - 0.92)),
+    ("outline_square", "Square outline", BASIC, &[THICKNESS], |p| outline(p, 0.24, |x, y| x.abs().max(y.abs()) - 0.92)),
+    ("outline_triangle", "Triangle outline", BASIC, &[THICKNESS], |p| outline(p, 0.11, |x, y| ngon(x, y + 0.2, 3, 0.47, -PI / 2.0))),
+    ("outline_cross", "Cross outline", BASIC, &[THICKNESS], |p| {
+        outline(p, 0.06, |x, y| (x.abs() - 0.3).max(y.abs() - 0.92).min((x.abs() - 0.92).max(y.abs() - 0.3)))
+    }),
 ];
 
 /// The plane folded into half a ray of a star with `points` rays (one up): the ray runs along +y, the valley beside it at angle pi / points
@@ -43,6 +51,15 @@ fn star(params: &LibraryAlphaParams, faceted: bool) -> Gen {
         let q = star_fold(x, y + lift, points);
         let shape = fill(star_distance(q, valley, outer));
         if faceted { shape * (1.0 - slope[0] * q[0] - slope[1] * q[1]).clamp(0.0, 1.0) } else { shape }
+    })
+}
+
+/// The rim of a filled shape of signed distance `shape`: the outer edge stays put while `Thickness` grows the band of width `band` inwards, so inner corners stay sharp
+fn outline(params: &LibraryAlphaParams, band: f32, shape: fn(f32, f32) -> f32) -> Gen {
+    let band = band * THICKNESS.value(params);
+    Box::new(move |x, y| {
+        let d = shape(x, y);
+        fill(d.max(-(d + band)))
     })
 }
 
@@ -103,6 +120,22 @@ mod tests {
             };
             let entries = (0..720).filter(|&i| in_ray(i) && !in_ray((i + 719) % 720)).count();
             assert_eq!(entries, points as usize);
+        }
+    }
+
+    #[test]
+    fn outlines_are_empty_inside_and_keep_their_outer_edge_as_they_thicken() {
+        for (id, rim) in [("outline_circle", [0.0, 0.85]), ("outline_square", [0.85, 0.85]), ("outline_triangle", [0.0, -0.6]), ("outline_cross", [0.0, 0.88])]
+        {
+            assert!(at(id, 0.0, 0.0) < 0.05, "{id} is open in the middle");
+            assert!(at(id, rim[0], rim[1]) > 0.9, "{id} draws its rim");
+            let alpha = find(id).unwrap_or_else(|| panic!("{id}"));
+            let thick = alpha.configured_image(&[(AlphaControl::Thickness, 2.0)].into_iter().collect());
+            let covered = |image: &super::super::AlphaImage| {
+                (0..64 * 64).map(|i| image.sample(0, (i % 64) as f32 / 32.0 - 1.0, (i / 64) as f32 / 32.0 - 1.0)).sum::<f32>()
+            };
+            assert!(covered(&thick) > covered(alpha.image()) * 1.3, "{id} thickens");
+            assert!(thick.sample(0, 0.0, 0.0) < 0.05, "{id} thickens inwards, not over its middle");
         }
     }
 }

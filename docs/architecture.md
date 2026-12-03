@@ -121,7 +121,10 @@ entry's drawn fallback with a warning. A loaded image sits in a small shared reg
 (`compose::starter_registry`, last three), so the viewport, the headless renderer and Environment
 Lighting all read the same texels. Image environments are prefiltered on a worker thread with a
 perceptual roughness-to-level curve, and a sun or lamp found in the image becomes the key light with
-its shadows; the browser keeps the cheaper filter on the main thread.
+its shadows; the browser keeps the cheaper filter on the main thread. Our own studio light rigs are
+among them: `cargo xtask studio-rigs <dir>` writes their maps (`xtask/src/studio_rigs`, layouts in
+`rigs.json`), each scaled so a white ball gets the same light; their entries set the shadow
+direction to the rig's main light.
 
 Displacement draws a dense, flat subdivision of the mesh (wgpu has no tessellation stage) and moves
 it along the normals by the height channel in the vertex shader of the 3D view and of the

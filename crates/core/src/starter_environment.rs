@@ -20,8 +20,19 @@ pub struct StarterEnvironment {
 /// Studio Small 03 is about 1.4 stops brighter on average than the other maps
 const STUDIO_SMALL_03_EXPOSURE_EV: f32 = -1.3;
 
-/// Starter environments, in menu order (after the drawn ones)
-pub const STARTER_ENVIRONMENTS: [StarterEnvironment; 10] = [
+/// The display's fixed light (environment space `[0.5, 0.8, 0.4]`) as elevation and azimuth, for a rig that keeps it
+const DISPLAY_LIGHT_ELEVATION_DEG: f32 = 51.3;
+const DISPLAY_LIGHT_AZIMUTH_DEG: f32 = 38.7;
+/// The light tent's fabric already lights the model all round, so its shadows stay faint
+const TENT_KEY_LIGHT_SCALE: f32 = 0.5;
+
+/// Shadows toward a set direction: our own studio rigs give their main light's place (`cargo xtask studio-rigs`), the image keeps all its light
+const fn toward(elevation_deg: f32, azimuth_deg: f32, scale: f32) -> StarterKeyLight {
+    StarterKeyLight::Toward { elevation_deg, azimuth_deg, scale }
+}
+
+/// Starter environments, in menu order (after the drawn ones): photographed maps, then our own studio rigs at one brightness
+pub const STARTER_ENVIRONMENTS: [StarterEnvironment; 20] = [
     StarterEnvironment {
         name: "Studio Small 08",
         file_name: "studio_small_08_2k.hdr",
@@ -86,6 +97,64 @@ pub const STARTER_ENVIRONMENTS: [StarterEnvironment; 10] = [
         key_light: StarterKeyLight::FromImage,
     },
     StarterEnvironment { name: "Satara Night", file_name: "satara_night_2k.hdr", exposure_ev: 0.0, fallback: "Night", key_light: StarterKeyLight::FromImage },
+    StarterEnvironment {
+        name: "Three-Point Studio",
+        file_name: "three_point_studio_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Contrast",
+        key_light: toward(30.0, 100.0, 1.0),
+    },
+    StarterEnvironment {
+        name: "Light Tent",
+        file_name: "light_tent_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Soft",
+        key_light: toward(90.0, 0.0, TENT_KEY_LIGHT_SCALE),
+    },
+    StarterEnvironment {
+        name: "Twin Strips",
+        file_name: "twin_strips_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Contrast",
+        key_light: toward(DISPLAY_LIGHT_ELEVATION_DEG, DISPLAY_LIGHT_AZIMUTH_DEG, 1.0),
+    },
+    StarterEnvironment {
+        name: "Overhead Panel",
+        file_name: "overhead_panel_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Soft",
+        key_light: toward(74.0, 275.0, 1.0),
+    },
+    StarterEnvironment {
+        name: "Raking Spot",
+        file_name: "raking_spot_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Contrast",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment {
+        name: "Rim Backlight",
+        file_name: "rim_backlight_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Contrast",
+        key_light: toward(2.0, 271.0, 1.0),
+    },
+    StarterEnvironment {
+        name: "Gradient Sweep",
+        file_name: "gradient_sweep_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Soft",
+        key_light: toward(68.0, 8.0, 1.0),
+    },
+    StarterEnvironment { name: "Ring Light", file_name: "ring_light_2k.hdr", exposure_ev: 0.0, fallback: "Studio Soft", key_light: toward(17.5, 50.0, 1.0) },
+    StarterEnvironment { name: "Window Grid", file_name: "window_grid_2k.hdr", exposure_ev: 0.0, fallback: "Studio Soft", key_light: toward(15.0, 12.0, 1.0) },
+    StarterEnvironment {
+        name: "Beauty Dish",
+        file_name: "beauty_dish_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Contrast",
+        key_light: toward(40.0, 75.0, 1.0),
+    },
 ];
 
 impl StarterEnvironment {

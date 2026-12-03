@@ -59,6 +59,9 @@ mod composite_key;
 mod composite_work;
 #[cfg(not(target_arch = "wasm32"))]
 mod device_stroke;
+mod environment_job;
+mod environment_key;
+mod environment_worker;
 mod lit_environment;
 mod mask_preview;
 mod set_compositor;
@@ -69,6 +72,7 @@ use composite_key::CompositeKey;
 use composite_work::CompositeWork;
 #[cfg(not(target_arch = "wasm32"))]
 use device_stroke::DeviceStroke;
+use environment_job::EnvironmentJob;
 use lit_environment::LitEnvironment;
 use mask_preview::MaskPreview;
 use set_compositor::SetCompositor;
@@ -86,8 +90,8 @@ pub struct SceneSync {
     /// (texels across and down, material) per texture set, the mesh material count and the
     /// viewport texture resolution (display shift).
     pub sets: Option<(Vec<SetLayout>, usize, u32)>,
-    /// The environment name and, for `resource:<name>`, its decoded image.
-    pub env: Option<(String, Option<Arc<ImageRes>>)>,
+    /// The environment to show, filtered by [`environment_job`]
+    pub env: Option<Arc<texturecraft_render::ibl::PreparedEnvironment>>,
     /// Reduction applied when preparing each display tile.
     pub tile_shift: u32,
     pub overview: Option<(usize, texturecraft_engine::MaterialOverview)>,
@@ -239,8 +243,8 @@ pub struct GpuLink {
     sets: Vec<SetLayout>,
     /// The display shift the GPU has (`Prefs::viewport_texture`).
     shift: u32,
-    /// The environment the GPU has: name and image identity (a re-imported resource differs).
-    env: (String, Option<Weak<ImageRes>>),
+    /// Filters the environment the project shows and keeps the last few
+    env: EnvironmentJob,
     /// What each set's aux texture holds: (view key, revision).
     aux: BTreeMap<usize, (String, u64)>,
     /// Image identity without holding its decoded pixels alive.
@@ -356,7 +360,10 @@ pub fn init(rs: &egui_wgpu::RenderState, ctx: &egui::Context) -> GpuLink {
         mesh_id: 0,
         sets: Vec::new(),
         shift: 0,
-        env: Default::default(),
+        env: EnvironmentJob::new(Arc::new({
+            let ctx = ctx.clone();
+            move || ctx.request_repaint()
+        })),
         aux: BTreeMap::new(),
         aux_image: None,
         aux_id_mask: None,
@@ -667,7 +674,7 @@ impl GpuLink {
         if self.lost.swap(false, Ordering::AcqRel) {
             self.mesh_id = 0;
             self.sets.clear();
-            self.env = Default::default();
+            self.env.forget_shown();
             self.bake_scene.resend();
             self.reset.store(true, Ordering::Release);
         }
@@ -716,10 +723,7 @@ impl GpuLink {
 
         let display = &session.doc.project.display;
         let image = environment_image::resolve(display, &session.images);
-        if self.env.0 != display.environment || self.env.1.as_ref().map(Weak::as_ptr) != image.as_ref().map(Arc::as_ptr) {
-            self.env = (display.environment.clone(), image.as_ref().map(Arc::downgrade));
-            out.env = Some((display.environment.clone(), image));
-        }
+        out.env = self.env.poll(&display.environment, image);
 
         for (texture_set, kinds) in std::mem::take(&mut *self.recreated.lock().unwrap_or_else(PoisonError::into_inner)) {
             if texture_set < self.sets.len() {
@@ -1099,8 +1103,8 @@ impl CallbackTrait for ViewCallback {
         let Some(gpu) = resources.get_mut::<GpuState>() else { return Vec::new() };
         let sync = self.sync.lock().unwrap_or_else(PoisonError::into_inner).take();
         if let Some(mut sync) = sync {
-            if let Some((env, image)) = &sync.env {
-                gpu.renderer.set_environment(device, queue, env, image.as_deref());
+            if let Some(prepared) = &sync.env {
+                gpu.renderer.upload_environment(device, queue, prepared);
             }
             if let Some((mesh, id)) = &sync.mesh {
                 gpu.renderer.set_mesh(device, queue, mesh, *id);

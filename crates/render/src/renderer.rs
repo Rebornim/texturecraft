@@ -26,8 +26,6 @@ use std::collections::HashMap;
 use bytemuck::{Pod, Zeroable};
 use texturecraft_compose::{DisplayKind, ImageRes};
 use texturecraft_core::project::LEGACY_DIELECTRIC_F0_SCALE;
-use texturecraft_core::starter_environment::StarterEnvironment;
-use texturecraft_core::starter_key_light::StarterKeyLight;
 use texturecraft_core::{Channel, DisplaySettings, EnvAlignment, Project, ToneMapping};
 use texturecraft_geom::glam::{Mat4, Vec3};
 use texturecraft_geom::{Mesh, OrbitCamera};
@@ -1408,42 +1406,34 @@ impl Renderer {
         self.content_rev
     }
 
-    /// Use environment `name`: with `image`, that equirect image (an imported `.hdr`/`.exr`, or
-    /// any image, linearized), prefiltered on the CPU (rayon); otherwise the built-in of that
-    /// name (no-op when already current; unknown names give the default studio).
+    /// Use environment `name` showing `image` (see [`ibl::PreparedEnvironment::new`]), filtered on this thread; a no-op when a built-in one is current
     pub fn set_environment(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, name: &str, image: Option<&ImageRes>) {
-        let imported = image.and_then(|image| ibl::EnvImage::from_rgba(image.width, image.height, &image.rgba, image.srgb));
-        let is_imported = imported.is_some();
-        let img = match imported {
-            Some(img) => img,
-            None if !self.env_is_imported && self.env_name == name => return,
-            None => ibl::environment(name, texturecraft_compose::environment_sky::VIEWPORT_WIDTH),
-        };
-
-        let filtered = if is_imported {
-            let key = StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light);
-            ibl::Prefiltered::lit_image(&img, key)
-        } else {
-            ibl::Prefiltered::built_in(&img)
-        };
-        let levels = filtered.levels.len() as u32;
-        if self.env.texture.width() != img.width || self.env.texture.height() != img.height || self.env.texture.mip_level_count() != levels {
-            self.env = Tex::environment(device, img.width, img.height, levels);
+        if image.is_none() && !self.env_is_imported && self.env_name == name {
+            return;
         }
-        for (l, lv) in filtered.levels.iter().enumerate() {
-            let bytes: Vec<u8> = lv.data.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(|v| half::f16::from_f32(v).to_le_bytes()).collect();
+        self.upload_environment(device, queue, &ibl::PreparedEnvironment::new(name, image));
+    }
+
+    /// Show `prepared` (see [`ibl::PreparedEnvironment::new`]); the viewport prepares it on a worker thread
+    pub fn upload_environment(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, prepared: &ibl::PreparedEnvironment) {
+        let Some(&(width, height, _)) = prepared.levels.first() else { return };
+        let levels = prepared.levels.len() as u32;
+        if self.env.texture.width() != width || self.env.texture.height() != height || self.env.texture.mip_level_count() != levels {
+            self.env = Tex::environment(device, width, height, levels);
+        }
+        for (l, (level_width, level_height, bytes)) in prepared.levels.iter().enumerate() {
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo { texture: &self.env.texture, mip_level: l as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                &bytes,
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(lv.width * 8), rows_per_image: Some(lv.height) },
-                wgpu::Extent3d { width: lv.width, height: lv.height, depth_or_array_layers: 1 },
+                bytes,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(level_width * 8), rows_per_image: Some(*level_height) },
+                wgpu::Extent3d { width: *level_width, height: *level_height, depth_or_array_layers: 1 },
             );
         }
-        self.sh = filtered.sh.map(|c| [c[0], c[1], c[2], 0.0]);
-        self.env_light = filtered.light;
-        self.env_name = name.to_string();
-        self.env_is_imported = is_imported;
-        self.env_curve = filtered.curve;
+        self.sh = prepared.sh.map(|c| [c[0], c[1], c[2], 0.0]);
+        self.env_light = prepared.light;
+        self.env_name.clone_from(&prepared.name);
+        self.env_is_imported = prepared.is_image;
+        self.env_curve = prepared.curve;
         self.env_levels = levels;
         self.content_rev += 1;
         for v in self.views.values_mut() {

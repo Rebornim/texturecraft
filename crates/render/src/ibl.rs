@@ -1,6 +1,6 @@
 //! Image-based lighting, computed on the CPU: the drawn HDR environments, a GGX-prefiltered mip
 //! chain for specular (drawn environments and images each with their own filter), an image's key
-//! light, and 9 spherical-harmonics coefficients for diffuse.
+//! light, and 9 spherical-harmonics coefficients for diffuse
 //!
 //! Equirect convention: `u = φ / 2π`, `v = θ / π`, direction
 //! `(sin θ cos φ, cos θ, sin θ sin φ)`; row 0 is straight up.

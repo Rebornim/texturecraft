@@ -34,8 +34,8 @@ struct Face {
 
 /// The tent's panels and its floor sweep; walls first
 pub fn tent(spec: &Spec) -> Vec<Box<dyn Emitter>> {
-    let half = spec.f("half", 0.6);
-    let (floor_y, top) = (spec.f("floor_y", -0.4), spec.f("top", 0.8));
+    let half = spec.number("half", 0.6);
+    let (floor_y, top) = (spec.number("floor_y", -0.4), spec.number("top", 0.8));
     let lamps: Vec<SampleSet> = spec
         .children("lamps")
         .iter()
@@ -47,7 +47,7 @@ pub fn tent(spec: &Spec) -> Vec<Box<dyn Emitter>> {
     // porthole on the camera axis
     let hole = match spec.list("hole").as_deref() {
         Some(&[x, y, r]) => [x, y, r],
-        _ => [0.0, hole_y, spec.f("hole_r", 0.12)],
+        _ => [0.0, hole_y, spec.number("hole_r", 0.12)],
     };
     let at = |dir: Vec3| add(scale(dir, half), scale(UP, centre_y));
     let wall = |centre, normal, gain, key, seed| Face { centre, normal, half: (half, half_height), gain, key, seed, sewn_cross: false, wall: true, hole: None };
@@ -66,7 +66,7 @@ pub fn tent(spec: &Spec) -> Vec<Box<dyn Emitter>> {
             wall: false,
             hole: None,
         },
-        Face { hole: Some(hole), ..wall(at(forward()), scale(forward(), -1.0), spec.f("front_gain", 0.55), "front", 15) },
+        Face { hole: Some(hole), ..wall(at(forward()), scale(forward(), -1.0), spec.number("front_gain", 0.55), "front", 15) },
     ];
     let tints = spec.child("face_tints");
     let mut panels: Vec<Panel> = faces
@@ -80,8 +80,8 @@ pub fn tent(spec: &Spec) -> Vec<Box<dyn Emitter>> {
         .collect();
 
     let walls: Vec<SampleSet> = panels.iter().take(4).map(|p| p.samples(WALL_SAMPLES)).collect();
-    let albedo = spec.f("floor_albedo", 0.85);
-    let (grad, dip, dip_radius) = (spec.f("fl_grad", 0.0), spec.f("fl_dip", 0.0), spec.f("fl_dip_r", 0.3));
+    let albedo = spec.number("floor_albedo", 0.85);
+    let (grad, dip, dip_radius) = (spec.number("fl_grad", 0.0), spec.number("fl_dip", 0.0), spec.number("fl_dip_r", 0.3));
     let back_dir = scale(forward(), -1.0);
     // sweep floor: brighter toward the back, a little darker right under the ball
     let floor_emit: Radiance = Box::new(move |_, _, p| {
@@ -96,11 +96,11 @@ pub fn tent(spec: &Spec) -> Vec<Box<dyn Emitter>> {
 /// The fabric's glow: lamp light let through, a base level, sewn seams with a roll-off, a faint weave, a porthole with a grey rim
 fn fabric(spec: &Spec, face: &Face, lamps: std::sync::Arc<Vec<SampleSet>>) -> Radiance {
     let (a, b) = face.half;
-    let texture = DiffuserTexture::new(face.seed, spec.f("tex", 0.015), spec.f("tex_scale", 0.6));
-    let (trans, base, gain) = (spec.f("trans", 0.35), spec.f("base", 0.08), face.gain);
-    let (seam_width, seam_depth, roll) = (spec.f("seam", 0.006), spec.f("seam_depth", 0.45), spec.f("roll", 0.1));
-    let cap = spec.f("tex_cap", 1.0);
-    let (rim_width, rim_level, hole_level) = (spec.f("hole_rim", 0.016), spec.f("hole_rim_level", 0.5), spec.f("hole_level", 0.002));
+    let texture = DiffuserTexture::new(face.seed, spec.number("tex", 0.015), spec.number("tex_scale", 0.6));
+    let (trans, base, gain) = (spec.number("trans", 0.35), spec.number("base", 0.08), face.gain);
+    let (seam_width, seam_depth, roll) = (spec.number("seam", 0.006), spec.number("seam_depth", 0.45), spec.number("roll", 0.1));
+    let cap = spec.number("tex_cap", 1.0);
+    let (rim_width, rim_level, hole_level) = (spec.number("hole_rim", 0.016), spec.number("hole_rim_level", 0.5), spec.number("hole_level", 0.002));
     let (outward, cross, wall, hole) = (scale(face.normal, -1.0), face.sewn_cross, face.wall, face.hole);
     Box::new(move |x, y, p| {
         let lit = mean(irradiance(p, outward, &lamps));

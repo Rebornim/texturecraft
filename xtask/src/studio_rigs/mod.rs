@@ -51,18 +51,20 @@ pub fn run(args: &[&str]) -> Result<(), String> {
     let chosen: Vec<&String> = if names.is_empty() {
         rigs.keys().collect()
     } else {
-        names.iter().map(|n| rigs.keys().find(|k| k == n).ok_or(format!("unknown rig `{n}`"))).collect::<Result<_, _>>()?
+        names.iter().map(|name| rigs.keys().find(|rig| rig == name).ok_or(format!("unknown rig `{name}`"))).collect::<Result<_, _>>()?
     };
-    std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+    std::fs::create_dir_all(dir).map_err(|error| format!("{dir}: {error}"))?;
+
     let grid = Equirect::new(MAP_W, MAP_H);
     for name in chosen {
         let spec = rigs.get(name).and_then(Value::as_object).ok_or(format!("rig `{name}` is not an object"))?;
-        let (img, k, passes) = generate(&Spec::new(spec), &grid);
+        let (map, scale, passes) = generate(&Spec::new(spec), &grid);
         let path = std::path::Path::new(dir).join(format!("{name}_2k.hdr"));
-        write_hdr(&path, &img, MAP_W, MAP_H)?;
-        let peak = img.iter().flat_map(|p| p.iter()).fold(0.0_f64, |m, v| m.max(*v));
-        println!("{name}: peak {peak:.1}, scale {k:.4}, passes {passes}, {}", path.display());
+        write_hdr(&path, &map, MAP_W, MAP_H)?;
+        let peak = map.iter().flat_map(|texel| texel.iter()).fold(0.0_f64, |brightest, value| brightest.max(*value));
+        println!("{name}: peak {peak:.1}, scale {scale:.4}, passes {passes}, {}", path.display());
     }
+
     Ok(())
 }
 
@@ -70,24 +72,25 @@ fn rigs() -> Result<Map<String, Value>, String> {
     match serde_json::from_str(RIGS_JSON) {
         Ok(Value::Object(map)) => Ok(map),
         Ok(_) => Err("rigs.json: not an object".into()),
-        Err(e) => Err(format!("rigs.json: {e}")),
+        Err(error) => Err(format!("rigs.json: {error}")),
     }
 }
 
 /// The rig's map at `grid`'s size, its exposure scale and the passes it took
 fn generate(spec: &Spec, grid: &Equirect) -> (Vec<Vec3>, f64, usize) {
-    let target = spec.f("exposure", DEFAULT_EXPOSURE);
-    let mut k = spec.f("k_start", 1.0);
+    let target = spec.number("exposure", DEFAULT_EXPOSURE);
+    let mut scale = spec.number("k_start", 1.0);
     let mut passes = 0;
     loop {
         passes += 1;
-        let img = scene::halation(spec, grid, &scene::render(spec, grid, k), k);
-        let settled = target / scene::irradiance_peak(grid, &img);
-        let img: Vec<Vec3> = img.into_iter().map(|p| p.map(|v| v * settled)).collect();
-        if (settled / k - 1.0).abs() < SCALE_SETTLED || passes == MAX_PASSES {
-            return (img, settled, passes);
+        let map = scene::halation(spec, grid, &scene::render(spec, grid, scale), scale);
+        let settled = target / scene::irradiance_peak(grid, &map);
+        let map: Vec<Vec3> = map.into_iter().map(|texel| texel.map(|value| value * settled)).collect();
+        if (settled / scale - 1.0).abs() < SCALE_SETTLED || passes == MAX_PASSES {
+            return (map, settled, passes);
         }
-        k = settled;
+
+        scale = settled;
     }
 }
 
@@ -103,10 +106,11 @@ fn even_mantissa(rgb: [f32; 3]) -> [f32; 3] {
     rgb.map(|v| (((v / step).trunc() as u32).min(255) & !1) as f32 * step)
 }
 
-fn write_hdr(path: &std::path::Path, img: &[Vec3], w: usize, h: usize) -> Result<(), String> {
-    let pixels: Vec<image::Rgb<f32>> = img.iter().map(|p| image::Rgb(even_mantissa(p.map(|v| v.max(0.0) as f32)))).collect();
-    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    image::codecs::hdr::HdrEncoder::new(std::io::BufWriter::new(file)).encode(&pixels, w, h).map_err(|e| format!("{}: {e}", path.display()))
+/// Writes `map` (`w` x `h`, negative light as 0) to `path` as a run-length encoded Radiance file
+fn write_hdr(path: &std::path::Path, map: &[Vec3], w: usize, h: usize) -> Result<(), String> {
+    let pixels: Vec<image::Rgb<f32>> = map.iter().map(|texel| image::Rgb(even_mantissa(texel.map(|value| value.max(0.0) as f32)))).collect();
+    let file = std::fs::File::create(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    image::codecs::hdr::HdrEncoder::new(std::io::BufWriter::new(file)).encode(&pixels, w, h).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 #[cfg(test)]
@@ -139,7 +143,7 @@ mod tests {
             write_hdr(&path, img, grid.w, grid.h).unwrap();
             let read: Vec<Vec3> = image::open(&path).unwrap().into_rgb32f().pixels().map(|p| p.0.map(f64::from)).collect();
             let peak = scene::irradiance_peak(grid, &read);
-            let target = spec.f("exposure", DEFAULT_EXPOSURE);
+            let target = spec.number("exposure", DEFAULT_EXPOSURE);
             assert!((peak / target - 1.0).abs() < 0.02, "{name}: peak {peak} for {target}");
         });
         std::fs::remove_dir_all(&dir).unwrap();

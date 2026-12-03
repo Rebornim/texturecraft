@@ -26,7 +26,8 @@ impl<'a> Spec<'a> {
         self.map.get(key).and_then(Value::as_f64)
     }
 
-    pub fn f(&self, key: &str, default: f64) -> f64 {
+    /// The number at `key`, `default` when unset
+    pub fn number(&self, key: &str, default: f64) -> f64 {
         self.opt(key).unwrap_or(default)
     }
 

@@ -36,45 +36,45 @@ fn seed(spec: &Spec, default: u64) -> u64 {
 
 /// The outline level relative to the face centre, from the absolute render level `lo` (None: no zone ramp)
 fn zone_level(spec: &Spec) -> Option<f64> {
-    if !spec.has("_k") || spec.f("zone", 0.1) <= 0.0 {
+    if !spec.has("_k") || spec.number("zone", 0.1) <= 0.0 {
         return None;
     }
-    Some(spec.f("lo", 0.7) / (spec.f("_pref", 1.0) * spec.f("_k", 1.0)))
+    Some(spec.number("lo", 0.7) / (spec.number("_pref", 1.0) * spec.number("_k", 1.0)))
 }
 
 /// A diffuser face: hotspot, wrinkles, roll-off at the outline, an inner baffle band, seams, window mullions
 fn face_radiance(spec: &Spec, a: f64, b: f64, shape: PanelShape) -> Radiance {
-    let dist = spec.f("dist", 2.0);
+    let dist = spec.number("dist", 2.0);
     let metres = move |deg: f64| dist * deg.to_radians().tan();
-    let hot = spec.f("hot", 0.1);
-    let hot_y = spec.f("hot_y", hot);
+    let hot = spec.number("hot", 0.1);
+    let hot_y = spec.number("hot_y", hot);
     let (ox, oy) = match spec.list("hot_off").as_deref() {
         Some(&[x, y]) => (x, y),
         _ => (0.0, 0.0),
     };
     let (nx, ny) = ((1.0 + ox.abs()).powi(2), (1.0 + oy.abs()).powi(2));
-    let (edge, roll_off) = (spec.f("edge", 0.5), metres(spec.f("ew_deg", 1.5)));
-    let (frame, frame_level) = (metres(spec.f("frame_deg", 0.0)), spec.f("frame_level", 0.5));
+    let (edge, roll_off) = (spec.number("edge", 0.5), metres(spec.number("ew_deg", 1.5)));
+    let (frame, frame_level) = (metres(spec.number("frame_deg", 0.0)), spec.number("frame_level", 0.5));
     let grid = spec.list("grid").map(|g| (g[0].max(1.0) as usize, g.get(1).copied().unwrap_or(1.0).max(1.0) as usize));
-    let mullion = spec.f("mullion", 0.03);
+    let mullion = spec.number("mullion", 0.03);
     let seams = spec.list("seams").unwrap_or_default();
-    let seam_depth = spec.f("seam_depth", 0.04);
-    let texture = DiffuserTexture::new(seed(spec, 1), spec.f("tex", 0.015), spec.f("tex_scale", 1.0));
-    let pane_spread = spread(seed(spec, 1) + 99, 64, spec.f("pane_var", 0.0));
+    let seam_depth = spec.number("seam_depth", 0.04);
+    let texture = DiffuserTexture::new(seed(spec, 1), spec.number("tex", 0.015), spec.number("tex_scale", 1.0));
+    let pane_spread = spread(seed(spec, 1) + 99, 64, spec.number("pane_var", 0.0));
     let pane_gain = spec.list("pane_gain");
     let zone = zone_level(spec);
     let half_min = if shape == PanelShape::Rect { a.min(b) } else { a };
-    let (zone_width, zone_power) = (spec.f("zone", 0.1) * 2.0 * half_min, spec.f("zone_pow", 2.0));
-    let mullion_zone = metres(spec.f("mullion_zone_deg", 1.5));
-    let mullion_low = spec.f("mullion_lo", 1.0);
-    let mullion_level = spec.f("mullion_level", 0.01);
+    let (zone_width, zone_power) = (spec.number("zone", 0.1) * 2.0 * half_min, spec.number("zone_pow", 2.0));
+    let mullion_zone = metres(spec.number("mullion_zone_deg", 1.5));
+    let mullion_low = spec.number("mullion_lo", 1.0);
+    let mullion_level = spec.number("mullion_level", 0.01);
     let frame_abs = match (spec.opt("frame_abs"), spec.has("_k")) {
-        (Some(level), true) => Some(level / (spec.f("_pref", 1.0) * spec.f("_k", 1.0))),
+        (Some(level), true) => Some(level / (spec.number("_pref", 1.0) * spec.number("_k", 1.0))),
         _ => None,
     };
-    let frame_edge = spec.f("edge", 0.3);
-    let (grad_y, grad_x) = (spec.f("grad_y", 0.0), spec.f("grad_x", 0.0));
-    let mullion_spread = spread(seed(spec, 1) + 7, 16, spec.f("mullion_var", 0.0));
+    let frame_edge = spec.number("edge", 0.3);
+    let (grad_y, grad_x) = (spec.number("grad_y", 0.0), spec.number("grad_x", 0.0));
+    let mullion_spread = spread(seed(spec, 1) + 7, 16, spec.number("mullion_var", 0.0));
 
     Box::new(move |x, y, _| {
         let hotspot = 1.0 - (hot * (x / a - ox).powi(2) / nx + hot_y * (y / b - oy).powi(2) / ny);
@@ -142,17 +142,17 @@ fn face_radiance(spec: &Spec, a: f64, b: f64, shape: PanelShape) -> Radiance {
 fn gradient_scrim(spec: &Spec, power: f64, floor_y: f64) -> ArcScrim {
     let band = band_of(spec, false);
     let ((r0, r1), (p0, p1)) = (band.rho, band.phi);
-    let texture = DiffuserTexture::new(seed(spec, 7), spec.f("tex", 0.015), spec.f("tex_scale", 2.0));
-    let (low, far_feather, bottom_feather) = (spec.f("floor_level", 0.015), spec.f("far_feather", 20.0), spec.f("bottom_feather", 20.0));
-    let (top_feather, near_feather, near_power) = (spec.f("top_feather", 3.0), spec.f("near_feather", 1.5), spec.f("near_pow", 1.0));
-    let (diagonal, radius) = (spec.f("diag", 0.35), spec.f("dist", 3.0));
+    let texture = DiffuserTexture::new(seed(spec, 7), spec.number("tex", 0.015), spec.number("tex_scale", 2.0));
+    let (low, far_feather, bottom_feather) = (spec.number("floor_level", 0.015), spec.number("far_feather", 20.0), spec.number("bottom_feather", 20.0));
+    let (top_feather, near_feather, near_power) = (spec.number("top_feather", 3.0), spec.number("near_feather", 1.5), spec.number("near_pow", 1.0));
+    let (diagonal, radius) = (spec.number("diag", 0.35), spec.number("dist", 3.0));
     let (warm, neutral) = (spec.tint("tint_bright", super::blackbody::kelvin(5700.0)), spec.tint("tint", super::blackbody::kelvin(NEUTRAL_KELVIN)));
     let log_ramp = spec.on("log_ramp");
     let knee = match (spec.opt("knee_abs"), spec.has("_k")) {
-        (Some(level), true) => Some((spec.f("knee_x", 0.25), (level / (power * spec.f("_k", 1.0))).min(1.0))),
+        (Some(level), true) => Some((spec.number("knee_x", 0.25), (level / (power * spec.number("_k", 1.0))).min(1.0))),
         _ => None,
     };
-    let ramp_gamma = spec.f("ramp_gamma", 1.0);
+    let ramp_gamma = spec.number("ramp_gamma", 1.0);
     // position along the ramp: 0 at the dim end, 1 at the bright corner (top, near edge)
     let along = move |rho: f64, phi: f64| (1.0 - diagonal) * (phi - p0) / (p1 - p0) + diagonal * (1.0 - (rho - r0) / (r1 - r0));
     let ramp = move |rho: f64, phi: f64| smooth(smooth((along(rho, phi) - 0.12) / 0.8));
@@ -178,8 +178,8 @@ fn gradient_scrim(spec: &Spec, power: f64, floor_y: f64) -> ArcScrim {
     });
     let mut scrim = ArcScrim::new(
         radius,
-        around_camera(spec.f("axis_rel", 0.0), spec.f("axis_el", 0.0)),
-        around_camera(spec.f("side_rel", 90.0), 0.0),
+        around_camera(spec.number("axis_rel", 0.0), spec.number("axis_el", 0.0)),
+        around_camera(spec.number("side_rel", 90.0), 0.0),
         band,
         floor_y,
         emit,
@@ -204,9 +204,10 @@ fn band_of(spec: &Spec, capsule: bool) -> ScrimBand {
 fn curved_strip(spec: &Spec, power: f64, floor_y: f64) -> ArcScrim {
     let band = band_of(spec, true);
     let ((r0, r1), (p0, p1)) = (band.rho, band.phi);
-    let radius = spec.f("dist", 1.2);
-    let texture = DiffuserTexture::new(seed(spec, 11), spec.f("tex", 0.03), spec.f("tex_scale", 0.3));
-    let (centre, hot, roll_off, edge) = ((p0 + p1) / 2.0 + spec.f("hot_shift", 0.0), spec.f("hot", 0.3), spec.f("ew_deg", 0.4), spec.f("edge", 0.3));
+    let radius = spec.number("dist", 1.2);
+    let texture = DiffuserTexture::new(seed(spec, 11), spec.number("tex", 0.03), spec.number("tex_scale", 0.3));
+    let (centre, hot, roll_off, edge) =
+        ((p0 + p1) / 2.0 + spec.number("hot_shift", 0.0), spec.number("hot", 0.3), spec.number("ew_deg", 0.4), spec.number("edge", 0.3));
     let emit: Radiance = Box::new(move |rho, phi, _| {
         let sd = band.distance(rho, phi);
         let q = smooth(sd.max(0.0) / roll_off);
@@ -216,8 +217,8 @@ fn curved_strip(spec: &Spec, power: f64, floor_y: f64) -> ArcScrim {
     });
     let mut scrim = ArcScrim::new(
         radius,
-        around_camera(spec.f("axis_rel", 0.0), spec.f("axis_el", 0.0)),
-        around_camera(spec.f("side_rel", 90.0), 0.0),
+        around_camera(spec.number("axis_rel", 0.0), spec.number("axis_el", 0.0)),
+        around_camera(spec.number("side_rel", 90.0), 0.0),
         band,
         floor_y,
         emit,
@@ -228,15 +229,15 @@ fn curved_strip(spec: &Spec, power: f64, floor_y: f64) -> ArcScrim {
 
 /// A bare fresnel spot: small hot lens, a dimmer reflector ring falling off outward, dark housing, a hard beam edge
 fn spot(spec: &Spec, power: f64, centre: Vec3, normal: Vec3) -> Panel {
-    let lens = spec.f("a", 0.1);
-    let ring = spec.f("ring", lens * 3.0);
-    let texture = DiffuserTexture::new(seed(spec, 3), spec.f("tex", 0.0), 0.3);
-    let ring_fall = spec.f("ring_fall", 0.85);
+    let lens = spec.number("a", 0.1);
+    let ring = spec.number("ring", lens * 3.0);
+    let texture = DiffuserTexture::new(seed(spec, 3), spec.number("tex", 0.0), 0.3);
+    let ring_fall = spec.number("ring_fall", 0.85);
     let ring_level = match (spec.opt("ring_abs"), spec.has("_k")) {
-        (Some(level), true) => level / (power * spec.f("_k", 1.0)),
-        _ => spec.f("ring_level", 0.04),
+        (Some(level), true) => level / (power * spec.number("_k", 1.0)),
+        _ => spec.number("ring_level", 0.04),
     };
-    let (lens_fall, lens_rings) = (spec.f("lens_fall", 0.3), spec.f("lens_rings", 0.0));
+    let (lens_fall, lens_rings) = (spec.number("lens_fall", 0.3), spec.number("lens_rings", 0.0));
     let emit: Radiance = Box::new(move |x, y, _| {
         let r = x.hypot(y);
         let w = unit((r - lens) / (ring - lens));
@@ -249,21 +250,22 @@ fn spot(spec: &Spec, power: f64, centre: Vec3, normal: Vec3) -> Panel {
     });
     let mut panel = Panel::new(centre, normal, ring, ring, 0.0, emit);
     panel.shape = PanelShape::Disc;
-    panel.rim = spec.f("rim", 0.03);
-    panel.beam = spec.f("beam", 6.0);
-    panel.housing = power * spec.f("rim_level", 0.0);
-    panel.cone = spec.opt("cone").filter(|c| *c != 0.0).map(|c| (c, spec.f("cone_soft", 2.0)));
+    panel.rim = spec.number("rim", 0.03);
+    panel.beam = spec.number("beam", 6.0);
+    panel.housing = power * spec.number("rim_level", 0.0);
+    panel.cone = spec.opt("cone").filter(|c| *c != 0.0).map(|c| (c, spec.number("cone_soft", 2.0)));
     panel
 }
 
 /// An LED ring light: annulus `a` (outer) to `b` (inner), beads under a diffuser, a slight hotspot
 fn ring_light(spec: &Spec, power: f64, centre: Vec3, normal: Vec3, a: f64, b: f64) -> Panel {
-    let texture = DiffuserTexture::new(seed(spec, 5), spec.f("tex", 0.01), 0.4);
-    let (beads, bead) = (spec.f("beads", 72.0), spec.f("bead_level", 0.03));
-    let (hot, hot_angle) = (spec.f("hot", 0.12), spec.f("hot_angle", 60.0).to_radians());
+    let texture = DiffuserTexture::new(seed(spec, 5), spec.number("tex", 0.01), 0.4);
+    let (beads, bead) = (spec.number("beads", 72.0), spec.number("bead_level", 0.03));
+    let (hot, hot_angle) = (spec.number("hot", 0.12), spec.number("hot_angle", 60.0).to_radians());
     let zone = zone_level(spec);
-    let (outer_zone, inner_zone, zone_power) = (spec.f("zone", 0.45) * (a - b), spec.f("zone_in", 0.0) * (a - b) + 1e-9, spec.f("zone_pow", 2.0));
-    let (bead_edge, bead_sharp) = (spec.f("bead_edge", bead), spec.f("bead_sharp", 1.0));
+    let (outer_zone, inner_zone, zone_power) =
+        (spec.number("zone", 0.45) * (a - b), spec.number("zone_in", 0.0) * (a - b) + 1e-9, spec.number("zone_pow", 2.0));
+    let (bead_edge, bead_sharp) = (spec.number("bead_edge", bead), spec.number("bead_sharp", 1.0));
     let emit: Radiance = Box::new(move |x, y, _| {
         let (r, angle) = (x.hypot(y), y.atan2(x));
         let (mid, half_width) = ((a + b) / 2.0, (a - b) / 2.0);
@@ -281,17 +283,17 @@ fn ring_light(spec: &Spec, power: f64, centre: Vec3, normal: Vec3, a: f64, b: f6
         }
         v * (1.0 - unit(depth) * bead_wave)
     });
-    let mut panel = Panel::new(centre, normal, a, b, spec.f("roll", 0.0), emit);
+    let mut panel = Panel::new(centre, normal, a, b, spec.number("roll", 0.0), emit);
     panel.shape = PanelShape::Ring;
-    panel.rim = spec.f("rim", 0.02);
-    panel.housing = power * spec.f("rim_level", 0.01);
+    panel.rim = spec.number("rim", 0.02);
+    panel.housing = power * spec.number("rim_level", 0.01);
     if let (Some(housing), true) = (spec.opt("housing_abs"), spec.has("_k")) {
         // a dim housing ring a little outside the lit ring, a dark gap between
-        let k = spec.f("_k", 1.0);
-        let dist = spec.f("dist", 2.0);
-        let gap = dist * spec.f("housing_gap_deg", 1.2).to_radians().tan();
-        let width = dist * spec.f("housing_w_deg", 1.0).to_radians().tan();
-        let (level, dark) = (housing / k, spec.f("rim_abs", 0.002) / k);
+        let k = spec.number("_k", 1.0);
+        let dist = spec.number("dist", 2.0);
+        let gap = dist * spec.number("housing_gap_deg", 1.2).to_radians().tan();
+        let width = dist * spec.number("housing_w_deg", 1.0).to_radians().tan();
+        let (level, dark) = (housing / k, spec.number("rim_abs", 0.002) / k);
         panel.housing_fn = Some(Box::new(move |x, y| {
             let t = x.hypot(y) - a - gap;
             let in_band = unit(t / 0.002 + 0.5) * unit((width - t) / 0.002 + 0.5);
@@ -303,18 +305,18 @@ fn ring_light(spec: &Spec, power: f64, centre: Vec3, normal: Vec3, a: f64, b: f6
 
 /// A beauty dish: dark deflector plate in the centre, a hot annulus around it, a silver bowl falling off toward a crisp lip
 fn beauty_dish(spec: &Spec, power: f64, centre: Vec3, normal: Vec3, a: f64) -> Panel {
-    let texture = DiffuserTexture::new(seed(spec, 9), spec.f("tex", 0.01), 0.3);
+    let texture = DiffuserTexture::new(seed(spec, 9), spec.number("tex", 0.01), 0.3);
     // radii as fractions of `a`
-    let (plate, peak, lip) = (spec.f("plate", 0.3), spec.f("peak", 0.38), spec.f("lip", 0.94));
-    let k = spec.f("_k", 1.0);
+    let (plate, peak, lip) = (spec.number("plate", 0.3), spec.number("peak", 0.38), spec.number("lip", 0.94));
+    let k = spec.number("_k", 1.0);
     let has_k = spec.has("_k");
-    let bowl_low = if has_k { spec.f("bowl_abs", 0.5) / (power * k) } else { 0.1 };
-    let plate_level = if has_k { spec.f("plate_abs", 0.03) / (power * k) } else { 0.01 };
-    let (hot, hot_angle) = (spec.f("hot", 0.1), spec.f("hot_angle", 90.0).to_radians());
-    let (bowl_power, facets, facet_count) = (spec.f("bowl_pow", 0.8), spec.f("facets", 0.04), spec.f("nfacets", 16.0));
-    let (plate_edge, plate_edge_width) = (spec.f("plate_edge", 0.0), spec.f("plate_edge_w", 0.006));
+    let bowl_low = if has_k { spec.number("bowl_abs", 0.5) / (power * k) } else { 0.1 };
+    let plate_level = if has_k { spec.number("plate_abs", 0.03) / (power * k) } else { 0.01 };
+    let (hot, hot_angle) = (spec.number("hot", 0.1), spec.number("hot_angle", 90.0).to_radians());
+    let (bowl_power, facets, facet_count) = (spec.number("bowl_pow", 0.8), spec.number("facets", 0.04), spec.number("nfacets", 16.0));
+    let (plate_edge, plate_edge_width) = (spec.number("plate_edge", 0.0), spec.number("plate_edge_w", 0.006));
     let lip_abs = spec.opt("lip_abs").filter(|_| has_k).map(|level| level / (power * k));
-    let lip_level = spec.f("lip_level", 0.6);
+    let lip_level = spec.number("lip_level", 0.6);
     let emit: Radiance = Box::new(move |x, y, _| {
         let (r, angle) = (x.hypot(y) / a, y.atan2(x));
         let rise = 0.55 + 0.45 * smooth(unit((r - plate) / (peak - plate)));
@@ -331,13 +333,13 @@ fn beauty_dish(spec: &Spec, power: f64, centre: Vec3, normal: Vec3, a: f64) -> P
         };
         power * (on_plate * plate_glow + (1.0 - on_plate) * v) * (1.0 + texture.at(x, y))
     });
-    let mut panel = Panel::new(centre, normal, a, a, spec.f("roll", 0.0), emit);
+    let mut panel = Panel::new(centre, normal, a, a, spec.number("roll", 0.0), emit);
     panel.shape = PanelShape::Disc;
-    panel.rim = spec.f("rim", 0.01);
-    panel.beam = spec.f("beam", 1.5);
+    panel.rim = spec.number("rim", 0.01);
+    panel.beam = spec.number("beam", 1.5);
     panel.housing = match (spec.opt("rim_abs"), has_k) {
         (Some(level), true) => level / k,
-        _ => power * spec.f("rim_level", 0.0),
+        _ => power * spec.number("rim_level", 0.0),
     };
     panel
 }
@@ -345,7 +347,7 @@ fn beauty_dish(spec: &Spec, power: f64, centre: Vec3, normal: Vec3, a: f64) -> P
 /// The light `spec` describes; scrims are cut off below `floor_y`
 pub fn make_light(spec: &Spec, floor_y: f64) -> Box<dyn Emitter> {
     let kind = spec.text("type", "softbox");
-    let power = spec.f("power", 1.0);
+    let power = spec.number("power", 1.0);
     let tint = spec.tint("tint", WHITE);
     match kind {
         "arc" => return Box::new(gradient_scrim(spec, power, floor_y)),
@@ -353,16 +355,16 @@ pub fn make_light(spec: &Spec, floor_y: f64) -> Box<dyn Emitter> {
         _ => {}
     }
 
-    let centre = scale(around_camera(spec.f("rel", 0.0), spec.f("el", 0.0)), spec.f("dist", 2.0));
+    let centre = scale(around_camera(spec.number("rel", 0.0), spec.number("el", 0.0)), spec.number("dist", 2.0));
     let mut normal = scale(centre, -1.0 / length(centre));
     if spec.on("yaw") {
-        normal = rotate(normal, UP, spec.f("yaw", 0.0));
+        normal = rotate(normal, UP, spec.number("yaw", 0.0));
     }
     if spec.on("pitch") {
-        normal = rotate(normal, cross(UP, normal), spec.f("pitch", 0.0));
+        normal = rotate(normal, cross(UP, normal), spec.number("pitch", 0.0));
     }
-    let a = spec.f("a", 0.5);
-    let b = spec.f("b", a);
+    let a = spec.number("a", 0.5);
+    let b = spec.number("b", a);
     let mut panel = match kind {
         "spot" => spot(spec, power, centre, normal),
         "ring" => ring_light(spec, power, centre, normal, a, b),
@@ -374,11 +376,11 @@ pub fn make_light(spec: &Spec, floor_y: f64) -> Box<dyn Emitter> {
                 _ => PanelShape::Rect,
             };
             let face = face_radiance(spec, a, b, shape);
-            let mut panel = Panel::new(centre, normal, a, b, spec.f("roll", 0.0), Box::new(move |x, y, p| power * face(x, y, p)));
+            let mut panel = Panel::new(centre, normal, a, b, spec.number("roll", 0.0), Box::new(move |x, y, p| power * face(x, y, p)));
             panel.shape = shape;
-            panel.rim = spec.f("rim", 0.045);
-            panel.beam = spec.f("beam", 1.0);
-            panel.housing = power * spec.f("rim_level", 0.0);
+            panel.rim = spec.number("rim", 0.045);
+            panel.beam = spec.number("beam", 1.0);
+            panel.housing = power * spec.number("rim_level", 0.0);
             panel
         }
     };

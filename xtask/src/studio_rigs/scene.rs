@@ -44,10 +44,10 @@ pub fn parallel_map<T: Send + Default + Clone>(n: usize, f: impl Fn(usize) -> T 
 /// A near-black void with a very faint gradient: darkest overhead, lifted toward the horizon, a little brighter toward one side
 fn background(spec: &Spec, grid: &Equirect, k: f64) -> Option<Vec<Vec3>> {
     let bg = spec.child("bg")?;
-    let toward = around_camera(bg.f("side_rel", -60.0), 0.0);
-    let level = bg.opt("level_abs").map_or(bg.f("level", 0.002), |abs| abs / k);
+    let toward = around_camera(bg.number("side_rel", -60.0), 0.0);
+    let level = bg.opt("level_abs").map_or(bg.number("level", 0.002), |abs| abs / k);
     let tint = bg.tint("tint", [0.97, 0.985, 1.0]);
-    let (horizon, width, side) = (bg.f("horizon", 0.9), bg.f("hwidth", 28.0), bg.f("side", 0.35));
+    let (horizon, width, side) = (bg.number("horizon", 0.9), bg.number("hwidth", 28.0), bg.number("side", 0.35));
     Some(
         (0..grid.dirs.len())
             .map(|i| {
@@ -82,24 +82,24 @@ pub fn render(spec: &Spec, grid: &Equirect, k: f64) -> Vec<Vec3> {
     }
 
     let floor = spec.child("floor");
-    let floor_y = floor.map_or(f64::NEG_INFINITY, |f| f.f("y", DEFAULT_FLOOR_Y));
+    let floor_y = floor.map_or(f64::NEG_INFINITY, |f| f.number("y", DEFAULT_FLOOR_Y));
     let light_specs = spec.children("lights");
-    let non_spot: Vec<f64> = light_specs.iter().filter(|l| l.text("type", "softbox") != "spot").map(|l| l.f("power", 1.0)).collect();
+    let non_spot: Vec<f64> = light_specs.iter().filter(|l| l.text("type", "softbox") != "spot").map(|l| l.number("power", 1.0)).collect();
     let reference_power = non_spot.iter().copied().fold(None, |m: Option<f64>, p| Some(m.map_or(p, |m| m.max(p)))).unwrap_or(1.0);
     let lights: Vec<Box<dyn Emitter>> =
-        light_specs.iter().map(|l| make_light(&Spec::new(&l.with(&[("_k", k), ("_pref", l.f("pref", reference_power))])), floor_y)).collect();
+        light_specs.iter().map(|l| make_light(&Spec::new(&l.with(&[("_k", k), ("_pref", l.number("pref", reference_power))])), floor_y)).collect();
     let card_light: Vec<SampleSet> = lights.iter().map(|l| l.samples(CARD_SAMPLES)).collect();
     let floor_light: Vec<SampleSet> = lights.iter().map(|l| l.samples(FLOOR_SAMPLES)).collect();
     let cards: Vec<(Panel, Vec3, Spec)> = spec
         .children("cards")
         .into_iter()
         .map(|c| {
-            let centre = scale(around_camera(c.f("rel", 0.0), c.f("el", 0.0)), c.f("dist", 1.5));
+            let centre = scale(around_camera(c.number("rel", 0.0), c.number("el", 0.0)), c.number("dist", 1.5));
             let mut normal = scale(centre, -1.0 / length(centre));
             if c.on("yaw") {
-                normal = rotate(normal, UP, c.f("yaw", 0.0));
+                normal = rotate(normal, UP, c.number("yaw", 0.0));
             }
-            (Panel::new(centre, normal, c.f("a", 0.5), c.f("b", 0.5), 0.0, Box::new(|_, _, _| 0.0)), normal, c)
+            (Panel::new(centre, normal, c.number("a", 0.5), c.number("b", 0.5), 0.0, Box::new(|_, _, _| 0.0)), normal, c)
         })
         .collect();
     let background = background(spec, grid, k);
@@ -125,13 +125,13 @@ pub fn render(spec: &Spec, grid: &Equirect, k: f64) -> Vec<Vec3> {
             if hit.t >= nearest || hit.cover <= 0.0 {
                 continue;
             }
-            let (a, b) = (c.f("a", 0.5), c.f("b", 0.5));
+            let (a, b) = (c.number("a", 0.5), c.number("b", 0.5));
             let edge = (a - hit.x.abs()).min(b - hit.y.abs());
             // soft bent-foam edges; brighter on the side facing the source
-            let soft = if c.on("ew") { smooth(edge / (c.f("ew", 0.0) * a.min(b) + 1e-9)) } else { 1.0 };
-            let toward_source = (1.0 + c.f("grad", 0.0) * hit.x / a).max(0.05);
-            let lit = scale(irradiance(hit.point, *normal, &card_light), soft * toward_source * c.f("gain", 1.0));
-            colour = add(scale(lit, c.f("albedo", 0.85) / PI * hit.cover), scale(colour, 1.0 - hit.cover));
+            let soft = if c.on("ew") { smooth(edge / (c.number("ew", 0.0) * a.min(b) + 1e-9)) } else { 1.0 };
+            let toward_source = (1.0 + c.number("grad", 0.0) * hit.x / a).max(0.05);
+            let lit = scale(irradiance(hit.point, *normal, &card_light), soft * toward_source * c.number("gain", 1.0));
+            colour = add(scale(lit, c.number("albedo", 0.85) / PI * hit.cover), scale(colour, 1.0 - hit.cover));
             if hit.cover > 0.5 {
                 nearest = hit.t;
             }
@@ -150,10 +150,10 @@ pub fn render(spec: &Spec, grid: &Equirect, k: f64) -> Vec<Vec3> {
     });
 
     let mut colour: Vec<Vec3> = direct.iter().map(|d| d.0).collect();
-    if let Some(f) = floor.filter(|f| f.f("gloss", 0.0) > 0.0) {
+    if let Some(f) = floor.filter(|f| f.number("gloss", 0.0) > 0.0) {
         let gloss: Vec<Vec3> = direct.iter().map(|d| d.1).collect();
-        let blurred = grid.blur(&gloss, f.f("gloss_blur", 1.5), f.f("gloss_stretch", 3.0));
-        let fade_deg = f.f("gloss_fade_deg", 30.0);
+        let blurred = grid.blur(&gloss, f.number("gloss_blur", 1.5), f.number("gloss_stretch", 3.0));
+        let fade_deg = f.number("gloss_fade_deg", 30.0);
         for i in 0..colour.len() {
             // fades out within `fade_deg` below the horizon; never drawn over a light
             let depth = unit(-grid.elevation(i) / fade_deg);
@@ -161,44 +161,44 @@ pub fn render(spec: &Spec, grid: &Equirect, k: f64) -> Vec<Vec3> {
             colour[i] = add(colour[i], scale(blurred[i], weight));
         }
     }
-    let ambient = spec.f("ambient", 0.0);
+    let ambient = spec.number("ambient", 0.0);
     colour.into_iter().map(|c| c.map(|v| v + ambient)).collect()
 }
 
 /// A floor texel along `dir`: the dark vinyl lit by the lights (a pool toward each light, darker elsewhere), and its unblurred gloss
 fn floor_at(f: &Spec, dir: Vec3, lights: &[Box<dyn Emitter>], floor_light: &[SampleSet], texel: f64) -> (Vec3, Vec3) {
-    let y = f.f("y", DEFAULT_FLOOR_Y);
+    let y = f.number("y", DEFAULT_FLOOR_Y);
     let point = scale(dir, y / dir[1]);
     let radius = point[0].hypot(point[2]);
-    let fade = unit((f.f("radius", 15.0) - radius) / f.f("fade", 7.0)).powf(1.5);
+    let fade = unit((f.number("radius", 15.0) - radius) / f.number("fade", 7.0)).powf(1.5);
     let lit = irradiance(point, UP, floor_light);
     let tint = match f.list("tint").as_deref() {
         Some(&[r, g, b]) => [r, g, b],
         _ => [1.0; 3],
     };
     let (x, z) = (point[0], point[2]);
-    let mottle = 1.0 + f.f("mottle", 0.03) * ((x * 2.7 + 1.3).sin() * (z * 3.1 + 0.4).sin() + 0.6 * (x * 5.3 - z * 4.1 + 2.2).sin()) / 1.6;
+    let mottle = 1.0 + f.number("mottle", 0.03) * ((x * 2.7 + 1.3).sin() * (z * 3.1 + 0.4).sin() + 0.6 * (x * 5.3 - z * 4.1 + 2.2).sin()) / 1.6;
     let pools = f.children("pool");
     let pool = match pools.first() {
         None => 1.0,
         Some(first) => {
-            let dim = first.f("dim", 0.25);
+            let dim = first.number("dim", 0.25);
             let strongest = pools.iter().fold(0.0_f64, |acc, p| {
-                let angle = dot(dir, around_camera(p.f("rel", 0.0), p.f("el", 0.0))).clamp(-1.0, 1.0).acos().to_degrees();
-                let size = p.f("deg", 18.0);
+                let angle = dot(dir, around_camera(p.number("rel", 0.0), p.number("el", 0.0))).clamp(-1.0, 1.0).acos().to_degrees();
+                let size = p.number("deg", 18.0);
                 // a hard pool has the beam's edge, `hard` degrees soft
                 let g = match p.opt("hard").filter(|h| *h != 0.0) {
                     Some(hard) => unit((size - angle) / hard + 0.5) * (1.0 - 0.3 * (angle / size).powi(2)),
                     None => (-(angle / size).powi(2)).exp(),
                 };
-                acc.max(p.f("w", 1.0) * g)
+                acc.max(p.number("w", 1.0) * g)
             });
             dim + (1.0 - dim) * strongest
         }
     };
-    let colour = scale(mul(lit, tint), f.f("albedo", 0.1) / PI * fade * mottle * pool);
+    let colour = scale(mul(lit, tint), f.number("albedo", 0.1) / PI * fade * mottle * pool);
 
-    let gloss = f.f("gloss", 0.0);
+    let gloss = f.number("gloss", 0.0);
     if gloss <= 0.0 {
         return (colour, [0.0; 3]);
     }
@@ -213,14 +213,14 @@ fn floor_at(f: &Spec, dir: Vec3, lights: &[Box<dyn Emitter>], floor_light: &[Sam
     }
     let cos_i = (-dir[1]).clamp(0.0, 1.0);
     let fresnel = 0.04 + 0.96 * (1.0 - cos_i).powi(5);
-    let near = unit((f.f("gloss_radius", 9.0) - radius) / GLOSS_FADE_M);
+    let near = unit((f.number("gloss_radius", 9.0) - radius) / GLOSS_FADE_M);
     (colour, scale(reflected, fresnel * gloss * near))
 }
 
 /// Faint photographic halation: a tight glow and a wider, fainter halo around the brightest sources
 pub fn halation(spec: &Spec, grid: &Equirect, img: &[Vec3], k: f64) -> Vec<Vec3> {
     let terms = spec.pairs("halo").unwrap_or_else(|| vec![(0.012, 0.6), (0.02, 2.5)]);
-    let clip = spec.f("halo_clip", 12.0) / k;
+    let clip = spec.number("halo_clip", 12.0) / k;
     let source: Vec<Vec3> = img.iter().map(|p| p.map(|v| v.min(clip))).collect();
     let mut out = img.to_vec();
     for (amount, sigma) in terms {

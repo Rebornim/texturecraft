@@ -57,8 +57,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 }
 
-/// Take the panel's edited display settings: the camera's field of view follows, a picked starter environment is read from
-/// its file, and the layers Baked Lighting Environment lights composite again when the environment turned or changed
+/// Take the panel's edited display settings: the view's field of view follows, a picked starter environment is read, layers it lights relight
 fn apply_display(app: &mut TextureCraftApp, display: DisplaySettings) {
     if display.fov != app.session.doc.project.display.fov {
         app.session.camera.fov = display.fov;

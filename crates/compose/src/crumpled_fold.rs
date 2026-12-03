@@ -4,7 +4,7 @@ use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
 use crate::nearest_cell::{NearestCell, cell_point};
-use crate::pattern_look::wrap;
+use crate::pattern_look::wrapped_run;
 
 /// How softly a fold's own height blends into its neighbour's across a crease (cells)
 const BLEND: f32 = 0.05;
@@ -26,13 +26,15 @@ impl CrumpledFold {
         let lattice_period = period.map(|repeats| repeats.saturating_mul(cells));
         let point = point * cells as f32;
         let nearest = NearestCell::find(point, seed, lattice_period);
+        let (columns, rows) =
+            (wrapped_run::<5>(nearest.lattice.0.wrapping_sub(2), lattice_period), wrapped_run::<5>(nearest.lattice.1.wrapping_sub(2), lattice_period));
 
         // Each crease is where a neighbour's point is as near as the nearest's: the distance to it is along the line between the two points
         let (mut crease, mut own, mut weights) = (f32::MAX, 0.0, 0.0);
         for down in -2..=2 {
             for across in -2..=2 {
                 let lattice = (nearest.lattice.0.wrapping_add(across), nearest.lattice.1.wrapping_add(down));
-                let cell = (wrap(lattice.0, lattice_period), wrap(lattice.1, lattice_period));
+                let cell = (columns[(across + 2) as usize], rows[(down + 2) as usize]);
                 let distance = if lattice == nearest.lattice {
                     0.0
                 } else {

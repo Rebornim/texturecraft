@@ -74,6 +74,11 @@ const GEO_RANDOM_TILES: u32 = 2;
 const GEO_HEXAGONS: u32 = 3;
 const GEO_TREAD_PLATE: u32 = 4;
 
+/// The board looks (`look_planks` in WGSL), wooden boards over one wood grain: Strip flooring (its style, then rows, boards, gap, variation) and Herringbone (zig-zags, length, gap, variation)
+const PLANKS_OPCODE: u32 = 90;
+const PLANKS_STRIPS: u32 = 0;
+const PLANKS_HERRINGBONE: u32 = 1;
+
 /// The line, dot and ramp looks in the tile family: Checker (its style, then variation and dark), Stripes (width, softness, slant), Halftone dots (dots, size, tone), Wave scales (rings, line, outline, shade), Gradient (direction, mirror, curve) and Round gradient (around, centre across and down, angle, radius)
 const GEO_CHECKER: u32 = 5;
 const GEO_STRIPES: u32 = 6;
@@ -159,6 +164,12 @@ impl LookLowering {
                 opcode: GEO_OPCODE,
                 words: vec![GEO_TREAD_PLATE, bars, length.to_bits(), width.to_bits(), base.to_bits(), grain.to_bits()],
             }),
+            PatternLook::StripFlooring { rows, boards, gap, variation } => {
+                Some(LookLowering { opcode: PLANKS_OPCODE, words: vec![PLANKS_STRIPS, rows, boards, gap.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::Herringbone { zigzags, length, gap, variation } => {
+                Some(LookLowering { opcode: PLANKS_OPCODE, words: vec![PLANKS_HERRINGBONE, zigzags, length, gap.to_bits(), variation.to_bits()] })
+            }
             PatternLook::Checker { variation, dark } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_CHECKER, variation.to_bits(), dark.to_bits()] })
             }
@@ -406,6 +417,20 @@ mod tests {
         ];
 
         // Edges and cuts are sharp steps: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks, flips);
+    }
+
+    #[test]
+    fn boards_match_the_cpu() {
+        let looks = [
+            gate_pattern(ProceduralKind::StripFlooring, PatternLook::StripFlooring { rows: 12, boards: 2, gap: 0.03, variation: 0.9 }),
+            gate_pattern(ProceduralKind::StripFlooring, PatternLook::StripFlooring { rows: 4, boards: 6, gap: 0.3, variation: 0.0 }),
+            gate_pattern(ProceduralKind::HerringbonePlanks, PatternLook::Herringbone { zigzags: 2, length: 4, gap: 0.03, variation: 0.8 }),
+            gate_pattern(ProceduralKind::HerringbonePlanks, PatternLook::Herringbone { zigzags: 1, length: 6, gap: 0.3, variation: 1.0 }),
+        ];
+
+        // Joints and the growth rings' latewood lines are sharp steps: allow 0.1 % of the texels to flip
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&looks, flips);
     }

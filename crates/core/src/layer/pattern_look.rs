@@ -199,6 +199,36 @@ pub enum PatternLook {
         #[serde(default)]
         variation: f32,
     },
+    /// Strip flooring: long wooden boards in rows, their end joints staggered row to row
+    StripFlooring {
+        /// How many rows of boards a repeat holds, 4 to 24
+        #[serde(default = "PatternLook::default_board_rows")]
+        rows: u32,
+        /// How many boards each row holds per repeat, 1 to 6
+        #[serde(default = "PatternLook::default_boards")]
+        boards: u32,
+        /// How wide the joints are, 0 (none) to 0.3 of a board's width
+        #[serde(default = "PatternLook::default_board_gap")]
+        gap: f32,
+        /// How much the boards' tone differs, 0 (all alike) to 1
+        #[serde(default = "PatternLook::default_board_variation")]
+        variation: f32,
+    },
+    /// Herringbone: wooden planks meeting at right angles in zig-zag rows
+    Herringbone {
+        /// How many zig-zags a repeat holds across and down, 1 to 6
+        #[serde(default = "PatternLook::default_zigzags")]
+        zigzags: u32,
+        /// How long a plank is, 2 to 6 of its widths
+        #[serde(default = "PatternLook::default_plank_length")]
+        length: u32,
+        /// How wide the joints are, 0 (none) to 0.3 of a plank's width
+        #[serde(default = "PatternLook::default_board_gap")]
+        gap: f32,
+        /// How much the planks' tone differs, 0 (all alike) to 1
+        #[serde(default = "PatternLook::default_plank_variation")]
+        variation: f32,
+    },
     /// Tread plate: raised rounded bars laid along each cell's diagonal, the diagonal turning cell to cell
     TreadPlate {
         /// How many bars lie side by side in a cell, 1 to 5
@@ -381,6 +411,16 @@ impl PatternLook {
     pub const PLATE_BASES: RangeInclusive<f32> = 0.0..=0.5;
     pub const PLATE_GRAINS: RangeInclusive<f32> = 0.0..=0.3;
 
+    /// The ranges of the board looks' controls
+    pub const BOARD_ROWS: RangeInclusive<u32> = 4..=24;
+    pub const BOARDS: RangeInclusive<u32> = 1..=6;
+    pub const BOARD_GAPS: RangeInclusive<f32> = 0.0..=0.3;
+    pub const ZIGZAGS: RangeInclusive<u32> = 1..=6;
+    pub const PLANK_LENGTHS: RangeInclusive<u32> = 2..=6;
+
+    /// The scales of the board looks: whole repeats of their layout
+    const BOARDS_SCALES: RangeInclusive<u32> = 1..=16;
+
     /// The scales of the tile looks: whole repeats of their cells
     const TILES_SCALES: RangeInclusive<u32> = 1..=64;
     const TILES_SCALE: u32 = 10;
@@ -414,6 +454,34 @@ impl PatternLook {
 
     fn default_count() -> u32 {
         1
+    }
+
+    fn default_board_rows() -> u32 {
+        12
+    }
+
+    fn default_boards() -> u32 {
+        2
+    }
+
+    fn default_board_gap() -> f32 {
+        0.03
+    }
+
+    fn default_board_variation() -> f32 {
+        0.9
+    }
+
+    fn default_zigzags() -> u32 {
+        2
+    }
+
+    fn default_plank_length() -> u32 {
+        4
+    }
+
+    fn default_plank_variation() -> f32 {
+        0.8
     }
 
     fn default_roundness() -> f32 {
@@ -660,6 +728,18 @@ impl PatternLook {
                 base: PatternLook::default_plate_base(),
                 grain: PatternLook::default_plate_grain(),
             }),
+            ProceduralKind::StripFlooring => Some(PatternLook::StripFlooring {
+                rows: PatternLook::default_board_rows(),
+                boards: PatternLook::default_boards(),
+                gap: PatternLook::default_board_gap(),
+                variation: PatternLook::default_board_variation(),
+            }),
+            ProceduralKind::HerringbonePlanks => Some(PatternLook::Herringbone {
+                zigzags: PatternLook::default_zigzags(),
+                length: PatternLook::default_plank_length(),
+                gap: PatternLook::default_board_gap(),
+                variation: PatternLook::default_plank_variation(),
+            }),
             ProceduralKind::Checker => Some(PatternLook::Checker { variation: 0.0, dark: 0.0 }),
             ProceduralKind::Stripes => {
                 Some(PatternLook::Stripes { width: PatternLook::default_stripe_width(), softness: 0.0, slant: PatternLook::default_slant() })
@@ -735,6 +815,7 @@ impl PatternLook {
             | PatternLook::WaveScales { .. }
             | PatternLook::Gradient { .. }
             | PatternLook::RoundGradient { .. } => PatternLook::TILES_SCALES,
+            PatternLook::StripFlooring { .. } | PatternLook::Herringbone { .. } => PatternLook::BOARDS_SCALES,
         })
     }
 
@@ -761,6 +842,7 @@ impl PatternLook {
             PatternLook::RandomTiles { .. } => PatternLook::RANDOM_TILES_SCALE,
             PatternLook::Hexagons { .. } => PatternLook::HEXAGONS_SCALE,
             PatternLook::TreadPlate { .. } => PatternLook::TREAD_PLATE_SCALE,
+            PatternLook::StripFlooring { .. } | PatternLook::Herringbone { .. } => *PatternLook::BOARDS_SCALES.start(),
             PatternLook::Checker { .. } => PatternLook::CHECKER_SCALE,
             PatternLook::Stripes { .. } => PatternLook::STRIPES_SCALE,
             PatternLook::HalftoneDots { .. } => PatternLook::HALFTONE_SCALE,
@@ -849,6 +931,18 @@ impl PatternLook {
                 width: within(width, PatternLook::BAR_WIDTHS),
                 base: within(base, PatternLook::PLATE_BASES),
                 grain: within(grain, PatternLook::PLATE_GRAINS),
+            },
+            PatternLook::StripFlooring { rows, boards, gap, variation } => PatternLook::StripFlooring {
+                rows: rows.clamp(*PatternLook::BOARD_ROWS.start(), *PatternLook::BOARD_ROWS.end()),
+                boards: boards.clamp(*PatternLook::BOARDS.start(), *PatternLook::BOARDS.end()),
+                gap: within(gap, PatternLook::BOARD_GAPS),
+                variation: unit(variation),
+            },
+            PatternLook::Herringbone { zigzags, length, gap, variation } => PatternLook::Herringbone {
+                zigzags: zigzags.clamp(*PatternLook::ZIGZAGS.start(), *PatternLook::ZIGZAGS.end()),
+                length: length.clamp(*PatternLook::PLANK_LENGTHS.start(), *PatternLook::PLANK_LENGTHS.end()),
+                gap: within(gap, PatternLook::BOARD_GAPS),
+                variation: unit(variation),
             },
             PatternLook::Checker { variation, dark } => PatternLook::Checker { variation: unit(variation), dark: unit(dark) },
             PatternLook::Stripes { width, softness, slant } => PatternLook::Stripes {

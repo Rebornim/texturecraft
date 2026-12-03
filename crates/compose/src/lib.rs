@@ -59,6 +59,7 @@ mod padding_maps;
 pub mod pattern;
 mod pattern_context;
 mod pattern_look;
+mod planks;
 pub mod projector_cover;
 pub mod projector_depth;
 mod projector_depth_cache;

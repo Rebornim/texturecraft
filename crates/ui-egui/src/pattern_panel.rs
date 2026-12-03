@@ -172,6 +172,24 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
                 .map(|merge| (json!({"grain": *grain}), merge));
             bars_edit.or(length_edit).or(width_edit).or(base_edit).or(grain_edit)
         }
+        PatternLook::StripFlooring { rows, boards, gap, variation } => {
+            let rows_edit = whole_row(&mut row, tr("Rows"), rows, PatternLook::BOARD_ROWS).map(|merge| (json!({"rows": *rows}), merge));
+            let boards_edit = whole_row(&mut row, tr("Boards"), boards, PatternLook::BOARDS).map(|merge| (json!({"boards": *boards}), merge));
+            let gap_edit =
+                row(LookRow::Slider { label: tr("Gap"), value: gap, range: PatternLook::BOARD_GAPS, decimals: 3 }).map(|merge| (json!({"gap": *gap}), merge));
+            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"variation": *variation}), merge));
+            rows_edit.or(boards_edit).or(gap_edit).or(variation_edit)
+        }
+        PatternLook::Herringbone { zigzags, length, gap, variation } => {
+            let zigzags_edit = whole_row(&mut row, tr("Zig-zags"), zigzags, PatternLook::ZIGZAGS).map(|merge| (json!({"zigzags": *zigzags}), merge));
+            let length_edit = whole_row(&mut row, tr("Plank length"), length, PatternLook::PLANK_LENGTHS).map(|merge| (json!({"length": *length}), merge));
+            let gap_edit =
+                row(LookRow::Slider { label: tr("Gap"), value: gap, range: PatternLook::BOARD_GAPS, decimals: 3 }).map(|merge| (json!({"gap": *gap}), merge));
+            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"variation": *variation}), merge));
+            zigzags_edit.or(length_edit).or(gap_edit).or(variation_edit)
+        }
         PatternLook::Checker { variation, dark } => {
             let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
                 .map(|merge| (json!({"variation": *variation}), merge));

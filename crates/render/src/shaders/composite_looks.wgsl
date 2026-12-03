@@ -315,6 +315,33 @@ const GEO_WAVE_SCALES: u32 = 8u;
 const GEO_GRADIENT: u32 = 9u;
 const GEO_ROUND_GRADIENT: u32 = 10u;
 
+// The board looks' opcode and family words (PLANKS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_PLANKS: u32 = 90u;
+const PLANKS_STYLE: u32 = 1u;
+const PLANKS_FIRST: u32 = 2u;
+const PLANKS_STRIPS: u32 = 0u;
+const PLANKS_HERRINGBONE: u32 = 1u;
+
+// The board looks' drawing values (the constants of planks.rs)
+const RING_BEND: f32 = 0.132;
+const GRAIN_FIBRES: f32 = 0.5;
+const GRAIN_PATCHES: f32 = 0.15;
+const GRAIN_UNDERTONE: f32 = 0.3;
+const STRIP_RINGS: f32 = 40.0;
+const HERRINGBONE_RINGS: f32 = 48.0;
+const GRAIN_SHIFT = vec2(7.0, 5.0);
+const DARKEST_WOOD: f32 = 0.18;
+const WOOD_RANGE: f32 = 0.95;
+const BOARD_TONE_SPREAD: f32 = 0.6;
+const JOINT_TONE: f32 = 0.05;
+const JOINT_JITTER: f32 = 0.3;
+const GRAIN_SALT: u32 = 17u;
+const STAGGER_SALT: u32 = 0x51u;
+const JOINT_SALT: u32 = 0x77u;
+const BOARD_SALT: u32 = 0x3Cu;
+const PLANK_SALT: u32 = 0x2Bu;
+const VERTICAL_PLANKS: i32 = 4096;
+
 // The line, dot and ramp looks' drawing values (the constants of geo_lines.rs) and their choices' words (HalftoneTone, RampDirection)
 const SMALLEST_DOT: f32 = 0.008;
 const CLOUDY_CYCLES: u32 = 3u;
@@ -1534,6 +1561,134 @@ fn look_geo(layer: Operation, p: vec2<f32>) -> f32 {
     }
 }
 
+// Gradient noise centred on 0 at (`across`, `along`) with `cells` lattice cells per repeat each way (planks::grain's wave)
+fn grain_wave(across: f32, along: f32, cells: vec2<u32>, salt: u32, seed: u32, period: u32) -> f32 {
+    let periods = vec2(look_lattice_period(period, cells.x), look_lattice_period(period, cells.y));
+    return tiled_gradient_by_axis(vec2(across * f32(cells.x), along * f32(cells.y)), periods, seed + salt) - 0.5;
+}
+
+// 0 at `at`, rising to 1 across `width` (planks::ramp)
+fn grain_ramp(value: f32, at: f32, width: f32) -> f32 {
+    return clamp((value - at) / width, 0.0, 1.0);
+}
+
+// The wood surface at (`across`, `along`) the grain (planks::grain)
+fn planks_grain(across: f32, along: f32, rings: f32, base_seed: u32, period: u32) -> f32 {
+    let seed = base_seed + GRAIN_SALT;
+    let bend = grain_wave(across, along, vec2(4u, 1u), 1u, seed, period) + 0.5 * grain_wave(across, along, vec2(12u, 2u), 2u, seed, period)
+        + 0.25 * grain_wave(across, along, vec2(24u, 3u), 3u, seed, period);
+    let rise = across * rings + bend * RING_BEND * rings;
+    let phase = rise - floor(rise);
+    let ring = phase * phase * phase;
+
+    let fibres = grain_wave(across, along, vec2(256u, 24u), 6u, seed, period) + 0.8 * grain_wave(across, along, vec2(512u, 40u), 7u, seed, period)
+        + 0.5 * grain_wave(across, along, vec2(128u, 8u), 8u, seed, period);
+    let fibre = clamp(0.5 + 2.4 * GRAIN_FIBRES * fibres, 0.0, 1.5);
+    let pores = grain_ramp(grain_wave(across, along, vec2(300u, 8u), 9u, seed, period), 0.25, 0.05);
+    let patches = grain_wave(across, along, vec2(4u, 1u), 10u, seed, period) + 0.5 * grain_wave(across, along, vec2(8u, 2u), 11u, seed, period)
+        + 0.3 * grain_wave(across, along, vec2(16u, 3u), 12u, seed, period) + 0.1 * fibres;
+    let light = grain_ramp(patches, 0.06, 0.06);
+    let dark = 1.0 - grain_ramp(patches, -0.3, 0.12);
+    let grit = 0.7 + 1.2 * grain_wave(across, along, vec2(768u, 256u), 13u, seed, period);
+
+    let surface = GRAIN_UNDERTONE * (0.3 + 0.9 * fibre) + 0.75 * ring * (0.4 + 0.6 * fibre) + GRAIN_PATCHES * light * 0.7 * fibre;
+    return clamp(surface * grit * (1.0 - 0.8 * pores) * (1.0 - 0.75 * GRAIN_PATCHES * dark), 0.0, 1.0);
+}
+
+// A board's brightness from its grain and tone, or the joint's (planks::board_tone)
+fn board_tone(joint: bool, wood: f32, tone: f32, variation: f32) -> f32 {
+    if joint {
+        return JOINT_TONE;
+    }
+
+    let shade = 1.0 + (tone - 0.5) * BOARD_TONE_SPREAD * variation;
+    return clamp((DARKEST_WOOD + WOOD_RANGE * wood) * shade, 0.0, 1.0);
+}
+
+// One end joint of Strip flooring's slot `slot` in row `row`, in board lengths from the slot's start
+fn strip_joint(slot: i32, row: i32, seed: u32, periods: vec2<u32>) -> f32 {
+    return (look_lattice_feature(vec2(slot, row), seed ^ JOINT_SALT, periods, 0u).x - 0.5) * JOINT_JITTER;
+}
+
+// Strip flooring (planks::strip_flooring)
+fn planks_strips(p: vec2<f32>, rows: u32, boards: u32, gap: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    let row_float = floor(p.y * f32(rows));
+    let row = i32(row_float);
+    let across = p.y * f32(rows) - row_float;
+    let row_period = look_lattice_period(period, rows);
+    let stagger = look_lattice_feature(vec2(row, 0), seed ^ STAGGER_SALT, vec2(row_period, 0u), 0u).x;
+
+    let periods = vec2(look_lattice_period(period, boards), row_period);
+    let along_row = p.x * f32(boards) + stagger;
+    let slot_float = floor(along_row);
+    let slot = i32(slot_float);
+    let into = along_row - slot_float;
+    var board = slot;
+    if into - strip_joint(slot, row, seed, periods) < 0.0 {
+        board = slot - 1;
+    } else if into - 1.0 - strip_joint(slot + 1, row, seed, periods) >= 0.0 {
+        board = slot + 1;
+    }
+    let start = strip_joint(board, row, seed, periods);
+    let length = 1.0 + strip_joint(board + 1, row, seed, periods) - start;
+    let along = along_row - f32(board) - start;
+
+    let feature = look_lattice_feature(vec2(board, row), seed ^ BOARD_SALT, periods, 0u);
+    let wood = planks_grain(p.y + feature.x * GRAIN_SHIFT.x, p.x + feature.y * GRAIN_SHIFT.y, STRIP_RINGS, seed, period);
+
+    let half_gap = gap * 0.5;
+    let half_end_gap = gap * f32(boards) / f32(rows) * 0.5;
+    let joint = across - half_gap < 0.0 || 1.0 - across - half_gap < 0.0 || along - half_end_gap < 0.0 || length - along - half_end_gap < 0.0;
+    return board_tone(joint, wood, feature.z, variation);
+}
+
+// Herringbone (planks::herringbone)
+fn planks_herringbone(p: vec2<f32>, zigzags: u32, plank_length: u32, gap: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    let length = max(plank_length, 1u);
+    let cycle = i32(length * 2u);
+    let planks = length * 2u * max(zigzags, 1u);
+    let scaled = p * f32(planks);
+    let i = i32(floor(scaled.x));
+    let j = i32(floor(scaled.y));
+    let diagonal = i - j;
+    // div_euclid and rem_euclid for a positive cycle
+    let remainder = ((diagonal % cycle) + cycle) % cycle;
+    let step = (diagonal - remainder) / cycle;
+    let horizontal = remainder < i32(length);
+    var along = scaled.y - f32(i - cycle * step - cycle + 1);
+    var across = scaled.x - f32(i);
+    var key = look_wrap(i, look_lattice_period(period, planks)) + VERTICAL_PLANKS;
+    var grain_point = p;
+    if horizontal {
+        along = scaled.x - f32(j + cycle * step);
+        across = scaled.y - f32(j);
+        key = look_wrap(j, look_lattice_period(period, planks));
+        grain_point = p.yx;
+    }
+
+    let feature = look_lattice_feature(vec2(key, step), seed ^ PLANK_SALT, vec2(0u, look_lattice_period(period, max(zigzags, 1u))), 0u);
+    let wood = planks_grain(grain_point.x + feature.x * GRAIN_SHIFT.x, grain_point.y + feature.y * GRAIN_SHIFT.y, HERRINGBONE_RINGS, seed, period);
+
+    let half_gap = gap * 0.5;
+    let joint = across - half_gap < 0.0 || 1.0 - across - half_gap < 0.0 || along - half_gap < 0.0 || f32(length) - along - half_gap < 0.0;
+    return board_tone(joint, wood, feature.z, variation);
+}
+
+// Strip flooring or Herringbone
+fn look_planks(layer: Operation, p: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let first = look_word(layer, PLANKS_FIRST);
+    let second = look_word(layer, PLANKS_FIRST + 1u);
+    let gap = look_float(layer, PLANKS_FIRST + 2u);
+    let variation = look_float(layer, PLANKS_FIRST + 3u);
+    switch look_word(layer, PLANKS_STYLE) {
+        case PLANKS_STRIPS: { return planks_strips(p, first, second, gap, variation, seed, period); }
+        case PLANKS_HERRINGBONE: { return planks_herringbone(p, first, second, gap, variation, seed, period); }
+        default: { return 0.0; }
+    }
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -1551,6 +1706,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_STRANDS: { return look_strands(layer, p); }
         case LOOK_SPOTS: { return look_spots(layer, p); }
         case LOOK_GEO: { return look_geo(layer, p); }
+        case LOOK_PLANKS: { return look_planks(layer, p); }
         default: { return 0.0; }
     }
 }

@@ -1341,6 +1341,18 @@ mod tests {
                 ("angle", PatternLook::RoundGradient { around, centre_x, centre_y, angle: 90.0, radius }),
                 ("radius", PatternLook::RoundGradient { around: false, centre_x, centre_y, angle, radius: 0.2 }),
             ],
+            PatternLook::StripFlooring { rows, boards, gap, variation } => vec![
+                ("rows", PatternLook::StripFlooring { rows: 4, boards, gap, variation }),
+                ("boards", PatternLook::StripFlooring { rows, boards: 5, gap, variation }),
+                ("gap", PatternLook::StripFlooring { rows, boards, gap: 0.3, variation }),
+                ("variation", PatternLook::StripFlooring { rows, boards, gap, variation: 0.0 }),
+            ],
+            PatternLook::Herringbone { zigzags, length, gap, variation } => vec![
+                ("zigzags", PatternLook::Herringbone { zigzags: 5, length, gap, variation }),
+                ("length", PatternLook::Herringbone { zigzags, length: 2, gap, variation }),
+                ("gap", PatternLook::Herringbone { zigzags, length, gap: 0.3, variation }),
+                ("variation", PatternLook::Herringbone { zigzags, length, gap, variation: 0.0 }),
+            ],
             PatternLook::Fur { waviness, .. } => vec![
                 ("flowing", PatternLook::Fur { flow: FurFlow::Flowing, waviness }),
                 ("parted", PatternLook::Fur { flow: FurFlow::Parted, waviness }),

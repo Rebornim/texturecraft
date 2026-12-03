@@ -644,7 +644,9 @@ fn plane_value(pattern: &Procedural, look: Option<&PatternLook>, pattern_scale: 
     let cells = context.pixels.map(|pixels| pixels as f32 / pattern_scale).filter(|cells| cells.is_finite() && *cells > 0.0);
     let Some(cells) = cells else { return pattern_value(pattern, look, point, context) };
 
-    let grid = point.truncate() * cells - 0.5;
+    // A pattern that tiles is gridded inside its first period: far out (a later UV tile) the grid would round apart from the same place in the first one
+    let flat = context.period.map_or(point.truncate(), |repeats| point.truncate().rem_euclid(Vec2::splat(repeats as f32)));
+    let grid = flat * cells - 0.5;
 
     // Non-finite grid coordinates cannot identify bilinear neighbors
     if !grid.is_finite() {

@@ -114,6 +114,23 @@ fn look_edits_whole_number_and_toggle_controls() {
 }
 
 #[test]
+fn a_signed_whole_number_control_crosses_zero_both_ways() {
+    let mut session = session();
+    let layer = pattern_fill(&mut session, "Stripes");
+    let slant = |session: &Session| match roughness_pattern(session, layer).look {
+        Some(PatternLook::Stripes { slant, .. }) => slant,
+        look => panic!("a Stripes look, not {look:?}"),
+    };
+
+    execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": {"slant": 0}})).unwrap();
+    execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": {"slant": -2}})).unwrap();
+    assert_eq!(slant(&session), -2, "a negative slant takes after an upright one");
+
+    execute(&mut session, "layer.fill.set", &json!({"channel": "roughness", "layer": layer, "look": {"slant": 2.0}})).unwrap();
+    assert_eq!(slant(&session), 2, "a slant written as a float takes after a negative one");
+}
+
+#[test]
 fn a_pattern_saved_before_its_look_refuses_look_until_look_defaults() {
     let mut session = session();
     let layer = earlier_clouds_fill(&mut session);

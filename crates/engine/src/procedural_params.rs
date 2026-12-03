@@ -107,9 +107,12 @@ fn edited_look(command: &str, edits: &Value, current: &PatternLook) -> Result<Pa
         }
 
         // A whole-number control takes any number, rounded and clamped like `scale`, so 64.0 or -1 sets it instead of failing
-        let whole = controls[&field].is_u64().then(|| value.as_f64()).flatten();
+        let whole = (controls[&field].is_i64() || controls[&field].is_u64()).then(|| value.as_f64()).flatten();
         let value = match whole {
-            Some(number) => Value::from(number.round().clamp(0.0, f64::from(u32::MAX)) as u64),
+            Some(number) => {
+                let lowest = if takes_negative(current, &field) { i32::MIN } else { 0 };
+                Value::from(number.round().clamp(f64::from(lowest), f64::from(i32::MAX)) as i64)
+            }
             None => value.clone(),
         };
         controls.insert(field, value);
@@ -117,6 +120,15 @@ fn edited_look(command: &str, edits: &Value, current: &PatternLook) -> Result<Pa
 
     let look: PatternLook = serde_json::from_value(saved).map_err(|error| bad(command, format!("bad look control: {error}")))?;
     Ok(look.clamped())
+}
+
+/// Whether `look`'s whole-number control `field` takes a negative value, as Stripes' slant does
+fn takes_negative(look: &PatternLook, field: &str) -> bool {
+    let Ok(mut probe) = serde_json::to_value(look) else { return false };
+    let Some(controls) = probe.as_object_mut().and_then(|families| families.values_mut().next()).and_then(Value::as_object_mut) else { return false };
+
+    controls.insert(field.to_owned(), Value::from(-1));
+    serde_json::from_value::<PatternLook>(probe).is_ok()
 }
 
 /// A look's controls as `project.inspect` reports them: camelCase keys, as `look` takes them

@@ -2,11 +2,12 @@
 
 use std::f32::consts::PI;
 
-use super::shapes::box_distance;
-use super::{AlphaControl, AlphaOption, Gen, HARD, LibraryAlphaParams, ShapeDef, THICKNESS, VENT_COUNT, len, ngon, seg, smoothstep};
+use super::shapes::{box_distance, convex};
+use super::{AlphaControl, AlphaOption, Gen, HARD, LibraryAlphaParams, ShapeDef, THICKNESS, VENT_COUNT, fill, len, ngon, seg, smoothstep};
 
 const DRIVE_SIZE: AlphaOption = AlphaOption::new(AlphaControl::Thickness, "Drive size", 0.5, 1.6, 1.0);
 const DOT_RINGS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Rings", 1.0, 6.0, 2.0);
+const BEVEL_WIDTH: AlphaOption = AlphaOption::new(AlphaControl::Thickness, "Bevel width", 0.25, 2.0, 1.0);
 const HOLE_RINGS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Rings", 1.0, 6.0, 3.0);
 
 pub(super) const SHAPES: &[ShapeDef] = &[
@@ -25,6 +26,10 @@ pub(super) const SHAPES: &[ShapeDef] = &[
     ("vent_dots", "Vent dots", HARD, &[DOT_RINGS, THICKNESS], vent_dots),
     ("vent_holes", "Vent holes", HARD, &[HOLE_RINGS, THICKNESS], vent_holes),
     ("vent_slotted", "Slotted vent plate", HARD, &[VENT_COUNT, THICKNESS], vent_slots),
+    ("solid_hexagon", "Bevelled hexagon", HARD, &[BEVEL_WIDTH], |p| solid(p, |x, y| ngon(x, y, 6, 0.8, PI / 2.0))),
+    ("solid_square", "Bevelled square", HARD, &[BEVEL_WIDTH], |p| solid(p, |x, y| x.abs().max(y.abs()) - 0.85)),
+    ("solid_circle", "Bevelled circle", HARD, &[BEVEL_WIDTH], |p| solid(p, |x, y| len(x, y) - 0.9)),
+    ("solid_long_hexagon", "Bevelled long hexagon", HARD, &[BEVEL_WIDTH], |p| solid(p, long_hexagon)),
 ];
 
 /// Height rising straight from 0 at the edge to 1 at `width` inside (`d` is negative inside)
@@ -135,6 +140,20 @@ fn vent_slots(params: &LibraryAlphaParams) -> Gen {
     })
 }
 
+/// Wide shoulders near the top, tapering to a narrow foot
+fn long_hexagon(x: f32, y: f32) -> f32 {
+    convex(x, y, &[[-0.28, -0.92], [0.28, -0.92], [0.5, 0.62], [0.32, 0.92], [-0.32, 0.92], [-0.5, 0.62]])
+}
+
+/// A solid of signed distance `shape` with a straight high chamfer onto a flat top
+fn solid(params: &LibraryAlphaParams, shape: fn(f32, f32) -> f32) -> Gen {
+    let width = 0.22 * BEVEL_WIDTH.value(params);
+    Box::new(move |x, y| {
+        let d = shape(x, y);
+        (0.45 + 0.55 * bevel(d, width)) * fill(d)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{find, shelf};
@@ -166,5 +185,14 @@ mod tests {
         }
         assert!(at("vent_dots", 0.0, 0.0) > at("vent_dots", 0.175, 0.0) + 0.5);
         assert!(!shelf().any(|alpha| alpha.id == "vent") && find("Vent slots").is_some(), "the old vent slots are retired");
+    }
+
+    #[test]
+    fn a_bevelled_solid_has_a_flat_top_and_a_chamfer_down_to_its_edge() {
+        for (id, edge) in [("solid_hexagon", [0.85, 0.0]), ("solid_square", [0.8, 0.0]), ("solid_circle", [0.85, 0.0]), ("solid_long_hexagon", [0.0, 0.86])] {
+            assert!((at(id, 0.0, 0.0) - at(id, 0.1, 0.2)).abs() < 0.01, "{id} is flat on top");
+            assert!(at(id, edge[0], edge[1]) < at(id, 0.0, 0.0) - 0.2, "{id} falls towards its edge");
+            assert!(at(id, 0.0, 0.99) < 0.05, "{id} ends inside the stamp");
+        }
     }
 }

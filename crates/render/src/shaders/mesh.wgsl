@@ -37,6 +37,7 @@ struct Globals {
     bake_bent_normal: vec4<f32>, // x, y how much the bent normal (in the aux texture) turns the diffuse light and dims reflections, zw -
     uv_rotation: vec4<f32>, // UV view: x cos, y sin of the view rotation (counter-clockwise on screen), z view aspect (width / height); w Smooth (Sobel) height to normal (1) or Sharp (0)
     height_slope: vec4<f32>, // xy height slope factors across and down the texture (y: columns over rows of a UV tile grid), zw -
+    key_light: vec4<f32>, // a light extracted from the environment image: rgb colour (luminance 1), w angular spread (0 = not extracted)
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -680,12 +681,17 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
         let nol = max(nol_raw, 0.0);
         let noh = max(dot(n, h), 0.0);
         let voh = max(dot(v, h), 0.0);
+
+        // A light extracted from the environment is as wide as it was in the image, and near-mirror surfaces see it in the
+        // environment's level 0, which keeps it: its highlight fades in as the reflection leaves level 0
+        let extracted = g.key_light.w > 0.0;
         var dv = 0.0;
         if (aniso > 0.0) {
             dv = ggx_dv_aniso(at, ab, vec2<f32>(dot(ta, h), dot(ba, h)), noh, vec2<f32>(dot(ta, v), dot(ba, v)), nov, vec2<f32>(dot(ta, l), dot(ba, l)), nol);
         } else {
-            dv = ggx_dv(a, nov, nol, noh);
+            dv = ggx_dv(select(a, min(a + 0.5 * g.key_light.w, 1.0), extracted), nov, nol, noh);
         }
+        dv *= select(1.0, clamp(env_lod(rough), 0.0, 1.0), extracted);
 
         let f = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - voh, 5.0);
 
@@ -700,8 +706,13 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
 
         if (coat_w > 0.0) {
             let nol_c = max(dot(n_c, l), 0.0);
-            direct += vec3<f32>(ggx_dv(coat_rough * coat_rough, nov_c, nol_c, max(dot(n_c, h), 0.0)) * schlick(0.04, voh) * coat_w * nol_c * g.light.w);
+            let coat_share = select(1.0, clamp(env_lod(coat_rough), 0.0, 1.0), extracted);
+            direct += vec3<f32>(ggx_dv(coat_rough * coat_rough, nov_c, nol_c, max(dot(n_c, h), 0.0)) * schlick(0.04, voh) * coat_w * nol_c * g.light.w * coat_share);
         }
+
+        let tint = select(vec3<f32>(1.0), g.key_light.rgb, extracted);
+        direct *= tint;
+        direct_diffuse *= tint;
 
         if (g.shadow.x > 0.5 && nol > 0.0) {
             let sh = mix(1.0, shadow_factor(i.wpos, n_geo), g.shadow.w);

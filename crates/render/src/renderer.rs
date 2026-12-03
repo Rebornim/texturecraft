@@ -26,6 +26,8 @@ use std::collections::HashMap;
 use bytemuck::{Pod, Zeroable};
 use texturecraft_compose::{DisplayKind, ImageRes};
 use texturecraft_core::project::LEGACY_DIELECTRIC_F0_SCALE;
+use texturecraft_core::starter_environment::StarterEnvironment;
+use texturecraft_core::starter_key_light::StarterKeyLight;
 use texturecraft_core::{Channel, DisplaySettings, EnvAlignment, Project, ToneMapping};
 use texturecraft_geom::glam::{Mat4, Vec3};
 use texturecraft_geom::{Mesh, OrbitCamera};
@@ -114,6 +116,7 @@ struct GlobalsRaw {
     bake_bent_normal: [f32; 4],
     uv_rotation: [f32; 4],
     height_slope: [f32; 4],
+    key_light: [f32; 4],
 }
 
 /// The post pass uniform (see `Post` in post.wgsl).
@@ -723,6 +726,8 @@ pub struct Renderer {
     env_curve: ibl::LodCurve,
     env_levels: u32,
     env_is_imported: bool,
+    /// Where the current environment's key light comes from
+    env_light: ibl::EnvLight,
     sh: [[f32; 4]; 9],
     /// Bumped by every change of what the views show (uploads, mesh, environment): restarts
     /// accumulation.
@@ -1372,6 +1377,7 @@ impl Renderer {
             env_curve: ibl::LodCurve::Linear,
             env_levels: ENV_LEVELS,
             env_is_imported: false,
+            env_light: ibl::EnvLight::Fixed,
             sh: [[0.0; 4]; 9],
             content_rev: 0,
             mesh: None,
@@ -1414,7 +1420,12 @@ impl Renderer {
             None => ibl::environment(name, texturecraft_compose::environment_sky::VIEWPORT_WIDTH),
         };
 
-        let filtered = if is_imported { ibl::Prefiltered::image(&img) } else { ibl::Prefiltered::built_in(&img) };
+        let filtered = if is_imported {
+            let key = StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light);
+            ibl::Prefiltered::lit_image(&img, key)
+        } else {
+            ibl::Prefiltered::built_in(&img)
+        };
         let levels = filtered.levels.len() as u32;
         if self.env.texture.width() != img.width || self.env.texture.height() != img.height || self.env.texture.mip_level_count() != levels {
             self.env = Tex::environment(device, img.width, img.height, levels);
@@ -1428,8 +1439,8 @@ impl Renderer {
                 wgpu::Extent3d { width: lv.width, height: lv.height, depth_or_array_layers: 1 },
             );
         }
-        let sh = ibl::sh9(&img);
-        self.sh = sh.map(|c| [c[0], c[1], c[2], 0.0]);
+        self.sh = filtered.sh.map(|c| [c[0], c[1], c[2], 0.0]);
+        self.env_light = filtered.light;
         self.env_name = name.to_string();
         self.env_is_imported = is_imported;
         self.env_curve = filtered.curve;
@@ -2696,7 +2707,7 @@ impl Renderer {
         // Turn the key light with the environment, which follows the camera's turn about the vertical axis when aligned to it
         let env_radians = s.env_rotation_deg.to_radians() + if s.env_camera { camera_yaw(&frame.camera) } else { 0.0 };
         let (sin, cos) = env_radians.sin_cos();
-        let [lx, ly, lz, lw] = s.light;
+        let ([lx, ly, lz, lw], key_light) = if data { (s.light, ibl::PLAIN_KEY_LIGHT) } else { self.env_light.key_light(s.light) };
         let light = Vec3::new(cos * lx + sin * lz, ly, cos * lz - sin * lx);
         let displace = s.displacement && frame.kind == ViewKind::Scene;
         if displace {
@@ -2768,6 +2779,7 @@ impl Renderer {
             refr: [if refraction { 1.0 } else { 0.0 }, (BEHIND_LEVELS - 1) as f32, REFRACTION_DEPTH * radius, s.dielectric_f0_scale],
             highlight: highlight_globals(s.highlight, HIGHLIGHT_OPACITY, s, data),
             highlight_shift: highlight_shift(frame.size),
+            key_light,
             set_hover: highlight_globals(s.set_hover, SET_HOVER_OPACITY, s, data),
             ..bake_globals(s.bake)
         };

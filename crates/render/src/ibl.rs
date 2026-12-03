@@ -8,7 +8,9 @@
 use std::f32::consts::{PI, TAU};
 
 use rayon::prelude::*;
+use texturecraft_compose::environment_key_light::EnvironmentKeyLight;
 use texturecraft_compose::environment_sky;
+use texturecraft_core::starter_key_light::StarterKeyLight;
 use texturecraft_geom::glam::{Vec2, Vec3};
 
 /// An equirect HDR image (linear RGB).
@@ -154,17 +156,71 @@ pub fn image_levels(height: u32) -> u32 {
     height.max(1).ilog2().clamp(LEGACY_LEVELS, 8)
 }
 
-/// A prefiltered environment: the mip chain the shaders sample and the curve that indexes it
+/// A prefiltered environment: the mip chain the shaders sample, the curve that indexes it, its diffuse light and its key light
 #[derive(Clone, Debug)]
 pub struct Prefiltered {
     pub levels: Vec<EnvImage>,
     pub curve: LodCurve,
+    /// Diffuse irradiance ([`sh9`]) of what the levels hold, without an extracted key light
+    pub sh: [[f32; 3]; 9],
+    pub light: EnvLight,
+}
+
+/// Where an environment's key light (the one that casts shadows) comes from
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EnvLight {
+    /// The display's fixed light, as before environment images
+    Fixed,
+    /// Pulled out of the image: always on, since the image no longer holds its energy
+    Extracted(EnvironmentKeyLight),
+    /// The display's light turned toward `dir` (environment space), its strength times `scale`
+    Toward { dir: [f32; 3], scale: f32 },
+}
+
+/// The key light colour and spread when the light is not an extracted one (white, spread 0: the shaders leave it as it is)
+pub const PLAIN_KEY_LIGHT: [f32; 4] = [1.0, 1.0, 1.0, 0.0];
+
+/// An image lights from its brightest side only when the side stands out by this much (first SH band over the constant one)
+const MIN_SIDEDNESS: f32 = 0.1;
+
+fn luminance(c: [f32; 3]) -> f32 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+
+impl EnvLight {
+    /// `Globals.light` (before the environment's turn) and `Globals.key_light` from the display's `light` (environment space, w 0 = off)
+    pub fn key_light(&self, light: [f32; 4]) -> ([f32; 4], [f32; 4]) {
+        match *self {
+            EnvLight::Extracted(k) => {
+                let strength = luminance(k.irradiance).max(1e-6);
+                let [r, g, b] = k.irradiance.map(|v| v / strength);
+                ([k.dir[0], k.dir[1], k.dir[2], strength], [r, g, b, k.spread])
+            }
+            _ if light[3] <= 0.0 => (light, PLAIN_KEY_LIGHT),
+            EnvLight::Toward { dir: [x, y, z], scale } => ([x, y, z, light[3] * scale], PLAIN_KEY_LIGHT),
+            EnvLight::Fixed => (light, PLAIN_KEY_LIGHT),
+        }
+    }
+
+    /// Toward the brightest side of the diffuse light `sh`, or the fixed light when no side stands out
+    fn brightest_side(sh: &[[f32; 3]; 9]) -> EnvLight {
+        let band = Vec3::new(luminance(sh[3]), luminance(sh[1]), luminance(sh[2]));
+        if band.length() < MIN_SIDEDNESS * luminance(sh[0]) {
+            return EnvLight::Fixed;
+        }
+        EnvLight::Toward { dir: band.normalize().to_array(), scale: 1.0 }
+    }
+}
+
+/// The unit direction `elevation_deg` above the horizon at `azimuth_deg` (the equirect's u times 360)
+pub fn direction_of(elevation_deg: f32, azimuth_deg: f32) -> Vec3 {
+    dir_of(azimuth_deg / 360.0, 0.5 - elevation_deg / 180.0)
 }
 
 impl Prefiltered {
     /// A built-in environment's chain (the filter every project had before environment images)
     pub fn built_in(env: &EnvImage) -> Prefiltered {
-        Prefiltered { levels: prefilter(env, LEGACY_LEVELS), curve: LodCurve::Linear }
+        Prefiltered { levels: prefilter(env, LEGACY_LEVELS), curve: LodCurve::Linear, sh: sh9(env), light: EnvLight::Fixed }
     }
 
     /// An image's chain: unclamped, more levels on the perceptual curve; the browser keeps the drawn filter (too slow without threads)
@@ -172,8 +228,28 @@ impl Prefiltered {
         if cfg!(target_arch = "wasm32") {
             return Self::built_in(env);
         }
-        let levels = image_levels(env.height);
-        Prefiltered { levels: prefilter_image(env, levels), curve: LodCurve::Perceptual }
+        let sh = sh9(env);
+        Prefiltered { levels: prefilter_image(env, image_levels(env.height)), curve: LodCurve::Perceptual, sh, light: EnvLight::brightest_side(&sh) }
+    }
+
+    /// An image's chain and key light found as `key` says; an extracted light leaves the rough levels and SH, level 0 keeps it for mirrors
+    pub fn lit_image(env: &EnvImage, key: StarterKeyLight) -> Prefiltered {
+        if cfg!(target_arch = "wasm32") {
+            return Self::built_in(env);
+        }
+        match key {
+            StarterKeyLight::Toward { elevation_deg, azimuth_deg, scale } => {
+                Prefiltered { light: EnvLight::Toward { dir: direction_of(elevation_deg, azimuth_deg).to_array(), scale }, ..Self::image(env) }
+            }
+            StarterKeyLight::FromImage => match EnvironmentKeyLight::extract(env.width, env.height, &env.data) {
+                Some((rest, light)) => {
+                    let rest = EnvImage { data: rest, ..env.clone() };
+                    let levels = prefilter_image_from(env, &rest, image_levels(env.height));
+                    Prefiltered { levels, curve: LodCurve::Perceptual, sh: sh9(&rest), light: EnvLight::Extracted(light) }
+                }
+                None => Self::image(env),
+            },
+        }
     }
 
     /// The value for `Globals.env.y` (see [`lod_scale`])
@@ -251,9 +327,14 @@ fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha
 
 /// The image filter, level `l` for roughness `(l / (levels-1))²`: unclamped, trilinear reads and 512 samples from level 2 (no sun streaks)
 pub fn prefilter_image(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
+    prefilter_image_from(env, env, levels)
+}
+
+/// [`prefilter_image`] with level 0 `top` and the rough levels filtered from `env` (`top` without its extracted light; same size)
+pub fn prefilter_image_from(top: &EnvImage, env: &EnvImage, levels: u32) -> Vec<EnvImage> {
     let levels = levels.clamp(1, 8);
     let pyramid = pyramid(env.clone());
-    let mut out = vec![env.clone()];
+    let mut out = vec![top.clone()];
     let mut size = (env.width, env.height);
     for l in 1..levels {
         size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
@@ -453,6 +534,84 @@ mod tests {
         assert_eq!(big.curve, LodCurve::Perceptual);
         assert!(big.levels.last().is_some_and(|l| l.height >= 2));
         assert_eq!(image_levels(1024), 8);
+    }
+
+    /// The display's light with shadows on (direction in environment space, strength)
+    const SHADOWS_ON: [f32; 4] = [0.5, 0.8, 0.4, 2.5];
+
+    /// A dim sky with a hot 2x2 sun toward `dir`
+    fn sunny(dir: Vec3) -> EnvImage {
+        let mut env = flat(512, 256, 0.3);
+        let uv = uv_of(dir.normalize());
+        let (x, y) = ((uv.x * 512.0) as u32, (uv.y * 256.0) as u32);
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            set(&mut env, x + dx, y + dy, 30_000.0);
+        }
+        env
+    }
+
+    /// Diffuse irradiance toward `n` from SH coefficients (red channel)
+    fn irradiance(sh: &[[f32; 3]; 9], n: Vec3) -> f32 {
+        sh_basis(n).iter().zip(sh).map(|(b, c)| b * c[0]).sum()
+    }
+
+    #[test]
+    fn key_light_follows_image_sun() {
+        let toward = Vec3::new(-0.4, 0.5, 0.75).normalize();
+        let env = sunny(toward);
+        let lit = Prefiltered::lit_image(&env, StarterKeyLight::FromImage);
+        let (light, colour) = lit.light.key_light(SHADOWS_ON);
+        assert!(Vec3::new(light[0], light[1], light[2]).dot(toward) > 0.99, "shadows fall away from the sun, not from {light:?}");
+        assert!(colour[3] > 0.0, "the shaders see an extracted light");
+        assert_eq!(lit.light.key_light([0.0; 4]), (light, colour), "the sun keeps lighting with shadows off");
+
+        // The sun's energy moves into the key light, out of the diffuse light and the rough levels; level 0 keeps it for mirrors
+        let plain = Prefiltered::image(&env);
+        let (before, after) = (irradiance(&plain.sh, toward), irradiance(&lit.sh, toward) + light[3] / PI);
+        assert!((after / before - 1.0).abs() < 0.1, "diffuse light toward the sun {before} became {after}");
+        assert!(total(&lit.levels[3]) < 0.5 * total(&plain.levels[3]), "the sun still blurs into the rough levels");
+        assert_eq!(total(&lit.levels[0]), total(&plain.levels[0]));
+    }
+
+    #[test]
+    fn key_light_without_sun_uses_dominant_direction() {
+        // An overcast sky brighter on the +x side: shadows fall away from that side, at the display's strength
+        let mut env = flat(256, 128, 0.5);
+        for (i, texel) in env.data.iter_mut().enumerate() {
+            let d = dir_of(((i % 256) as f32 + 0.5) / 256.0, ((i / 256) as f32 + 0.5) / 128.0);
+            *texel = [0.5 + 2.0 * d.x.max(0.0); 3];
+        }
+        let lit = Prefiltered::lit_image(&env, StarterKeyLight::FromImage);
+        let (light, colour) = lit.light.key_light(SHADOWS_ON);
+        assert!(light[0] > 0.9 * Vec3::new(light[0], light[1], light[2]).length(), "{light:?}");
+        assert_eq!((light[3], colour), (SHADOWS_ON[3], PLAIN_KEY_LIGHT));
+        assert_eq!(lit.light.key_light([0.0; 4]).0[3], 0.0, "shadows off turns it off, as before");
+
+        // An even sky has no side: the fixed light stays
+        assert_eq!(Prefiltered::lit_image(&flat(256, 128, 2.0), StarterKeyLight::FromImage).light, EnvLight::Fixed);
+    }
+
+    #[test]
+    fn key_light_override_replaces_extracted() {
+        let env = sunny(Vec3::new(0.0, 0.2, 1.0));
+        let key = StarterKeyLight::Toward { elevation_deg: 90.0, azimuth_deg: 0.0, scale: 0.5 };
+        let lit = Prefiltered::lit_image(&env, key);
+        let (light, colour) = lit.light.key_light(SHADOWS_ON);
+        assert!(light[1] > 0.999, "straight down: {light:?}");
+        assert!(light[3] < SHADOWS_ON[3] && colour == PLAIN_KEY_LIGHT);
+        assert_eq!(total(&lit.levels[3]), total(&Prefiltered::image(&env).levels[3]), "the image keeps its sun");
+    }
+
+    #[test]
+    fn key_light_unchanged_for_synthetic() {
+        // Guard: drawn environments keep the fixed light, on and off, so old projects render as before
+        for name in ENVIRONMENTS {
+            let p = Prefiltered::built_in(&environment(name, 64));
+            assert_eq!(p.light, EnvLight::Fixed, "{name}");
+            for light in [SHADOWS_ON, [0.0; 4]] {
+                assert_eq!(p.light.key_light(light), (light, PLAIN_KEY_LIGHT), "{name}");
+            }
+        }
     }
 
     /// CPU cost of a 2K import: `cargo test -p texturecraft-render --release -- --ignored --nocapture`.

@@ -18,6 +18,7 @@ mod distance_envelope;
 mod dripping_rust;
 mod effect_histogram;
 pub mod environment_image;
+pub mod environment_key_light;
 pub mod environment_sh;
 pub mod environment_sky;
 pub mod eval;

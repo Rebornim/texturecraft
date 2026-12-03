@@ -1,5 +1,7 @@
 //! Built-in environments shipped as image files in the install's starter folder, not drawn in code
 
+use crate::starter_key_light::StarterKeyLight;
+
 /// A built-in environment read from an image file in the starter folder
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StarterEnvironment {
@@ -11,6 +13,8 @@ pub struct StarterEnvironment {
     pub exposure_ev: f32,
     /// The drawn environment shown while the file is missing or unreadable
     pub fallback: &'static str,
+    /// Where its shadow-casting light comes from
+    pub key_light: StarterKeyLight,
 }
 
 /// Studio Small 03 is about 1.4 stops brighter on average than the other maps
@@ -18,21 +22,70 @@ const STUDIO_SMALL_03_EXPOSURE_EV: f32 = -1.3;
 
 /// Starter environments, in menu order (after the drawn ones)
 pub const STARTER_ENVIRONMENTS: [StarterEnvironment; 10] = [
-    StarterEnvironment { name: "Studio Small 08", file_name: "studio_small_08_2k.hdr", exposure_ev: 0.0, fallback: "Studio Soft" },
-    StarterEnvironment { name: "Studio Small 03", file_name: "studio_small_03_2k.hdr", exposure_ev: STUDIO_SMALL_03_EXPOSURE_EV, fallback: "Studio Contrast" },
-    StarterEnvironment { name: "Hangar Interior", file_name: "hangar_interior_2k.hdr", exposure_ev: 0.0, fallback: "Warehouse" },
-    StarterEnvironment { name: "Industrial Pipe & Valve 01", file_name: "industrial_pipe_and_valve_01_2k.hdr", exposure_ev: 0.0, fallback: "Warehouse" },
-    StarterEnvironment { name: "Skylit Garage", file_name: "skylit_garage_2k.hdr", exposure_ev: 0.0, fallback: "Warehouse" },
-    StarterEnvironment { name: "Qwantani Patio", file_name: "qwantani_patio_2k.hdr", exposure_ev: 0.0, fallback: "Overcast" },
+    StarterEnvironment {
+        name: "Studio Small 08",
+        file_name: "studio_small_08_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Studio Soft",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment {
+        name: "Studio Small 03",
+        file_name: "studio_small_03_2k.hdr",
+        exposure_ev: STUDIO_SMALL_03_EXPOSURE_EV,
+        fallback: "Studio Contrast",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment {
+        name: "Hangar Interior",
+        file_name: "hangar_interior_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Warehouse",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment {
+        name: "Industrial Pipe & Valve 01",
+        file_name: "industrial_pipe_and_valve_01_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Warehouse",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment {
+        name: "Skylit Garage",
+        file_name: "skylit_garage_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Warehouse",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment {
+        name: "Qwantani Patio",
+        file_name: "qwantani_patio_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Overcast",
+        key_light: StarterKeyLight::FromImage,
+    },
     StarterEnvironment {
         name: "Kloofendal 48d Partly Cloudy (Pure Sky)",
         file_name: "kloofendal_48d_partly_cloudy_puresky_2k.hdr",
         exposure_ev: 0.0,
         fallback: "Overcast",
+        key_light: StarterKeyLight::FromImage,
     },
-    StarterEnvironment { name: "Overcast Soil (Pure Sky)", file_name: "overcast_soil_puresky_2k.hdr", exposure_ev: 0.0, fallback: "Overcast" },
-    StarterEnvironment { name: "Venice Sunset", file_name: "venice_sunset_2k.hdr", exposure_ev: 0.0, fallback: "Sunset" },
-    StarterEnvironment { name: "Satara Night", file_name: "satara_night_2k.hdr", exposure_ev: 0.0, fallback: "Night" },
+    StarterEnvironment {
+        name: "Overcast Soil (Pure Sky)",
+        file_name: "overcast_soil_puresky_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Overcast",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment {
+        name: "Venice Sunset",
+        file_name: "venice_sunset_2k.hdr",
+        exposure_ev: 0.0,
+        fallback: "Sunset",
+        key_light: StarterKeyLight::FromImage,
+    },
+    StarterEnvironment { name: "Satara Night", file_name: "satara_night_2k.hdr", exposure_ev: 0.0, fallback: "Night", key_light: StarterKeyLight::FromImage },
 ];
 
 impl StarterEnvironment {

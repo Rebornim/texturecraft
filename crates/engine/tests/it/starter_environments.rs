@@ -1,9 +1,10 @@
 //! Starter folder environments: saved by name only, a missing file reported on open, the image lights exports
-//! Registered here (process-wide): Studio Small 08, Hangar Interior; Kloofendal 48d Partly Cloudy (Pure Sky) stays unloaded
+//! Registered here (process-wide): Studio Small 08, Hangar Interior, Gradient Sweep; Kloofendal 48d Partly Cloudy (Pure Sky) stays unloaded
 
 use std::path::Path;
 
 use serde_json::json;
+use texturecraft_engine::compose::environment_image;
 use texturecraft_engine::core::Channel;
 use texturecraft_engine::core::starter_environment::StarterEnvironment;
 use texturecraft_engine::geom::primitives;
@@ -77,4 +78,23 @@ fn export_lit_with_starter_environment_uses_its_light() {
 
     assert!(lit[2] > lit[0] * 4.0, "the blue sky lights it blue: {lit:?}");
     assert!(stand_in[2] < stand_in[0] * 4.0, "the drawn stand-in does not: {stand_in:?}");
+}
+
+/// Undo back to a starter environment the registry no longer holds reads its file again, instead of showing the stand-in
+#[test]
+fn undo_to_a_starter_environment_loads_it_again() {
+    let dir = tempfile::tempdir().unwrap();
+    write_starter(dir.path(), "Gradient Sweep", [3.0; 3]);
+    let mut s = session();
+    s.starter_dir = Some(dir.path().to_path_buf());
+
+    // Set without loading, as after the registry dropped it for newer picks (it keeps the last three)
+    s.doc.project.display.environment = "Gradient Sweep".into();
+    execute(&mut s, "layer.add.fill", &json!({})).unwrap();
+    execute(&mut s, "display.set", &json!({"environment": "Night"})).unwrap();
+    execute(&mut s, "edit.undo", &json!({})).unwrap();
+
+    assert_eq!(s.doc.project.display.environment, "Gradient Sweep");
+    let shown = environment_image::resolve(&s.doc.project.display, &s.images);
+    assert!(shown.is_some_and(|image| image.rgba[0][0] > 1.0), "the file's image is shown again");
 }

@@ -1286,6 +1286,13 @@ impl Session {
         if self.target == StackTarget::Mask && !has_mask {
             self.target = StackTarget::Content;
         }
+
+        // A restored starter environment may have left the registry, which keeps only the last few
+        if self.doc.project.display.environment != other.project.display.environment
+            && let Some(warning) = self.load_starter_environment()
+        {
+            self.log.warn("Project", warning);
+        }
     }
 
     /// The image names the tools and the 2D view read, which a resource rename follows

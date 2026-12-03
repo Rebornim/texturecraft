@@ -373,6 +373,15 @@ pub enum PatternLook {
         #[serde(default)]
         threads: f32,
     },
+    /// Knit stitches: columns of V-shaped stitches whose rounded yarn legs interlock, under a haze of fine wool fibres, one stitch column per scale step
+    Knit {
+        /// How strong the wool fibres are, 0 (smooth jersey) to 1 (fuzzy wool)
+        #[serde(default = "PatternLook::default_fuzz")]
+        fuzz: f32,
+        /// How steeply the legs dive, in stitch rows across half a column, 0.5 to 2.5
+        #[serde(default = "PatternLook::default_knit_slant")]
+        slant: f32,
+    },
     /// Fur: short tapered strands laid along a flow
     Fur {
         /// How the strands run
@@ -482,6 +491,13 @@ impl PatternLook {
     /// The print looks' scale: motifs per repeat
     const PRINTS_SCALE: u32 = 3;
 
+    /// The range of Knit's slant
+    pub const KNIT_SLANTS: RangeInclusive<f32> = 0.5..=2.5;
+
+    /// Knit's scales: stitch columns per repeat
+    const KNIT_SCALES: RangeInclusive<u32> = 8..=128;
+    const KNIT_SCALE: u32 = 64;
+
     /// The scales of the tile looks: whole repeats of their cells
     const TILES_SCALES: RangeInclusive<u32> = 1..=64;
     const TILES_SCALE: u32 = 10;
@@ -571,6 +587,14 @@ impl PatternLook {
 
     fn default_dash() -> u32 {
         2
+    }
+
+    fn default_fuzz() -> f32 {
+        0.8
+    }
+
+    fn default_knit_slant() -> f32 {
+        1.1
     }
 
     fn default_roundness() -> f32 {
@@ -839,6 +863,7 @@ impl PatternLook {
                 threads: 0.0,
             }),
             ProceduralKind::Houndstooth => Some(PatternLook::Houndstooth { teeth: PatternLook::default_count(), threads: 0.0 }),
+            ProceduralKind::Knit => Some(PatternLook::Knit { fuzz: PatternLook::default_fuzz(), slant: PatternLook::default_knit_slant() }),
             ProceduralKind::Chevron => {
                 Some(PatternLook::Chevron { columns: PatternLook::default_chevron_columns(), dash: PatternLook::default_dash(), threads: 0.0 })
             }
@@ -923,6 +948,7 @@ impl PatternLook {
             | PatternLook::DiamondBrocade { .. }
             | PatternLook::Houndstooth { .. }
             | PatternLook::Chevron { .. } => PatternLook::TILES_SCALES,
+            PatternLook::Knit { .. } => PatternLook::KNIT_SCALES,
             PatternLook::StripFlooring { .. } | PatternLook::Herringbone { .. } => PatternLook::BOARDS_SCALES,
         })
     }
@@ -954,6 +980,7 @@ impl PatternLook {
             PatternLook::GooseEye { .. } | PatternLook::DiamondBrocade { .. } | PatternLook::Houndstooth { .. } | PatternLook::Chevron { .. } => {
                 PatternLook::PRINTS_SCALE
             }
+            PatternLook::Knit { .. } => PatternLook::KNIT_SCALE,
             PatternLook::Checker { .. } => PatternLook::CHECKER_SCALE,
             PatternLook::Stripes { .. } => PatternLook::STRIPES_SCALE,
             PatternLook::HalftoneDots { .. } => PatternLook::HALFTONE_SCALE,
@@ -1074,6 +1101,7 @@ impl PatternLook {
                 dash: dash.clamp(*PatternLook::DASHES.start(), *PatternLook::DASHES.end()),
                 threads: unit(threads),
             },
+            PatternLook::Knit { fuzz, slant } => PatternLook::Knit { fuzz: unit(fuzz), slant: within(slant, PatternLook::KNIT_SLANTS) },
             PatternLook::Checker { variation, dark } => PatternLook::Checker { variation: unit(variation), dark: unit(dark) },
             PatternLook::Stripes { width, softness, slant } => PatternLook::Stripes {
                 width: unit(width),

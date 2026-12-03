@@ -50,6 +50,7 @@ mod hammered;
 mod held_fields;
 mod histogram_scan;
 mod image_identity;
+mod knit;
 mod mask_gray;
 mod micro_detail;
 pub mod mip_level;

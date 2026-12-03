@@ -331,6 +331,43 @@ const PRINTS_BROCADE: u32 = 1u;
 const PRINTS_HOUNDSTOOTH: u32 = 2u;
 const PRINTS_CHEVRON: u32 = 3u;
 
+// Knit's opcode and words (KNIT_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_KNIT: u32 = 92u;
+const KNIT_FUZZ: u32 = 1u;
+const KNIT_SLANT: u32 = 2u;
+
+// Knit's drawing values (the constants of knit.rs)
+const KNIT_ROWS_PER_COLUMN: f32 = 2.0;
+const KNIT_LEG_EDGE: f32 = 0.3;
+const KNIT_LEG_RISE: f32 = 0.7;
+const KNIT_LEG_REACH: f32 = 0.92;
+const KNIT_LEG_START: f32 = 0.04;
+const KNIT_LEG_SHARPNESS: f32 = 0.45;
+const KNIT_TWIST: f32 = 0.12;
+const KNIT_TWIST_ALONG: f32 = 3.0;
+const KNIT_TWIST_ACROSS: f32 = 2.5;
+const KNIT_STITCH_TONE_BASE: f32 = 0.85;
+const KNIT_STITCH_TONE_SPREAD: f32 = 0.3;
+const KNIT_TONE: f32 = 0.33;
+const KNIT_CONTRAST: f32 = 0.7;
+const KNIT_MIDDLE_HEIGHT: f32 = 0.55;
+const KNIT_FUZZ_FLATTENS: f32 = 0.35;
+const KNIT_FIBRE_BRIGHTNESS: f32 = 0.4;
+const KNIT_FLUFF: f32 = 0.06;
+const KNIT_LEG_FIBRE: f32 = 0.8;
+const KNIT_LEG_FIBRE_THINNESS: f32 = 0.8;
+const KNIT_HAIR_THINNESS: f32 = 0.9;
+const KNIT_HAIR_SHOWS_FROM: f32 = 0.45;
+const KNIT_HAIR_FADE: f32 = 6.0;
+const KNIT_LEG_FIBRE_CELLS: vec2<u32> = vec2<u32>(2u, 5u);
+const KNIT_HAIR_CELLS: u32 = 3u;
+const KNIT_HAIR_MASK_CELLS: u32 = 4u;
+const KNIT_FLUFF_CELLS: u32 = 3u;
+const KNIT_LEG_FIBRE_SALT: u32 = 101u;
+const KNIT_HAIR_SALT: u32 = 131u;
+const KNIT_HAIR_MASK_SALT: u32 = 211u;
+const KNIT_FLUFF_SALT: u32 = 7u;
+
 // The print looks' drawing values (the constants of prints.rs)
 const MOTIF_SHIFT: vec2<f32> = vec2<f32>(1.0 / 3000.0, 1.0 / 7000.0);
 const GOOSE_EYE_THREADS: f32 = 32.0;
@@ -1810,6 +1847,55 @@ fn look_prints(layer: Operation, p: vec2<f32>) -> f32 {
     }
 }
 
+// Gradient noise at `position` repeating every `cells` times `period` lattice cells each way (knit::knit's noise)
+fn knit_noise(position: vec2<f32>, cells: vec2<u32>, salt: u32, seed: u32, period: u32) -> f32 {
+    return tiled_gradient_by_axis(position, vec2(look_lattice_period(period, cells.x), look_lattice_period(period, cells.y)), seed + salt);
+}
+
+// A thin bright line where noise `value` crosses its middle (knit::ridge)
+fn knit_ridge(value: f32, thinness: f32) -> f32 {
+    let closeness = 1.0 - abs(value * 2.0 - 1.0);
+    return clamp((closeness - thinness) / (1.0 - thinness), 0.0, 1.0);
+}
+
+// Knit stitches at `p` (in stitch columns) (knit::knit)
+fn look_knit(layer: Operation, p: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let fuzz = look_float(layer, KNIT_FUZZ);
+    let slant = look_float(layer, KNIT_SLANT);
+
+    let column_float = floor(p.x);
+    let column = i32(column_float);
+    let x = p.x - column_float;
+    let left = 0.5 - x > 0.0;
+    let inward = select(1.0 - x, x, left) * 2.0;
+    let rows = p.y * KNIT_ROWS_PER_COLUMN - inward * slant + select(0.5, 0.0, left);
+    let leg_float = floor(rows);
+    let leg = i32(leg_float);
+    let off_middle = rows - leg_float - 0.5;
+
+    let across = KNIT_LEG_EDGE + KNIT_LEG_RISE * sqrt(clamp(1.0 - (off_middle * 2.0) * (off_middle * 2.0), 0.0, 1.0));
+    let along = pow(sin(clamp(inward * KNIT_LEG_REACH + KNIT_LEG_START, 0.0, 1.0) * LOOK_PI), KNIT_LEG_SHARPNESS);
+    let ply = 1.0 - KNIT_TWIST * (0.5 + 0.5 * cos(LOOK_TAU * (inward * KNIT_TWIST_ALONG + off_middle * KNIT_TWIST_ACROSS)));
+    let half_column = column * 2 + select(1, 0, left);
+    let periods = vec2(look_lattice_period(period, 2u), look_lattice_period(period, u32(KNIT_ROWS_PER_COLUMN)));
+    let tone = look_lattice_feature(vec2(half_column, leg), seed, periods, 0u).x;
+    let height = across * along * ply * (KNIT_STITCH_TONE_BASE + KNIT_STITCH_TONE_SPREAD * tone);
+
+    let fibre_cells = vec2(KNIT_LEG_FIBRE_CELLS.x, KNIT_LEG_FIBRE_CELLS.y * u32(KNIT_ROWS_PER_COLUMN));
+    let leg_fibres = knit_noise(vec2(p.x * f32(KNIT_LEG_FIBRE_CELLS.x), rows * f32(KNIT_LEG_FIBRE_CELLS.y)), fibre_cells, KNIT_LEG_FIBRE_SALT, seed, period);
+    let streak = knit_ridge(leg_fibres, KNIT_LEG_FIBRE_THINNESS) * across;
+    let hair = knit_ridge(knit_noise(p * f32(KNIT_HAIR_CELLS), vec2(KNIT_HAIR_CELLS), KNIT_HAIR_SALT, seed, period), KNIT_HAIR_THINNESS);
+    let shows = knit_noise(p * f32(KNIT_HAIR_MASK_CELLS), vec2(KNIT_HAIR_MASK_CELLS), KNIT_HAIR_MASK_SALT, seed, period);
+    let fibre = max(KNIT_LEG_FIBRE * streak, hair * clamp((shows - KNIT_HAIR_SHOWS_FROM) * KNIT_HAIR_FADE, 0.0, 1.0));
+    let fluff = knit_noise(p * f32(KNIT_FLUFF_CELLS), vec2(KNIT_FLUFF_CELLS), KNIT_FLUFF_SALT, seed, period);
+
+    let value = KNIT_TONE + KNIT_CONTRAST * (height - KNIT_MIDDLE_HEIGHT) * (1.0 - KNIT_FUZZ_FLATTENS * fuzz)
+        + fuzz * (KNIT_FIBRE_BRIGHTNESS * fibre + KNIT_FLUFF * (fluff - 0.5));
+    return clamp(value, 0.0, 1.0);
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -1829,6 +1915,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_GEO: { return look_geo(layer, p); }
         case LOOK_PLANKS: { return look_planks(layer, p); }
         case LOOK_PRINTS: { return look_prints(layer, p); }
+        case LOOK_KNIT: { return look_knit(layer, p); }
         default: { return 0.0; }
     }
 }

@@ -1380,6 +1380,9 @@ mod tests {
                 ("dash", PatternLook::Chevron { columns, dash: 3, threads }),
                 ("threads", PatternLook::Chevron { columns, dash, threads: 1.0 }),
             ],
+            PatternLook::Knit { fuzz, slant } => {
+                vec![("fuzz", PatternLook::Knit { fuzz: 0.0, slant }), ("slant", PatternLook::Knit { fuzz, slant: 2.0 })]
+            }
             PatternLook::Fur { waviness, .. } => vec![
                 ("flowing", PatternLook::Fur { flow: FurFlow::Flowing, waviness }),
                 ("parted", PatternLook::Fur { flow: FurFlow::Parted, waviness }),

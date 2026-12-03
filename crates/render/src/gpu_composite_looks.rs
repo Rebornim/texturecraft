@@ -86,6 +86,9 @@ const PRINTS_BROCADE: u32 = 1;
 const PRINTS_HOUNDSTOOTH: u32 = 2;
 const PRINTS_CHEVRON: u32 = 3;
 
+/// Knit stitches (`look_knit` in WGSL): fuzz, then slant
+const KNIT_OPCODE: u32 = 92;
+
 /// The line, dot and ramp looks in the tile family: Checker (its style, then variation and dark), Stripes (width, softness, slant), Halftone dots (dots, size, tone), Wave scales (rings, line, outline, shade), Gradient (direction, mirror, curve) and Round gradient (around, centre across and down, angle, radius)
 const GEO_CHECKER: u32 = 5;
 const GEO_STRIPES: u32 = 6;
@@ -189,6 +192,7 @@ impl LookLowering {
             PatternLook::Chevron { columns, dash, threads } => {
                 Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_CHEVRON, columns, dash, threads.to_bits()] })
             }
+            PatternLook::Knit { fuzz, slant } => Some(LookLowering { opcode: KNIT_OPCODE, words: vec![fuzz.to_bits(), slant.to_bits()] }),
             PatternLook::Checker { variation, dark } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_CHECKER, variation.to_bits(), dark.to_bits()] })
             }
@@ -436,6 +440,19 @@ mod tests {
         ];
 
         // Edges and cuts are sharp steps: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks, flips);
+    }
+
+    #[test]
+    fn knit_matches_the_cpu() {
+        let looks = [
+            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 0.8, slant: 1.1 }),
+            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 0.0, slant: 2.5 }),
+            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 1.0, slant: 0.5 }),
+        ];
+
+        // A stitch's tone steps from one leg to the next: allow 0.1 % of the texels to flip there
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&looks, flips);
     }

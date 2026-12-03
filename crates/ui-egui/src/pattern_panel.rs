@@ -214,6 +214,13 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
             let dash_edit = whole_row(&mut row, tr("Dash length"), dash, PatternLook::DASHES).map(|merge| (json!({"dash": *dash}), merge));
             columns_edit.or(dash_edit).or(threads_row(&mut row, threads))
         }
+        PatternLook::Knit { fuzz, slant } => {
+            let fuzz_edit =
+                row(LookRow::Slider { label: tr("Fuzz"), value: fuzz, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"fuzz": *fuzz}), merge));
+            let slant_edit = row(LookRow::Slider { label: tr("Slant"), value: slant, range: PatternLook::KNIT_SLANTS, decimals: 2 })
+                .map(|merge| (json!({"slant": *slant}), merge));
+            fuzz_edit.or(slant_edit)
+        }
         PatternLook::Checker { variation, dark } => {
             let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
                 .map(|merge| (json!({"variation": *variation}), merge));

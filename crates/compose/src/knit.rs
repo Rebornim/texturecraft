@@ -80,8 +80,10 @@ pub(crate) fn knit(point: Vec2, fuzz: f32, slant: f32, wander: f32, seed: u32, p
     let stitches = point + bend(point, wander, seed, period);
     let (column, x) = lattice_cell(stitches.x);
     let left = 0.5 - x > 0.0;
+
     // 0 at the column's edge, 1 where its two legs meet in the middle
     let inward = (if left { x } else { 1.0 - x }) * 2.0;
+
     // The right half's legs sit half a row below the left half's, so the two interlock
     let rows = stitches.y * ROWS_PER_COLUMN - inward * slant + if left { 0.0 } else { 0.5 };
     let (leg, into) = lattice_cell(rows);
@@ -95,20 +97,20 @@ pub(crate) fn knit(point: Vec2, fuzz: f32, slant: f32, wander: f32, seed: u32, p
     let ply = 1.0 - TWIST * (0.5 + 0.5 * (2.0 * PI * (inward * TWIST_ALONG + off_middle * TWIST_ACROSS)).cos());
     let height = across * along * ply * (STITCH_TONE_BASE + STITCH_TONE_SPREAD * tone) * (1.0 + wander * WANDER_TONE * (tone_jitter - 0.5));
 
-    let noise = |position: [f32; 2], cells: [u32; 2], salt: u32| {
+    let field = |position: [f32; 2], cells: [u32; 2], salt: u32| {
         noise::tiled_gradient_by_axis(position, [times(period, cells[0]), times(period, cells[1])], seed.wrapping_add(salt))
     };
-    let leg_fibres = noise(
+    let leg_fibres = field(
         [stitches.x * LEG_FIBRE_CELLS[0] as f32, rows * LEG_FIBRE_CELLS[1] as f32],
         [LEG_FIBRE_CELLS[0], LEG_FIBRE_CELLS[1] * ROWS_PER_COLUMN as u32],
         LEG_FIBRE_SALT,
     );
     let streak = ridge(leg_fibres, LEG_FIBRE_THINNESS) * across;
-    let hairs = noise((point * HAIR_CELLS as f32).into(), [HAIR_CELLS; 2], HAIR_SALT);
+    let hairs = field((point * HAIR_CELLS as f32).into(), [HAIR_CELLS; 2], HAIR_SALT);
     let hair = ridge(hairs, HAIR_THINNESS);
-    let shows = noise((point * HAIR_MASK_CELLS as f32).into(), [HAIR_MASK_CELLS; 2], HAIR_MASK_SALT);
+    let shows = field((point * HAIR_MASK_CELLS as f32).into(), [HAIR_MASK_CELLS; 2], HAIR_MASK_SALT);
     let fibre = (LEG_FIBRE * streak).max(hair * ((shows - HAIR_SHOWS_FROM) * HAIR_FADE).clamp(0.0, 1.0));
-    let fluff = noise((point * FLUFF_CELLS as f32).into(), [FLUFF_CELLS; 2], FLUFF_SALT);
+    let fluff = field((point * FLUFF_CELLS as f32).into(), [FLUFF_CELLS; 2], FLUFF_SALT);
 
     let value = TONE + CONTRAST * (height - MIDDLE_HEIGHT) * (1.0 - FUZZ_FLATTENS * fuzz) + fuzz * (FIBRE_BRIGHTNESS * fibre + FLUFF * (fluff - 0.5));
     value.clamp(0.0, 1.0)
@@ -119,6 +121,7 @@ fn bend(point: Vec2, wander: f32, seed: u32, period: Option<u32>) -> Vec2 {
     if wander == 0.0 {
         return Vec2::ZERO;
     }
+
     // Whole noise cells per repeat (the nearest count, halves rounded up, in whole numbers so the GPU counts the same), so the bend repeats with the stitches
     let cells = |size: u32| period.map(|period| (period.saturating_mul(2).saturating_add(size) / (2 * size)).max(1));
     let across_cells = cells(WANDER_CELL[0]);
@@ -128,10 +131,10 @@ fn bend(point: Vec2, wander: f32, seed: u32, period: Option<u32>) -> Vec2 {
         _ => 1.0 / size as f32,
     };
     let at = point * Vec2::new(frequency(across_cells, WANDER_CELL[0]), frequency(down_cells, WANDER_CELL[1]));
-    let noise = |octave: u32, salt: u32| {
+    let sway = |octave: u32, salt: u32| {
         noise::tiled_gradient_by_axis((at * octave as f32).into(), [times(across_cells, octave), times(down_cells, octave)], seed.wrapping_add(salt)) - 0.5
     };
-    Vec2::new(wander * WANDER_ACROSS * (noise(1, WANDER_SALTS[0]) + 0.5 * noise(2, WANDER_SALTS[1])), wander * WANDER_DOWN * noise(1, WANDER_SALTS[2]))
+    Vec2::new(wander * WANDER_ACROSS * (sway(1, WANDER_SALTS[0]) + 0.5 * sway(2, WANDER_SALTS[1])), wander * WANDER_DOWN * sway(1, WANDER_SALTS[2]))
 }
 
 /// A thin bright line where noise `value` (0..1) crosses its middle: 0 until `thinness` of the way to the crossing, 1 on it

@@ -12,6 +12,52 @@ const FIBRES: f32 = 0.5;
 const PATCHES: f32 = 0.15;
 const UNDERTONE: f32 = 0.3;
 
+/// The grain's sums of three noise waves: each wave's lattice cells per repeat (across, along the grain), weight and seed salt; the slow wave bending the rings, the fibres and the weathered patches
+const GRAIN_BEND_CELLS: [[u32; 2]; 3] = [[4, 1], [12, 2], [24, 3]];
+const GRAIN_BEND_WEIGHTS: [f32; 3] = [1.0, 0.5, 0.25];
+const GRAIN_BEND_SALTS: [u32; 3] = [1, 2, 3];
+const GRAIN_FIBRE_CELLS: [[u32; 2]; 3] = [[256, 24], [512, 40], [128, 8]];
+const GRAIN_FIBRE_WEIGHTS: [f32; 3] = [1.0, 0.8, 0.5];
+const GRAIN_FIBRE_SALTS: [u32; 3] = [6, 7, 8];
+const GRAIN_PATCH_CELLS: [[u32; 2]; 3] = [[4, 1], [8, 2], [16, 3]];
+const GRAIN_PATCH_WEIGHTS: [f32; 3] = [1.0, 0.5, 0.3];
+const GRAIN_PATCH_SALTS: [u32; 3] = [10, 11, 12];
+
+/// The pore dashes' and the grit's single waves: lattice cells per repeat (across, along) and seed salt
+const GRAIN_PORE_CELLS: [u32; 2] = [300, 8];
+const GRAIN_PORE_SALT: u32 = 9;
+const GRAIN_GRIT_CELLS: [u32; 2] = [768, 256];
+const GRAIN_GRIT_SALT: u32 = 13;
+
+/// The fibres' contrast around mid grey and their brightest
+const GRAIN_FIBRE_CONTRAST: f32 = 2.4;
+const GRAIN_FIBRE_BRIGHTEST: f32 = 1.5;
+
+/// Where the pores start, how fast they open, and how much an open pore darkens
+const GRAIN_PORE_FROM: f32 = 0.25;
+const GRAIN_PORE_RAMP: f32 = 0.05;
+const GRAIN_PORE_DEPTH: f32 = 0.8;
+
+/// How much the fibres stir the patches, and where the light and dark patches start, how fast they come in, and how strongly
+const GRAIN_PATCH_FIBRES: f32 = 0.1;
+const GRAIN_LIGHT_PATCH_FROM: f32 = 0.06;
+const GRAIN_LIGHT_PATCH_RAMP: f32 = 0.06;
+const GRAIN_LIGHT_PATCH_FIBRE: f32 = 0.7;
+const GRAIN_DARK_PATCH_FROM: f32 = -0.3;
+const GRAIN_DARK_PATCH_RAMP: f32 = 0.12;
+const GRAIN_DARK_PATCH_DEPTH: f32 = 0.75;
+
+/// The grit's least brightness and its strength
+const GRAIN_GRIT_FLOOR: f32 = 0.7;
+const GRAIN_GRIT_STRENGTH: f32 = 1.2;
+
+/// The surface's mix: the undertone and the rings, each a floor plus a share brightened by the fibres, and the rings' tone
+const GRAIN_UNDERTONE_FLOOR: f32 = 0.3;
+const GRAIN_UNDERTONE_FIBRE: f32 = 0.9;
+const GRAIN_RING_TONE: f32 = 0.75;
+const GRAIN_RING_FLOOR: f32 = 0.4;
+const GRAIN_RING_FIBRE: f32 = 0.6;
+
 /// The growth rings per repeat across a board of Strip flooring and a plank of Herringbone
 const STRIP_RINGS: f32 = 40.0;
 const HERRINGBONE_RINGS: f32 = 48.0;
@@ -113,28 +159,34 @@ fn board_tone(joint: bool, wood: f32, tone: f32, variation: f32) -> f32 {
 /// The wood surface at (`across`, `along`) the grain (in repeats), 0..1, with `rings` growth rings per repeat: sawtooth rings bent by a slow wave, fibres and pore dashes along the grain, weathered patches and grit
 fn grain(across: f32, along: f32, rings: f32, seed: u32, period: Option<u32>) -> f32 {
     let seed = seed.wrapping_add(GRAIN_SALT);
+
     // Gradient noise centred on 0 with `cells` lattice cells per repeat across and along, each layer its own seed
     let wave = |cells: [u32; 2], salt: u32| {
         let position = [across * cells[0] as f32, along * cells[1] as f32];
         noise::tiled_gradient_by_axis(position, [times(period, cells[0]), times(period, cells[1])], seed.wrapping_add(salt)) - 0.5
     };
+    let waves =
+        |cells: [[u32; 2]; 3], weights: [f32; 3], salts: [u32; 3]| (0..3).fold(0.0, |sum, index| sum + weights[index] * wave(cells[index], salts[index]));
 
-    let bend = wave([4, 1], 1) + 0.5 * wave([12, 2], 2) + 0.25 * wave([24, 3], 3);
+    let bend = waves(GRAIN_BEND_CELLS, GRAIN_BEND_WEIGHTS, GRAIN_BEND_SALTS);
     let rise = across * rings + bend * RING_BEND * rings;
     let phase = rise - rise.floor();
+
     // A ring brightens to its latewood line, then drops at once
     let ring = phase * phase * phase;
 
-    let fibres = wave([256, 24], 6) + 0.8 * wave([512, 40], 7) + 0.5 * wave([128, 8], 8);
-    let fibre = (0.5 + 2.4 * FIBRES * fibres).clamp(0.0, 1.5);
-    let pores = ramp(wave([300, 8], 9), 0.25, 0.05);
-    let patches = wave([4, 1], 10) + 0.5 * wave([8, 2], 11) + 0.3 * wave([16, 3], 12) + 0.1 * fibres;
-    let light = ramp(patches, 0.06, 0.06);
-    let dark = 1.0 - ramp(patches, -0.3, 0.12);
-    let grit = 0.7 + 1.2 * wave([768, 256], 13);
+    let fibres = waves(GRAIN_FIBRE_CELLS, GRAIN_FIBRE_WEIGHTS, GRAIN_FIBRE_SALTS);
+    let fibre = (0.5 + GRAIN_FIBRE_CONTRAST * FIBRES * fibres).clamp(0.0, GRAIN_FIBRE_BRIGHTEST);
+    let pores = ramp(wave(GRAIN_PORE_CELLS, GRAIN_PORE_SALT), GRAIN_PORE_FROM, GRAIN_PORE_RAMP);
+    let patches = waves(GRAIN_PATCH_CELLS, GRAIN_PATCH_WEIGHTS, GRAIN_PATCH_SALTS) + GRAIN_PATCH_FIBRES * fibres;
+    let light = ramp(patches, GRAIN_LIGHT_PATCH_FROM, GRAIN_LIGHT_PATCH_RAMP);
+    let dark = 1.0 - ramp(patches, GRAIN_DARK_PATCH_FROM, GRAIN_DARK_PATCH_RAMP);
+    let grit = GRAIN_GRIT_FLOOR + GRAIN_GRIT_STRENGTH * wave(GRAIN_GRIT_CELLS, GRAIN_GRIT_SALT);
 
-    let surface = UNDERTONE * (0.3 + 0.9 * fibre) + 0.75 * ring * (0.4 + 0.6 * fibre) + PATCHES * light * 0.7 * fibre;
-    (surface * grit * (1.0 - 0.8 * pores) * (1.0 - 0.75 * PATCHES * dark)).clamp(0.0, 1.0)
+    let surface = UNDERTONE * (GRAIN_UNDERTONE_FLOOR + GRAIN_UNDERTONE_FIBRE * fibre)
+        + GRAIN_RING_TONE * ring * (GRAIN_RING_FLOOR + GRAIN_RING_FIBRE * fibre)
+        + PATCHES * light * GRAIN_LIGHT_PATCH_FIBRE * fibre;
+    (surface * grit * (1.0 - GRAIN_PORE_DEPTH * pores) * (1.0 - GRAIN_DARK_PATCH_DEPTH * PATCHES * dark)).clamp(0.0, 1.0)
 }
 
 /// 0 at `at`, rising to 1 across `width`

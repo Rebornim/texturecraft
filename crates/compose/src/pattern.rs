@@ -30,52 +30,22 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
     match kind {
         ProceduralKind::Clouds => noise::fbm(a, 6, seed, noise::value),
 
-        // Kinds that only exist with a look: their default look, untiled
-        ProceduralKind::SoftClouds | ProceduralKind::DarkClouds => crate::clouds::value(kind, p.truncate(), seed, None),
-        ProceduralKind::CrumpledFoil => crate::crumpled_foil::value(p.truncate(), seed, None),
-        ProceduralKind::CellOutlines => {
-            let look = PatternLook::CellOutlines { width: PatternLook::default_outline_width() };
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::FaintCells => {
-            let look = PatternLook::FaintCells { darkness: PatternLook::default_line_darkness() };
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::CellPatches => pattern_look::value(kind, &PatternLook::CellPatches, p.truncate(), seed, None),
-        ProceduralKind::StripWeave => pattern_look::value(kind, &PatternLook::StripWeave { diagonal: false }, p.truncate(), seed, None),
-        ProceduralKind::RidgedNoise => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RidgedNoise { detail: 4, sharpness: 0.5 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::Moss => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Moss { coverage: 0.5, clump_size: 1.0, grain: 0.7 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::DigitalCamo => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::DigitalCamo { blocks: 8, shape: 4, dark: 0.34, light: 0.3, layers: 4 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::RandomTiles => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RandomTiles { splits: 1, gap: 0.02, bevel: 0.06, variation: 0.0 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::TreadPlate => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::TreadPlate { bars: 1, length: 0.46, width: 0.13, base: 0.12, grain: 0.05 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::RoundGradient => {
-            let look =
-                PatternLook::default_for(kind).unwrap_or(PatternLook::RoundGradient { around: true, centre_x: 0.5, centre_y: 0.5, angle: 0.0, radius: 0.5 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::Houndstooth => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Houndstooth { teeth: 1, threads: 0.0 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
-        ProceduralKind::Chevron => {
-            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Chevron { columns: 4, dash: 2, threads: 0.0 });
-            pattern_look::value(kind, &look, p.truncate(), seed, None)
-        }
+        // Kinds that only exist with a look (PatternLook::required_by): their default look, untiled
+        ProceduralKind::SoftClouds
+        | ProceduralKind::DarkClouds
+        | ProceduralKind::CrumpledFoil
+        | ProceduralKind::CellOutlines
+        | ProceduralKind::FaintCells
+        | ProceduralKind::CellPatches
+        | ProceduralKind::StripWeave
+        | ProceduralKind::RidgedNoise
+        | ProceduralKind::Moss
+        | ProceduralKind::DigitalCamo
+        | ProceduralKind::RandomTiles
+        | ProceduralKind::TreadPlate
+        | ProceduralKind::RoundGradient
+        | ProceduralKind::Houndstooth
+        | ProceduralKind::Chevron => PatternLook::default_for(kind).map_or(0.0, |look| pattern_look::value(kind, &look, p.truncate(), seed, None)),
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),

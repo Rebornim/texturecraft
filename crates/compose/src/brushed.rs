@@ -5,7 +5,7 @@ use texturecraft_geom::glam::Vec2;
 use crate::pattern_look::{lattice_cell, lattice_feature};
 
 /// The most knots along a repeat (the shortest streak is [`texturecraft_core::PatternLook::SHORTEST_STREAK`] of it)
-const MOST_KNOTS: f32 = 512.0;
+const MOST_KNOTS: f32 = 1.0 / texturecraft_core::PatternLook::SHORTEST_STREAK;
 
 /// Salt of each row's shift along the brushing
 const SHIFT_SALT: u32 = 0x3A;

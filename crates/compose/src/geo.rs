@@ -257,17 +257,17 @@ pub(crate) fn tread_plate(point: Vec2, bars: u32, bar: [f32; 2], base: f32, grai
     let middle = (bars as f32 - 1.0) * 0.5;
     let mut height = 0.0_f32;
     for bar in 0..bars {
-        let off = (bar as f32 - middle) * spacing;
+        let bar_offset = (bar as f32 - middle) * spacing;
         let mut reach = length.max(SHORTEST_BAR);
         if bars > 1 {
-            reach = reach.min(BAR_REACH - off.abs() - BAR_MARGIN);
+            reach = reach.min(BAR_REACH - bar_offset.abs() - BAR_MARGIN);
         }
         // An outer bar with no room left in its cell is left out, not drawn inside out
         if reach <= 0.0 {
             continue;
         }
 
-        let (a, b) = (along / reach, (across - off) / width);
+        let (a, b) = (along / reach, (across - bar_offset) / width);
         let dome = (1.0 - (a * a + b * b)).clamp(0.0, 1.0);
         height = height.max(dome.sqrt());
     }

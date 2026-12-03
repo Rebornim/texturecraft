@@ -65,16 +65,16 @@ fn blobs(point: Vec2, lattice: (u32, Option<u32>), seed: u32, density: f32, size
     let mut brightest: f32 = 0.0;
     for dy in -1..=1 {
         for dx in -1..=1 {
-            let [a, b, c] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, [lattice_period, lattice_period], 0);
-            if (c * PRESENCE_SPREAD).fract() >= density {
+            let [jitter_x, jitter_y, blob_random] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, [lattice_period, lattice_period], 0);
+            if (blob_random * PRESENCE_SPREAD).fract() >= density {
                 continue;
             }
 
-            let offset_x = dx as f32 + 0.5 + (a - 0.5) * BLOB_JITTER - fx;
-            let offset_y = dy as f32 + 0.5 + (b - 0.5) * BLOB_JITTER - fy;
-            let radius = sizes.smallest + (sizes.largest - sizes.smallest) * (c * SIZE_SPREAD).fract().powf(sizes.skew);
+            let offset_x = dx as f32 + 0.5 + (jitter_x - 0.5) * BLOB_JITTER - fx;
+            let offset_y = dy as f32 + 0.5 + (jitter_y - 0.5) * BLOB_JITTER - fy;
+            let radius = sizes.smallest + (sizes.largest - sizes.smallest) * (blob_random * SIZE_SPREAD).fract().powf(sizes.skew);
             let reach = (offset_x * offset_x + offset_y * offset_y).sqrt() / radius + ragged;
-            brightest = brightest.max(profile(&Blob { reach, tone: (c * TONE_SPREAD).fract(), radius, above: offset_y }));
+            brightest = brightest.max(profile(&Blob { reach, tone: (blob_random * TONE_SPREAD).fract(), radius, above: offset_y }));
         }
     }
 
@@ -88,7 +88,12 @@ const CLUMP_LAYER_DIMMING: f32 = 0.12;
 
 /// The torn edge of every clump: its cells per repeat, layers and how far it moves a clump's outline (share of the radius)
 const TEAR_CELLS: u32 = 32;
+const TEAR_LAYERS: u32 = 2;
 const TEAR: f32 = 0.9;
+
+/// Each layer's strength against the one before, in the masses' field and the torn edge
+const MASS_ROUGHNESS: f32 = 0.6;
+const TEAR_ROUGHNESS: f32 = 0.6;
 
 /// The light from above: a clump's top at full light, its underside at this share
 const UNDERSIDE: f32 = 0.55;
@@ -105,13 +110,16 @@ const MASS_COVERAGE_REACH: f32 = 3.0;
 
 /// The fine texture: grain (cells per repeat, layers, strength at Grain 1), bright specks and dark holes in the crust
 const MOSS_GRAIN_CELLS: u32 = 64;
+const MOSS_GRAIN_LAYERS: u32 = 2;
 const MOSS_GRAIN: f32 = 1.2;
 const SPECK_CELLS: u32 = 256;
+const SPECK_LAYERS: u32 = 1;
 const SPECK_FROM: f32 = 0.6;
 const SPECK_HARDNESS: f32 = 8.0;
 const SPECK_TONE: f32 = 0.3;
 const SPECK_BARE: f32 = 0.2;
 const HOLE_CELLS: u32 = 128;
+const HOLE_LAYERS: u32 = 2;
 const HOLE_BELOW: f32 = 0.45;
 const HOLE_HARDNESS: f32 = 10.0;
 const HOLE_DEPTH: f32 = 0.9;
@@ -132,9 +140,9 @@ const HOLE_SALT: u32 = 9;
 
 /// Moss at `point` (in repeats): domed clumps at three sizes lit from above, with torn edges, gathered into masses with dark gaps between; `coverage` how much is covered, `clump_size` the clumps' size, `grain` the fine flecks and grain
 pub(crate) fn moss(point: Vec2, coverage: f32, clump_size: f32, grain_amount: f32, seed: u32, period: Option<u32>) -> f32 {
-    let field = layers(point, period, seed.wrapping_add(MASS_SALT), MASS_LAYERS, MASS_CELLS, 0.6, MASS_SQUASH);
+    let field = layers(point, period, seed.wrapping_add(MASS_SALT), MASS_LAYERS, MASS_CELLS, MASS_ROUGHNESS, MASS_SQUASH);
     let mass = ((field - 0.5) * MASS_HARDNESS + (coverage - 0.5) * MASS_COVERAGE_REACH + 0.5).clamp(0.0, 1.0);
-    let tear = (layers(point, period, seed.wrapping_add(TEAR_SALT), 2, TEAR_CELLS, 0.6, 1) - 0.5) * TEAR;
+    let tear = (layers(point, period, seed.wrapping_add(TEAR_SALT), TEAR_LAYERS, TEAR_CELLS, TEAR_ROUGHNESS, 1) - 0.5) * TEAR;
 
     let mut clumps: f32 = 0.0;
     for (index, (cells, density, smallest, largest)) in CLUMP_LAYERS.into_iter().enumerate() {
@@ -148,9 +156,9 @@ pub(crate) fn moss(point: Vec2, coverage: f32, clump_size: f32, grain_amount: f3
         clumps = clumps.max(lit * (1.0 - CLUMP_LAYER_DIMMING * index as f32));
     }
 
-    let fine = grain(point, period, seed.wrapping_add(MOSS_GRAIN_SALT), MOSS_GRAIN_CELLS, 2);
-    let speck = ((grain(point, period, seed.wrapping_add(SPECK_SALT), SPECK_CELLS, 1) - SPECK_FROM) * SPECK_HARDNESS).clamp(0.0, 1.0) * grain_amount;
-    let holes = ((HOLE_BELOW - grain(point, period, seed.wrapping_add(HOLE_SALT), HOLE_CELLS, 2)) * HOLE_HARDNESS).clamp(0.0, 1.0);
+    let fine = grain(point, period, seed.wrapping_add(MOSS_GRAIN_SALT), MOSS_GRAIN_CELLS, MOSS_GRAIN_LAYERS);
+    let speck = ((grain(point, period, seed.wrapping_add(SPECK_SALT), SPECK_CELLS, SPECK_LAYERS) - SPECK_FROM) * SPECK_HARDNESS).clamp(0.0, 1.0) * grain_amount;
+    let holes = ((HOLE_BELOW - grain(point, period, seed.wrapping_add(HOLE_SALT), HOLE_CELLS, HOLE_LAYERS)) * HOLE_HARDNESS).clamp(0.0, 1.0);
     let grained = 1.0 + (fine - 0.5) * MOSS_GRAIN * grain_amount;
     let lit = (CLUMP_FLOOR + CLUMP_LIGHT * clumps * clumps) * mass * grained * (1.0 - HOLE_DEPTH * holes);
     (MOSS_GROUND + MOSS_GROUND_GRAIN * fine * fine + lit + speck * SPECK_TONE * (SPECK_BARE + mass)).clamp(0.0, 1.0)

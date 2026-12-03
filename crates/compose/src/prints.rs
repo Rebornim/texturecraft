@@ -15,6 +15,11 @@ const THREAD_GAP: f32 = 0.55;
 const SHADED_DARK: f32 = 0.12;
 const SHADED_RANGE: f32 = 0.8;
 
+/// A thread's cross-section: how sharply its crown rounds, and its height at its ends against its middle (end plus swell is 1)
+const THREAD_CROWN_POWER: f32 = 0.6;
+const THREAD_END: f32 = 0.75;
+const THREAD_SWELL: f32 = 0.25;
+
 /// How far every print's motif is moved across and down, in motifs: well under a texel, it keeps the prints' straight and diagonal edges off the whole fractions of a motif that texel centres fall on, where rounding would decide the side
 const MOTIF_SHIFT: Vec2 = Vec2::new(1.0 / 3000.0, 1.0 / 7000.0);
 
@@ -86,8 +91,8 @@ pub(crate) fn chevron(point: Vec2, columns: u32, dash: u32, threads: f32) -> f32
     let (column, _) = lattice_cell(point.x * wide as f32);
     let (row, _) = lattice_cell(point.y * tall as f32);
     let (columns, dash) = (columns as i32, dash as i32);
-    let k = column.rem_euclid(2 * columns);
-    let step = if k < columns { columns - 1 - k } else { k - columns + dash };
+    let column_in_motif = column.rem_euclid(2 * columns);
+    let step = if column_in_motif < columns { columns - 1 - column_in_motif } else { column_in_motif - columns + dash };
     let dark = row.wrapping_sub(step).rem_euclid(2 * dash) < dash;
     shaded(point, !dark, threads, (wide * CHEVRON_THREADS * 2) as f32)
 }
@@ -109,7 +114,7 @@ fn shaded(point: Vec2, light: bool, threads: f32, count: f32) -> f32 {
     let (j, down) = lattice_cell(point.y * count);
     let warp = i.wrapping_add(j).rem_euclid(4) < 2;
     let (over, along) = if warp { (across, down) } else { (down, across) };
-    let crown = (over * std::f32::consts::PI).sin().powf(0.6) * (0.75 + 0.25 * (along * std::f32::consts::PI).sin());
+    let crown = (over * std::f32::consts::PI).sin().powf(THREAD_CROWN_POWER) * (THREAD_END + THREAD_SWELL * (along * std::f32::consts::PI).sin());
     let thread = THREAD_GAP + (1.0 - THREAD_GAP) * crown;
     let woven = (SHADED_DARK + SHADED_RANGE * print) * thread;
     print + (woven - print) * threads

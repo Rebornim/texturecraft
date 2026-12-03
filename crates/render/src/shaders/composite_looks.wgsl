@@ -155,6 +155,8 @@ const DENT_DEEPEST: f32 = 1.2;
 const DENT_WAVINESS: f32 = 0.08;
 const DENT_WAVE_LAYERS: u32 = 2u;
 const DENT_WAVE_SALT: u32 = 9u;
+const DENT_WAVE_FIRST_WEIGHT: f32 = 0.5;
+const DENT_WAVE_LAYER_WEIGHT: f32 = 0.5;
 
 // Domed cells' drawing values (the constants of domed_cells.rs; its layers' range is PatternLook::DOMED_CELLS_DETAIL)
 const DOME_RADIUS: f32 = 0.95;
@@ -227,7 +229,10 @@ const CLUMP_LARGEST = array<f32, 3>(0.7, 0.65, 0.6);
 const CLUMP_SKEW: f32 = 1.2;
 const CLUMP_LAYER_DIMMING: f32 = 0.12;
 const TEAR_CELLS: u32 = 32u;
+const TEAR_LAYERS: u32 = 2u;
 const TEAR: f32 = 0.9;
+const MASS_ROUGHNESS: f32 = 0.6;
+const TEAR_ROUGHNESS: f32 = 0.6;
 const UNDERSIDE: f32 = 0.55;
 const CLUMP_DARKEST: f32 = 0.45;
 const MASS_CELLS: u32 = 2u;
@@ -236,13 +241,16 @@ const MASS_SQUASH: u32 = 2u;
 const MASS_HARDNESS: f32 = 30.0;
 const MASS_COVERAGE_REACH: f32 = 3.0;
 const MOSS_GRAIN_CELLS: u32 = 64u;
+const MOSS_GRAIN_LAYERS: u32 = 2u;
 const MOSS_GRAIN: f32 = 1.2;
 const SPECK_CELLS: u32 = 256u;
+const SPECK_LAYERS: u32 = 1u;
 const SPECK_FROM: f32 = 0.6;
 const SPECK_HARDNESS: f32 = 8.0;
 const SPECK_TONE: f32 = 0.3;
 const SPECK_BARE: f32 = 0.2;
 const HOLE_CELLS: u32 = 128u;
+const HOLE_LAYERS: u32 = 2u;
 const HOLE_BELOW: f32 = 0.45;
 const HOLE_HARDNESS: f32 = 10.0;
 const HOLE_DEPTH: f32 = 0.9;
@@ -360,6 +368,9 @@ const CHEVRON_THREADS: u32 = 2u;
 const THREAD_GAP: f32 = 0.55;
 const SHADED_DARK: f32 = 0.12;
 const SHADED_RANGE: f32 = 0.8;
+const THREAD_CROWN_POWER: f32 = 0.6;
+const THREAD_END: f32 = 0.75;
+const THREAD_SWELL: f32 = 0.25;
 const BAND_PHASE: f32 = 0.16;
 const GOOSE_EYE_LINE: f32 = 0.03;
 const CORNER_DIAMOND: f32 = 0.25;
@@ -370,6 +381,38 @@ const RING_BEND: f32 = 0.132;
 const GRAIN_FIBRES: f32 = 0.5;
 const GRAIN_PATCHES: f32 = 0.15;
 const GRAIN_UNDERTONE: f32 = 0.3;
+const GRAIN_BEND_CELLS = array<vec2<u32>, 3>(vec2(4u, 1u), vec2(12u, 2u), vec2(24u, 3u));
+const GRAIN_BEND_WEIGHTS = vec3(1.0, 0.5, 0.25);
+const GRAIN_BEND_SALTS = vec3(1u, 2u, 3u);
+const GRAIN_FIBRE_CELLS = array<vec2<u32>, 3>(vec2(256u, 24u), vec2(512u, 40u), vec2(128u, 8u));
+const GRAIN_FIBRE_WEIGHTS = vec3(1.0, 0.8, 0.5);
+const GRAIN_FIBRE_SALTS = vec3(6u, 7u, 8u);
+const GRAIN_PATCH_CELLS = array<vec2<u32>, 3>(vec2(4u, 1u), vec2(8u, 2u), vec2(16u, 3u));
+const GRAIN_PATCH_WEIGHTS = vec3(1.0, 0.5, 0.3);
+const GRAIN_PATCH_SALTS = vec3(10u, 11u, 12u);
+const GRAIN_PORE_CELLS = vec2(300u, 8u);
+const GRAIN_PORE_SALT: u32 = 9u;
+const GRAIN_GRIT_CELLS = vec2(768u, 256u);
+const GRAIN_GRIT_SALT: u32 = 13u;
+const GRAIN_FIBRE_CONTRAST: f32 = 2.4;
+const GRAIN_FIBRE_BRIGHTEST: f32 = 1.5;
+const GRAIN_PORE_FROM: f32 = 0.25;
+const GRAIN_PORE_RAMP: f32 = 0.05;
+const GRAIN_PORE_DEPTH: f32 = 0.8;
+const GRAIN_PATCH_FIBRES: f32 = 0.1;
+const GRAIN_LIGHT_PATCH_FROM: f32 = 0.06;
+const GRAIN_LIGHT_PATCH_RAMP: f32 = 0.06;
+const GRAIN_LIGHT_PATCH_FIBRE: f32 = 0.7;
+const GRAIN_DARK_PATCH_FROM: f32 = -0.3;
+const GRAIN_DARK_PATCH_RAMP: f32 = 0.12;
+const GRAIN_DARK_PATCH_DEPTH: f32 = 0.75;
+const GRAIN_GRIT_FLOOR: f32 = 0.7;
+const GRAIN_GRIT_STRENGTH: f32 = 1.2;
+const GRAIN_UNDERTONE_FLOOR: f32 = 0.3;
+const GRAIN_UNDERTONE_FIBRE: f32 = 0.9;
+const GRAIN_RING_TONE: f32 = 0.75;
+const GRAIN_RING_FLOOR: f32 = 0.4;
+const GRAIN_RING_FIBRE: f32 = 0.6;
 const STRIP_RINGS: f32 = 40.0;
 const HERRINGBONE_RINGS: f32 = 48.0;
 const GRAIN_SHIFT = vec2(7.0, 5.0);
@@ -975,14 +1018,14 @@ fn hammered(p: vec2<f32>, depth: f32, roundness: f32, variation: f32, seed: u32,
     }
 
     var wave = 0.0;
-    var amplitude = 0.5;
+    var amplitude = DENT_WAVE_FIRST_WEIGHT;
     var total = 0.0;
     for (var index = 0u; index < DENT_WAVE_LAYERS; index++) {
         let frequency = 1u << index;
         let periods = vec2(look_lattice_period(lattice_period, frequency));
         wave += amplitude * tiled_gradient_by_axis(point * f32(frequency), periods, seed + DENT_WAVE_SALT + index * LAYER_SEED_STRIDE);
         total += amplitude;
-        amplitude *= 0.5;
+        amplitude *= DENT_WAVE_LAYER_WEIGHT;
     }
 
     return clamp(DENT_SURFACE - DENT_DEEPEST * depth * deepest + DENT_WAVINESS * (wave / total - 0.5), 0.0, 1.0);
@@ -1084,9 +1127,9 @@ fn look_strands(layer: Operation, point: vec2<f32>) -> f32 {
                     continue;
                 }
 
-                let off = (f32(dx) + feature.x - f.x) + (lean * along + (feature.z - 0.5) * FUR_CURL * along * along);
+                let from_strand = (f32(dx) + feature.x - f.x) + (lean * along + (feature.z - 0.5) * FUR_CURL * along * along);
                 let half_width = FUR_HALF_WIDTH * squeeze * (1.0 - FUR_TAPER * along);
-                let profile = clamp(1.0 - abs(off) / half_width, 0.0, 1.0) * (0.5 + 0.5 * feature.z) * FUR_BRIGHTNESS;
+                let profile = clamp(1.0 - abs(from_strand) / half_width, 0.0, 1.0) * (0.5 + 0.5 * feature.z) * FUR_BRIGHTNESS;
                 tone = max(tone, profile * look_power(max(sin(along * LOOK_PI), 0.0), FUR_FADE_POWER));
             }
         }
@@ -1150,9 +1193,9 @@ fn spots_blobs(p: vec2<f32>, frequency: u32, period: u32, seed: u32, density: f3
 
 // Moss (spots::moss): domed clumps at three sizes with torn edges, gathered into masses, with grain, flecks and holes
 fn moss(p: vec2<f32>, coverage: f32, clump_size: f32, grain: f32, seed: u32, period: u32) -> f32 {
-    let field = spots_layers(p, period, seed + MASS_SALT, MASS_LAYERS, MASS_CELLS, 0.6, MASS_SQUASH);
+    let field = spots_layers(p, period, seed + MASS_SALT, MASS_LAYERS, MASS_CELLS, MASS_ROUGHNESS, MASS_SQUASH);
     let mass = clamp((field - 0.5) * MASS_HARDNESS + (coverage - 0.5) * MASS_COVERAGE_REACH + 0.5, 0.0, 1.0);
-    let tear = (spots_layers(p, period, seed + TEAR_SALT, 2u, TEAR_CELLS, 0.6, 1u) - 0.5) * TEAR;
+    let tear = (spots_layers(p, period, seed + TEAR_SALT, TEAR_LAYERS, TEAR_CELLS, TEAR_ROUGHNESS, 1u) - 0.5) * TEAR;
 
     var clumps = 0.0;
     for (var index = 0u; index < 3u; index++) {
@@ -1161,9 +1204,9 @@ fn moss(p: vec2<f32>, coverage: f32, clump_size: f32, grain: f32, seed: u32, per
         clumps = max(clumps, lit * (1.0 - CLUMP_LAYER_DIMMING * f32(index)));
     }
 
-    let fine = spots_grain(p, period, seed + MOSS_GRAIN_SALT, MOSS_GRAIN_CELLS, 2u);
-    let speck = clamp((spots_grain(p, period, seed + SPECK_SALT, SPECK_CELLS, 1u) - SPECK_FROM) * SPECK_HARDNESS, 0.0, 1.0) * grain;
-    let holes = clamp((HOLE_BELOW - spots_grain(p, period, seed + HOLE_SALT, HOLE_CELLS, 2u)) * HOLE_HARDNESS, 0.0, 1.0);
+    let fine = spots_grain(p, period, seed + MOSS_GRAIN_SALT, MOSS_GRAIN_CELLS, MOSS_GRAIN_LAYERS);
+    let speck = clamp((spots_grain(p, period, seed + SPECK_SALT, SPECK_CELLS, SPECK_LAYERS) - SPECK_FROM) * SPECK_HARDNESS, 0.0, 1.0) * grain;
+    let holes = clamp((HOLE_BELOW - spots_grain(p, period, seed + HOLE_SALT, HOLE_CELLS, HOLE_LAYERS)) * HOLE_HARDNESS, 0.0, 1.0);
     let grained = 1.0 + (fine - 0.5) * MOSS_GRAIN * grain;
     let lit = (CLUMP_FLOOR + CLUMP_LIGHT * clumps * clumps) * mass * grained * (1.0 - HOLE_DEPTH * holes);
     return clamp(MOSS_GROUND + MOSS_GROUND_GRAIN * fine * fine + lit + speck * SPECK_TONE * (SPECK_BARE + mass), 0.0, 1.0);
@@ -1475,10 +1518,10 @@ fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, 
     let middle = (f32(bars) - 1.0) * 0.5;
     var height = 0.0;
     for (var bar = 0u; bar < min(bars, 5u); bar++) {
-        let off = (f32(bar) - middle) * spacing;
+        let bar_offset = (f32(bar) - middle) * spacing;
         var reach = max(length, SHORTEST_BAR);
         if bars > 1u {
-            reach = min(reach, BAR_REACH - abs(off) - BAR_MARGIN);
+            reach = min(reach, BAR_REACH - abs(bar_offset) - BAR_MARGIN);
         }
         // An outer bar with no room left in its cell is left out, not drawn inside out
         if reach <= 0.0 {
@@ -1486,7 +1529,7 @@ fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, 
         }
 
         let a = along / reach;
-        let b = (across - off) / width;
+        let b = (across - bar_offset) / width;
         let dome = clamp(1.0 - (a * a + b * b), 0.0, 1.0);
         height = max(height, sqrt(dome));
     }
@@ -1668,6 +1711,15 @@ fn grain_wave(across: f32, along: f32, cells: vec2<u32>, salt: u32, seed: u32, p
     return tiled_gradient_by_axis(vec2(across * f32(cells.x), along * f32(cells.y)), periods, seed + salt) - 0.5;
 }
 
+// The weighted sum of three grain waves (the `waves` of planks::grain)
+fn grain_waves(across: f32, along: f32, cells: array<vec2<u32>, 3>, weights: vec3<f32>, salts: vec3<u32>, seed: u32, period: u32) -> f32 {
+    var sum = 0.0;
+    for (var index = 0u; index < 3u; index++) {
+        sum += weights[index] * grain_wave(across, along, cells[index], salts[index], seed, period);
+    }
+    return sum;
+}
+
 // 0 at `at`, rising to 1 across `width` (planks::ramp)
 fn grain_ramp(value: f32, at: f32, width: f32) -> f32 {
     return clamp((value - at) / width, 0.0, 1.0);
@@ -1676,24 +1728,22 @@ fn grain_ramp(value: f32, at: f32, width: f32) -> f32 {
 // The wood surface at (`across`, `along`) the grain (planks::grain)
 fn planks_grain(across: f32, along: f32, rings: f32, base_seed: u32, period: u32) -> f32 {
     let seed = base_seed + GRAIN_SALT;
-    let bend = grain_wave(across, along, vec2(4u, 1u), 1u, seed, period) + 0.5 * grain_wave(across, along, vec2(12u, 2u), 2u, seed, period)
-        + 0.25 * grain_wave(across, along, vec2(24u, 3u), 3u, seed, period);
+    let bend = grain_waves(across, along, GRAIN_BEND_CELLS, GRAIN_BEND_WEIGHTS, GRAIN_BEND_SALTS, seed, period);
     let rise = across * rings + bend * RING_BEND * rings;
     let phase = rise - floor(rise);
     let ring = phase * phase * phase;
 
-    let fibres = grain_wave(across, along, vec2(256u, 24u), 6u, seed, period) + 0.8 * grain_wave(across, along, vec2(512u, 40u), 7u, seed, period)
-        + 0.5 * grain_wave(across, along, vec2(128u, 8u), 8u, seed, period);
-    let fibre = clamp(0.5 + 2.4 * GRAIN_FIBRES * fibres, 0.0, 1.5);
-    let pores = grain_ramp(grain_wave(across, along, vec2(300u, 8u), 9u, seed, period), 0.25, 0.05);
-    let patches = grain_wave(across, along, vec2(4u, 1u), 10u, seed, period) + 0.5 * grain_wave(across, along, vec2(8u, 2u), 11u, seed, period)
-        + 0.3 * grain_wave(across, along, vec2(16u, 3u), 12u, seed, period) + 0.1 * fibres;
-    let light = grain_ramp(patches, 0.06, 0.06);
-    let dark = 1.0 - grain_ramp(patches, -0.3, 0.12);
-    let grit = 0.7 + 1.2 * grain_wave(across, along, vec2(768u, 256u), 13u, seed, period);
+    let fibres = grain_waves(across, along, GRAIN_FIBRE_CELLS, GRAIN_FIBRE_WEIGHTS, GRAIN_FIBRE_SALTS, seed, period);
+    let fibre = clamp(0.5 + GRAIN_FIBRE_CONTRAST * GRAIN_FIBRES * fibres, 0.0, GRAIN_FIBRE_BRIGHTEST);
+    let pores = grain_ramp(grain_wave(across, along, GRAIN_PORE_CELLS, GRAIN_PORE_SALT, seed, period), GRAIN_PORE_FROM, GRAIN_PORE_RAMP);
+    let patches = grain_waves(across, along, GRAIN_PATCH_CELLS, GRAIN_PATCH_WEIGHTS, GRAIN_PATCH_SALTS, seed, period) + GRAIN_PATCH_FIBRES * fibres;
+    let light = grain_ramp(patches, GRAIN_LIGHT_PATCH_FROM, GRAIN_LIGHT_PATCH_RAMP);
+    let dark = 1.0 - grain_ramp(patches, GRAIN_DARK_PATCH_FROM, GRAIN_DARK_PATCH_RAMP);
+    let grit = GRAIN_GRIT_FLOOR + GRAIN_GRIT_STRENGTH * grain_wave(across, along, GRAIN_GRIT_CELLS, GRAIN_GRIT_SALT, seed, period);
 
-    let surface = GRAIN_UNDERTONE * (0.3 + 0.9 * fibre) + 0.75 * ring * (0.4 + 0.6 * fibre) + GRAIN_PATCHES * light * 0.7 * fibre;
-    return clamp(surface * grit * (1.0 - 0.8 * pores) * (1.0 - 0.75 * GRAIN_PATCHES * dark), 0.0, 1.0);
+    let surface = GRAIN_UNDERTONE * (GRAIN_UNDERTONE_FLOOR + GRAIN_UNDERTONE_FIBRE * fibre) + GRAIN_RING_TONE * ring * (GRAIN_RING_FLOOR + GRAIN_RING_FIBRE * fibre)
+        + GRAIN_PATCHES * light * GRAIN_LIGHT_PATCH_FIBRE * fibre;
+    return clamp(surface * grit * (1.0 - GRAIN_PORE_DEPTH * pores) * (1.0 - GRAIN_DARK_PATCH_DEPTH * GRAIN_PATCHES * dark), 0.0, 1.0);
 }
 
 // A board's brightness from its grain and tone, or the joint's (planks::board_tone)
@@ -1804,7 +1854,7 @@ fn prints_shaded(p: vec2<f32>, light: bool, threads: f32, count: f32) -> f32 {
     let over = select(inside.y, inside.x, warp);
     let along = select(inside.x, inside.y, warp);
     let rise = sin(over * 3.14159265);
-    let crown = select(0.0, pow(rise, 0.6), rise > 0.0) * (0.75 + 0.25 * sin(along * 3.14159265));
+    let crown = select(0.0, pow(rise, THREAD_CROWN_POWER), rise > 0.0) * (THREAD_END + THREAD_SWELL * sin(along * 3.14159265));
     let thread = THREAD_GAP + (1.0 - THREAD_GAP) * crown;
     let woven = (SHADED_DARK + SHADED_RANGE * print) * thread;
     return print + (woven - print) * threads;
@@ -1867,8 +1917,8 @@ fn prints_chevron(p: vec2<f32>, columns: u32, dash: u32, threads: f32) -> f32 {
     let row = i32(floor(p.y * f32(tall)));
     let c = i32(columns);
     let d = i32(dash);
-    let k = ((column % (2 * c)) + 2 * c) % (2 * c);
-    let step = select(k - c + d, c - 1 - k, k < c);
+    let column_in_motif = ((column % (2 * c)) + 2 * c) % (2 * c);
+    let step = select(column_in_motif - c + d, c - 1 - column_in_motif, column_in_motif < c);
     let dark = (((row - step) % (2 * d)) + 2 * d) % (2 * d) < d;
     return prints_shaded(p, !dark, threads, f32(wide * CHEVRON_THREADS * 2u));
 }
@@ -1904,6 +1954,7 @@ fn knit_bend_cells(period: u32, size: u32) -> u32 {
     if period == 0u {
         return 0u;
     }
+
     return max((min(period, 0x3fffffffu) * 2u + size) / (2u * size), 1u);
 }
 
@@ -1912,6 +1963,7 @@ fn knit_bend(p: vec2<f32>, wander: f32, seed: u32, period: u32) -> vec2<f32> {
     if wander == 0.0 {
         return vec2(0.0);
     }
+
     let cells = vec2(knit_bend_cells(period, KNIT_WANDER_CELL.x), knit_bend_cells(period, KNIT_WANDER_CELL.y));
     var frequency = 1.0 / vec2<f32>(KNIT_WANDER_CELL);
     if period != 0u {

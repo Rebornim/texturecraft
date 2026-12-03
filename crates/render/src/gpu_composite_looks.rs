@@ -7,7 +7,7 @@
 //! | [`PERIOD_WORD`] | the repeats after which the look meets itself, 0 when it never does |
 //! | [`FIRST_FAMILY_WORD`].. | the family's words: the hidden values of the kind drawn (read from compose's own tables, so both sides draw one preset), then the look's controls, f32 bits or counts in the order the family's WGSL reads them |
 //!
-//! A look whose family has no WGSL yet lowers to None, so its layer composites on the CPU rather than with its kind's earlier drawing
+//! A look whose record doesn't fit lowers to None, so its layer composites on the CPU rather than with its kind's earlier drawing
 
 use std::ops::Range;
 
@@ -84,7 +84,7 @@ const PRINTS_BROCADE: u32 = 1;
 const PRINTS_HOUNDSTOOTH: u32 = 2;
 const PRINTS_CHEVRON: u32 = 3;
 
-/// Knit stitches (`look_knit` in WGSL): fuzz, then slant
+/// Knit stitches (`look_knit` in WGSL): fuzz, slant, then wander
 const KNIT_OPCODE: u32 = 92;
 
 /// Woodland camouflage (`look_camouflage` in WGSL), warped tiling noise cut hard into blobs: coverage, then wobble
@@ -116,7 +116,7 @@ struct LookLowering {
 }
 
 impl LookLowering {
-    /// How `look` of `kind` draws on the GPU, None while its family has no WGSL
+    /// How `look` of `kind` draws on the GPU, None when a Clouds or Fine noise look has no octaves for `kind`
     fn of(kind: ProceduralKind, look: &PatternLook) -> Option<LookLowering> {
         match *look {
             PatternLook::Clouds { .. } | PatternLook::Noise { .. } => {
@@ -236,9 +236,9 @@ impl LookLowering {
     }
 }
 
-/// Lowers `pattern`'s look into `op` after `source_operation` filled the shared pattern words: Some(false) without a look, Some(true) when the look draws on the GPU, None while its family has no WGSL or its record doesn't fit
-pub(super) fn lower(pattern: &Procedural, projection: &Projection, op: &mut Operation, inputs: &mut ProceduralInputs) -> Option<bool> {
-    let Some(look) = pattern.active_look() else { return Some(false) };
+/// Lowers `pattern`'s look into `op` after `source_operation` filled the shared pattern words, leaving a pattern without a look as it is; None when the look can't draw on the GPU or its record doesn't fit
+pub(super) fn lower(pattern: &Procedural, projection: &Projection, op: &mut Operation, inputs: &mut ProceduralInputs) -> Option<()> {
+    let Some(look) = pattern.active_look() else { return Some(()) };
     let lowering = LookLowering::of(pattern.kind, &look)?;
     let repeats = pattern.look_repeats()?;
     let offset = inputs.pack_words(&lowering.record(look_period(Some(repeats), projection)))?;
@@ -249,7 +249,7 @@ pub(super) fn lower(pattern: &Procedural, projection: &Projection, op: &mut Oper
     op.ids[1] = lowering.opcode;
     op.uv[2] = repeats as f32;
     op.high[3] = offset as f32;
-    Some(true)
+    Some(())
 }
 
 #[cfg(test)]
@@ -324,10 +324,8 @@ mod tests {
                     &mut ProceduralInputs::new(64),
                 );
 
-                // Drawn by its family's WGSL, or on the CPU until the family has one
-                if let Some(op) = lowered {
-                    assert!(LOOK_OPCODES.contains(&op.ids[1]), "{kind:?} through {projection:?} drew opcode {}", op.ids[1]);
-                }
+                let Some(op) = lowered else { panic!("{kind:?} through {projection:?} composites on the CPU") };
+                assert!(LOOK_OPCODES.contains(&op.ids[1]), "{kind:?} through {projection:?} drew opcode {}", op.ids[1]);
             }
         }
     }

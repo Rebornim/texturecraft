@@ -72,9 +72,9 @@ pub(crate) fn value(point: Vec2, flow: FurFlow, waviness: f32, seed: u32, period
                     continue;
                 }
 
-                let off = (dx as f32 + root - fx) + (lean * along + (own - 0.5) * CURL * along * along);
+                let from_strand = (dx as f32 + root - fx) + (lean * along + (own - 0.5) * CURL * along * along);
                 let half_width = HALF_WIDTH * squeeze * (1.0 - TAPER * along);
-                let profile = (1.0 - off.abs() / half_width).clamp(0.0, 1.0) * (0.5 + 0.5 * own) * BRIGHTNESS;
+                let profile = (1.0 - from_strand.abs() / half_width).clamp(0.0, 1.0) * (0.5 + 0.5 * own) * BRIGHTNESS;
                 tone = tone.max(profile * (along * PI).sin().max(0.0).powf(FADE_POWER));
             }
         }

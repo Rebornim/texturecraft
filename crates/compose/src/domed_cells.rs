@@ -48,11 +48,11 @@ fn dome(point: Vec2, roundness: f32, variation: f32, seed: u32, period: Option<u
     let mut height: f32 = 0.0;
     for dy in -1..=1 {
         for dx in -1..=1 {
-            let [a, b, c] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, periods, 0);
-            let offset_x = dx as f32 + 0.5 + (a - 0.5) * JITTER - fx;
-            let offset_y = dy as f32 + 0.5 + (b - 0.5) * JITTER - fy;
+            let [jitter_x, jitter_y, height_random] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, periods, 0);
+            let offset_x = dx as f32 + 0.5 + (jitter_x - 0.5) * JITTER - fx;
+            let offset_y = dy as f32 + 0.5 + (jitter_y - 0.5) * JITTER - fy;
             let fall = (offset_x * offset_x + offset_y * offset_y + tip * tip).sqrt() - tip;
-            height = height.max((1.0 - fall / drop).max(0.0) * (1.0 - variation * c));
+            height = height.max((1.0 - fall / drop).max(0.0) * (1.0 - variation * height_random));
         }
     }
 

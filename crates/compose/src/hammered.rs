@@ -25,6 +25,10 @@ const WAVINESS: f32 = 0.08;
 const WAVE_LAYERS: u32 = 2;
 const WAVE_SALT: u32 = 9;
 
+/// The wave's first layer's weight, and each layer's weight against the one before
+const WAVE_FIRST_WEIGHT: f32 = 0.5;
+const WAVE_LAYER_WEIGHT: f32 = 0.5;
+
 /// The seed step between the wave's layers, so their lattices don't line up
 const LAYER_SEED_STRIDE: u32 = 31;
 
@@ -38,14 +42,16 @@ pub(crate) fn value(point: Vec2, depth: f32, roundness: f32, variation: f32, see
     let mut deepest: f32 = 0.0;
     for dy in -1..=1 {
         for dx in -1..=1 {
-            let [a, b, c] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, [lattice_period, lattice_period], 0);
-            let offset_x = dx as f32 + 0.5 + (a - 0.5) * JITTER - fx;
-            let offset_y = dy as f32 + 0.5 + (b - 0.5) * JITTER - fy;
-            let reach = (offset_x * offset_x + offset_y * offset_y).sqrt() / (RADIUS * (SMALLEST + SIZE_SPREAD * a));
+            let [jitter_x, jitter_y, depth_random] = lattice_feature([ix.wrapping_add(dx), iy.wrapping_add(dy)], seed, [lattice_period, lattice_period], 0);
+            let offset_x = dx as f32 + 0.5 + (jitter_x - 0.5) * JITTER - fx;
+            let offset_y = dy as f32 + 0.5 + (jitter_y - 0.5) * JITTER - fy;
+
+            // A dent's size follows its across jitter
+            let reach = (offset_x * offset_x + offset_y * offset_y).sqrt() / (RADIUS * (SMALLEST + SIZE_SPREAD * jitter_x));
 
             // A round dish (1 - reach²) blended toward a cone (1 - reach)
             let profile = roundness * (1.0 - reach * reach) + (1.0 - roundness) * (1.0 - reach);
-            deepest = deepest.max(profile.max(0.0) * (1.0 - variation * c));
+            deepest = deepest.max(profile.max(0.0) * (1.0 - variation * depth_random));
         }
     }
 
@@ -54,7 +60,7 @@ pub(crate) fn value(point: Vec2, depth: f32, roundness: f32, variation: f32, see
 
 /// The slow wave: two layers of tiling gradient noise, one and two waves per dent
 fn wave(point: Vec2, seed: u32, period: Option<u32>) -> f32 {
-    let (mut sum, mut amplitude, mut total) = (0.0, 0.5, 0.0);
+    let (mut sum, mut amplitude, mut total) = (0.0, WAVE_FIRST_WEIGHT, 0.0);
     for layer in 0..WAVE_LAYERS {
         let frequency = 1u32 << layer;
         let layer_period = period.map(|cells| cells.saturating_mul(frequency));
@@ -62,7 +68,7 @@ fn wave(point: Vec2, seed: u32, period: Option<u32>) -> f32 {
         sum +=
             amplitude * noise::tiled_gradient_by_axis(at, [layer_period, layer_period], seed.wrapping_add(WAVE_SALT).wrapping_add(layer * LAYER_SEED_STRIDE));
         total += amplitude;
-        amplitude *= 0.5;
+        amplitude *= WAVE_LAYER_WEIGHT;
     }
 
     sum / total

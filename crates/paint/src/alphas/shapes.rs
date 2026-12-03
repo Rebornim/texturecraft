@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use super::{AlphaControl, AlphaOption, BASIC, Gen, LibraryAlphaParams, ShapeDef, THICKNESS, fill, len, ngon, seg};
+use super::{AlphaControl, AlphaOption, BASIC, Gen, LibraryAlphaParams, SOFTNESS, ShapeDef, THICKNESS, fill, len, ngon, seg, smoothstep};
 
 const POINTS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Points", 3.0, 12.0, 5.0);
 
@@ -20,6 +20,10 @@ pub(super) const SHAPES: &[ShapeDef] = &[
     ("arrow_double", "Double arrow", BASIC, &[THICKNESS], |p| arrow(p, [0.0, 0.0], double_arrow)),
     ("arrow_bent", "Bent arrow", BASIC, &[THICKNESS], |p| arrow(p, [0.02, 0.1], bent_arrow)),
     ("arrow_chevron", "Chevron arrow", BASIC, &[THICKNESS], |p| arrow(p, [-0.1, 0.0], chevron_arrow)),
+    ("profile_bell", "Bell", BASIC, &[SOFTNESS], |p| profile(p, bell)),
+    ("profile_cone", "Cone", BASIC, &[SOFTNESS], |p| profile(p, cone)),
+    ("profile_pyramid", "Pyramid", BASIC, &[SOFTNESS], |p| profile(p, |x, y, softness| foot(1.0 - x.abs().max(y.abs()), softness))),
+    ("profile_dome", "Dome", BASIC, &[SOFTNESS], |p| profile(p, |x, y, softness| foot(1.0 - x * x - y * y, softness))),
 ];
 
 /// The plane folded into half a ray of a star with `points` rays (one up): the ray runs along +y, the valley beside it at angle pi / points
@@ -132,6 +136,29 @@ fn arrow(params: &LibraryAlphaParams, offset: [f32; 2], shape: fn(f32, f32, f32)
     Box::new(move |x, y| fill(shape(offset[0] - y, x + offset[1], thickness)))
 }
 
+/// Rounds the foot of a height `h` that falls to 0 at the rim
+fn foot(h: f32, softness: f32) -> f32 {
+    h * smoothstep(0.0, 0.12 * softness, h)
+}
+
+/// A gaussian brought down to 0 at the rim; softness widens it
+fn bell(x: f32, y: f32, softness: f32) -> f32 {
+    let k = 4.5 / softness;
+    ((-k * (x * x + y * y)).exp() - (-k).exp()) / (1.0 - (-k).exp())
+}
+
+/// Straight sides with the tip rounded by softness
+fn cone(x: f32, y: f32, softness: f32) -> f32 {
+    let e = 0.06 * softness;
+    1.0 - ((x * x + y * y + e * e).sqrt() - e) / ((1.0 + e * e).sqrt() - e)
+}
+
+/// Height stamps that reach 0 at the rim; the pyramid's four flat faces meet in a sharp tip, since rounding it would bend the faces and shade them unevenly
+fn profile(params: &LibraryAlphaParams, shape: fn(f32, f32, f32) -> f32) -> Gen {
+    let softness = SOFTNESS.value(params);
+    Box::new(move |x, y| shape(x, y, softness).clamp(0.0, 1.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{AlphaControl, find, shelf};
@@ -219,5 +246,18 @@ mod tests {
         }
         assert!(at("arrow_double", 0.0, -0.85) > 0.5, "a double arrow points both ways");
         assert!(at("arrow_chevron", 0.0, -0.3) < 0.5, "a chevron is open below its point");
+    }
+
+    #[test]
+    fn profiles_fall_from_the_middle_to_nothing_at_the_rim() {
+        for id in ["profile_bell", "profile_cone", "profile_pyramid", "profile_dome"] {
+            let heights: Vec<f32> = (0..10).map(|i| at(id, i as f32 * 0.1, 0.0)).collect();
+            assert!(heights.windows(2).all(|pair| pair[1] < pair[0]), "{id} falls outwards: {heights:?}");
+            assert!(heights[0] > 0.9 && at(id, 0.995, 0.0) < 0.05, "{id}: {heights:?}");
+        }
+        assert!(at("profile_pyramid", 0.5, 0.5) > at("profile_cone", 0.5, 0.5) + 0.1, "a pyramid keeps its height along its ridges");
+        // The pyramid's faces stay flat up to the tip: equal steps fall by equal heights
+        let face = [0.0, 0.05, 0.1].map(|x| at("profile_pyramid", x, 0.0));
+        assert!(((face[0] - face[1]) - (face[1] - face[2])).abs() < 0.01, "{face:?}");
     }
 }

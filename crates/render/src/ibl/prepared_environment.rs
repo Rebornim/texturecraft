@@ -7,6 +7,9 @@ use texturecraft_core::starter_key_light::StarterKeyLight;
 
 use super::{EnvImage, EnvLight, LodCurve, Prefiltered, environment};
 
+/// Bytes of one packed texel: four f16 channels
+const PACKED_TEXEL_BYTES: usize = 8;
+
 /// An environment ready to upload: what [`Prefiltered`] holds, with each level packed as the GPU texture's f16 RGBA texels
 #[derive(Clone, Debug)]
 pub struct PreparedEnvironment {
@@ -30,13 +33,16 @@ impl PreparedEnvironment {
             Some(env) => Prefiltered::lit_image(env, StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light)),
             None => Prefiltered::built_in(&environment(name, environment_sky::VIEWPORT_WIDTH)),
         };
+
         let pack = |level: &EnvImage| -> Vec<u8> {
-            level.data.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(|v| half::f16::from_f32(v).to_le_bytes()).collect()
+            let mut bytes = Vec::with_capacity(level.data.len() * PACKED_TEXEL_BYTES);
+            bytes.extend(level.data.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(|v| half::f16::from_f32(v).to_le_bytes()));
+            bytes
         };
         PreparedEnvironment {
             name: name.to_owned(),
             is_image,
-            levels: filtered.levels.iter().map(|level| (level.width, level.height, pack(level))).collect(),
+            levels: filtered.levels.into_iter().map(|level| (level.width, level.height, pack(&level))).collect(),
             curve: filtered.curve,
             sh: filtered.sh,
             light: filtered.light,

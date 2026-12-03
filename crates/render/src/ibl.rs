@@ -459,16 +459,17 @@ mod tests {
         assert_eq!(image_levels(1024), 8);
     }
 
-    /// What the viewport uploads holds every texel of every level, level 0 being the image itself
+    /// What the viewport uploads holds every texel of every level, level 0 being the image itself, with no spare room (the viewport keeps it)
     #[test]
     fn prepared_environment_packs_every_level() {
-        let sky = ImageRes::new(128, 64, vec![[0.25, 0.5, 2.0, 1.0]; 128 * 64], false);
+        let sky = ImageRes::new(136, 68, vec![[0.25, 0.5, 2.0, 1.0]; 136 * 68], false);
         let prepared = PreparedEnvironment::new("resource:sky", Some(&sky));
         let drawn = PreparedEnvironment::new("Studio Soft", None);
 
         assert!(prepared.is_image && !drawn.is_image);
         for (width, height, bytes) in prepared.levels.iter().chain(&drawn.levels) {
             assert_eq!(bytes.len() as u32, width * height * 8);
+            assert_eq!(bytes.capacity(), bytes.len(), "{width}x{height}");
         }
         let first: Vec<f32> = prepared.levels[0].2[..8].chunks(2).map(|v| half::f16::from_le_bytes([v[0], v[1]]).to_f32()).collect();
         assert_eq!(first, [0.25, 0.5, 2.0, 1.0]);

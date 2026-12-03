@@ -1,4 +1,4 @@
-//! Moss: scattered blobs of their own size and tone on a jittered lattice, over layers of tiling gradient noise, so it still tiles
+//! Moss and Skin pores: scattered blobs of their own size and tone on a jittered lattice (Skin pores' along networks of creases), over layers of tiling gradient noise, so both still tile
 
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
@@ -7,9 +7,11 @@ use crate::pattern_look::{lattice_cell, wrapped_feature, wrapped_run};
 
 mod blob;
 mod blob_sizes;
+mod skin_pores;
 
 use blob::Blob;
 use blob_sizes::BlobSizes;
+pub(crate) use skin_pores::skin_pores;
 
 /// The seed step between noise layers, so their lattices don't line up
 const LAYER_SEED_STRIDE: u32 = 31;
@@ -17,8 +19,8 @@ const LAYER_SEED_STRIDE: u32 = 31;
 /// The seed offset of fine grain, so it doesn't repeat the noise it sits on
 const GRAIN_SALT: u32 = 9001;
 
-/// How far a blob's point strays from its cell's middle, 0 (a grid) to 1 (anywhere in the cell)
-const BLOB_JITTER: f32 = 0.8;
+/// How far a clump's point strays from its cell's middle, 0 (a grid) to 1 (anywhere in the cell)
+const CLUMP_JITTER: f32 = 0.8;
 
 /// A cell feature's third random value read three more ways: whether the cell has a blob, how large it is, and its tone
 const PRESENCE_SPREAD: f32 = 7.0;
@@ -55,9 +57,9 @@ fn grain(point: Vec2, period: Option<u32>, seed: u32, frequency: u32, octaves: u
     layers(shifted, period, seed.wrapping_add(GRAIN_SALT), octaves, frequency, ROUGHNESS, 1)
 }
 
-/// The brightest of the nine nearby cells' blobs at `point` (in repeats) on `lattice` (cells per repeat, and the repeats after which the pattern meets itself), each cell holding one with chance `density`; `ragged` nudges every blob's reach so its outline tears
-fn blobs(point: Vec2, lattice: (u32, Option<u32>), seed: u32, density: f32, sizes: BlobSizes, ragged: f32, profile: impl Fn(&Blob) -> f32) -> f32 {
-    let (frequency, period) = lattice;
+/// The brightest of the nine nearby cells' blobs at `point` (in repeats) on `lattice` (cells per repeat, how far a blob strays from its cell's middle, 0 to 1, and the repeats after which the pattern meets itself), each cell holding one with chance `density`; `ragged` nudges every blob's reach so its outline tears
+fn blobs(point: Vec2, lattice: (u32, f32, Option<u32>), seed: u32, density: f32, sizes: BlobSizes, ragged: f32, profile: impl Fn(&Blob) -> f32) -> f32 {
+    let (frequency, jitter, period) = lattice;
     let at = point * frequency as f32;
     let ((ix, fx), (iy, fy)) = (lattice_cell(at.x), lattice_cell(at.y));
     let lattice_period = period.map(|repeats| repeats.saturating_mul(frequency));
@@ -71,8 +73,8 @@ fn blobs(point: Vec2, lattice: (u32, Option<u32>), seed: u32, density: f32, size
                 continue;
             }
 
-            let offset_x = dx as f32 + 0.5 + (jitter_x - 0.5) * BLOB_JITTER - fx;
-            let offset_y = dy as f32 + 0.5 + (jitter_y - 0.5) * BLOB_JITTER - fy;
+            let offset_x = dx as f32 + 0.5 + (jitter_x - 0.5) * jitter - fx;
+            let offset_y = dy as f32 + 0.5 + (jitter_y - 0.5) * jitter - fy;
             let radius = sizes.smallest + (sizes.largest - sizes.smallest) * (blob_random * SIZE_SPREAD).fract().powf(sizes.skew);
             let reach = (offset_x * offset_x + offset_y * offset_y).sqrt() / radius + ragged;
             brightest = brightest.max(profile(&Blob { reach, tone: (blob_random * TONE_SPREAD).fract(), radius, above: offset_y }));
@@ -149,7 +151,7 @@ pub(crate) fn moss(point: Vec2, coverage: f32, clump_size: f32, grain_amount: f3
     for (index, (cells, density, smallest, largest)) in CLUMP_LAYERS.into_iter().enumerate() {
         let sizes = BlobSizes { smallest: smallest * clump_size, largest: largest * clump_size, skew: CLUMP_SKEW };
         let layer_seed = seed.wrapping_add(CLUMP_SALT * index as u32);
-        let lit = blobs(point, (cells, period), layer_seed, density, sizes, tear, |blob| {
+        let lit = blobs(point, (cells, CLUMP_JITTER, period), layer_seed, density, sizes, tear, |blob| {
             let t = blob.reach.clamp(0.0, 1.0);
             let top = (UNDERSIDE + (1.0 - UNDERSIDE) * blob.above / blob.radius).clamp(0.0, 1.0);
             (1.0 - t * t).sqrt() * top * (CLUMP_DARKEST + (1.0 - CLUMP_DARKEST) * blob.tone)

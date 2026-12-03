@@ -90,6 +90,12 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
             let waviness_edit = slider_row(&mut row, tr("Waviness"), "waviness", waviness, UNIT_RANGE, 2);
             flow_edit.or(waviness_edit)
         }
+        PatternLook::SkinPores { pores, pore_size, creases } => {
+            let pores_edit = slider_row(&mut row, tr("Pores"), "pores", pores, UNIT_RANGE, 2);
+            let size_edit = slider_row(&mut row, tr("Pore size"), "pore_size", pore_size, PatternLook::PORE_SIZES, 2);
+            let creases_edit = slider_row(&mut row, tr("Creases"), "creases", creases, UNIT_RANGE, 2);
+            pores_edit.or(size_edit).or(creases_edit)
+        }
         PatternLook::Moss { coverage, clump_size, grain } => {
             let coverage_edit = slider_row(&mut row, tr("Coverage"), "coverage", coverage, UNIT_RANGE, 2);
             let size_edit = slider_row(&mut row, tr("Clump size"), "clump_size", clump_size, PatternLook::CLUMP_SIZES, 2);

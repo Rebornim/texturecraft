@@ -4,9 +4,10 @@ use texturecraft_core::{FurFlow, PatternLook, ProceduralKind};
 use super::{
     CAMOUFLAGE_OPCODE, CELL_FIELDS_DENTS, CELL_FIELDS_DOMES, CELL_FIELDS_OPCODE, CELLS_FAINT, CELLS_OPCODE, CELLS_OUTLINES, CELLS_PATCHES, CELLS_ROUND,
     CLOUDS_OPCODE, CRUMPLED_FOIL_OPCODE, FIRST_FAMILY_WORD, GEO_BRICKS, GEO_CHECKER, GEO_DIGITAL_CAMO, GEO_GRADIENT, GEO_HALFTONE_DOTS, GEO_HEXAGONS,
-    GEO_OPCODE, GEO_RANDOM_TILES, GEO_ROUND_GRADIENT, GEO_STRIPES, GEO_TILES, GEO_TREAD_PLATE, GEO_WAVE_SCALES, KNIT_OPCODE, MOSS_OPCODE, NOISE_OPCODE,
-    NOISE_RIDGED, NOISE_SMOOTH, PERIOD_WORD, PLANKS_HERRINGBONE, PLANKS_OPCODE, PLANKS_STRIPS, PRINTS_BROCADE, PRINTS_CHEVRON, PRINTS_GOOSE_EYE,
-    PRINTS_HOUNDSTOOTH, PRINTS_OPCODE, STRANDS_BRUSHED, STRANDS_FUR, STRANDS_OPCODE, WEAVE_BASKET, WEAVE_FABRIC, WEAVE_OPCODE, WEAVE_STRIPS, WEAVE_TWILL,
+    GEO_OPCODE, GEO_RANDOM_TILES, GEO_ROUND_GRADIENT, GEO_STRIPES, GEO_TILES, GEO_TREAD_PLATE, GEO_WAVE_SCALES, KNIT_OPCODE, MOSS_CLUMPS, MOSS_OPCODE,
+    MOSS_SKIN_PORES, NOISE_OPCODE, NOISE_RIDGED, NOISE_SMOOTH, PERIOD_WORD, PLANKS_HERRINGBONE, PLANKS_OPCODE, PLANKS_STRIPS, PRINTS_BROCADE, PRINTS_CHEVRON,
+    PRINTS_GOOSE_EYE, PRINTS_HOUNDSTOOTH, PRINTS_OPCODE, STRANDS_BRUSHED, STRANDS_FUR, STRANDS_OPCODE, WEAVE_BASKET, WEAVE_FABRIC, WEAVE_OPCODE, WEAVE_STRIPS,
+    WEAVE_TWILL,
 };
 
 /// How a look family draws one look on the GPU
@@ -59,7 +60,10 @@ impl LookLowering {
                 Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_BRUSHED, length.to_bits(), rows, u32::from(vertical)] })
             }
             PatternLook::Moss { coverage, clump_size, grain } => {
-                Some(LookLowering { opcode: MOSS_OPCODE, words: vec![coverage.to_bits(), clump_size.to_bits(), grain.to_bits()] })
+                Some(LookLowering { opcode: MOSS_OPCODE, words: vec![MOSS_CLUMPS, coverage.to_bits(), clump_size.to_bits(), grain.to_bits()] })
+            }
+            PatternLook::SkinPores { pores, pore_size, creases } => {
+                Some(LookLowering { opcode: MOSS_OPCODE, words: vec![MOSS_SKIN_PORES, pores.to_bits(), pore_size.to_bits(), creases.to_bits()] })
             }
             PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_DIGITAL_CAMO, blocks, shape, dark.to_bits(), light.to_bits(), layers] })

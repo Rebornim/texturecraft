@@ -65,8 +65,10 @@ const STRANDS_OPCODE: u32 = 87;
 const STRANDS_FUR: u32 = 0;
 const STRANDS_BRUSHED: u32 = 1;
 
-/// Moss (`look_moss` in WGSL), scattered blobs on a jittered lattice over tiling noise: coverage, clump size, then grain
+/// The moss family (`look_moss` in WGSL), scattered blobs on a jittered lattice over tiling noise: Moss (its style, then coverage, clump size and grain) and Skin pores (its style, then pores, pore size and creases)
 const MOSS_OPCODE: u32 = 88;
+const MOSS_CLUMPS: u32 = 0;
+const MOSS_SKIN_PORES: u32 = 1;
 
 /// The tile looks (`look_geo` in WGSL), shapes on a lattice of whole cells: Tiles (its style, then size, softness and variation), Bricks (mortar, offset, bevel, variation), Random tiles (splits, gap, bevel, variation), Hexagons (outline, gap, fill, variation) and Tread plate (bars, length, width, base, grain)
 const GEO_OPCODE: u32 = 89;
@@ -313,10 +315,12 @@ mod tests {
     fn moss_matches_the_cpu() {
         let moss = [(0.5, 1.0, 0.7), (1.0, 0.5, 1.0), (0.0, 1.0, 0.0)]
             .map(|(coverage, clump_size, grain)| gate_pattern(ProceduralKind::Moss, PatternLook::Moss { coverage, clump_size, grain }));
+        let pores = [(0.85, 1.0, 0.7), (1.0, 2.0, 1.0), (0.5, 0.4, 0.0)]
+            .map(|(pores, pore_size, creases)| gate_pattern(ProceduralKind::Pores, PatternLook::SkinPores { pores, pore_size, creases }));
 
         // Whether a cell holds a blob is a hard decision on a random value: allow 0.1 % of the texels to flip
         let flips = (SIZE * SIZE / 1000) as usize;
-        assert_looks_match_cpu(&moss, flips);
+        assert_looks_match_cpu(&moss.into_iter().chain(pores).collect::<Vec<_>>(), flips);
     }
 
     #[test]

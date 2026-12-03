@@ -1258,6 +1258,11 @@ mod tests {
                 ("roundness", PatternLook::DomedCells { detail, roundness: 1.0, variation }),
                 ("variation", PatternLook::DomedCells { detail, roundness, variation: 1.0 }),
             ],
+            PatternLook::SkinPores { pores, pore_size, creases } => vec![
+                ("pores", PatternLook::SkinPores { pores: 1.0, pore_size, creases }),
+                ("pore_size", PatternLook::SkinPores { pores, pore_size: 2.0, creases }),
+                ("creases", PatternLook::SkinPores { pores, pore_size, creases: 0.0 }),
+            ],
             PatternLook::Moss { coverage, clump_size, grain } => vec![
                 ("coverage", PatternLook::Moss { coverage: 1.0, clump_size, grain }),
                 ("clump_size", PatternLook::Moss { coverage, clump_size: 0.5, grain }),

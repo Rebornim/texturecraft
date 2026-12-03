@@ -22,7 +22,7 @@ const PICKER_HEIGHT: f32 = 270.0;
 const CURRENT_OUTLINE_WIDTH: f32 = 1.5;
 const TILE_ROUNDING: f32 = 3.0;
 
-/// The slot's border width, its name's font size and the name's inset from either side, in points
+/// The slot's border width, its name's font size and the name's least inset from either side, in points
 const SLOT_BORDER_WIDTH: f32 = 1.0;
 const SLOT_FONT_SIZE: f32 = 13.0;
 const SLOT_TEXT_INSET: f32 = 6.0;
@@ -44,7 +44,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
         let fill = if slot.hovered() { tokens.row_hover } else { tokens.field };
         ui.painter().rect(rect, TILE_ROUNDING, fill, Stroke::new(SLOT_BORDER_WIDTH, tokens.field_border), egui::StrokeKind::Inside);
         let galley = crate::widgets::elided(ui.painter(), shown.clone(), SLOT_FONT_SIZE, tokens.text, rect.width() - 2.0 * SLOT_TEXT_INSET);
-        ui.painter().galley(egui::pos2(rect.left() + SLOT_TEXT_INSET, rect.center().y - galley.size().y * 0.5), galley, tokens.text);
+        ui.painter().galley(slot_text_origin(rect, galley.size()), galley, tokens.text);
         let slot = slot.on_hover_text(&shown);
 
         // An image dragged from the Assets panel becomes the environment
@@ -73,6 +73,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
             });
     });
     import_hdr
+}
+
+/// Where the slot paints its name: centred in the slot, as the reference's field shows it
+fn slot_text_origin(slot: egui::Rect, text: egui::Vec2) -> egui::Pos2 {
+    slot.center() - text * 0.5
 }
 
 /// The query field and the environments matching it as thumbnails; Import HDR under them
@@ -163,4 +168,19 @@ fn outline_current_and_clicked(ui: &Ui, response: &egui::Response, current: bool
     }
 
     response.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slot_name_is_centred_in_the_slot() {
+        let slot = egui::Rect::from_min_size(egui::pos2(100.0, 20.0), egui::vec2(180.0, 22.0));
+        let text = egui::vec2(60.0, 14.0);
+        let name = egui::Rect::from_min_size(slot_text_origin(slot, text), text);
+        assert!(slot.contains_rect(name));
+        assert!((name.left() - slot.left() - (slot.right() - name.right())).abs() < 0.01, "left and right gaps differ: {name:?} in {slot:?}");
+        assert!((name.top() - slot.top() - (slot.bottom() - name.bottom())).abs() < 0.01);
+    }
 }

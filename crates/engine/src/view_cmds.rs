@@ -409,8 +409,12 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
         s.camera.fov = s.doc.project.display.fov;
     }
 
-    // Load a starter environment before the sets it lights composite again
+    // Load a starter environment before the sets it lights composite again; the Log tells the desktop user, who sees no reply
     let warning = s.load_starter_environment();
+    if let Some(warning) = warning.as_ref().filter(|_| s.doc.project.display.environment != environment_before) {
+        s.log.warn("Project", warning.clone());
+    }
+
     relight_environment(s, &environment_before, rotation_before_degrees);
     if saved_settings_changed {
         s.mark_modified();
@@ -422,6 +426,7 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
     if let (Some(warning), Some(fields)) = (warning, reply.as_object_mut()) {
         fields.insert("warning".into(), Value::String(warning));
     }
+
     Ok(reply)
 }
 
@@ -700,7 +705,7 @@ mod tests {
         assert!(s.doc.resources.is_empty(), "nothing is added to the project");
     }
 
-    /// Without its file a starter environment is still set (projects keep the name) and the reply says what shows instead
+    /// Without its file a starter environment is still set (projects keep the name), and the reply and the Log say what shows instead
     #[test]
     fn display_set_starter_environment_without_folder_warns() {
         let mut s = sphere_session();
@@ -708,7 +713,9 @@ mod tests {
         let r = execute(&mut s, "display.set", &json!({"environment": "Venice Sunset"})).unwrap();
 
         assert_eq!(s.doc.project.display.environment, "Venice Sunset");
-        assert!(r["warning"].as_str().unwrap().contains("Sunset"), "{r}");
+        let warning = r["warning"].as_str().unwrap();
+        assert!(warning.contains("Sunset"), "{r}");
+        assert!(s.log.entries().iter().any(|entry| entry.message == warning), "the desktop, which ignores the reply, shows it in the Log");
     }
 
     /// The list holds every drawn environment and every starter one, and marks a starter one available only when its file is installed

@@ -76,15 +76,15 @@ pub enum PatternLook {
         #[serde(default)]
         diagonal: bool,
     },
-    /// Brushed: fine hairlines along the brushing, each a little lighter or darker than the metal
+    /// Brushed: rows of smooth streaks along the brushing, each row its own run of light and dark tones
     Brushed {
-        /// How long the hairlines run, 0 (short dashes) to 1 (across the whole repeat)
+        /// How long the streaks run, from 1/512 of the repeat (fine grain) to 1 (across the whole repeat)
         #[serde(default = "PatternLook::default_streak_length")]
         length: f32,
-        /// Rows of hairlines per repeat
+        /// Rows of streaks per repeat
         #[serde(default = "PatternLook::default_rows")]
         rows: u32,
-        /// Runs the hairlines down instead of across
+        /// Runs the streaks down instead of across
         #[serde(default)]
         vertical: bool,
     },
@@ -425,8 +425,8 @@ impl PatternLook {
     /// The range of Brushed's row count
     pub const BRUSHED_ROWS: RangeInclusive<u32> = 1..=512;
 
-    /// The shortest hairlines Brushed draws, as a share of the repeat
-    pub const SHORTEST_STREAK: f32 = 0.03;
+    /// The shortest streaks Brushed draws, as a share of the repeat
+    pub const SHORTEST_STREAK: f32 = 1.0 / 512.0;
 
     /// The scales of Hammered: whole repeats of its dents
     const HAMMERED_SCALES: RangeInclusive<u32> = 1..=32;
@@ -800,7 +800,7 @@ impl PatternLook {
     }
 
     fn default_streak_length() -> f32 {
-        0.5
+        0.25
     }
 
     /// The width of a new Cell outlines look

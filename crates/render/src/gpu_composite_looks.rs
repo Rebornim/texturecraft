@@ -56,10 +56,10 @@ const CELL_FIELDS_OPCODE: u32 = 86;
 const CELL_FIELDS_DOMES: u32 = 0;
 const CELL_FIELDS_DENTS: u32 = 1;
 
-/// The strands (`look_strands` in WGSL), tapered strands rooted in a lattice: Fur (its style, then its flow, the FUR_FLOW_* values in WGSL, and waviness) and Brushed (its style, then its length, rows and whether vertical)
+/// The strands (`look_strands` in WGSL): Fur, tapered strands rooted in a lattice (its style, then its flow, the FUR_FLOW_* values in WGSL, and waviness), and Brushed, rows of streaks (its style, then its length, rows and whether vertical)
 const STRANDS_OPCODE: u32 = 87;
 const STRANDS_FUR: u32 = 0;
-const STRANDS_HAIRLINES: u32 = 1;
+const STRANDS_BRUSHED: u32 = 1;
 
 /// The spots (`look_spots` in WGSL), scattered blobs on a jittered lattice over tiling noise: Moss (coverage, clump size and grain)
 const SPOTS_OPCODE: u32 = 88;
@@ -154,7 +154,7 @@ impl LookLowering {
                 Some(LookLowering { opcode: CELL_FIELDS_OPCODE, words: vec![CELL_FIELDS_DENTS, depth.to_bits(), roundness.to_bits(), variation.to_bits()] })
             }
             PatternLook::Brushed { length, rows, vertical } => {
-                Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_HAIRLINES, length.to_bits(), rows, u32::from(vertical)] })
+                Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_BRUSHED, length.to_bits(), rows, u32::from(vertical)] })
             }
             PatternLook::Moss { coverage, clump_size, grain } => {
                 Some(LookLowering { opcode: SPOTS_OPCODE, words: vec![coverage.to_bits(), clump_size.to_bits(), grain.to_bits()] })
@@ -394,11 +394,12 @@ mod tests {
 
     #[test]
     fn brushed_matches_the_cpu() {
-        let looks = [(0.5, 256, false), (1.0, 64, true), (0.03, 512, false)]
+        let looks = [(0.25, 256, false), (1.0, 64, true), (1.0 / 512.0, 512, false)]
             .map(|(length, rows, vertical)| gate_pattern(ProceduralKind::Brushed, PatternLook::Brushed { length, rows, vertical }));
 
-        // Hairlines ease in and out along and across: no hard edge to flip
-        assert_looks_match_cpu(&looks, 0);
+        // Rows meet with a hard edge, thousands of them across the gate's scale: allow 0.5 % of the texels to round into the next row
+        let flips = (SIZE * SIZE / 200) as usize;
+        assert_looks_match_cpu(&looks, flips);
     }
 
     #[test]

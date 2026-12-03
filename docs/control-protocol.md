@@ -857,7 +857,7 @@ its kind's controls:
 | Gradient | 1..64 (1), one ramp per repeat | `direction` `up` / `right` / `down` / `left` (`up`): the way it brightens; `mirror` (false): dark at both ends; `curve` 0.25..4 (1) |
 | Round gradient | 1..64 (1), one per repeat | `around` (true): once around the centre, else outward; `centre_x`, `centre_y` 0..1 (0.5); `angle` 0..360 (0) the seam; `radius` 0.05..1 (0.5), black past it |
 | Smooth fur (fur) | 1..16 (2) | `flow` `straight` / `flowing` / `parted` (`straight`); `waviness` 0..1 (0.35): how far the flow bends the strands |
-| Brushed lines | 1..16 (1) | `length` 0.03..1 (0.5): hairlines from short dashes to the whole repeat; `rows` 1..512 (256) rows of hairlines per repeat; `vertical` (false) |
+| Brushed lines | 1..16 (1) | `length` 1/512..1 (0.25): each row's streaks from fine grain to the whole repeat; `rows` 1..512 (256) rows per repeat, each its own run of tones; `vertical` (false) |
 
 Picking such a kind with `layer.fill.set`, `effect.set` or `effect.add.fill` (`procedural`) gives it
 its look; `look: {disorder: 0.4}` edits the controls (alone, it edits the current pattern);

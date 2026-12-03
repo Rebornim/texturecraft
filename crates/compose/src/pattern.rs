@@ -1706,7 +1706,7 @@ mod tests {
     }
 
     #[test]
-    fn brushed_hairlines_run_across_around_mid_grey() {
+    fn brushed_streaks_run_across_around_mid_grey() {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Brushed);
         let values = tile_values(&pattern, &Projection::default(), SIZE);

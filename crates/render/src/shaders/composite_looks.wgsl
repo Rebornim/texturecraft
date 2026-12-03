@@ -169,23 +169,14 @@ const LOOK_STRANDS: u32 = 87u;
 const STRANDS_STYLE: u32 = 1u;
 const FUR_FLOW: u32 = 2u;
 const FUR_WAVINESS: u32 = 3u;
-const STRANDS_HAIRLINES: u32 = 1u;
-const HAIRLINE_LENGTH: u32 = 2u;
-const HAIRLINE_ROWS: u32 = 3u;
-const HAIRLINE_VERTICAL: u32 = 4u;
+const STRANDS_BRUSHED: u32 = 1u;
+const BRUSHED_LENGTH: u32 = 2u;
+const BRUSHED_ROWS: u32 = 3u;
+const BRUSHED_VERTICAL: u32 = 4u;
 
 // Brushed's drawing values (the constants of brushed.rs; its rows' range is PatternLook::BRUSHED_ROWS)
-const HAIRLINES_PER_CELL: u32 = 3u;
-const HAIRLINE_LENGTH_SPREAD: f32 = 0.5;
-const HAIRLINE_HALF_WIDTH: f32 = 0.25;
-const HAIRLINE_WIDTH_SPREAD: f32 = 0.35;
-const HAIRLINE_FADE: f32 = 0.3;
-const HAIRLINE_CONTRAST: f32 = 0.9;
-const HAIRLINE_ROW_TONE: f32 = 0.5;
-const HAIRLINE_ROWS_PER_TONE_WAVE: u32 = 4u;
-const HAIRLINE_SHAPE_SALT: u32 = 0x3Au;
-const HAIRLINE_ROW_TONE_SALT: u32 = 0x61u;
-const HAIRLINE_MOST_CELLS: f32 = 65535.0;
+const BRUSHED_MOST_KNOTS: f32 = 512.0;
+const BRUSHED_SHIFT_SALT: u32 = 0x3Au;
 const FUR_FLOW_FLOWING: u32 = 1u;
 const FUR_FLOW_PARTED: u32 = 2u;
 
@@ -1041,51 +1032,31 @@ fn fur_warp(point: vec2<f32>, flow: u32, waviness: f32, seed: u32, period: u32) 
     return waviness * FUR_STRAIGHT_REACH * (tiled_gradient_by_axis(vec2(point.x * waves, point.y * waves), periods, seed ^ FUR_WARP_SALT) - 0.5);
 }
 
-// The quintic ease, flat at both ends (brushed::ease)
-fn hairline_ease(t: f32) -> f32 {
-    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
-}
-
-// Brushed (brushed::Brushed::value): fine hairlines rooted in a lattice of rows, each a little lighter or darker, over a slow tone across the rows
+// Brushed (brushed::Brushed::value): rows with hard edges, each a smooth streak through random tones at knots shifted by the row's own share of a knot
 fn brushed(p: vec2<f32>, length: f32, rows_word: u32, vertical: bool, seed: u32, period: u32) -> f32 {
     let point = select(p, vec2(p.y, p.x), vertical);
     let rows = max(rows_word, 1u);
-    let cells_along = u32(clamp(floor(1.0 / max(length, 1.17549435e-38) + 0.5), 1.0, HAIRLINE_MOST_CELLS));
-    let periods = vec2(look_lattice_period(period, rows), look_lattice_period(period, cells_along));
-    let lattice = vec2(point.y * f32(rows), point.x * f32(cells_along));
-    let base = floor(lattice);
-    let cell = vec2<i32>(base);
-    let f = lattice - base;
+    let knots = u32(clamp(floor(1.0 / max(length, 1.17549435e-38) + 0.5), 1.0, BRUSHED_MOST_KNOTS));
+    let periods = vec2(look_lattice_period(period, rows), look_lattice_period(period, knots));
 
-    var lines = 0.0;
-    for (var db = 0; db >= -1; db--) {
-        for (var da = -1; da <= 1; da++) {
-            let at = cell + vec2(da, db);
-            for (var line = 1u; line <= HAIRLINES_PER_CELL; line++) {
-                let feature = look_lattice_feature(at, seed, periods, line);
-                let shape = look_lattice_feature(at, seed ^ HAIRLINE_SHAPE_SALT, periods, line);
-                let along = (f.y - f32(db) - feature.y) / (1.0 - HAIRLINE_LENGTH_SPREAD * shape.x);
-                let off = f32(da) + feature.x - f.x;
-                let across = hairline_ease(clamp(1.0 - abs(off) / (HAIRLINE_HALF_WIDTH + HAIRLINE_WIDTH_SPREAD * shape.z), 0.0, 1.0));
-                let fade = hairline_ease(clamp(along / HAIRLINE_FADE, 0.0, 1.0)) * hairline_ease(clamp((1.0 - along) / HAIRLINE_FADE, 0.0, 1.0));
-                lines += (feature.z - 0.5) * across * fade;
-            }
-        }
-    }
-
-    let row_waves = max(rows / HAIRLINE_ROWS_PER_TONE_WAVE, 1u);
-    let tone_periods = vec2(period, look_lattice_period(period, row_waves));
-    let row_tone = tiled_gradient_by_axis(vec2(point.x, point.y * f32(row_waves)), tone_periods, seed ^ HAIRLINE_ROW_TONE_SALT) - 0.5;
-    return clamp(0.5 + HAIRLINE_CONTRAST * (lines + HAIRLINE_ROW_TONE * row_tone), 0.0, 1.0);
+    // Rows centred on whole steps across, so the repeat's edge runs through the middle of a row
+    let row = i32(floor(point.y * f32(rows) + 0.5));
+    let shift = look_lattice_feature(vec2(row, 0), seed ^ BRUSHED_SHIFT_SALT, periods, 0u).x;
+    let at = point.x * f32(knots) + shift;
+    let knot = floor(at);
+    let along = at - knot;
+    let start_tone = look_lattice_feature(vec2(row, i32(knot)), seed, periods, 0u).x;
+    let end_tone = look_lattice_feature(vec2(row, i32(knot) + 1), seed, periods, 0u).x;
+    return start_tone + (end_tone - start_tone) * along * along * (3.0 - 2.0 * along);
 }
 
 // Fur (fur::value): tapered strands rooted in a lattice laid along the flow, each searched in its own and the neighbouring cells; or Brushed
 fn look_strands(layer: Operation, point: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
-    if look_word(layer, STRANDS_STYLE) == STRANDS_HAIRLINES {
-        let vertical = look_word(layer, HAIRLINE_VERTICAL) != 0u;
-        return brushed(point, look_float(layer, HAIRLINE_LENGTH), look_word(layer, HAIRLINE_ROWS), vertical, seed, period);
+    if look_word(layer, STRANDS_STYLE) == STRANDS_BRUSHED {
+        let vertical = look_word(layer, BRUSHED_VERTICAL) != 0u;
+        return brushed(point, look_float(layer, BRUSHED_LENGTH), look_word(layer, BRUSHED_ROWS), vertical, seed, period);
     }
     let flow = look_word(layer, FUR_FLOW);
     let waviness = look_float(layer, FUR_WAVINESS);

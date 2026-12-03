@@ -66,7 +66,7 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
             row(LookRow::Slider { label: tr("Darkness"), value: darkness, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"darkness": *darkness}), merge))
         }
         PatternLook::Brushed { length, rows, vertical } => {
-            let length_edit = row(LookRow::Slider { label: tr("Streak length"), value: length, range: PatternLook::SHORTEST_STREAK..=1.0, decimals: 2 })
+            let length_edit = row(LookRow::Slider { label: tr("Streak length"), value: length, range: PatternLook::SHORTEST_STREAK..=1.0, decimals: 3 })
                 .map(|merge| (json!({"length": *length}), merge));
             let rows_edit = whole_row(&mut row, tr("Rows"), rows, PatternLook::BRUSHED_ROWS).map(|merge| (json!({"rows": *rows}), merge));
             let vertical_edit = row(LookRow::Toggle { label: tr("Vertical"), on: vertical }).map(|merge| (json!({"vertical": *vertical}), merge));

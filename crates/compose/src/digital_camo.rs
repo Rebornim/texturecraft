@@ -35,7 +35,7 @@ fn whole(count: f32, size: f32) -> i64 {
     ((count * size).round_ties_even() as i64).max(1)
 }
 
-/// Digital camo at `point` (in repeats): `blocks` blocks across a repeat, rectangles about `shape` blocks across, `dark` and `light` the shares of rectangles in those tones, `layers` layers painted
+/// Digital camo at `point` (in repeats): `blocks` blocks across a repeat, rectangles about `shape` blocks across, `tones` the shares of rectangles in the dark and the light tone, `layers` layers painted
 pub(crate) fn digital_camo(point: Vec2, blocks: u32, shape: u32, tones: [f32; 2], layers: u32, seed: u32, period: Option<u32>) -> f32 {
     let [dark, light] = tones;
     let per_repeat = i64::from(blocks.max(1));

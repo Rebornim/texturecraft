@@ -5,7 +5,7 @@ use texturecraft_texel::noise;
 
 use crate::pattern_look::{lattice_cell, lattice_feature};
 
-/// Dents across one repeat (the approved direction's 110 across two repeats, Hammered's default scale)
+/// Dents across one repeat: at Hammered's default scale of two repeats, 110 small hammer blows across the pattern
 pub(crate) const DENTS: u32 = 55;
 
 /// How far a dent's point strays from the middle of its lattice cell, as a share of the cell

@@ -26,7 +26,7 @@ const CAMO_ROUGHNESS: f32 = 0.45;
 const CAMO_WARP_CELLS: u32 = 2;
 const CAMO_WARP_LAYERS: u32 = 2;
 
-/// Where each blob field is cut: mid grey plus `CAMO_CUT_SPREAD` of its offset, so each tone covers about as much as the reference's
+/// Where each blob field is cut: mid grey plus `CAMO_CUT_SPREAD` of its offset, each later field cut higher so its tone covers less
 const CAMO_CUT_OFFSETS: [f32; 3] = [0.59, 0.83, 0.97];
 const CAMO_CUT_SPREAD: f32 = 0.0937;
 const CAMO_COVERAGE_REACH: f32 = 1.6;

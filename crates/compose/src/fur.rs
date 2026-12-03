@@ -8,7 +8,7 @@ use texturecraft_texel::noise;
 
 use crate::pattern_look::{lattice_cell, lattice_feature};
 
-// The strands' drawing values: dense, fine strands, the brightest one showing where they cross (the approved look)
+// The strands' drawing values: dense, fine strands, the brightest one showing where they cross, so the coat reads as fur rather than loose hairs
 
 /// Strand cells per repeat, across and down
 const CELLS: [u32; 2] = [30, 2];
@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn fur_is_a_dense_coat_of_fine_strands() {
-        // The approved look packs many thin strands side by side; a sparse look of a few long, wide strands passes far fewer
+        // A fur coat packs many thin strands side by side; a sparse look of a few long, wide strands passes far fewer
         for (y, seed) in [(0.13, 1), (0.41, 7), (0.77, 99)] {
             assert!(strands_crossed(y, seed) > 60, "{} strands at y {y}, seed {seed}", strands_crossed(y, seed));
         }

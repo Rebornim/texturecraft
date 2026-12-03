@@ -524,7 +524,7 @@ pub enum ProceduralKind {
     Moss,
     /// Square blocks in three flat tones gathered into stepped blobs and bars
     DigitalCamo,
-    /// Rectangular tiles of mixed sizes, rows shifted (0 = joint)
+    /// Rectangular tiles of mixed sizes, their joints meeting in T shapes (0 = joint)
     RandomTiles,
     /// Raised rounded bars on a metal plate, laid diagonally
     TreadPlate,

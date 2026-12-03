@@ -835,7 +835,7 @@ its kind's controls:
 | Perlin noise (smooth noise) | 1..64 (24), one noise cell per repeat | `detail` 1..8 (1) layers, each twice as fine; `stretch` 1..8 (1): each layer squashed that many times more than the last (up to 128), so coarse blots carry fine streaks across |
 | Ridged noise | 1..64 (24), one noise cell per repeat | `detail` 1..8 (4) layers of creases, each twice as fine; `sharpness` 0..1 (0.5): wide soft valleys to thin hairline creases |
 | Voronoi (domed cells) | 1..256 (8), one cell per repeat | `detail` 1..5 (1) layers of cells, each twice as fine; `roundness` 0..1 (0.37): pointed cones to round domes; `variation` 0..1 (0.35): how much the cells' brightness differs |
-| Moss | 1..16 (8) | `coverage` 0..1 (0.5): how much the clump masses cover; `clump_size` 0.5..1 (1); `grain` 0..1 (0.7): fine flecks and grain |
+| Moss | 1..16 (8) | `coverage` 0..1 (0.5): how much the clump masses cover; `clumpSize` 0.5..1 (1); `grain` 0..1 (0.7): fine flecks and grain |
 | Camouflage | 1..16 (8) | `coverage` 0..1 (0.5): how much of the base the dark, mid and light blobs cover; `wobble` 0..1 (0.3): how much the blob edges wander. Saved without a look, it keeps its earlier drawing |
 | Digital camo | 1..16 (4) | `blocks` 2..32 (8) square blocks across one repeat; `shape` 2..12 (4): how many blocks across the shapes are; `dark` 0.1..0.6 (0.34) and `light` 0.1..0.6 (0.3): the shares of shapes in the dark and light tones; `layers` 1..4 (4): layers of shapes painted over each other |
 | Tiles | 1..64 (10), one tile per repeat | `size` 0..1.2 (0.765): how much of its cell a tile covers; `softness` 0..0.5 (0.235): sharp to soft edges; `variation` 0..1 (0): how much the tiles' brightness differs |
@@ -855,7 +855,7 @@ its kind's controls:
 | Halftone dots | 1..64 (1) | `dots` 4..64 (24) dots along a repeat; `size` 0.3..0.72 (0.672) a full-tone dot's radius (past 0.5 they merge); `tone` `ramp` / `mirrored` / `cloudy` (`ramp`) |
 | Wave scales | 1..64 (5), four rows of scales per repeat | `rings` 1..8 (4) lines per scale; `line` 0.05..0.9 (0.28) line width; `outline` 0..0.2 (0.07) dark rim; `shade` 0..1 (0.25) darkening toward the rim |
 | Gradient | 1..64 (1), one ramp per repeat | `direction` `up` / `right` / `down` / `left` (`up`): the way it brightens; `mirror` (false): dark at both ends; `curve` 0.25..4 (1) |
-| Round gradient | 1..64 (1), one per repeat | `around` (true): once around the centre, else outward; `centre_x`, `centre_y` 0..1 (0.5); `angle` 0..360 (0) the seam; `radius` 0.05..1 (0.5), black past it |
+| Round gradient | 1..64 (1), one per repeat | `around` (true): once around the centre, else outward; `centreX`, `centreY` 0..1 (0.5); `angle` 0..360 (0) the seam; `radius` 0.05..1 (0.5), black past it |
 | Smooth fur (fur) | 1..16 (2) | `flow` `straight` / `flowing` / `parted` (`straight`); `waviness` 0..1 (0.35): how far the flow bends the strands |
 | Brushed lines | 1..16 (1) | `length` 1/512..1 (0.25): each row's streaks from fine grain to the whole repeat; `rows` 1..512 (256) rows per repeat, each its own run of tones; `vertical` (false) |
 

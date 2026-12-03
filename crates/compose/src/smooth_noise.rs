@@ -7,7 +7,7 @@ use texturecraft_texel::noise;
 /// Each layer's weight against the one before
 const ROUGHNESS: f32 = 0.5;
 
-/// How far the summed noise spreads around mid grey (fitted to the reference's tone spread at 24 noise cells across)
+/// How far the summed noise spreads around mid grey, set at the default 24 noise cells across
 const GAIN: f32 = 1.3;
 
 /// The most a layer is squashed: past it, a layer's streaks are finer than a texel at any useful scale
@@ -39,7 +39,7 @@ pub(crate) fn value(point: Vec2, detail: u32, stretch: u32, seed: u32, period: O
 /// How far from mid grey a ridged layer's noise is folded to full height: the creases are where the noise crosses mid grey
 const RIDGE_FOLD: f32 = 3.2;
 
-/// The summed folds' tone that lands on mid grey, and how far the tone spreads around it (the approved direction's values)
+/// The summed folds' tone that lands on mid grey, and how far the tone spreads around it
 const RIDGE_MIDDLE: f32 = 0.6;
 const RIDGE_GAIN: f32 = 0.8;
 

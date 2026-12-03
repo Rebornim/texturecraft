@@ -130,7 +130,7 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_moss_grain")]
         grain: f32,
     },
-    /// Woodland camouflage: soft-edged blobs in dark, mid and light tones over a base, one large blob field per repeat
+    /// Woodland camouflage: hard-edged blobs in dark, mid and light tones over a base, one large blob field per repeat
     Camouflage {
         /// How much of the base the blobs cover, 0 to 1
         #[serde(default = "PatternLook::default_coverage")]
@@ -449,7 +449,7 @@ impl PatternLook {
     const SMOOTH_NOISE_SCALES: RangeInclusive<u32> = 1..=64;
     const SMOOTH_NOISE_SCALE: u32 = 24;
 
-    /// The scales of Ridged noise: one noise cell per repeat, as Smooth noise
+    /// The default scale of Ridged noise: one noise cell per repeat, as Smooth noise
     const RIDGED_NOISE_SCALE: u32 = 24;
 
     /// The range of Smooth noise's Detail and Stretch

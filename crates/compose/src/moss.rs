@@ -138,7 +138,7 @@ const MOSS_GRAIN_SALT: u32 = 7;
 const SPECK_SALT: u32 = 8;
 const HOLE_SALT: u32 = 9;
 
-/// Moss at `point` (in repeats): domed clumps at three sizes lit from above, with torn edges, gathered into masses with dark gaps between; `coverage` how much is covered, `clump_size` the clumps' size, `grain` the fine flecks and grain
+/// Moss at `point` (in repeats): domed clumps at three sizes lit from above, with torn edges, gathered into masses with dark gaps between; `coverage` how much is covered, `clump_size` the clumps' size, `grain_amount` the fine flecks and grain
 pub(crate) fn moss(point: Vec2, coverage: f32, clump_size: f32, grain_amount: f32, seed: u32, period: Option<u32>) -> f32 {
     let field = layers(point, period, seed.wrapping_add(MASS_SALT), MASS_LAYERS, MASS_CELLS, MASS_ROUGHNESS, MASS_SQUASH);
     let mass = ((field - 0.5) * MASS_HARDNESS + (coverage - 0.5) * MASS_COVERAGE_REACH + 0.5).clamp(0.0, 1.0);

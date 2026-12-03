@@ -121,7 +121,7 @@ impl PipelineFeatures {
             include(
                 self.looks,
                 include_str!("../shaders/composite_looks.wgsl"),
-                "fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 { return 0.0; }",
+                "fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 { return 0.0; }\n                 fn look_period(layer: Operation) -> u32 { return 0u; }",
             ),
             include(
                 self.patterns,

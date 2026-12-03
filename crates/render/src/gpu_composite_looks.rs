@@ -134,8 +134,8 @@ mod tests {
 
     use texturecraft_compose::{BakedMaps, ImageStore, PixelStore};
     use texturecraft_core::{
-        Channel, ChannelKind, Effect, EffectKind, Fill, FurFlow, HalftoneTone, Layer, LayerKind, Mask, MaskBackground, PatternLook, ProceduralKind, Project,
-        RampDirection, Sampling, Source, TextureSet,
+        Channel, ChannelKind, Effect, EffectKind, Fill, FurFlow, HalftoneTone, Layer, LayerKind, Mask, MaskBackground, OutputResolution, PatternLook,
+        ProceduralKind, Project, RampDirection, Sampling, Source, TextureSet,
     };
     use texturecraft_geom::primitives;
 
@@ -152,14 +152,19 @@ mod tests {
 
     /// Composite each of `patterns` on the GPU and the CPU in the gate's two cases (a UV fill, a triplanar fill in a mask) and compare the Base Color, allowing `flips` texels across hard edges
     fn assert_looks_match_cpu(patterns: &[Procedural], flips: usize) {
-        let Some(mut gpu) = headless() else { return };
-        let mesh = Arc::new(primitives::plane(1.0, 1));
-        let (pixels, baked, images) = (PixelStore::default(), BakedMaps::default(), ImageStore::default());
         let uv = Projection::Uv { scale: [1.15, 0.76], rotation: 13.0, offset: [-0.51, 0.12] };
         let triplanar =
             Projection::Triplanar { scale: 0.65, sharpness: 6.0, offset: [-0.23, 0.12, 0.43], uv: Default::default(), projector: Default::default() };
+        assert_looks_match_cpu_through(patterns, &[(&uv, false), (&triplanar, true)], flips);
+    }
+
+    /// Composite each of `patterns` on the GPU and the CPU through each projection (as a fill, or in a mask when its flag is set) and compare the Base Color, allowing `flips` texels across hard edges
+    fn assert_looks_match_cpu_through(patterns: &[Procedural], projections: &[(&Projection, bool)], flips: usize) {
+        let Some(mut gpu) = headless() else { return };
+        let mesh = Arc::new(primitives::plane(1.0, 1));
+        let (pixels, baked, images) = (PixelStore::default(), BakedMaps::default(), ImageStore::default());
         for pattern in patterns {
-            for (projection, in_mask) in [(&uv, false), (&triplanar, true)] {
+            for &(projection, in_mask) in projections {
                 let source = Source::Procedural { pattern: pattern.clone(), low: [0.0; 3], high: [1.0; 3], ramp: Vec::new() };
                 let mut project = Project::new("Look", "builtin:plane");
                 project.texture_sets.push(TextureSet::new("Plane", 0, SIZE));
@@ -203,6 +208,17 @@ mod tests {
                 assert!(LOOK_OPCODES.contains(&op.ids[1]), "{kind:?} through {projection:?} drew opcode {}", op.ids[1]);
             }
         }
+    }
+
+    #[test]
+    fn a_reduced_look_a_whole_uv_tile_over_matches_the_cpu() {
+        // A look drawn coarse a whole UV tile over samples the same grid as the CPU, which lays it inside the first UV tile
+        let reduced = Procedural {
+            resolution: OutputResolution { factor: -3, ..OutputResolution::default() },
+            ..gate_pattern(ProceduralKind::Clouds, PatternLook::Clouds { disorder: 0.0 })
+        };
+        let tile_over = Projection::Uv { scale: [1.0, 1.0], rotation: 0.0, offset: [2.0, 1.0] };
+        assert_looks_match_cpu_through(&[reduced], &[(&tile_over, false)], 0);
     }
 
     #[test]

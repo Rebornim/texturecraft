@@ -153,7 +153,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Rivets",
         category: DETAIL,
         recipe: |b| {
-            library(b, "rivet");
+            library(b, "screw_round");
             b.spacing = 2.0;
         },
     },

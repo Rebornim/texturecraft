@@ -115,3 +115,17 @@ fn a_retired_alpha_is_marked_in_the_list_and_still_works_by_id() {
     let name = resource_name(alphas::find("letter_a").unwrap());
     assert_eq!(source(&session, layer, Channel::Roughness), Source::image(name));
 }
+
+/// A project keeps a retired alpha's saved picture recognisable: each shared drawing helper is covered by one alpha, so a change to a helper shows here
+#[test]
+fn saved_pictures_of_retired_alphas_reopen_as_those_alphas() {
+    for id in ["star_5", "chips", "rivet", "bolt_head", "scratches"] {
+        let (mut session, layer) = fill();
+        execute(&mut session, "layer.fill.set", &json!({"layer": layer.0, "channel": "roughness", "alpha": id})).unwrap();
+        let Source::Image { name, .. } = source(&session, layer, Channel::Roughness) else { panic!("{id}: alpha image") };
+
+        let reopened = Session::from_project_file(session.project_file()).unwrap();
+
+        assert_eq!(reopened.library_alpha(&name).map(|alpha| alpha.id.as_str()), Some(id));
+    }
+}

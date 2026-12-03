@@ -40,42 +40,33 @@ pub(crate) fn repick_upgrades(source: &Source, kind: ProceduralKind) -> bool {
 pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>) -> Option<bool>) -> Option<(Value, bool)> {
     let mut look = edited.active_look()?;
     let edit = match &mut look {
-        PatternLook::Clouds { disorder } | PatternLook::Noise { disorder } => {
-            row(LookRow::Slider { label: tr("Disorder"), value: disorder, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"disorder": *disorder}), merge))
-        }
+        PatternLook::Clouds { disorder } | PatternLook::Noise { disorder } => slider_row(&mut row, tr("Disorder"), "disorder", disorder, UNIT_RANGE, 2),
         PatternLook::Hammered { depth, roundness, variation } => {
-            let mut unit = |label, value: &mut f32| row(LookRow::Slider { label, value, range: UNIT_RANGE, decimals: 2 });
-            let depth_edit = unit(tr("Depth"), depth).map(|merge| (json!({"depth": *depth}), merge));
-            let roundness_edit = unit(tr("Roundness"), roundness).map(|merge| (json!({"roundness": *roundness}), merge));
-            let variation_edit = unit(tr("Variation"), variation).map(|merge| (json!({"variation": *variation}), merge));
+            let depth_edit = slider_row(&mut row, tr("Depth"), "depth", depth, UNIT_RANGE, 2);
+            let roundness_edit = slider_row(&mut row, tr("Roundness"), "roundness", roundness, UNIT_RANGE, 2);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             depth_edit.or(roundness_edit).or(variation_edit)
         }
         PatternLook::CrumpledFoil | PatternLook::Cells | PatternLook::CellPatches => None,
-        PatternLook::CellOutlines { width } => row(LookRow::Slider { label: tr("Width"), value: width, range: PatternLook::OUTLINE_WIDTHS, decimals: 2 })
-            .map(|merge| (json!({"width": *width}), merge)),
+        PatternLook::CellOutlines { width } => slider_row(&mut row, tr("Width"), "width", width, PatternLook::OUTLINE_WIDTHS, 2),
         PatternLook::Weave { diagonal } | PatternLook::StripWeave { diagonal } | PatternLook::BasketWeave { diagonal } => {
             row(LookRow::Toggle { label: tr("Diagonal"), on: diagonal }).map(|merge| (json!({"diagonal": *diagonal}), merge))
         }
         PatternLook::Twill { diagonal, disorder } => {
             let diagonal_edit = row(LookRow::Toggle { label: tr("Diagonal"), on: diagonal }).map(|merge| (json!({"diagonal": *diagonal}), merge));
-            let disorder_edit = row(LookRow::Slider { label: tr("Disorder"), value: disorder, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"disorder": *disorder}), merge));
+            let disorder_edit = slider_row(&mut row, tr("Disorder"), "disorder", disorder, UNIT_RANGE, 2);
             diagonal_edit.or(disorder_edit)
         }
-        PatternLook::FaintCells { darkness } => {
-            row(LookRow::Slider { label: tr("Darkness"), value: darkness, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"darkness": *darkness}), merge))
-        }
+        PatternLook::FaintCells { darkness } => slider_row(&mut row, tr("Darkness"), "darkness", darkness, UNIT_RANGE, 2),
         PatternLook::Brushed { length, rows, vertical } => {
-            let length_edit = row(LookRow::Slider { label: tr("Streak length"), value: length, range: PatternLook::SHORTEST_STREAK..=1.0, decimals: 3 })
-                .map(|merge| (json!({"length": *length}), merge));
+            let length_edit = slider_row(&mut row, tr("Streak length"), "length", length, PatternLook::SHORTEST_STREAK..=1.0, 3);
             let rows_edit = whole_row(&mut row, tr("Rows"), rows, PatternLook::BRUSHED_ROWS).map(|merge| (json!({"rows": *rows}), merge));
             let vertical_edit = row(LookRow::Toggle { label: tr("Vertical"), on: vertical }).map(|merge| (json!({"vertical": *vertical}), merge));
             length_edit.or(rows_edit).or(vertical_edit)
         }
         PatternLook::RidgedNoise { detail, sharpness } => {
             let detail_edit = whole_row(&mut row, tr("Detail"), detail, PatternLook::SMOOTH_NOISE_COUNTS).map(|merge| (json!({"detail": *detail}), merge));
-            let sharpness_edit = row(LookRow::Slider { label: tr("Sharpness"), value: sharpness, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"sharpness": *sharpness}), merge));
+            let sharpness_edit = slider_row(&mut row, tr("Sharpness"), "sharpness", sharpness, UNIT_RANGE, 2);
             detail_edit.or(sharpness_edit)
         }
         PatternLook::SmoothNoise { detail, stretch } => {
@@ -85,9 +76,8 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         }
         PatternLook::DomedCells { detail, roundness, variation } => {
             let detail_edit = whole_row(&mut row, tr("Detail"), detail, PatternLook::DOMED_CELLS_DETAIL).map(|merge| (json!({"detail": *detail}), merge));
-            let mut unit = |label, value: &mut f32| row(LookRow::Slider { label, value, range: UNIT_RANGE, decimals: 2 });
-            let roundness_edit = unit(tr("Roundness"), roundness).map(|merge| (json!({"roundness": *roundness}), merge));
-            let variation_edit = unit(tr("Variation"), variation).map(|merge| (json!({"variation": *variation}), merge));
+            let roundness_edit = slider_row(&mut row, tr("Roundness"), "roundness", roundness, UNIT_RANGE, 2);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             detail_edit.or(roundness_edit).or(variation_edit)
         }
         PatternLook::Fur { flow, waviness } => {
@@ -97,120 +87,86 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
                 *flow = FurFlow::ALL.get(chosen).copied().unwrap_or_default();
                 (json!({"flow": *flow}), merge)
             });
-            let waviness_edit = row(LookRow::Slider { label: tr("Waviness"), value: waviness, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"waviness": *waviness}), merge));
+            let waviness_edit = slider_row(&mut row, tr("Waviness"), "waviness", waviness, UNIT_RANGE, 2);
             flow_edit.or(waviness_edit)
         }
         PatternLook::Moss { coverage, clump_size, grain } => {
-            let coverage_edit = row(LookRow::Slider { label: tr("Coverage"), value: coverage, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"coverage": *coverage}), merge));
-            let size_edit = row(LookRow::Slider { label: tr("Clump size"), value: clump_size, range: PatternLook::CLUMP_SIZES, decimals: 2 })
-                .map(|merge| (json!({"clump_size": *clump_size}), merge));
-            let grain_edit =
-                row(LookRow::Slider { label: tr("Grain"), value: grain, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"grain": *grain}), merge));
+            let coverage_edit = slider_row(&mut row, tr("Coverage"), "coverage", coverage, UNIT_RANGE, 2);
+            let size_edit = slider_row(&mut row, tr("Clump size"), "clump_size", clump_size, PatternLook::CLUMP_SIZES, 2);
+            let grain_edit = slider_row(&mut row, tr("Grain"), "grain", grain, UNIT_RANGE, 2);
             coverage_edit.or(size_edit).or(grain_edit)
         }
         PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {
             let blocks_edit = whole_row(&mut row, tr("Blocks"), blocks, PatternLook::CAMO_BLOCKS).map(|merge| (json!({"blocks": *blocks}), merge));
             let shape_edit = whole_row(&mut row, tr("Shape size"), shape, PatternLook::CAMO_SHAPES).map(|merge| (json!({"shape": *shape}), merge));
-            let dark_edit = row(LookRow::Slider { label: tr("Dark"), value: dark, range: PatternLook::CAMO_SHARES, decimals: 2 })
-                .map(|merge| (json!({"dark": *dark}), merge));
-            let light_edit = row(LookRow::Slider { label: tr("Light"), value: light, range: PatternLook::CAMO_SHARES, decimals: 2 })
-                .map(|merge| (json!({"light": *light}), merge));
+            let dark_edit = slider_row(&mut row, tr("Dark"), "dark", dark, PatternLook::CAMO_SHARES, 2);
+            let light_edit = slider_row(&mut row, tr("Light"), "light", light, PatternLook::CAMO_SHARES, 2);
             let layers_edit = whole_row(&mut row, tr("Layers"), layers, PatternLook::CAMO_LAYERS).map(|merge| (json!({"layers": *layers}), merge));
             blocks_edit.or(shape_edit).or(dark_edit).or(light_edit).or(layers_edit)
         }
         PatternLook::Camouflage { coverage, wobble } => {
-            let coverage_edit = row(LookRow::Slider { label: tr("Coverage"), value: coverage, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"coverage": *coverage}), merge));
-            let wobble_edit =
-                row(LookRow::Slider { label: tr("Wobble"), value: wobble, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"wobble": *wobble}), merge));
+            let coverage_edit = slider_row(&mut row, tr("Coverage"), "coverage", coverage, UNIT_RANGE, 2);
+            let wobble_edit = slider_row(&mut row, tr("Wobble"), "wobble", wobble, UNIT_RANGE, 2);
             coverage_edit.or(wobble_edit)
         }
         PatternLook::Tiles { size, softness, variation } => {
-            let size_edit = row(LookRow::Slider { label: tr("Size"), value: size, range: PatternLook::TILE_SIZES, decimals: 2 })
-                .map(|merge| (json!({"size": *size}), merge));
-            let softness_edit = row(LookRow::Slider { label: tr("Softness"), value: softness, range: PatternLook::TILE_SOFTNESS, decimals: 2 })
-                .map(|merge| (json!({"softness": *softness}), merge));
-            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"variation": *variation}), merge));
+            let size_edit = slider_row(&mut row, tr("Size"), "size", size, PatternLook::TILE_SIZES, 2);
+            let softness_edit = slider_row(&mut row, tr("Softness"), "softness", softness, PatternLook::TILE_SOFTNESS, 2);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             size_edit.or(softness_edit).or(variation_edit)
         }
         PatternLook::Bricks { mortar, offset, bevel, variation } => {
-            let mortar_edit = row(LookRow::Slider { label: tr("Mortar"), value: mortar, range: PatternLook::MORTAR_WIDTHS, decimals: 3 })
-                .map(|merge| (json!({"mortar": *mortar}), merge));
-            let offset_edit = row(LookRow::Slider { label: tr("Offset"), value: offset, range: PatternLook::ROW_OFFSETS, decimals: 2 })
-                .map(|merge| (json!({"offset": *offset}), merge));
-            let bevel_edit = row(LookRow::Slider { label: tr("Bevel"), value: bevel, range: PatternLook::TILE_BEVELS, decimals: 2 })
-                .map(|merge| (json!({"bevel": *bevel}), merge));
-            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"variation": *variation}), merge));
+            let mortar_edit = slider_row(&mut row, tr("Mortar"), "mortar", mortar, PatternLook::MORTAR_WIDTHS, 3);
+            let offset_edit = slider_row(&mut row, tr("Offset"), "offset", offset, PatternLook::ROW_OFFSETS, 2);
+            let bevel_edit = slider_row(&mut row, tr("Bevel"), "bevel", bevel, PatternLook::TILE_BEVELS, 2);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             mortar_edit.or(offset_edit).or(bevel_edit).or(variation_edit)
         }
         PatternLook::RandomTiles { splits, gap, bevel, variation } => {
             let splits_edit = whole_row(&mut row, tr("Splits"), splits, PatternLook::TILE_SPLITS).map(|merge| (json!({"splits": *splits}), merge));
-            let gap_edit =
-                row(LookRow::Slider { label: tr("Gap"), value: gap, range: PatternLook::TILE_GAPS, decimals: 3 }).map(|merge| (json!({"gap": *gap}), merge));
-            let bevel_edit = row(LookRow::Slider { label: tr("Bevel"), value: bevel, range: PatternLook::TILE_BEVELS, decimals: 2 })
-                .map(|merge| (json!({"bevel": *bevel}), merge));
-            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"variation": *variation}), merge));
+            let gap_edit = slider_row(&mut row, tr("Gap"), "gap", gap, PatternLook::TILE_GAPS, 3);
+            let bevel_edit = slider_row(&mut row, tr("Bevel"), "bevel", bevel, PatternLook::TILE_BEVELS, 2);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             splits_edit.or(gap_edit).or(bevel_edit).or(variation_edit)
         }
         PatternLook::Hexagons { outline, gap, fill, variation } => {
-            let outline_edit = row(LookRow::Slider { label: tr("Outline"), value: outline, range: PatternLook::HEXAGON_OUTLINES, decimals: 3 })
-                .map(|merge| (json!({"outline": *outline}), merge));
-            let gap_edit = row(LookRow::Slider { label: tr("Corner gap"), value: gap, range: PatternLook::HEXAGON_GAPS, decimals: 3 })
-                .map(|merge| (json!({"gap": *gap}), merge));
-            let fill_edit =
-                row(LookRow::Slider { label: tr("Fill"), value: fill, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"fill": *fill}), merge));
-            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"variation": *variation}), merge));
+            let outline_edit = slider_row(&mut row, tr("Outline"), "outline", outline, PatternLook::HEXAGON_OUTLINES, 3);
+            let gap_edit = slider_row(&mut row, tr("Corner gap"), "gap", gap, PatternLook::HEXAGON_GAPS, 3);
+            let fill_edit = slider_row(&mut row, tr("Fill"), "fill", fill, UNIT_RANGE, 2);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             outline_edit.or(gap_edit).or(fill_edit).or(variation_edit)
         }
         PatternLook::TreadPlate { bars, length, width, base, grain } => {
             let bars_edit = whole_row(&mut row, tr("Bars"), bars, PatternLook::TREAD_BARS).map(|merge| (json!({"bars": *bars}), merge));
-            let length_edit = row(LookRow::Slider { label: tr("Bar length"), value: length, range: PatternLook::BAR_LENGTHS, decimals: 2 })
-                .map(|merge| (json!({"length": *length}), merge));
-            let width_edit = row(LookRow::Slider { label: tr("Bar width"), value: width, range: PatternLook::BAR_WIDTHS, decimals: 3 })
-                .map(|merge| (json!({"width": *width}), merge));
-            let base_edit = row(LookRow::Slider { label: tr("Plate height"), value: base, range: PatternLook::PLATE_BASES, decimals: 2 })
-                .map(|merge| (json!({"base": *base}), merge));
-            let grain_edit = row(LookRow::Slider { label: tr("Mottling"), value: grain, range: PatternLook::PLATE_GRAINS, decimals: 2 })
-                .map(|merge| (json!({"grain": *grain}), merge));
+            let length_edit = slider_row(&mut row, tr("Bar length"), "length", length, PatternLook::BAR_LENGTHS, 2);
+            let width_edit = slider_row(&mut row, tr("Bar width"), "width", width, PatternLook::BAR_WIDTHS, 3);
+            let base_edit = slider_row(&mut row, tr("Plate height"), "base", base, PatternLook::PLATE_BASES, 2);
+            let grain_edit = slider_row(&mut row, tr("Mottling"), "grain", grain, PatternLook::PLATE_GRAINS, 2);
             bars_edit.or(length_edit).or(width_edit).or(base_edit).or(grain_edit)
         }
         PatternLook::StripFlooring { rows, boards, gap, variation } => {
             let rows_edit = whole_row(&mut row, tr("Rows"), rows, PatternLook::BOARD_ROWS).map(|merge| (json!({"rows": *rows}), merge));
             let boards_edit = whole_row(&mut row, tr("Boards"), boards, PatternLook::BOARDS).map(|merge| (json!({"boards": *boards}), merge));
-            let gap_edit =
-                row(LookRow::Slider { label: tr("Gap"), value: gap, range: PatternLook::BOARD_GAPS, decimals: 3 }).map(|merge| (json!({"gap": *gap}), merge));
-            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"variation": *variation}), merge));
+            let gap_edit = slider_row(&mut row, tr("Gap"), "gap", gap, PatternLook::BOARD_GAPS, 3);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             rows_edit.or(boards_edit).or(gap_edit).or(variation_edit)
         }
         PatternLook::Herringbone { zigzags, length, gap, variation } => {
             let zigzags_edit = whole_row(&mut row, tr("Zig-zags"), zigzags, PatternLook::ZIGZAGS).map(|merge| (json!({"zigzags": *zigzags}), merge));
             let length_edit = whole_row(&mut row, tr("Plank length"), length, PatternLook::PLANK_LENGTHS).map(|merge| (json!({"length": *length}), merge));
-            let gap_edit =
-                row(LookRow::Slider { label: tr("Gap"), value: gap, range: PatternLook::BOARD_GAPS, decimals: 3 }).map(|merge| (json!({"gap": *gap}), merge));
-            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"variation": *variation}), merge));
+            let gap_edit = slider_row(&mut row, tr("Gap"), "gap", gap, PatternLook::BOARD_GAPS, 3);
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
             zigzags_edit.or(length_edit).or(gap_edit).or(variation_edit)
         }
         PatternLook::GooseEye { bands, width, threads } => {
             let bands_edit = whole_row(&mut row, tr("Bands"), bands, PatternLook::BANDS).map(|merge| (json!({"bands": *bands}), merge));
-            let width_edit = row(LookRow::Slider { label: tr("Band width"), value: width, range: PatternLook::BAND_WIDTHS, decimals: 2 })
-                .map(|merge| (json!({"width": *width}), merge));
+            let width_edit = slider_row(&mut row, tr("Band width"), "width", width, PatternLook::BAND_WIDTHS, 2);
             bands_edit.or(width_edit).or(threads_row(&mut row, threads))
         }
         PatternLook::DiamondBrocade { width, length, split, threads } => {
-            let width_edit = row(LookRow::Slider { label: tr("Arm width"), value: width, range: PatternLook::ARM_WIDTHS, decimals: 3 })
-                .map(|merge| (json!({"width": *width}), merge));
-            let length_edit = row(LookRow::Slider { label: tr("Arm length"), value: length, range: PatternLook::ARM_LENGTHS, decimals: 3 })
-                .map(|merge| (json!({"length": *length}), merge));
-            let split_edit = row(LookRow::Slider { label: tr("Split"), value: split, range: PatternLook::SPLITS, decimals: 3 })
-                .map(|merge| (json!({"split": *split}), merge));
+            let width_edit = slider_row(&mut row, tr("Arm width"), "width", width, PatternLook::ARM_WIDTHS, 3);
+            let length_edit = slider_row(&mut row, tr("Arm length"), "length", length, PatternLook::ARM_LENGTHS, 3);
+            let split_edit = slider_row(&mut row, tr("Split"), "split", split, PatternLook::SPLITS, 3);
             width_edit.or(length_edit).or(split_edit).or(threads_row(&mut row, threads))
         }
         PatternLook::Houndstooth { teeth, threads } => {
@@ -223,26 +179,19 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
             columns_edit.or(dash_edit).or(threads_row(&mut row, threads))
         }
         PatternLook::Knit { fuzz, slant, wander } => {
-            let fuzz_edit =
-                row(LookRow::Slider { label: tr("Fuzz"), value: fuzz, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"fuzz": *fuzz}), merge));
-            let slant_edit = row(LookRow::Slider { label: tr("Slant"), value: slant, range: PatternLook::KNIT_SLANTS, decimals: 2 })
-                .map(|merge| (json!({"slant": *slant}), merge));
-            let wander_edit =
-                row(LookRow::Slider { label: tr("Wander"), value: wander, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"wander": *wander}), merge));
+            let fuzz_edit = slider_row(&mut row, tr("Fuzz"), "fuzz", fuzz, UNIT_RANGE, 2);
+            let slant_edit = slider_row(&mut row, tr("Slant"), "slant", slant, PatternLook::KNIT_SLANTS, 2);
+            let wander_edit = slider_row(&mut row, tr("Wander"), "wander", wander, UNIT_RANGE, 2);
             fuzz_edit.or(slant_edit).or(wander_edit)
         }
         PatternLook::Checker { variation, dark } => {
-            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"variation": *variation}), merge));
-            let dark_edit =
-                row(LookRow::Slider { label: tr("Dark squares"), value: dark, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"dark": *dark}), merge));
+            let variation_edit = slider_row(&mut row, tr("Variation"), "variation", variation, UNIT_RANGE, 2);
+            let dark_edit = slider_row(&mut row, tr("Dark squares"), "dark", dark, UNIT_RANGE, 2);
             variation_edit.or(dark_edit)
         }
         PatternLook::Stripes { width, softness, slant } => {
-            let width_edit =
-                row(LookRow::Slider { label: tr("Width"), value: width, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"width": *width}), merge));
-            let softness_edit = row(LookRow::Slider { label: tr("Softness"), value: softness, range: PatternLook::STRIPE_SOFTNESS, decimals: 2 })
-                .map(|merge| (json!({"softness": *softness}), merge));
+            let width_edit = slider_row(&mut row, tr("Width"), "width", width, UNIT_RANGE, 2);
+            let softness_edit = slider_row(&mut row, tr("Softness"), "softness", softness, PatternLook::STRIPE_SOFTNESS, 2);
             let range = PatternLook::STRIPE_SLANTS;
             let mut value = *slant as f32;
             let slant_edit = row(LookRow::Slider { label: tr("Slant"), value: &mut value, range: *range.start() as f32..=*range.end() as f32, decimals: 0 })
@@ -254,8 +203,7 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         }
         PatternLook::HalftoneDots { dots, size, tone } => {
             let dots_edit = whole_row(&mut row, tr("Dots"), dots, PatternLook::HALFTONE_DOTS).map(|merge| (json!({"dots": *dots}), merge));
-            let size_edit = row(LookRow::Slider { label: tr("Dot size"), value: size, range: PatternLook::DOT_SIZES, decimals: 3 })
-                .map(|merge| (json!({"size": *size}), merge));
+            let size_edit = slider_row(&mut row, tr("Dot size"), "size", size, PatternLook::DOT_SIZES, 3);
             let names = HalftoneTone::ALL.map(|option| tr(option.label()));
             let mut chosen = HalftoneTone::ALL.iter().position(|option| option == tone).unwrap_or(0);
             let tone_edit = row(LookRow::Choice { label: tr("Tone"), chosen: &mut chosen, options: &names }).map(|merge| {
@@ -266,12 +214,9 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
         }
         PatternLook::WaveScales { rings, line, outline, shade } => {
             let rings_edit = whole_row(&mut row, tr("Rings"), rings, PatternLook::SCALE_RINGS).map(|merge| (json!({"rings": *rings}), merge));
-            let line_edit = row(LookRow::Slider { label: tr("Line width"), value: line, range: PatternLook::RING_LINES, decimals: 2 })
-                .map(|merge| (json!({"line": *line}), merge));
-            let outline_edit = row(LookRow::Slider { label: tr("Outline"), value: outline, range: PatternLook::SCALE_OUTLINES, decimals: 2 })
-                .map(|merge| (json!({"outline": *outline}), merge));
-            let shade_edit =
-                row(LookRow::Slider { label: tr("Shade"), value: shade, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"shade": *shade}), merge));
+            let line_edit = slider_row(&mut row, tr("Line width"), "line", line, PatternLook::RING_LINES, 2);
+            let outline_edit = slider_row(&mut row, tr("Outline"), "outline", outline, PatternLook::SCALE_OUTLINES, 2);
+            let shade_edit = slider_row(&mut row, tr("Shade"), "shade", shade, UNIT_RANGE, 2);
             rings_edit.or(line_edit).or(outline_edit).or(shade_edit)
         }
         PatternLook::Gradient { direction, mirror, curve } => {
@@ -282,20 +227,15 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
                 (json!({"direction": *direction}), merge)
             });
             let mirror_edit = row(LookRow::Toggle { label: tr("Mirror"), on: mirror }).map(|merge| (json!({"mirror": *mirror}), merge));
-            let curve_edit = row(LookRow::Slider { label: tr("Curve"), value: curve, range: PatternLook::RAMP_CURVES, decimals: 2 })
-                .map(|merge| (json!({"curve": *curve}), merge));
+            let curve_edit = slider_row(&mut row, tr("Curve"), "curve", curve, PatternLook::RAMP_CURVES, 2);
             direction_edit.or(mirror_edit).or(curve_edit)
         }
         PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => {
             let around_edit = row(LookRow::Toggle { label: tr("Around the centre"), on: around }).map(|merge| (json!({"around": *around}), merge));
-            let x_edit = row(LookRow::Slider { label: tr("Centre across"), value: centre_x, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"centre_x": *centre_x}), merge));
-            let y_edit = row(LookRow::Slider { label: tr("Centre down"), value: centre_y, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"centre_y": *centre_y}), merge));
-            let angle_edit = row(LookRow::Slider { label: tr("Angle"), value: angle, range: PatternLook::ROUND_ANGLES, decimals: 0 })
-                .map(|merge| (json!({"angle": *angle}), merge));
-            let radius_edit = row(LookRow::Slider { label: tr("Radius"), value: radius, range: PatternLook::ROUND_RADII, decimals: 2 })
-                .map(|merge| (json!({"radius": *radius}), merge));
+            let x_edit = slider_row(&mut row, tr("Centre across"), "centre_x", centre_x, UNIT_RANGE, 2);
+            let y_edit = slider_row(&mut row, tr("Centre down"), "centre_y", centre_y, UNIT_RANGE, 2);
+            let angle_edit = slider_row(&mut row, tr("Angle"), "angle", angle, PatternLook::ROUND_ANGLES, 0);
+            let radius_edit = slider_row(&mut row, tr("Radius"), "radius", radius, PatternLook::ROUND_RADII, 2);
             around_edit.or(x_edit).or(y_edit).or(angle_edit).or(radius_edit)
         }
     };
@@ -311,9 +251,21 @@ fn whole_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, label: &str, cou
     Some(merge)
 }
 
+/// A slider over `range` with `decimals` decimals through `row`, its edit keyed `key` as `look` takes it
+fn slider_row(
+    row: &mut impl FnMut(LookRow<'_>) -> Option<bool>,
+    label: &str,
+    key: &str,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    decimals: usize,
+) -> Option<(Value, bool)> {
+    row(LookRow::Slider { label, value, range, decimals }).map(|merge| (json!({ key: *value }), merge))
+}
+
 /// The woven-thread shading row the print looks share
 fn threads_row(row: &mut impl FnMut(LookRow<'_>) -> Option<bool>, threads: &mut f32) -> Option<(Value, bool)> {
-    row(LookRow::Slider { label: tr("Thread shading"), value: threads, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"threads": *threads}), merge))
+    slider_row(row, tr("Thread shading"), "threads", threads, UNIT_RANGE, 2)
 }
 
 /// The settings of `pattern`: its attributes, resolution, parameters and, for the Tile Generator, its image inputs

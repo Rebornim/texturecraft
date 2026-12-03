@@ -3746,7 +3746,7 @@ fn pattern_look_snapshots() {
         }
 
         // Mid-drag: the button held after moving from DRAG_FROM to DRAG_TO of the track in DRAG_STEPS moves
-        let slider = ["Disorder", "Depth", "Width", "Darkness", "Smoothness"]
+        let slider = ["Disorder", "Depth", "Width", "Darkness"]
             .into_iter()
             .find(|label| harness.query_all_by_role_and_label(egui::Role::Slider, label).next().is_some())
             .unwrap_or("Scale");
@@ -3766,7 +3766,7 @@ fn pattern_look_snapshots() {
         harness.event(egui::Event::PointerButton { pos: at(DRAG_TO), button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
         harness.run_steps(3);
 
-        for toggle in ["Diagonal", "Vertical"] {
+        for toggle in ["Diagonal", "Vertical", "Mirror", "Around the centre"] {
             if harness.query_all_by_role_and_label(egui::Role::CheckBox, toggle).next().is_none() {
                 continue;
             }
@@ -3775,7 +3775,7 @@ fn pattern_look_snapshots() {
             lowest_control(&harness, egui::Role::CheckBox, toggle).click();
             harness.run_steps(3);
             settle_thumbnails(&mut harness);
-            save(&mut harness, &output_dir, &format!("look-{name}-{}", toggle.to_lowercase()));
+            save(&mut harness, &output_dir, &format!("look-{name}-{}", toggle.to_lowercase().replace(' ', "-")));
         }
     }
 }

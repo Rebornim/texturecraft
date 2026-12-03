@@ -785,7 +785,11 @@ pub fn world_noise(pos: Vec3, scale: f32, seed: u32) -> f32 {
 }
 
 #[cfg(test)]
+mod tone_and_grain;
+
+#[cfg(test)]
 mod tests {
+    use super::tone_and_grain::ToneAndGrain;
     use super::*;
     use texturecraft_core::{FurFlow, HalftoneTone, OutputResolution, RampDirection, ResolutionMode};
 
@@ -1384,26 +1388,6 @@ mod tests {
             .collect()
     }
 
-    /// The tone of a tile of pattern values and how fine its detail is
-    #[derive(Debug, Clone, Copy)]
-    struct ToneAndGrain {
-        /// The values' mean
-        mean: f32,
-        /// Their standard deviation
-        spread: f32,
-        /// The mean step between horizontal neighbours
-        grain: f32,
-    }
-
-    /// The tone and grain of `values`, rows of `size`
-    fn tone_and_grain(values: &[f32], size: usize) -> ToneAndGrain {
-        let count = values.len() as f32;
-        let mean = values.iter().sum::<f32>() / count;
-        let spread = (values.iter().map(|value| (value - mean).powi(2)).sum::<f32>() / count).sqrt();
-        let steps: Vec<f32> = values.chunks(size).flat_map(|row| row.windows(2).map(|pair| (pair[1] - pair[0]).abs())).collect();
-        ToneAndGrain { mean, spread, grain: steps.iter().sum::<f32>() / steps.len() as f32 }
-    }
-
     #[test]
     fn every_look_draws_flat_where_a_point_is_not_a_number_or_too_far_out() {
         let far = 2.0 * pattern_look::FARTHEST;
@@ -1519,7 +1503,7 @@ mod tests {
     fn the_clouds_looks_differ_in_tone_and_grain() {
         const SIZE: usize = 128;
         let projection = Projection::default();
-        let measure = |kind| tone_and_grain(&tile_values(&Procedural::with_look(kind), &projection, SIZE), SIZE);
+        let measure = |kind| ToneAndGrain::of(&tile_values(&Procedural::with_look(kind), &projection, SIZE), SIZE);
         let (clouds, soft, dark) = (measure(ProceduralKind::Clouds), measure(ProceduralKind::SoftClouds), measure(ProceduralKind::DarkClouds));
 
         // Soft clouds are the brightest and smoothest, Dark clouds the darkest, Clouds the finest grained
@@ -1534,13 +1518,13 @@ mod tests {
     fn fine_noise_is_soft_dark_blots_one_cell_per_repeat() {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Noise);
-        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&tile_values(&pattern, &Projection::default(), SIZE), SIZE);
+        let ToneAndGrain { mean, spread, .. } = ToneAndGrain::of(&tile_values(&pattern, &Projection::default(), SIZE), SIZE);
 
         // A dark ground with brighter blots: below mid grey, yet far from flat
         assert!(mean < 0.5 && spread > 0.05, "mean {mean}, spread {spread}");
 
         // One blot cell per repeat: twice the scale is twice as fine
-        let grain = |scale: f32| tone_and_grain(&tile_values(&Procedural { scale, ..pattern.clone() }, &Projection::default(), SIZE), SIZE).grain;
+        let grain = |scale: f32| ToneAndGrain::of(&tile_values(&Procedural { scale, ..pattern.clone() }, &Projection::default(), SIZE), SIZE).grain;
         let ratio = grain(16.0) / grain(8.0);
         assert!((1.6..2.4).contains(&ratio), "grain ratio {ratio}");
     }
@@ -1566,7 +1550,7 @@ mod tests {
     fn crumpled_foil_is_dark_folds_between_brighter_facets() {
         const SIZE: usize = 256;
         let values = tile_values(&Procedural::with_look(ProceduralKind::CrumpledFoil), &Projection::default(), SIZE);
-        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = ToneAndGrain::of(&values, SIZE);
 
         // Mostly dark, with fewer bright facets pulling the mean above the middle value
         assert!(mean < 0.5 && spread > 0.05, "mean {mean}, spread {spread}");
@@ -1580,7 +1564,7 @@ mod tests {
     fn cells_are_bright_where_their_points_are_and_darker_where_they_meet() {
         const SIZE: usize = 256;
         let values = tile_values(&Procedural::with_look(ProceduralKind::Cells), &Projection::default(), SIZE);
-        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = ToneAndGrain::of(&values, SIZE);
 
         // Bright cells, with the dark only where several meet: well above mid grey, yet not flat
         assert!(mean > 0.5 && spread > 0.05, "mean {mean}, spread {spread}");
@@ -1621,7 +1605,7 @@ mod tests {
     fn cell_patches_are_flat_random_tones() {
         const SIZE: usize = 256;
         let values = tile_values(&Procedural::with_look(ProceduralKind::CellPatches), &Projection::default(), SIZE);
-        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = ToneAndGrain::of(&values, SIZE);
 
         // Tones spread evenly over the range, each held flat across its cell: most neighbours match exactly
         assert!((mean - 0.5).abs() < 0.06 && (0.24..0.34).contains(&spread), "mean {mean}, spread {spread}");
@@ -1633,7 +1617,7 @@ mod tests {
     fn twill_weave_is_wide_bright_stitches_with_dark_holes_between() {
         const SIZE: usize = 512;
         let values = tile_values(&Procedural::with_look(ProceduralKind::Twill), &Projection::default(), SIZE);
-        let ToneAndGrain { spread, .. } = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { spread, .. } = ToneAndGrain::of(&values, SIZE);
         let mut sorted = values.clone();
         sorted.sort_by(f32::total_cmp);
         let (darkest, brightest) = (sorted[sorted.len() / 20], sorted[sorted.len() * 19 / 20]);
@@ -1680,7 +1664,7 @@ mod tests {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Brushed);
         let values = tile_values(&pattern, &Projection::default(), SIZE);
-        let ToneAndGrain { mean, spread, .. } = tone_and_grain(&values, SIZE);
+        let ToneAndGrain { mean, spread, .. } = ToneAndGrain::of(&values, SIZE);
         assert!((mean - 0.5).abs() < 0.05 && spread > 0.02, "mean {mean}, spread {spread}");
 
         // Rows run across: along a row it changes slowly, across rows quickly

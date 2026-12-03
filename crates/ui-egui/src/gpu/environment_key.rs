@@ -15,6 +15,11 @@ impl EnvKey {
     pub(super) fn new(name: &str, image: Option<&Arc<ImageRes>>) -> EnvKey {
         EnvKey { name: name.to_owned(), image: image.map(Arc::downgrade) }
     }
+
+    /// Whether its image still exists: a key whose image was dropped (its project closed, a starter one evicted) never matches again
+    pub(super) fn is_live(&self) -> bool {
+        self.image.as_ref().is_none_or(|image| image.strong_count() > 0)
+    }
 }
 
 impl PartialEq for EnvKey {

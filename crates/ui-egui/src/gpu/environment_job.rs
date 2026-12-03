@@ -44,6 +44,10 @@ impl EnvironmentJob {
         for (finished, prepared) in done {
             self.keep(finished, prepared);
         }
+
+        // An environment whose image is gone never shows again
+        self.kept.retain(|(kept, _)| kept.is_live());
+
         if let Some(index) = self.kept.iter().position(|(kept, _)| *kept == key) {
             let entry = self.kept.remove(index)?;
             let prepared = Arc::clone(&entry.1);
@@ -80,6 +84,7 @@ impl EnvironmentJob {
             shared.pending = None;
             return;
         }
+
         if shared.running.is_some() {
             shared.pending = Some(request);
             return;
@@ -145,6 +150,7 @@ mod tests {
             if let Some(prepared) = job.poll(name, image.clone()) {
                 return prepared;
             }
+
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         panic!("{name} was never filtered");
@@ -195,6 +201,20 @@ mod tests {
         assert!(job.poll("A", None).is_some());
         drop(go);
         assert_eq!(filtered.try_iter().collect::<Vec<_>>(), ["A", "B"]);
+    }
+
+    /// The levels of an environment whose image is gone are freed, not kept until newer ones push them out
+    #[test]
+    fn levels_of_a_dropped_image_are_freed() {
+        let prepare: Prepare = Arc::new(|name, _| prepared(name));
+        let mut job = EnvironmentJob::with(prepare, Arc::new(|| {}));
+        let sky = Some(Arc::new(ImageRes::new(1, 1, vec![[1.0; 4]], false)));
+        let levels = wait_for_image(&mut job, "resource:sky", sky.clone());
+
+        drop(sky);
+        wait_for(&mut job, "Studio Soft");
+
+        assert_eq!(Arc::strong_count(&levels), 1, "only the test still holds the dropped image's levels");
     }
 
     /// A re-imported image under the same name is filtered again

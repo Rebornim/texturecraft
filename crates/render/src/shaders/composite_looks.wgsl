@@ -347,6 +347,14 @@ const PRINTS_CHEVRON: u32 = 3u;
 const LOOK_KNIT: u32 = 92u;
 const KNIT_FUZZ: u32 = 1u;
 const KNIT_SLANT: u32 = 2u;
+const KNIT_WANDER: u32 = 3u;
+const KNIT_WANDER_ACROSS: f32 = 2.0;
+const KNIT_WANDER_DOWN: f32 = 0.6;
+const KNIT_WANDER_CELL: vec2<u32> = vec2(5u, 16u);
+const KNIT_WANDER_THICKNESS: f32 = 0.35;
+const KNIT_WANDER_TONE: f32 = 0.25;
+const KNIT_LEG_THICKNESS: f32 = 2.0;
+const KNIT_WANDER_SALTS: vec3<u32> = vec3(401u, 409u, 419u);
 
 // Knit's drawing values (the constants of knit.rs)
 const KNIT_ROWS_PER_COLUMN: f32 = 2.0;
@@ -1976,33 +1984,61 @@ fn knit_ridge(value: f32, thinness: f32) -> f32 {
     return clamp((closeness - thinness) / (1.0 - thinness), 0.0, 1.0);
 }
 
+// Whole bend noise cells per repeat for cells `size` lattice units wide, 0 when the look never repeats (knit::bend)
+fn knit_bend_cells(period: u32, size: u32) -> u32 {
+    if period == 0u {
+        return 0u;
+    }
+    return max((min(period, 0x3fffffffu) * 2u + size) / (2u * size), 1u);
+}
+
+// How far the stitch lattice is bent at `p` (knit::bend)
+fn knit_bend(p: vec2<f32>, wander: f32, seed: u32, period: u32) -> vec2<f32> {
+    if wander == 0.0 {
+        return vec2(0.0);
+    }
+    let cells = vec2(knit_bend_cells(period, KNIT_WANDER_CELL.x), knit_bend_cells(period, KNIT_WANDER_CELL.y));
+    var frequency = 1.0 / vec2<f32>(KNIT_WANDER_CELL);
+    if period != 0u {
+        frequency = vec2<f32>(cells) / f32(period);
+    }
+    let at = p * frequency;
+    let across = tiled_gradient_by_axis(at, cells, seed + KNIT_WANDER_SALTS.x) - 0.5;
+    let finer = tiled_gradient_by_axis(at * 2.0, vec2(look_lattice_period(cells.x, 2u), look_lattice_period(cells.y, 2u)), seed + KNIT_WANDER_SALTS.y) - 0.5;
+    let down = tiled_gradient_by_axis(at, cells, seed + KNIT_WANDER_SALTS.z) - 0.5;
+    return vec2(wander * KNIT_WANDER_ACROSS * (across + 0.5 * finer), wander * KNIT_WANDER_DOWN * down);
+}
+
 // Knit stitches at `p` (in stitch columns) (knit::knit)
 fn look_knit(layer: Operation, p: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
     let fuzz = look_float(layer, KNIT_FUZZ);
     let slant = look_float(layer, KNIT_SLANT);
+    let wander = look_float(layer, KNIT_WANDER);
+    let stitches = p + knit_bend(p, wander, seed, period);
 
-    let column_float = floor(p.x);
+    let column_float = floor(stitches.x);
     let column = i32(column_float);
-    let x = p.x - column_float;
+    let x = stitches.x - column_float;
     let left = 0.5 - x > 0.0;
     let inward = select(1.0 - x, x, left) * 2.0;
-    let rows = p.y * KNIT_ROWS_PER_COLUMN - inward * slant + select(0.5, 0.0, left);
+    let rows = stitches.y * KNIT_ROWS_PER_COLUMN - inward * slant + select(0.5, 0.0, left);
     let leg_float = floor(rows);
     let leg = i32(leg_float);
     let off_middle = rows - leg_float - 0.5;
 
-    let across = KNIT_LEG_EDGE + KNIT_LEG_RISE * sqrt(clamp(1.0 - (off_middle * 2.0) * (off_middle * 2.0), 0.0, 1.0));
-    let along = pow(sin(clamp(inward * KNIT_LEG_REACH + KNIT_LEG_START, 0.0, 1.0) * LOOK_PI), KNIT_LEG_SHARPNESS);
-    let ply = 1.0 - KNIT_TWIST * (0.5 + 0.5 * cos(LOOK_TAU * (inward * KNIT_TWIST_ALONG + off_middle * KNIT_TWIST_ACROSS)));
     let half_column = column * 2 + select(1, 0, left);
     let periods = vec2(look_lattice_period(period, 2u), look_lattice_period(period, u32(KNIT_ROWS_PER_COLUMN)));
-    let tone = look_lattice_feature(vec2(half_column, leg), seed, periods, 0u).x;
-    let height = across * along * ply * (KNIT_STITCH_TONE_BASE + KNIT_STITCH_TONE_SPREAD * tone);
+    let stitch = look_lattice_feature(vec2(half_column, leg), seed, periods, 0u);
+    let thickness = KNIT_LEG_THICKNESS * (1.0 + wander * KNIT_WANDER_THICKNESS * (stitch.y - 0.5));
+    let across = KNIT_LEG_EDGE + KNIT_LEG_RISE * sqrt(clamp(1.0 - (off_middle * thickness) * (off_middle * thickness), 0.0, 1.0));
+    let along = pow(sin(clamp(inward * KNIT_LEG_REACH + KNIT_LEG_START, 0.0, 1.0) * LOOK_PI), KNIT_LEG_SHARPNESS);
+    let ply = 1.0 - KNIT_TWIST * (0.5 + 0.5 * cos(LOOK_TAU * (inward * KNIT_TWIST_ALONG + off_middle * KNIT_TWIST_ACROSS)));
+    let height = across * along * ply * (KNIT_STITCH_TONE_BASE + KNIT_STITCH_TONE_SPREAD * stitch.x) * (1.0 + wander * KNIT_WANDER_TONE * (stitch.z - 0.5));
 
     let fibre_cells = vec2(KNIT_LEG_FIBRE_CELLS.x, KNIT_LEG_FIBRE_CELLS.y * u32(KNIT_ROWS_PER_COLUMN));
-    let leg_fibres = knit_noise(vec2(p.x * f32(KNIT_LEG_FIBRE_CELLS.x), rows * f32(KNIT_LEG_FIBRE_CELLS.y)), fibre_cells, KNIT_LEG_FIBRE_SALT, seed, period);
+    let leg_fibres = knit_noise(vec2(stitches.x * f32(KNIT_LEG_FIBRE_CELLS.x), rows * f32(KNIT_LEG_FIBRE_CELLS.y)), fibre_cells, KNIT_LEG_FIBRE_SALT, seed, period);
     let streak = knit_ridge(leg_fibres, KNIT_LEG_FIBRE_THINNESS) * across;
     let hair = knit_ridge(knit_noise(p * f32(KNIT_HAIR_CELLS), vec2(KNIT_HAIR_CELLS), KNIT_HAIR_SALT, seed, period), KNIT_HAIR_THINNESS);
     let shows = knit_noise(p * f32(KNIT_HAIR_MASK_CELLS), vec2(KNIT_HAIR_MASK_CELLS), KNIT_HAIR_MASK_SALT, seed, period);

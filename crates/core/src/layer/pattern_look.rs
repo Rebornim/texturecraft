@@ -408,6 +408,9 @@ pub enum PatternLook {
         /// How steeply the legs dive, in stitch rows across half a column, 0.5 to 2.5
         #[serde(default = "PatternLook::default_knit_slant")]
         slant: f32,
+        /// How far the stitch columns sway, pinch and lean off straight, 0 (straight columns) to 1
+        #[serde(default = "PatternLook::default_wander")]
+        wander: f32,
     },
     /// Fur: short tapered strands laid along a flow
     Fur {
@@ -634,6 +637,10 @@ impl PatternLook {
 
     fn default_knit_slant() -> f32 {
         1.1
+    }
+
+    fn default_wander() -> f32 {
+        0.5
     }
 
     fn default_roundness() -> f32 {
@@ -934,7 +941,9 @@ impl PatternLook {
                 threads: 0.0,
             }),
             ProceduralKind::Houndstooth => Some(PatternLook::Houndstooth { teeth: PatternLook::default_count(), threads: 0.0 }),
-            ProceduralKind::Knit => Some(PatternLook::Knit { fuzz: PatternLook::default_fuzz(), slant: PatternLook::default_knit_slant() }),
+            ProceduralKind::Knit => {
+                Some(PatternLook::Knit { fuzz: PatternLook::default_fuzz(), slant: PatternLook::default_knit_slant(), wander: PatternLook::default_wander() })
+            }
             ProceduralKind::Chevron => {
                 Some(PatternLook::Chevron { columns: PatternLook::default_chevron_columns(), dash: PatternLook::default_dash(), threads: 0.0 })
             }
@@ -1185,7 +1194,9 @@ impl PatternLook {
                 dash: dash.clamp(*PatternLook::DASHES.start(), *PatternLook::DASHES.end()),
                 threads: unit(threads),
             },
-            PatternLook::Knit { fuzz, slant } => PatternLook::Knit { fuzz: unit(fuzz), slant: within(slant, PatternLook::KNIT_SLANTS) },
+            PatternLook::Knit { fuzz, slant, wander } => {
+                PatternLook::Knit { fuzz: unit(fuzz), slant: within(slant, PatternLook::KNIT_SLANTS), wander: unit(wander) }
+            }
             PatternLook::Checker { variation, dark } => PatternLook::Checker { variation: unit(variation), dark: unit(dark) },
             PatternLook::Stripes { width, softness, slant } => PatternLook::Stripes {
                 width: unit(width),

@@ -202,7 +202,9 @@ impl LookLowering {
             PatternLook::Chevron { columns, dash, threads } => {
                 Some(LookLowering { opcode: PRINTS_OPCODE, words: vec![PRINTS_CHEVRON, columns, dash, threads.to_bits()] })
             }
-            PatternLook::Knit { fuzz, slant } => Some(LookLowering { opcode: KNIT_OPCODE, words: vec![fuzz.to_bits(), slant.to_bits()] }),
+            PatternLook::Knit { fuzz, slant, wander } => {
+                Some(LookLowering { opcode: KNIT_OPCODE, words: vec![fuzz.to_bits(), slant.to_bits(), wander.to_bits()] })
+            }
             PatternLook::Checker { variation, dark } => {
                 Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_CHECKER, variation.to_bits(), dark.to_bits()] })
             }
@@ -478,9 +480,9 @@ mod tests {
     #[test]
     fn knit_matches_the_cpu() {
         let looks = [
-            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 0.8, slant: 1.1 }),
-            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 0.0, slant: 2.5 }),
-            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 1.0, slant: 0.5 }),
+            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 0.8, slant: 1.1, wander: 0.5 }),
+            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 0.0, slant: 2.5, wander: 1.0 }),
+            gate_pattern(ProceduralKind::Knit, PatternLook::Knit { fuzz: 1.0, slant: 0.5, wander: 0.0 }),
         ];
 
         // A stitch's tone steps from one leg to the next: allow 0.1 % of the texels to flip there

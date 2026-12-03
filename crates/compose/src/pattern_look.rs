@@ -60,7 +60,7 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::DiamondBrocade { width, length, split, threads } => prints::diamond_brocade(point, width, length, split, threads),
         PatternLook::Houndstooth { teeth, threads } => prints::houndstooth(point, teeth, threads),
         PatternLook::Chevron { columns, dash, threads } => prints::chevron(point, columns, dash, threads),
-        PatternLook::Knit { fuzz, slant } => knit::knit(point, fuzz, slant, seed, period),
+        PatternLook::Knit { fuzz, slant, wander } => knit::knit(point, fuzz, slant, wander, seed, period),
         PatternLook::Checker { variation, dark } => geo_lines::checker(point, variation, dark, seed, period),
         PatternLook::Stripes { width, softness, slant } => geo_lines::stripes(point, width, softness, slant),
         PatternLook::HalftoneDots { dots, size, tone } => geo_lines::halftone_dots(point, dots, size, tone, seed, period),

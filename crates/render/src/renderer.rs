@@ -50,8 +50,8 @@ pub const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Scene (pre tone mapping) format where float targets are renderable.
 pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// Prefiltered environment levels (roughness 0..1).
-pub const ENV_LEVELS: u32 = 6;
+/// Prefiltered levels (roughness 0..1) of a built-in environment; an image gets up to 8
+pub const ENV_LEVELS: u32 = ibl::LEGACY_LEVELS;
 const SHADOW_SIZE: u32 = 2048;
 
 /// The plain background behind the scene at Environment Opacity 0: the top and the bottom color (linear RGB). The default is
@@ -436,9 +436,9 @@ impl Tex {
 
     /// The environment map, uploaded from the CPU and sampled, never drawn into. As a render target
     /// it would need float color buffers, which GLES and WebGL2 may lack (see [`hdr_renderable`]).
-    fn environment(device: &wgpu::Device, w: u32, h: u32) -> Tex {
+    fn environment(device: &wgpu::Device, w: u32, h: u32, levels: u32) -> Tex {
         let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
-        Self::with_usage(device, "tc_env", w, h, wgpu::TextureFormat::Rgba16Float, ENV_LEVELS, usage)
+        Self::with_usage(device, "tc_env", w, h, wgpu::TextureFormat::Rgba16Float, levels, usage)
     }
 
     fn with_usage(device: &wgpu::Device, label: &str, w: u32, h: u32, format: wgpu::TextureFormat, mips: u32, usage: wgpu::TextureUsages) -> Tex {
@@ -719,6 +719,9 @@ pub struct Renderer {
     accum_pipeline: wgpu::RenderPipeline,
     env: Tex,
     env_name: String,
+    /// How roughness picks a level of `env` and how many it has
+    env_curve: ibl::LodCurve,
+    env_levels: u32,
     env_is_imported: bool,
     sh: [[f32; 4]; 9],
     /// Bumped by every change of what the views show (uploads, mesh, environment): restarts
@@ -1314,7 +1317,7 @@ impl Renderer {
             layout: &refraction_bind_group_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&black) }],
         });
-        let env = Tex::environment(device, PLACEHOLDER_ENV_SIZE[0], PLACEHOLDER_ENV_SIZE[1]);
+        let env = Tex::environment(device, PLACEHOLDER_ENV_SIZE[0], PLACEHOLDER_ENV_SIZE[1], ENV_LEVELS);
 
         let mut renderer = Renderer {
             target_format,
@@ -1366,6 +1369,8 @@ impl Renderer {
             memory_failures: Vec::new(),
             env,
             env_name: String::new(),
+            env_curve: ibl::LodCurve::Linear,
+            env_levels: ENV_LEVELS,
             env_is_imported: false,
             sh: [[0.0; 4]; 9],
             content_rev: 0,
@@ -1409,11 +1414,12 @@ impl Renderer {
             None => ibl::environment(name, texturecraft_compose::environment_sky::VIEWPORT_WIDTH),
         };
 
-        let levels = ibl::prefilter(&img, ENV_LEVELS);
-        if self.env.texture.width() != img.width || self.env.texture.height() != img.height {
-            self.env = Tex::environment(device, img.width, img.height);
+        let filtered = if is_imported { ibl::Prefiltered::image(&img) } else { ibl::Prefiltered::built_in(&img) };
+        let levels = filtered.levels.len() as u32;
+        if self.env.texture.width() != img.width || self.env.texture.height() != img.height || self.env.texture.mip_level_count() != levels {
+            self.env = Tex::environment(device, img.width, img.height, levels);
         }
-        for (l, lv) in levels.iter().enumerate() {
+        for (l, lv) in filtered.levels.iter().enumerate() {
             let bytes: Vec<u8> = lv.data.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(|v| half::f16::from_f32(v).to_le_bytes()).collect();
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo { texture: &self.env.texture, mip_level: l as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
@@ -1426,6 +1432,8 @@ impl Renderer {
         self.sh = sh.map(|c| [c[0], c[1], c[2], 0.0]);
         self.env_name = name.to_string();
         self.env_is_imported = is_imported;
+        self.env_curve = filtered.curve;
+        self.env_levels = levels;
         self.content_rev += 1;
         for v in self.views.values_mut() {
             v.globals_bg = None;
@@ -2731,10 +2739,10 @@ impl Renderer {
             view_proj: vp.to_cols_array_2d(),
             inv_view_proj: bg_vp.inverse().to_cols_array_2d(),
             eye: [e.x, e.y, e.z, 0.0],
-            env: [env_radians, (ENV_LEVELS - 1) as f32, s.ao_intensity, if solo_lit { 1.0 } else { 0.0 }],
+            env: [env_radians, ibl::lod_scale(self.env_curve, self.env_levels), s.ao_intensity, if solo_lit { 1.0 } else { 0.0 }],
             sh: self.sh,
             mode: [s.view_mode as f32, s.channel as f32, s.height_strength, s.normal_y],
-            bg: [s.env_opacity, s.env_blur * (ENV_LEVELS - 1) as f32, uv_view, s.wireframe_opacity.clamp(0.0, 1.0)],
+            bg: [s.env_opacity, ibl::roughness_to_lod(s.env_blur, self.env_curve, self.env_levels), uv_view, s.wireframe_opacity.clamp(0.0, 1.0)],
             uv_xform,
             uv_rotation: [
                 uv_rotation[0],

@@ -201,7 +201,7 @@ fn sampled_reflection(n: vec3<f32>, v: vec3<f32>, rough: f32, f0: vec3<f32>, nov
         let pdf = a2 / (PI * denominator * denominator) * noh / (4.0 * voh);
 
         // Filtered importance sampling: each sample reads the mip that covers its share of the lobe
-        let lod = clamp(0.5 * log2(1.0 / (f32(count) * pdf * texel_solid_angle)) + FILTERED_SAMPLING_LOD_BIAS, 0.0, g.env.y);
+        let lod = clamp(0.5 * log2(1.0 / (f32(count) * pdf * texel_solid_angle)) + FILTERED_SAMPLING_LOD_BIAS, 0.0, abs(g.env.y));
         let light = textureSampleLevel(env_tex, env_samp, env_uv(l), lod).rgb;
         let fresnel = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - voh, 5.0);
         let visibility = view_visibility * nol / (nol * (1.0 - k) + k);

@@ -11,7 +11,7 @@ struct Globals {
     view_proj: mat4x4<f32>,
     inv_view_proj: mat4x4<f32>, // background rays: a perspective camera even when the view is orthographic
     eye: vec4<f32>,      // xyz eye position, w -
-    env: vec4<f32>,      // x rotation (radians), y max lod, z AO intensity, w lit single-channel view (1: the channel on a lit neutral material)
+    env: vec4<f32>,      // x rotation (radians), y last lod (negative: an image's perceptual curve, see env_lod), z AO intensity, w lit single-channel view (1: the channel on a lit neutral material)
     sh: array<vec4<f32>, 9>,
     mode: vec4<f32>,     // x view mode (0 material, 1 channel, 2 mesh map, 3 UV checker), y channel index, z height strength, w normal Y sign
     bg: vec4<f32>,       // x environment opacity, y background blur lod, z UV view (1) or 3D (0), w wireframe opacity
@@ -123,6 +123,16 @@ fn env_uv(d: vec3<f32>) -> vec2<f32> {
     let r = vec3<f32>(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
     let phi = atan2(r.z, r.x);
     return vec2<f32>(fract(phi / (2.0 * PI) + 1.0), acos(clamp(r.y, -1.0, 1.0)) / PI);
+}
+
+// The prefiltered level of roughness r: g.env.y is the last level, negative for an image's
+// perceptual curve (ibl::roughness_to_lod)
+fn env_lod(r: f32) -> f32 {
+    let rough = clamp(r, 0.0, 1.0);
+    if (g.env.y < 0.0) {
+        return sqrt(rough) * -g.env.y;
+    }
+    return rough * g.env.y;
 }
 
 fn env_rotate(d: vec3<f32>) -> vec3<f32> {
@@ -623,19 +633,19 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
         r = reflect(-v, normalize(mix(n, bent, aniso * clamp(ANISOTROPY_BEND_GAIN * rough, 0.0, 1.0))));
     }
 
-    let pre = textureSampleLevel(env_tex, env_samp, env_uv(r), rough * g.env.y).rgb;
+    let pre = textureSampleLevel(env_tex, env_samp, env_uv(r), env_lod(rough)).rgb;
 
     // Fade reflections below the geometric surface
     let horizon = clamp(1.0 + HORIZON_FADE_STRENGTH * dot(r, n_geo), 0.0, 1.0);
     let spec = pre * env_brdf(f0, rough, nov) * ao * horizon * horizon;
     var layers = vec3<f32>(0.0);
     if (sheen_max > 0.0) {
-        let pre_s = textureSampleLevel(env_tex, env_samp, env_uv(reflect(-v, n)), sheen_rough * g.env.y).rgb;
+        let pre_s = textureSampleLevel(env_tex, env_samp, env_uv(reflect(-v, n)), env_lod(sheen_rough)).rgb;
         layers += pre_s * sheen_col * (sheen_e * ao * coat_t);
     }
 
     if (coat_w > 0.0) {
-        let pre_c = textureSampleLevel(env_tex, env_samp, env_uv(reflect(-v, n_c)), coat_rough * g.env.y).rgb;
+        let pre_c = textureSampleLevel(env_tex, env_samp, env_uv(reflect(-v, n_c)), env_lod(coat_rough)).rgb;
         layers += pre_c * env_brdf(vec3<f32>(0.04), coat_rough, nov_c) * (coat_w * ao);
     }
 
@@ -646,7 +656,7 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
             td = reflect(-v, n);
         }
 
-        var behind = textureSampleLevel(env_tex, env_samp, env_uv(td), rough * g.env.y).rgb;
+        var behind = textureSampleLevel(env_tex, env_samp, env_uv(td), env_lod(rough)).rgb;
         if (g.refr.x > 0.5) {
             // Composite the refracted screen sample over the environment fallback
             let p = g.view_proj * vec4<f32>(i.wpos + td * g.refr.z, 1.0);

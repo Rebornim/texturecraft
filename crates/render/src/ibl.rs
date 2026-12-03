@@ -111,62 +111,171 @@ fn hammersley(i: u32, n: u32) -> Vec2 {
     Vec2::new(i as f32 / n as f32, i.reverse_bits() as f32 * 2.328_306_4e-10)
 }
 
-/// GGX-prefiltered mip chain: level `l` of `levels` is filtered for roughness `l / (levels-1)`.
-pub fn prefilter(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
-    let levels = levels.clamp(1, 8);
-    // Clamp fireflies, then build a box pyramid to sample from (filtered importance sampling).
-    let clamped = EnvImage { data: env.data.iter().map(|c| c.map(|v| v.min(64.0))).collect(), ..env.clone() };
-    let mut pyramid = vec![clamped];
+/// How roughness picks a level: `Linear` (`rough * (levels-1)`, drawn environments) or `Perceptual` (`sqrt(rough) * (levels-1)`, images)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LodCurve {
+    Linear,
+    Perceptual,
+}
+
+/// The level (fractional, for a trilinear lookup) that holds roughness `rough`
+pub fn roughness_to_lod(rough: f32, curve: LodCurve, levels: u32) -> f32 {
+    let last = levels.saturating_sub(1) as f32;
+    let rough = rough.clamp(0.0, 1.0);
+    match curve {
+        LodCurve::Linear => rough * last,
+        LodCurve::Perceptual => rough.sqrt() * last,
+    }
+}
+
+/// The roughness level `level` of `levels` is filtered for (the inverse of [`roughness_to_lod`])
+fn level_roughness(level: u32, curve: LodCurve, levels: u32) -> f32 {
+    let t = level as f32 / levels.saturating_sub(1).max(1) as f32;
+    match curve {
+        LodCurve::Linear => t,
+        LodCurve::Perceptual => t * t,
+    }
+}
+
+/// The value the shaders read as the environment's lod scale (`Globals.env.y`): the last level, negative for the perceptual curve
+pub fn lod_scale(curve: LodCurve, levels: u32) -> f32 {
+    let last = levels.saturating_sub(1) as f32;
+    match curve {
+        LodCurve::Linear => last,
+        LodCurve::Perceptual => -last,
+    }
+}
+
+/// Levels of the built-in environments' chain
+pub const LEGACY_LEVELS: u32 = 6;
+
+/// Levels for an image `height` texels tall: one per halving, 6 to 8 (imports are at least 64 tall, so small ones keep 6)
+pub fn image_levels(height: u32) -> u32 {
+    height.max(1).ilog2().clamp(LEGACY_LEVELS, 8)
+}
+
+/// A prefiltered environment: the mip chain the shaders sample and the curve that indexes it
+#[derive(Clone, Debug)]
+pub struct Prefiltered {
+    pub levels: Vec<EnvImage>,
+    pub curve: LodCurve,
+}
+
+impl Prefiltered {
+    /// A built-in environment's chain (the filter every project had before environment images)
+    pub fn built_in(env: &EnvImage) -> Prefiltered {
+        Prefiltered { levels: prefilter(env, LEGACY_LEVELS), curve: LodCurve::Linear }
+    }
+
+    /// An image's chain: unclamped, more levels on the perceptual curve; the browser keeps the drawn filter (too slow without threads)
+    pub fn image(env: &EnvImage) -> Prefiltered {
+        if cfg!(target_arch = "wasm32") {
+            return Self::built_in(env);
+        }
+        let levels = image_levels(env.height);
+        Prefiltered { levels: prefilter_image(env, levels), curve: LodCurve::Perceptual }
+    }
+
+    /// The value for `Globals.env.y` (see [`lod_scale`])
+    pub fn lod_scale(&self) -> f32 {
+        lod_scale(self.curve, self.levels.len() as u32)
+    }
+
+    /// The level for roughness `rough` (see [`roughness_to_lod`])
+    pub fn lod(&self, rough: f32) -> f32 {
+        roughness_to_lod(rough, self.curve, self.levels.len() as u32)
+    }
+}
+
+/// The source pyramid of filtered importance sampling: `env`, then box halvings down to 8 wide
+fn pyramid(env: EnvImage) -> Vec<EnvImage> {
+    let mut pyramid = vec![env];
     while pyramid.len() < 10 && pyramid.last().is_some_and(|p| p.width > 8) {
         if let Some(next) = pyramid.last().map(EnvImage::half) {
             pyramid.push(next);
         }
     }
+    pyramid
+}
+
+/// One level `size` big for GGX `alpha`: each sample reads the pyramid level covering its lobe share, at least `min_lod` (no aliasing)
+fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha: f32, samples: u32, trilinear: bool, min_lod: f32) -> EnvImage {
+    let a = alpha.max(1e-3);
+    let (w, h) = size;
+    let sa_texel = 4.0 * PI / (source.width as f32 * source.height as f32);
+    let top_lod = pyramid.len().saturating_sub(1) as f32;
+    // With n = v, each sample's half vector, n·l and pyramid level depend only on its index: tabulate them once per level
+    let table: Vec<(Vec3, f32, f32)> = (0..samples)
+        .filter_map(|i| {
+            let xi = hammersley(i, samples);
+            let phi = TAU * xi.x;
+            let cos_t = ((1.0 - xi.y) / (1.0 + (a * a - 1.0) * xi.y)).max(0.0).sqrt();
+            let sin_t = (1.0 - cos_t * cos_t).max(0.0).sqrt();
+            let ndl = 2.0 * cos_t * cos_t - 1.0;
+            if ndl <= 0.0 {
+                return None;
+            }
+            let dd = a * a / (PI * ((cos_t * cos_t) * (a * a - 1.0) + 1.0).powi(2)).max(1e-8);
+            let sa_sample = 1.0 / (samples as f32 * dd / 4.0 + 1e-6);
+            let lod = (0.5 * (sa_sample / sa_texel).log2() + 1.0).max(min_lod).clamp(0.0, top_lod);
+            Some((Vec3::new(sin_t * phi.cos(), sin_t * phi.sin(), cos_t), ndl, if trilinear { lod } else { lod.round() }))
+        })
+        .collect();
+    let wsum: f32 = table.iter().map(|t| t.1).sum();
+    let fetch = |d: Vec3, lod: f32| -> Vec3 {
+        let l0 = lod.floor() as usize;
+        let f = lod - l0 as f32;
+        let a = pyramid.get(l0).map_or(Vec3::ZERO, |p| p.sample(d));
+        match pyramid.get(l0 + 1) {
+            Some(next) if f > 1e-3 => a.lerp(next.sample(d), f),
+            _ => a,
+        }
+    };
+    let mut data = vec![[0.0f32; 3]; (w * h) as usize];
+    data.par_chunks_mut(w as usize).enumerate().for_each(|(y, row)| {
+        for (x, px) in row.iter_mut().enumerate() {
+            let n = dir_of((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
+            let up = if n.y.abs() < 0.999 { Vec3::Y } else { Vec3::X };
+            let tx = up.cross(n).normalize();
+            let ty = n.cross(tx);
+            let mut acc = Vec3::ZERO;
+            for (hv, ndl, lod) in &table {
+                let hw = tx * hv.x + ty * hv.y + n * hv.z;
+                acc += fetch(hw * (2.0 * hv.z) - n, *lod) * *ndl;
+            }
+            *px = (acc / wsum.max(1e-6)).to_array();
+        }
+    });
+    EnvImage { width: w, height: h, data }
+}
+
+/// The image filter, level `l` for roughness `(l / (levels-1))²`: unclamped, trilinear reads and 512 samples from level 2 (no sun streaks)
+pub fn prefilter_image(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
+    let levels = levels.clamp(1, 8);
+    let pyramid = pyramid(env.clone());
     let mut out = vec![env.clone()];
     let mut size = (env.width, env.height);
     for l in 1..levels {
         size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
-        let rough = l as f32 / (levels - 1) as f32;
-        let a = (rough * rough).max(1e-3);
-        let samples = 128u32;
-        let (w, h) = size;
-        let sa_texel = 4.0 * PI / (env.width as f32 * env.height as f32);
-        // With n = v, every sample's half vector, n·l and source level depend only on its index:
-        // tabulate them once per level as (tangent-space half vector, n·l, pyramid level).
-        let table: Vec<(Vec3, f32, &EnvImage)> = (0..samples)
-            .filter_map(|i| {
-                let xi = hammersley(i, samples);
-                let phi = TAU * xi.x;
-                let cos_t = ((1.0 - xi.y) / (1.0 + (a * a - 1.0) * xi.y)).max(0.0).sqrt();
-                let sin_t = (1.0 - cos_t * cos_t).max(0.0).sqrt();
-                let ndl = 2.0 * cos_t * cos_t - 1.0;
-                if ndl <= 0.0 {
-                    return None;
-                }
-                let dd = a * a / (PI * ((cos_t * cos_t) * (a * a - 1.0) + 1.0).powi(2)).max(1e-8);
-                let sa_sample = 1.0 / (samples as f32 * dd / 4.0 + 1e-6);
-                let lod = (0.5 * (sa_sample / sa_texel).log2() + 1.0).clamp(0.0, (pyramid.len() - 1) as f32);
-                let src = pyramid.get(lod.round() as usize).unwrap_or(&pyramid[0]);
-                Some((Vec3::new(sin_t * phi.cos(), sin_t * phi.sin(), cos_t), ndl, src))
-            })
-            .collect();
-        let wsum: f32 = table.iter().map(|t| t.1).sum();
-        let mut data = vec![[0.0f32; 3]; (w * h) as usize];
-        data.par_chunks_mut(w as usize).enumerate().for_each(|(y, row)| {
-            for (x, px) in row.iter_mut().enumerate() {
-                let n = dir_of((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
-                let up = if n.y.abs() < 0.999 { Vec3::Y } else { Vec3::X };
-                let tx = up.cross(n).normalize();
-                let ty = n.cross(tx);
-                let mut acc = Vec3::ZERO;
-                for (hv, ndl, src) in &table {
-                    let hw = tx * hv.x + ty * hv.y + n * hv.z;
-                    acc += src.sample(hw * (2.0 * hv.z) - n) * *ndl;
-                }
-                *px = (acc / wsum.max(1e-6)).to_array();
-            }
-        });
-        out.push(EnvImage { width: w, height: h, data });
+        let rough = level_roughness(l, LodCurve::Perceptual, levels);
+        let samples = if l >= 2 { 512 } else { 128 };
+        out.push(filter_level(env, &pyramid, size, rough * rough, samples, l >= 2, l as f32));
+    }
+    out
+}
+
+/// The drawn environments' chain: level `l` for roughness `l / (levels-1)`, from a source clamped to 64 (their filter before images)
+pub fn prefilter(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
+    let levels = levels.clamp(1, 8);
+    // Clamp fireflies, then build a box pyramid to sample from (filtered importance sampling)
+    let clamped = EnvImage { data: env.data.iter().map(|c| c.map(|v| v.min(64.0))).collect(), ..env.clone() };
+    let pyramid = pyramid(clamped);
+    let mut out = vec![env.clone()];
+    let mut size = (env.width, env.height);
+    for l in 1..levels {
+        size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
+        let rough = level_roughness(l, LodCurve::Linear, levels);
+        out.push(filter_level(env, &pyramid, size, rough * rough, 128, false, 0.0));
     }
     out
 }
@@ -232,6 +341,118 @@ mod tests {
         assert!((e.data[0][0] - 0.214).abs() < 0.01, "{}", e.data[0][0]);
         let mips = prefilter(&e, 6);
         assert!(mips.iter().all(|m| m.data.iter().all(|c| c.iter().all(|v| v.is_finite()))));
+    }
+
+    fn flat(width: u32, height: u32, value: f32) -> EnvImage {
+        EnvImage { width, height, data: vec![[value; 3]; (width * height) as usize] }
+    }
+
+    fn set(env: &mut EnvImage, x: u32, y: u32, value: f32) {
+        env.data[(y * env.width + x) as usize] = [value; 3];
+    }
+
+    fn total(img: &EnvImage) -> f64 {
+        img.data.iter().map(|c| f64::from(c[0])).sum()
+    }
+
+    /// The level of a prefiltered chain at roughness `rough`, read the way the shaders read it (trilinear)
+    fn shade(p: &Prefiltered, d: Vec3, rough: f32) -> f32 {
+        let lod = p.lod(rough);
+        let l0 = lod.floor() as usize;
+        let a = p.levels[l0].sample(d).x;
+        p.levels.get(l0 + 1).map_or(a, |next| a + (next.sample(d).x - a) * (lod - l0 as f32))
+    }
+
+    /// Largest difference from a converged (4096-sample) filter of the same level, over that level's peak
+    fn error_vs_converged(level: &EnvImage, source: &EnvImage, alpha: f32, min_lod: f32) -> f32 {
+        let reference = filter_level(source, &pyramid(source.clone()), (level.width, level.height), alpha, 4096, true, min_lod);
+        let peak = reference.data.iter().map(|c| c[0]).fold(0.0, f32::max);
+        level.data.iter().zip(&reference.data).map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max) / peak.max(1e-6)
+    }
+
+    #[test]
+    fn prefilter_keeps_hot_source_energy() {
+        // The filter is linear: a 10 000-nit spot gives 200 times what a 50-nit one gives to every rough level
+        let base = flat(256, 128, 0.0);
+        let with_spot = |value: f32| {
+            let mut env = base.clone();
+            for (x, y) in [(64, 40), (65, 40), (64, 41), (65, 41)] {
+                set(&mut env, x, y, value);
+            }
+            Prefiltered::image(&env)
+        };
+        let (dim, hot) = (with_spot(50.0), with_spot(10_000.0));
+        for l in 1..dim.levels.len() {
+            let ratio = total(&hot.levels[l]) / total(&dim.levels[l]);
+            assert!((ratio / 200.0 - 1.0).abs() < 0.01, "level {l}: the hot spot adds {ratio:.1}x the dim one's light, not 200x");
+        }
+    }
+
+    #[test]
+    fn rough_reflection_has_no_ghost() {
+        // A 1-texel bright line seen at roughness 0.1: one soft line, not a sharp line over a blurred copy
+        let mut env = flat(512, 256, 0.1);
+        for y in 0..256 {
+            set(&mut env, 256, y, 10.0);
+        }
+        let p = Prefiltered::image(&env);
+        let profile: Vec<f32> = (-12..=12).map(|k| shade(&p, dir_of((256.5 + k as f32) / 512.0, 0.5), 0.1) - 0.1).collect();
+        let peak = profile.iter().enumerate().fold((0, 0.0f32), |best, (i, v)| if *v > best.1 { (i, *v) } else { best }).0;
+        assert!((4..profile.len() - 4).contains(&peak), "{profile:?}");
+        let shoulder = (profile[peak - 2] + profile[peak + 2]) / 2.0;
+        assert!(profile[peak] < 4.0 * shoulder, "sharp spike over a blurred copy: {profile:?}");
+        let falls = |a: f32, b: f32| b <= a + 1e-4 * profile[peak];
+        assert!(profile[..=peak].windows(2).all(|w| falls(w[1], w[0])) && profile[peak..].windows(2).all(|w| falls(w[0], w[1])), "not one lobe: {profile:?}");
+    }
+
+    #[test]
+    fn rough_level_is_smooth_around_a_sun() {
+        // Guard: unclamped light needs trilinear reads and more samples or a sun streaks; the cheap filter must fail this bound
+        let mut env = flat(1024, 512, 0.5);
+        for (x, y) in [(300, 170), (301, 170), (300, 171), (301, 171)] {
+            set(&mut env, x, y, 20_000.0);
+        }
+        let levels = image_levels(env.height);
+        let filtered = prefilter_image(&env, levels);
+        let cheap_pyramid = pyramid(env.clone());
+        for l in 3..6 {
+            let alpha = level_roughness(l, LodCurve::Perceptual, levels).powi(2);
+            let level = &filtered[l as usize];
+            let error = error_vs_converged(level, &env, alpha, l as f32);
+            let cheap = filter_level(&env, &cheap_pyramid, (level.width, level.height), alpha, 128, false, l as f32);
+            let cheap = error_vs_converged(&cheap, &env, alpha, l as f32);
+            eprintln!("level {l}: error {error:.4}, cheap filter {cheap:.4}");
+            assert!(error < 0.05, "level {l} is blotchy around the sun: {error}");
+            assert!(cheap > 0.05, "level {l}: the guard no longer tells the cheap filter apart ({cheap})");
+        }
+    }
+
+    #[test]
+    fn unclamped_filter_has_no_sparkles() {
+        // Guard: scattered 1-texel hot spots (fireflies) blur into the low rough levels instead of sparkling there
+        let mut env = flat(512, 256, 1.0);
+        for i in 0..200u32 {
+            set(&mut env, (i * 137 + 11) % 512, 20 + (i * 59) % 216, 2_000.0);
+        }
+        let levels = image_levels(env.height);
+        let filtered = prefilter_image(&env, levels);
+        for l in 2..4 {
+            let alpha = level_roughness(l, LodCurve::Perceptual, levels).powi(2);
+            let error = error_vs_converged(&filtered[l as usize], &env, alpha, l as f32);
+            eprintln!("level {l}: error {error:.4}");
+            assert!(error < 0.05, "level {l} sparkles: {error}");
+        }
+    }
+
+    #[test]
+    fn level_count_follows_image_height() {
+        // Small imports keep the built-in count; a 2K map (1024 tall) gets 8 levels, so low roughness has its own
+        assert_eq!(Prefiltered::image(&flat(128, 64, 1.0)).levels.len() as u32, LEGACY_LEVELS);
+        let big = Prefiltered::image(&flat(512, 256, 1.0));
+        assert_eq!(big.levels.len(), 8);
+        assert_eq!(big.curve, LodCurve::Perceptual);
+        assert!(big.levels.last().is_some_and(|l| l.height >= 2));
+        assert_eq!(image_levels(1024), 8);
     }
 
     /// CPU cost of a 2K import: `cargo test -p texturecraft-render --release -- --ignored --nocapture`.

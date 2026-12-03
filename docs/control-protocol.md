@@ -817,7 +817,7 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
 Perlin noise, Ridged noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
-Voronoi, Pores, Moss, Camouflage, Digital camo, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Strip flooring, Herringbone planks, Goose-eye twill, Diamond brocade, Houndstooth, Chevron, Knit stitches, Checker, Stripes, Halftone dots, Wave scales, Gradient, Round gradient, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
+Voronoi, Moss, Camouflage, Digital camo, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Strip flooring, Herringbone planks, Goose-eye twill, Diamond brocade, Houndstooth, Chevron, Knit stitches, Checker, Stripes, Halftone dots, Wave scales, Gradient, Round gradient, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
 is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
 its kind's controls:
 
@@ -835,7 +835,6 @@ its kind's controls:
 | Perlin noise (smooth noise) | 1..64 (24), one noise cell per repeat | `detail` 1..8 (1) layers, each twice as fine; `stretch` 1..8 (1): each layer squashed that many times more than the last (up to 128), so coarse blots carry fine streaks across |
 | Ridged noise | 1..64 (24), one noise cell per repeat | `detail` 1..8 (4) layers of creases, each twice as fine; `sharpness` 0..1 (0.5): wide soft valleys to thin hairline creases |
 | Voronoi (domed cells) | 1..256 (8), one cell per repeat | `detail` 1..5 (1) layers of cells, each twice as fine; `roundness` 0..1 (0.37): pointed cones to round domes; `variation` 0..1 (0.35): how much the cells' brightness differs |
-| Pores (skin pores) | 1..16 (4) | `pores` 0..1 (0.6): the share of places holding a pore; `pore_size` 0.4..2 (1); `creases` 0..1 (0.7): how deep the fine creases cut |
 | Moss | 1..16 (8) | `coverage` 0..1 (0.5): how much the clump masses cover; `clump_size` 0.5..1 (1); `grain` 0..1 (0.7): fine flecks and grain |
 | Camouflage | 1..16 (8) | `coverage` 0..1 (0.5): how much of the base the dark, mid and light blobs cover; `wobble` 0..1 (0.3): how much the blob edges wander. Saved without a look, it keeps its earlier drawing |
 | Digital camo | 1..16 (4) | `blocks` 2..32 (8) square blocks across one repeat; `shape` 2..12 (4): how many blocks across the shapes are; `dark` 0.1..0.6 (0.34) and `light` 0.1..0.6 (0.3): the shares of shapes in the dark and light tones; `layers` 1..4 (4): layers of shapes painted over each other |

@@ -101,15 +101,6 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
                 .map(|merge| (json!({"waviness": *waviness}), merge));
             flow_edit.or(waviness_edit)
         }
-        PatternLook::SkinPores { pores, pore_size, creases } => {
-            let pores_edit =
-                row(LookRow::Slider { label: tr("Pores"), value: pores, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"pores": *pores}), merge));
-            let size_edit = row(LookRow::Slider { label: tr("Pore size"), value: pore_size, range: PatternLook::PORE_SIZES, decimals: 2 })
-                .map(|merge| (json!({"pore_size": *pore_size}), merge));
-            let creases_edit = row(LookRow::Slider { label: tr("Creases"), value: creases, range: UNIT_RANGE, decimals: 2 })
-                .map(|merge| (json!({"creases": *creases}), merge));
-            pores_edit.or(size_edit).or(creases_edit)
-        }
         PatternLook::Moss { coverage, clump_size, grain } => {
             let coverage_edit = row(LookRow::Slider { label: tr("Coverage"), value: coverage, range: UNIT_RANGE, decimals: 2 })
                 .map(|merge| (json!({"coverage": *coverage}), merge));

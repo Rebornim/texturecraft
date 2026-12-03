@@ -43,7 +43,6 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::RidgedNoise { detail, sharpness } => smooth_noise::ridged_value(point, detail, sharpness, seed, period),
         PatternLook::DomedCells { detail, roundness, variation } => domed_cells::value(point, detail, roundness, variation, seed, period),
         PatternLook::Fur { flow, waviness } => fur::value(point, flow, waviness, seed, period),
-        PatternLook::SkinPores { pores, pore_size, creases } => spots::skin_pores(point, pores, pore_size, creases, seed, period),
         PatternLook::Moss { coverage, clump_size, grain } => spots::moss(point, coverage, clump_size, grain, seed, period),
         PatternLook::Camouflage { coverage, wobble } => camouflage::camouflage(point, coverage, wobble, seed, period),
         PatternLook::DigitalCamo { blocks, shape, dark, light, layers } => {

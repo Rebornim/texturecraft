@@ -299,6 +299,33 @@ const FEATURE_SEED_SALT: u32 = 0xC2B2AE35u;
 const FEATURE_SEED_STRIDE: u32 = 7u;
 const FEATURE_INDEX_STRIDE: u32 = 0x9E37u;
 
+// The tile looks' opcode and family words (GEO_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_GEO: u32 = 89u;
+const GEO_STYLE: u32 = 1u;
+const GEO_FIRST: u32 = 2u;
+const GEO_TILES: u32 = 0u;
+const GEO_BRICKS: u32 = 1u;
+const GEO_RANDOM_TILES: u32 = 2u;
+const GEO_HEXAGONS: u32 = 3u;
+
+// The tile looks' drawing values (the constants of geo.rs)
+const GEO_NARROWEST_RAMP: f32 = 1.5e-2;
+const GEO_SQRT_3: f32 = 1.7320508;
+const GEO_HEXAGON_ROW: f32 = 0.8660254;
+const SPLIT_CHANCES = array<f32, 4>(0.9, 0.6, 0.35, 0.3);
+const LONGER_SIDE: f32 = 1.3;
+const CUT_FROM: f32 = 0.3;
+const CUT_SPREAD: f32 = 0.4;
+const CUT_SALT: u32 = 101u;
+const TILE_TONE_SALT: u32 = 202u;
+const TILE_TONE_INDEX: u32 = 7919u;
+const BAR_SPACING: f32 = 2.2;
+const BAR_REACH: f32 = 0.7;
+const BAR_MARGIN: f32 = 0.06;
+const SHORTEST_BAR: f32 = 0.05;
+const TREAD_CELLS: f32 = 2.0;
+const PLATE_GRAIN_CELLS: u32 = 4u;
+
 // f32 π and τ, as std::f32::consts
 const LOOK_PI: f32 = 3.1415927;
 const LOOK_TAU: f32 = 6.2831855;
@@ -1119,6 +1146,231 @@ fn look_spots(layer: Operation, p: vec2<f32>) -> f32 {
     return skin_pores(p, first, second, third, seed, period);
 }
 
+// 1 where `edge` is above 0, else 0 (geo::step)
+fn geo_step(edge: f32) -> f32 {
+    return select(0.0, 1.0, edge > 0.0);
+}
+
+// 0 below `at`, 1 above it, or an S-curve `width` wide centred on it when that's a ramp wide enough (geo::soft_step)
+fn geo_soft_step(at: f32, width: f32) -> f32 {
+    if width >= GEO_NARROWEST_RAMP {
+        let t = clamp((at + width * 0.5) / width, 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    }
+
+    return geo_step(at);
+}
+
+// 0 at `edge` and below, rising to 1 across `width` when it's a ramp wide enough, else a sharp step (geo::ramp_up)
+fn geo_ramp_up(edge: f32, width: f32) -> f32 {
+    if width >= GEO_NARROWEST_RAMP {
+        return clamp(edge / width, 0.0, 1.0);
+    }
+
+    return geo_step(edge);
+}
+
+// Tiles (geo::tiles)
+fn geo_tiles(p: vec2<f32>, size: f32, softness: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    let cell = floor(p);
+    let f = p - cell;
+    let half = size * 0.5;
+    let tile = geo_soft_step(half - abs(f.x - 0.5), softness) * geo_soft_step(half - abs(f.y - 0.5), softness);
+    if variation <= 0.0 {
+        return tile;
+    }
+
+    let tone = look_lattice_feature(vec2<i32>(cell), seed, vec2(period), 0u).x;
+    return tile * (1.0 - variation * tone);
+}
+
+// Bricks (geo::bricks)
+fn geo_bricks(p: vec2<f32>, mortar: f32, offset: f32, bevel: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    let row = floor(p.y * 2.0);
+    let fy = p.y * 2.0 - row;
+    let iy = i32(row);
+    let shift = select(0.0, offset, ((iy % 2) + 2) % 2 == 1);
+    let x = p.x + shift;
+    let column = floor(x);
+    let fx = x - column;
+    let edge = min(min(fx, 1.0 - fx), min(fy, 1.0 - fy) * 0.5) - mortar * 0.5;
+    let brick = geo_ramp_up(edge, bevel);
+    if variation <= 0.0 {
+        return brick;
+    }
+
+    let tone = look_lattice_feature(vec2(i32(column), iy), seed, vec2(period, look_lattice_period(period, 2u)), 0u).x;
+    return brick * (1.0 - variation * tone);
+}
+
+// Random tiles (geo::random_tiles)
+fn geo_random_tiles(p: vec2<f32>, splits: u32, gap: f32, bevel: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    let periods = vec2(period);
+    let row = floor(p.y);
+    let fy = p.y - row;
+    let iy = i32(row);
+    let row_shift = look_lattice_feature(vec2(0, iy), seed, periods, 0u).x;
+    let x = p.x + row_shift;
+    let column = floor(x);
+    let fx = x - column;
+    let cell = vec2(i32(column), iy);
+
+    // Walk down the cuts to the piece holding the point, numbering pieces as a binary tree
+    var left = 0.0;
+    var right = 1.0;
+    var top = 0.0;
+    var bottom = 1.0;
+    var node = 1u;
+    let cut_seed = seed + CUT_SALT;
+    for (var depth = 0u; depth < min(splits, 4u); depth++) {
+        let cut = look_lattice_feature(cell, cut_seed, periods, node);
+        let width = right - left;
+        let height = bottom - top;
+        var across = cut.y < 0.5;
+        if width > height * LONGER_SIDE {
+            across = true;
+        } else if height > width * LONGER_SIDE {
+            across = false;
+        }
+        let t = CUT_FROM + CUT_SPREAD * cut.z;
+        let cut_x = left + width * t;
+        let cut_y = top + height * t;
+        let before_x = fx < cut_x;
+        let before_y = fy < cut_y;
+        if cut.x < SPLIT_CHANCES[depth] {
+            if across {
+                if before_x { right = cut_x; } else { left = cut_x; }
+            } else if before_y {
+                bottom = cut_y;
+            } else {
+                top = cut_y;
+            }
+            node = node * 2u + select(u32(before_y), u32(before_x), across);
+        } else {
+            node = node * 2u;
+        }
+    }
+
+    let edge = min(min(fx - left, right - fx), min(fy - top, bottom - fy)) - gap * 0.5;
+    let tile = geo_ramp_up(edge, bevel);
+    if variation <= 0.0 {
+        return tile;
+    }
+
+    let tone = look_lattice_feature(cell, seed + TILE_TONE_SALT, periods, node + TILE_TONE_INDEX).x;
+    return tile * (1.0 - variation * tone);
+}
+
+// Hexagons (geo::hexagons)
+fn geo_hexagons(p: vec2<f32>, outline: f32, gap: f32, fill: f32, variation: f32, seed: u32, period: u32) -> f32 {
+    var rows = 0u;
+    var y = p.y;
+    if period > 0u {
+        rows = max(u32(round(f32(period) / GEO_SQRT_3)) * 2u, 2u);
+        y = p.y * (f32(rows) / f32(period)) * GEO_HEXAGON_ROW;
+    }
+    let x = p.x;
+
+    // Two lattices of centres, the second shifted half a hexagon across and one row down: the nearer centre is this hexagon's
+    let pair_height = 2.0 * GEO_HEXAGON_ROW;
+    let a = vec2(floor(x + 0.5), floor(y / pair_height + 0.5));
+    let b = vec2(floor(x) + 0.5, floor(y / pair_height) + 0.5);
+    let to_a = vec2(x - a.x, y - a.y * pair_height);
+    let to_b = vec2(x - b.x, y - b.y * pair_height);
+    let on_b = to_b.x * to_b.x + to_b.y * to_b.y < to_a.x * to_a.x + to_a.y * to_a.y;
+    let d = select(to_a, to_b, on_b);
+
+    // Distance to the three pairs of edges, and how far along the nearest edge the point lies
+    let across = vec3(d.x, d.x * 0.5 + d.y * GEO_HEXAGON_ROW, d.x * 0.5 - d.y * GEO_HEXAGON_ROW);
+    let along = vec3(d.y, -d.x * GEO_HEXAGON_ROW + d.y * 0.5, d.x * GEO_HEXAGON_ROW + d.y * 0.5);
+    var nearest = abs(across.x);
+    var position = along.x;
+    if abs(across.y) > nearest {
+        nearest = abs(across.y);
+        position = along.y;
+    }
+    if abs(across.z) > nearest {
+        nearest = abs(across.z);
+        position = along.z;
+    }
+
+    let half_edge = 0.5 / GEO_SQRT_3;
+    let on_bar = 0.5 - nearest - outline * 0.5 < 0.0 && abs(position) - (half_edge - gap) < 0.0;
+    if on_bar && outline > 0.0 {
+        return 1.0;
+    }
+
+    let shade = clamp(1.0 - nearest / 0.5, 0.0, 1.0) * fill;
+    if variation <= 0.0 {
+        return shade;
+    }
+
+    let centre = select(vec2(a.x, a.y * 2.0), vec2(b.x, b.y * 2.0), on_b);
+    let cell = vec2(i32(round(centre.x * 2.0)), i32(round(centre.y)));
+    let tone = look_lattice_feature(cell, seed, vec2(look_lattice_period(period, 2u), rows), 0u).x;
+    return shade * (1.0 - variation * tone);
+}
+
+// Tread plate (geo::tread_plate)
+fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, grain: f32, seed: u32, period: u32) -> f32 {
+    let scaled = p * TREAD_CELLS;
+    let cell = floor(scaled);
+    let f = scaled - cell;
+    let u = f.x - 0.5;
+    let v = f.y - 0.5;
+    let turned = (((i32(cell.x) + i32(cell.y)) % 2) + 2) % 2 == 1;
+    let half_root = 0.70710677;
+    let along = select(u + v, u - v, turned) * half_root;
+    let across = select(v - u, u + v, turned) * half_root;
+
+    let spacing = BAR_SPACING * width;
+    let middle = (f32(bars) - 1.0) * 0.5;
+    var height = 0.0;
+    for (var bar = 0u; bar < min(bars, 5u); bar++) {
+        let off = (f32(bar) - middle) * spacing;
+        var reach = max(length, SHORTEST_BAR);
+        if bars > 1u {
+            reach = min(reach, BAR_REACH - abs(off) - BAR_MARGIN);
+        }
+        if abs(reach) < 1.1920929e-7 {
+            continue;
+        }
+
+        let a = along / reach;
+        let b = (across - off) / width;
+        let dome = clamp(1.0 - (a * a + b * b), 0.0, 1.0);
+        height = max(height, sqrt(dome));
+    }
+
+    var plate = base + (1.0 - base) * height;
+    if grain > 0.0 {
+        let fine = f32(PLATE_GRAIN_CELLS);
+        let mottling = tiled_gradient(p * fine, look_lattice_period(period, PLATE_GRAIN_CELLS), seed) - 0.5;
+        plate += grain * mottling * (1.0 - height);
+    }
+    return clamp(plate, 0.0, 1.0);
+}
+
+// Tiles, Bricks, Random tiles, Hexagons or Tread plate
+fn look_geo(layer: Operation, p: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let first = look_float(layer, GEO_FIRST);
+    let second = look_float(layer, GEO_FIRST + 1u);
+    let third = look_float(layer, GEO_FIRST + 2u);
+    let fourth = look_float(layer, GEO_FIRST + 3u);
+    switch look_word(layer, GEO_STYLE) {
+        case GEO_TILES: { return geo_tiles(p, first, second, third, seed, period); }
+        case GEO_BRICKS: { return geo_bricks(p, first, second, third, fourth, seed, period); }
+        case GEO_RANDOM_TILES: { return geo_random_tiles(p, look_word(layer, GEO_FIRST), second, third, fourth, seed, period); }
+        case GEO_HEXAGONS: { return geo_hexagons(p, first, second, third, fourth, seed, period); }
+        default: {
+            let grain = look_float(layer, GEO_FIRST + 4u);
+            return geo_tread_plate(p, look_word(layer, GEO_FIRST), second, third, fourth, grain, seed, period);
+        }
+    }
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -1135,6 +1387,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_CELL_FIELDS: { return look_cell_fields(layer, p); }
         case LOOK_STRANDS: { return look_strands(layer, p); }
         case LOOK_SPOTS: { return look_spots(layer, p); }
+        case LOOK_GEO: { return look_geo(layer, p); }
         default: { return 0.0; }
     }
 }

@@ -817,7 +817,7 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
 Perlin noise, Ridged noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
-Voronoi, Pores, Moss, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
+Voronoi, Pores, Moss, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
 is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
 its kind's controls:
 
@@ -837,6 +837,11 @@ its kind's controls:
 | Voronoi (domed cells) | 1..256 (8), one cell per repeat | `detail` 1..5 (1) layers of cells, each twice as fine; `roundness` 0..1 (0.37): pointed cones to round domes; `variation` 0..1 (0.35): how much the cells' brightness differs |
 | Pores (skin pores) | 1..16 (4) | `pores` 0..1 (0.6): the share of places holding a pore; `pore_size` 0.4..2 (1); `creases` 0..1 (0.7): how deep the fine creases cut |
 | Moss | 1..16 (8) | `coverage` 0..1 (0.5): how much the clump masses cover; `clump_size` 0.5..1 (1); `grain` 0..1 (0.7): fine flecks and grain |
+| Tiles | 1..64 (10), one tile per repeat | `size` 0..1.2 (0.765): how much of its cell a tile covers; `softness` 0..0.5 (0.235): sharp to soft edges; `variation` 0..1 (0): how much the tiles' brightness differs |
+| Bricks | 1..64 (4), one brick per repeat across, two rows down | `mortar` 0..0.2 (0.031) joint width; `offset` 0..0.5 (0.5): stacked to half a brick; `bevel` 0..0.25 (0) rounded edges; `variation` 0..1 (0) |
+| Random tiles | 1..64 (4), one cell per repeat | `splits` 0..4 (3): how many times a cell is cut into smaller rectangles; `gap` 0..0.1 (0.008) joint width; `bevel` 0..0.25 (0.05); `variation` 0..1 (0) |
+| Hexagon tiles (hexagons) | 1..64 (5), one hexagon across per repeat | `outline` 0..0.3 (0.095) outline width; `gap` 0..0.29 (0.056): how much is cut off each outline at the corners; `fill` 0..1 (0): brightness of a fill bright in the middle; `variation` 0..1 (0) |
+| Tread plate | 1..64 (4), two cells per repeat | `bars` 1..5 (1) raised bars per cell along its diagonal; `length` 0.15..0.48 (0.46); `width` 0.03..0.15 (0.13); `base` 0..0.5 (0.12) plate height; `grain` 0..0.3 (0.05) plate mottling |
 | Smooth fur (fur) | 1..16 (2) | `flow` `straight` / `flowing` / `parted` (`straight`); `waviness` 0..1 (0.35): how far the flow bends the strands |
 | Brushed lines | 1..16 (1) | `length` 0.03..1 (0.5): hairlines from short dashes to the whole repeat; `rows` 1..512 (256) rows of hairlines per repeat; `vertical` (false) |
 

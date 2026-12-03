@@ -8,7 +8,7 @@ use crate::brushed::Brushed;
 use crate::cells_look::CellsLook;
 use crate::cloud_octaves::CloudOctaves;
 use crate::weave::Weave;
-use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, hammered, smooth_noise, spots};
+use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, geo, hammered, smooth_noise, spots};
 
 /// The farthest point (in repeats) a look is drawn at: past it a float holds no fraction of a repeat, and the densest lattice still stays inside `i32`
 pub(crate) const FARTHEST: f32 = 1_048_576.0;
@@ -43,6 +43,11 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::Fur { flow, waviness } => fur::value(point, flow, waviness, seed, period),
         PatternLook::SkinPores { pores, pore_size, creases } => spots::skin_pores(point, pores, pore_size, creases, seed, period),
         PatternLook::Moss { coverage, clump_size, grain } => spots::moss(point, coverage, clump_size, grain, seed, period),
+        PatternLook::Tiles { size, softness, variation } => geo::tiles(point, size, softness, variation, seed, period),
+        PatternLook::Bricks { mortar, offset, bevel, variation } => geo::bricks(point, mortar, offset, bevel, variation, seed, period),
+        PatternLook::RandomTiles { splits, gap, bevel, variation } => geo::random_tiles(point, splits, gap, bevel, variation, seed, period),
+        PatternLook::Hexagons { outline, gap, fill, variation } => geo::hexagons(point, outline, gap, fill, variation, seed, period),
+        PatternLook::TreadPlate { bars, length, width, base, grain } => geo::tread_plate(point, bars, [length, width], base, grain, seed, period),
     }
 }
 

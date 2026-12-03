@@ -66,6 +66,14 @@ const SPOTS_OPCODE: u32 = 88;
 const SPOTS_PORES: u32 = 0;
 const SPOTS_MOSS: u32 = 1;
 
+/// The tile looks (`look_geo` in WGSL), shapes on a lattice of whole cells: Tiles (its style, then size, softness and variation), Bricks (mortar, offset, bevel, variation), Random tiles (splits, gap, bevel, variation), Hexagons (outline, gap, fill, variation) and Tread plate (bars, length, width, base, grain)
+const GEO_OPCODE: u32 = 89;
+const GEO_TILES: u32 = 0;
+const GEO_BRICKS: u32 = 1;
+const GEO_RANDOM_TILES: u32 = 2;
+const GEO_HEXAGONS: u32 = 3;
+const GEO_TREAD_PLATE: u32 = 4;
+
 /// The cells' styles, their first family word (the CELLS_* styles in WGSL)
 const CELLS_ROUND: u32 = 0;
 const CELLS_OUTLINES: u32 = 1;
@@ -127,6 +135,22 @@ impl LookLowering {
             PatternLook::Moss { coverage, clump_size, grain } => {
                 Some(LookLowering { opcode: SPOTS_OPCODE, words: vec![SPOTS_MOSS, coverage.to_bits(), clump_size.to_bits(), grain.to_bits()] })
             }
+            PatternLook::Tiles { size, softness, variation } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_TILES, size.to_bits(), softness.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::Bricks { mortar, offset, bevel, variation } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_BRICKS, mortar.to_bits(), offset.to_bits(), bevel.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::RandomTiles { splits, gap, bevel, variation } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_RANDOM_TILES, splits, gap.to_bits(), bevel.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::Hexagons { outline, gap, fill, variation } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_HEXAGONS, outline.to_bits(), gap.to_bits(), fill.to_bits(), variation.to_bits()] })
+            }
+            PatternLook::TreadPlate { bars, length, width, base, grain } => Some(LookLowering {
+                opcode: GEO_OPCODE,
+                words: vec![GEO_TREAD_PLATE, bars, length.to_bits(), width.to_bits(), base.to_bits(), grain.to_bits()],
+            }),
         }
     }
 
@@ -334,6 +358,26 @@ mod tests {
         // Whether a cell holds a blob is a hard decision on a random value: allow 0.1 % of the texels to flip
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&pores.into_iter().chain(moss).collect::<Vec<_>>(), flips);
+    }
+
+    #[test]
+    fn tiles_match_the_cpu() {
+        let looks = [
+            gate_pattern(ProceduralKind::Tiles, PatternLook::Tiles { size: 0.765, softness: 0.235, variation: 0.0 }),
+            gate_pattern(ProceduralKind::Tiles, PatternLook::Tiles { size: 1.2, softness: 0.0, variation: 1.0 }),
+            gate_pattern(ProceduralKind::Bricks, PatternLook::Bricks { mortar: 0.031, offset: 0.5, bevel: 0.0, variation: 0.0 }),
+            gate_pattern(ProceduralKind::Bricks, PatternLook::Bricks { mortar: 0.2, offset: 0.0, bevel: 0.25, variation: 1.0 }),
+            gate_pattern(ProceduralKind::RandomTiles, PatternLook::RandomTiles { splits: 3, gap: 0.008, bevel: 0.05, variation: 0.0 }),
+            gate_pattern(ProceduralKind::RandomTiles, PatternLook::RandomTiles { splits: 4, gap: 0.1, bevel: 0.0, variation: 1.0 }),
+            gate_pattern(ProceduralKind::HexagonTiles, PatternLook::Hexagons { outline: 0.095, gap: 0.056, fill: 0.0, variation: 0.0 }),
+            gate_pattern(ProceduralKind::HexagonTiles, PatternLook::Hexagons { outline: 0.3, gap: 0.0, fill: 1.0, variation: 1.0 }),
+            gate_pattern(ProceduralKind::TreadPlate, PatternLook::TreadPlate { bars: 1, length: 0.46, width: 0.13, base: 0.12, grain: 0.05 }),
+            gate_pattern(ProceduralKind::TreadPlate, PatternLook::TreadPlate { bars: 5, length: 0.15, width: 0.03, base: 0.5, grain: 0.3 }),
+        ];
+
+        // Edges and cuts are sharp steps: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks, flips);
     }
 
     #[test]

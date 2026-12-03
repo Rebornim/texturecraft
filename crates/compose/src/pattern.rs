@@ -51,6 +51,14 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
             let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Moss { coverage: 0.5, clump_size: 1.0, grain: 0.7 });
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
+        ProceduralKind::RandomTiles => {
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RandomTiles { splits: 3, gap: 0.008, bevel: 0.05, variation: 0.0 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
+        ProceduralKind::TreadPlate => {
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::TreadPlate { bars: 1, length: 0.46, width: 0.13, base: 0.12, grain: 0.05 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -1267,6 +1275,36 @@ mod tests {
                 ("clump_size", PatternLook::Moss { coverage, clump_size: 0.5, grain }),
                 ("grain", PatternLook::Moss { coverage, clump_size, grain: 0.0 }),
             ],
+            PatternLook::Tiles { size, softness, variation } => vec![
+                ("size", PatternLook::Tiles { size: 0.4, softness, variation }),
+                ("softness", PatternLook::Tiles { size, softness: 0.0, variation }),
+                ("variation", PatternLook::Tiles { size, softness, variation: 1.0 }),
+            ],
+            PatternLook::Bricks { mortar, offset, bevel, variation } => vec![
+                ("mortar", PatternLook::Bricks { mortar: 0.2, offset, bevel, variation }),
+                ("offset", PatternLook::Bricks { mortar, offset: 0.0, bevel, variation }),
+                ("bevel", PatternLook::Bricks { mortar, offset, bevel: 0.25, variation }),
+                ("variation", PatternLook::Bricks { mortar, offset, bevel, variation: 1.0 }),
+            ],
+            PatternLook::RandomTiles { splits, gap, bevel, variation } => vec![
+                ("splits", PatternLook::RandomTiles { splits: 0, gap, bevel, variation }),
+                ("gap", PatternLook::RandomTiles { splits, gap: 0.1, bevel, variation }),
+                ("bevel", PatternLook::RandomTiles { splits, gap, bevel: 0.0, variation }),
+                ("variation", PatternLook::RandomTiles { splits, gap, bevel, variation: 1.0 }),
+            ],
+            PatternLook::Hexagons { outline, gap, fill, variation } => vec![
+                ("outline", PatternLook::Hexagons { outline: 0.3, gap, fill, variation }),
+                ("gap", PatternLook::Hexagons { outline, gap: 0.0, fill, variation }),
+                ("fill", PatternLook::Hexagons { outline, gap, fill: 1.0, variation }),
+                ("variation", PatternLook::Hexagons { outline, gap, fill: 1.0, variation: 1.0 }),
+            ],
+            PatternLook::TreadPlate { bars, length, width, base, grain } => vec![
+                ("bars", PatternLook::TreadPlate { bars: 3, length, width: 0.06, base, grain }),
+                ("length", PatternLook::TreadPlate { bars, length: 0.2, width, base, grain }),
+                ("width", PatternLook::TreadPlate { bars, length, width: 0.05, base, grain }),
+                ("base", PatternLook::TreadPlate { bars, length, width, base: 0.4, grain }),
+                ("grain", PatternLook::TreadPlate { bars, length, width, base, grain: 0.3 }),
+            ],
             PatternLook::Fur { waviness, .. } => vec![
                 ("flowing", PatternLook::Fur { flow: FurFlow::Flowing, waviness }),
                 ("parted", PatternLook::Fur { flow: FurFlow::Parted, waviness }),
@@ -1592,22 +1630,25 @@ mod tests {
 
     #[test]
     fn every_look_control_changes_the_pattern() {
+        // An odd grid: on a power of two the points fall at the same places in every brick or bar, missing thin joints at every setting
+        const GRID: usize = 97;
         let projection = Projection::default();
         for pattern in look_patterns() {
-            let defaults = tile_values(&pattern, &projection, 32);
+            let defaults = tile_values(&pattern, &projection, GRID);
 
             assert_eq!(pattern.look, PatternLook::default_for(pattern.kind), "{:?} starts at its kind's look", pattern.kind);
-            assert_ne!(tile_values(&Procedural { scale: pattern.scale + 1.0, ..pattern.clone() }, &projection, 32), defaults, "{:?} scale", pattern.kind);
+            assert_ne!(tile_values(&Procedural { scale: pattern.scale + 1.0, ..pattern.clone() }, &projection, GRID), defaults, "{:?} scale", pattern.kind);
             for (control, look) in look_edits(pattern.look.expect("a look pattern")) {
-                assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, 32), defaults, "{:?} {control}", pattern.kind);
+                assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, GRID), defaults, "{:?} {control}", pattern.kind);
             }
 
-            // Woven looks are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part)
+            // Woven looks are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part); nor does one change tiles at Variation 0
             let look = pattern.look.expect("a look pattern");
             let regular = matches!(look, PatternLook::Weave { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. })
-                || matches!(look, PatternLook::Twill { disorder, .. } if disorder <= 0.0);
+                || matches!(look, PatternLook::Twill { disorder, .. } if disorder <= 0.0)
+                || matches!(look, PatternLook::Tiles { variation, .. } | PatternLook::Bricks { variation, .. } | PatternLook::Hexagons { variation, .. } if variation <= 0.0);
             if !regular {
-                assert_ne!(tile_values(&Procedural { seed: 2, ..pattern.clone() }, &projection, 32), defaults, "{:?} seed", pattern.kind);
+                assert_ne!(tile_values(&Procedural { seed: 2, ..pattern.clone() }, &projection, GRID), defaults, "{:?} seed", pattern.kind);
             }
         }
     }

@@ -119,6 +119,59 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
                 row(LookRow::Slider { label: tr("Grain"), value: grain, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"grain": *grain}), merge));
             coverage_edit.or(size_edit).or(grain_edit)
         }
+        PatternLook::Tiles { size, softness, variation } => {
+            let size_edit = row(LookRow::Slider { label: tr("Size"), value: size, range: PatternLook::TILE_SIZES, decimals: 2 })
+                .map(|merge| (json!({"size": *size}), merge));
+            let softness_edit = row(LookRow::Slider { label: tr("Softness"), value: softness, range: PatternLook::TILE_SOFTNESS, decimals: 2 })
+                .map(|merge| (json!({"softness": *softness}), merge));
+            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"variation": *variation}), merge));
+            size_edit.or(softness_edit).or(variation_edit)
+        }
+        PatternLook::Bricks { mortar, offset, bevel, variation } => {
+            let mortar_edit = row(LookRow::Slider { label: tr("Mortar"), value: mortar, range: PatternLook::MORTAR_WIDTHS, decimals: 3 })
+                .map(|merge| (json!({"mortar": *mortar}), merge));
+            let offset_edit = row(LookRow::Slider { label: tr("Offset"), value: offset, range: PatternLook::ROW_OFFSETS, decimals: 2 })
+                .map(|merge| (json!({"offset": *offset}), merge));
+            let bevel_edit = row(LookRow::Slider { label: tr("Bevel"), value: bevel, range: PatternLook::TILE_BEVELS, decimals: 2 })
+                .map(|merge| (json!({"bevel": *bevel}), merge));
+            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"variation": *variation}), merge));
+            mortar_edit.or(offset_edit).or(bevel_edit).or(variation_edit)
+        }
+        PatternLook::RandomTiles { splits, gap, bevel, variation } => {
+            let splits_edit = whole_row(&mut row, tr("Splits"), splits, PatternLook::TILE_SPLITS).map(|merge| (json!({"splits": *splits}), merge));
+            let gap_edit =
+                row(LookRow::Slider { label: tr("Gap"), value: gap, range: PatternLook::TILE_GAPS, decimals: 3 }).map(|merge| (json!({"gap": *gap}), merge));
+            let bevel_edit = row(LookRow::Slider { label: tr("Bevel"), value: bevel, range: PatternLook::TILE_BEVELS, decimals: 2 })
+                .map(|merge| (json!({"bevel": *bevel}), merge));
+            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"variation": *variation}), merge));
+            splits_edit.or(gap_edit).or(bevel_edit).or(variation_edit)
+        }
+        PatternLook::Hexagons { outline, gap, fill, variation } => {
+            let outline_edit = row(LookRow::Slider { label: tr("Outline"), value: outline, range: PatternLook::HEXAGON_OUTLINES, decimals: 3 })
+                .map(|merge| (json!({"outline": *outline}), merge));
+            let gap_edit = row(LookRow::Slider { label: tr("Corner gap"), value: gap, range: PatternLook::HEXAGON_GAPS, decimals: 3 })
+                .map(|merge| (json!({"gap": *gap}), merge));
+            let fill_edit =
+                row(LookRow::Slider { label: tr("Fill"), value: fill, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"fill": *fill}), merge));
+            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"variation": *variation}), merge));
+            outline_edit.or(gap_edit).or(fill_edit).or(variation_edit)
+        }
+        PatternLook::TreadPlate { bars, length, width, base, grain } => {
+            let bars_edit = whole_row(&mut row, tr("Bars"), bars, PatternLook::TREAD_BARS).map(|merge| (json!({"bars": *bars}), merge));
+            let length_edit = row(LookRow::Slider { label: tr("Bar length"), value: length, range: PatternLook::BAR_LENGTHS, decimals: 2 })
+                .map(|merge| (json!({"length": *length}), merge));
+            let width_edit = row(LookRow::Slider { label: tr("Bar width"), value: width, range: PatternLook::BAR_WIDTHS, decimals: 3 })
+                .map(|merge| (json!({"width": *width}), merge));
+            let base_edit = row(LookRow::Slider { label: tr("Plate height"), value: base, range: PatternLook::PLATE_BASES, decimals: 2 })
+                .map(|merge| (json!({"base": *base}), merge));
+            let grain_edit = row(LookRow::Slider { label: tr("Mottling"), value: grain, range: PatternLook::PLATE_GRAINS, decimals: 2 })
+                .map(|merge| (json!({"grain": *grain}), merge));
+            bars_edit.or(length_edit).or(width_edit).or(base_edit).or(grain_edit)
+        }
     };
     edited.look = Some(look);
     edit

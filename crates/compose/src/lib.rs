@@ -43,6 +43,7 @@ mod fur;
 mod fur_lock;
 mod generator_maps;
 pub mod generator_terms;
+mod geo;
 mod grunge_pattern;
 mod hammered;
 mod held_fields;

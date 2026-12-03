@@ -38,7 +38,7 @@ The patterns added with their looks are **Soft clouds**, **Dark clouds**,
 **Rows**, **Vertical**, **Depth**, **Width**,
 **Darkness** and **Diagonal**. **Ridged noise** and the controls **Detail**,
 **Stretch**, **Roundness**, **Variation**, **Flow**, **Waviness**,
-**Sharpness**, **Streak length**, the pattern **Moss** and the controls **Pores**, **Pore size**, **Creases**, **Coverage**, **Clump size** and **Grain** came later in this pass: they are plain
+**Sharpness**, **Streak length**, the pattern **Moss** and the controls **Pores**, **Pore size**, **Creases**, **Coverage**, **Clump size** and **Grain**, the patterns **Random tiles** and **Tread plate** and the controls **Size**, **Softness**, **Mortar**, **Offset**, **Bevel**, **Splits**, **Gap**, **Outline**, **Corner gap**, **Fill**, **Bars**, **Bar length**, **Bar width**, **Plate height** and **Mottling** came later in this pass: they are plain
 descriptive words, not yet searched as below. Each describes the drawn pattern or what the
 control changes, in ordinary words. The reference app's crumpled pattern is
 named Crumples; this one is Crumpled foil.

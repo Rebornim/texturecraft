@@ -142,6 +142,81 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_moss_grain")]
         grain: f32,
     },
+    /// Tiles: square tiles in rows and columns with grout between
+    Tiles {
+        /// How much of its cell a tile covers, 0 (none) to 1.2 (the tiles run together)
+        #[serde(default = "PatternLook::default_tile_size")]
+        size: f32,
+        /// How soft the tiles' edges are, 0 (a sharp step) to 0.5
+        #[serde(default = "PatternLook::default_softness")]
+        softness: f32,
+        /// How much the tiles' brightness differs, 0 (all alike) to 1
+        #[serde(default)]
+        variation: f32,
+    },
+    /// Bricks: rows of bricks twice as long as tall, in mortar
+    Bricks {
+        /// How wide the mortar joints are, 0 (none) to 0.2 of a brick's length
+        #[serde(default = "PatternLook::default_mortar")]
+        mortar: f32,
+        /// How far each row is shifted, 0 (stacked) to 0.5 (half a brick)
+        #[serde(default = "PatternLook::default_offset")]
+        offset: f32,
+        /// How wide the bricks' rounded edges are, 0 (a sharp step) to 0.25
+        #[serde(default)]
+        bevel: f32,
+        /// How much the bricks' brightness differs, 0 (all alike) to 1
+        #[serde(default)]
+        variation: f32,
+    },
+    /// Random tiles: rows of square cells, each row shifted, each cell split into smaller rectangles
+    RandomTiles {
+        /// How many times a cell may be split, 0 to 4
+        #[serde(default = "PatternLook::default_splits")]
+        splits: u32,
+        /// How wide the flat joints are, 0 (none) to 0.1 of a cell
+        #[serde(default = "PatternLook::default_tile_gap")]
+        gap: f32,
+        /// How wide the tiles' rounded edges are, 0 (a sharp step) to 0.25
+        #[serde(default = "PatternLook::default_tile_bevel")]
+        bevel: f32,
+        /// How much the tiles' brightness differs, 0 (all alike) to 1
+        #[serde(default)]
+        variation: f32,
+    },
+    /// Hexagons: outlines with gaps at the corners, over a fill bright in the middle
+    Hexagons {
+        /// How wide the outlines are, 0 (none) to 0.3 of a hexagon
+        #[serde(default = "PatternLook::default_hexagon_outline")]
+        outline: f32,
+        /// How much of each outline's ends is cut away at the corners, 0 to 0.29
+        #[serde(default = "PatternLook::default_hexagon_gap")]
+        gap: f32,
+        /// How bright the fill's middle is, 0 (none) to 1
+        #[serde(default)]
+        fill: f32,
+        /// How much the fills' brightness differs, 0 (all alike) to 1
+        #[serde(default)]
+        variation: f32,
+    },
+    /// Tread plate: raised rounded bars laid along each cell's diagonal, the diagonal turning cell to cell
+    TreadPlate {
+        /// How many bars lie side by side in a cell, 1 to 5
+        #[serde(default = "PatternLook::default_bars")]
+        bars: u32,
+        /// How long a bar is, 0.15 to 0.48 of a cell
+        #[serde(default = "PatternLook::default_bar_length")]
+        length: f32,
+        /// How wide a bar is, 0.03 to 0.15 of a cell
+        #[serde(default = "PatternLook::default_bar_width")]
+        width: f32,
+        /// The plate's height between the bars, 0 to 0.5
+        #[serde(default = "PatternLook::default_plate_base")]
+        base: f32,
+        /// How strong the plate's faint mottling is, 0 (none) to 0.3
+        #[serde(default = "PatternLook::default_plate_grain")]
+        grain: f32,
+    },
     /// Fur: short tapered strands laid along a flow
     Fur {
         /// How the strands run
@@ -212,6 +287,30 @@ impl PatternLook {
     const SKIN_PORES_SCALE: u32 = 4;
     const MOSS_SCALE: u32 = 8;
 
+    /// The ranges of the tile looks' controls
+    pub const TILE_SIZES: RangeInclusive<f32> = 0.0..=1.2;
+    pub const TILE_SOFTNESS: RangeInclusive<f32> = 0.0..=0.5;
+    pub const MORTAR_WIDTHS: RangeInclusive<f32> = 0.0..=0.2;
+    pub const ROW_OFFSETS: RangeInclusive<f32> = 0.0..=0.5;
+    pub const TILE_BEVELS: RangeInclusive<f32> = 0.0..=0.25;
+    pub const TILE_SPLITS: RangeInclusive<u32> = 0..=4;
+    pub const TILE_GAPS: RangeInclusive<f32> = 0.0..=0.1;
+    pub const HEXAGON_OUTLINES: RangeInclusive<f32> = 0.0..=0.3;
+    pub const HEXAGON_GAPS: RangeInclusive<f32> = 0.0..=0.29;
+    pub const TREAD_BARS: RangeInclusive<u32> = 1..=5;
+    pub const BAR_LENGTHS: RangeInclusive<f32> = 0.15..=0.48;
+    pub const BAR_WIDTHS: RangeInclusive<f32> = 0.03..=0.15;
+    pub const PLATE_BASES: RangeInclusive<f32> = 0.0..=0.5;
+    pub const PLATE_GRAINS: RangeInclusive<f32> = 0.0..=0.3;
+
+    /// The scales of the tile looks: whole repeats of their cells
+    const TILES_SCALES: RangeInclusive<u32> = 1..=64;
+    const TILES_SCALE: u32 = 10;
+    const BRICKS_SCALE: u32 = 4;
+    const RANDOM_TILES_SCALE: u32 = 4;
+    const HEXAGONS_SCALE: u32 = 5;
+    const TREAD_PLATE_SCALE: u32 = 4;
+
     /// The scales of Fur: whole repeats of its strands
     const FUR_SCALES: RangeInclusive<u32> = 1..=16;
     const FUR_SCALE: u32 = 2;
@@ -262,6 +361,62 @@ impl PatternLook {
 
     fn default_moss_grain() -> f32 {
         0.7
+    }
+
+    fn default_tile_size() -> f32 {
+        0.765
+    }
+
+    fn default_softness() -> f32 {
+        0.235
+    }
+
+    fn default_mortar() -> f32 {
+        0.031
+    }
+
+    fn default_offset() -> f32 {
+        0.5
+    }
+
+    fn default_splits() -> u32 {
+        3
+    }
+
+    fn default_tile_gap() -> f32 {
+        0.008
+    }
+
+    fn default_tile_bevel() -> f32 {
+        0.05
+    }
+
+    fn default_hexagon_outline() -> f32 {
+        0.095
+    }
+
+    fn default_hexagon_gap() -> f32 {
+        0.056
+    }
+
+    fn default_bars() -> u32 {
+        1
+    }
+
+    fn default_bar_length() -> f32 {
+        0.46
+    }
+
+    fn default_bar_width() -> f32 {
+        0.13
+    }
+
+    fn default_plate_base() -> f32 {
+        0.12
+    }
+
+    fn default_plate_grain() -> f32 {
+        0.05
     }
 
     fn default_ridged_detail() -> u32 {
@@ -335,6 +490,31 @@ impl PatternLook {
                 clump_size: PatternLook::default_size(),
                 grain: PatternLook::default_moss_grain(),
             }),
+            ProceduralKind::Tiles => {
+                Some(PatternLook::Tiles { size: PatternLook::default_tile_size(), softness: PatternLook::default_softness(), variation: 0.0 })
+            }
+            ProceduralKind::Bricks => {
+                Some(PatternLook::Bricks { mortar: PatternLook::default_mortar(), offset: PatternLook::default_offset(), bevel: 0.0, variation: 0.0 })
+            }
+            ProceduralKind::RandomTiles => Some(PatternLook::RandomTiles {
+                splits: PatternLook::default_splits(),
+                gap: PatternLook::default_tile_gap(),
+                bevel: PatternLook::default_tile_bevel(),
+                variation: 0.0,
+            }),
+            ProceduralKind::HexagonTiles => Some(PatternLook::Hexagons {
+                outline: PatternLook::default_hexagon_outline(),
+                gap: PatternLook::default_hexagon_gap(),
+                fill: 0.0,
+                variation: 0.0,
+            }),
+            ProceduralKind::TreadPlate => Some(PatternLook::TreadPlate {
+                bars: PatternLook::default_bars(),
+                length: PatternLook::default_bar_length(),
+                width: PatternLook::default_bar_width(),
+                base: PatternLook::default_plate_base(),
+                grain: PatternLook::default_plate_grain(),
+            }),
             ProceduralKind::SmoothFur => Some(PatternLook::Fur { flow: FurFlow::default(), waviness: PatternLook::default_waviness() }),
             _ => None,
         }
@@ -353,6 +533,8 @@ impl PatternLook {
                 | ProceduralKind::StripWeave
                 | ProceduralKind::RidgedNoise
                 | ProceduralKind::Moss
+                | ProceduralKind::RandomTiles
+                | ProceduralKind::TreadPlate
         )
     }
 
@@ -375,6 +557,11 @@ impl PatternLook {
             PatternLook::SmoothNoise { .. } | PatternLook::RidgedNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALES,
             PatternLook::SkinPores { .. } | PatternLook::Moss { .. } => PatternLook::SPOTS_SCALES,
+            PatternLook::Tiles { .. }
+            | PatternLook::Bricks { .. }
+            | PatternLook::RandomTiles { .. }
+            | PatternLook::Hexagons { .. }
+            | PatternLook::TreadPlate { .. } => PatternLook::TILES_SCALES,
         })
     }
 
@@ -396,6 +583,11 @@ impl PatternLook {
             PatternLook::Fur { .. } => PatternLook::FUR_SCALE,
             PatternLook::SkinPores { .. } => PatternLook::SKIN_PORES_SCALE,
             PatternLook::Moss { .. } => PatternLook::MOSS_SCALE,
+            PatternLook::Tiles { .. } => PatternLook::TILES_SCALE,
+            PatternLook::Bricks { .. } => PatternLook::BRICKS_SCALE,
+            PatternLook::RandomTiles { .. } => PatternLook::RANDOM_TILES_SCALE,
+            PatternLook::Hexagons { .. } => PatternLook::HEXAGONS_SCALE,
+            PatternLook::TreadPlate { .. } => PatternLook::TREAD_PLATE_SCALE,
         })
     }
 
@@ -450,6 +642,36 @@ impl PatternLook {
             PatternLook::Moss { coverage, clump_size, grain } => {
                 PatternLook::Moss { coverage: unit(coverage), clump_size: within(clump_size, PatternLook::CLUMP_SIZES), grain: unit(grain) }
             }
+            PatternLook::Tiles { size, softness, variation } => PatternLook::Tiles {
+                size: within(size, PatternLook::TILE_SIZES),
+                softness: within(softness, PatternLook::TILE_SOFTNESS),
+                variation: unit(variation),
+            },
+            PatternLook::Bricks { mortar, offset, bevel, variation } => PatternLook::Bricks {
+                mortar: within(mortar, PatternLook::MORTAR_WIDTHS),
+                offset: within(offset, PatternLook::ROW_OFFSETS),
+                bevel: within(bevel, PatternLook::TILE_BEVELS),
+                variation: unit(variation),
+            },
+            PatternLook::RandomTiles { splits, gap, bevel, variation } => PatternLook::RandomTiles {
+                splits: splits.clamp(*PatternLook::TILE_SPLITS.start(), *PatternLook::TILE_SPLITS.end()),
+                gap: within(gap, PatternLook::TILE_GAPS),
+                bevel: within(bevel, PatternLook::TILE_BEVELS),
+                variation: unit(variation),
+            },
+            PatternLook::Hexagons { outline, gap, fill, variation } => PatternLook::Hexagons {
+                outline: within(outline, PatternLook::HEXAGON_OUTLINES),
+                gap: within(gap, PatternLook::HEXAGON_GAPS),
+                fill: unit(fill),
+                variation: unit(variation),
+            },
+            PatternLook::TreadPlate { bars, length, width, base, grain } => PatternLook::TreadPlate {
+                bars: bars.clamp(*PatternLook::TREAD_BARS.start(), *PatternLook::TREAD_BARS.end()),
+                length: within(length, PatternLook::BAR_LENGTHS),
+                width: within(width, PatternLook::BAR_WIDTHS),
+                base: within(base, PatternLook::PLATE_BASES),
+                grain: within(grain, PatternLook::PLATE_GRAINS),
+            },
         }
     }
 }

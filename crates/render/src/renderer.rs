@@ -1411,6 +1411,7 @@ impl Renderer {
         if image.is_none() && !self.env_is_imported && self.env_name == name {
             return;
         }
+
         self.upload_environment(device, queue, &ibl::PreparedEnvironment::new(name, image));
     }
 

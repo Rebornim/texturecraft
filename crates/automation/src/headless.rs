@@ -192,18 +192,21 @@ impl Headless {
         if ext_of(path) != PROJECT_EXT {
             return self.import_mesh(path, None, None);
         }
+
         let mut next = Session::from_project_bytes(&self.read(path)?)?;
         next.path = Some(path.to_string());
         next.modified = false;
+
         let mut reply = self.replace(next);
         if let Some(warning) = self.session.load_starter_environment() {
             self.session.log.warn("Project", &warning);
             reply["warning"] = Value::String(warning);
         }
+
         Ok(reply)
     }
 
-    /// A new project from a mesh file: one texture set per material.
+    /// A new project from a mesh file: one texture set per material
     pub fn import_mesh(&mut self, path: &str, resolution: Option<u32>, name: Option<&str>) -> Result<Value, AutomationError> {
         let mesh_file = self.read_mesh(path)?;
         let stem = Path::new(path).file_stem().and_then(|stem| stem.to_str()).unwrap_or("Untitled");

@@ -190,6 +190,7 @@ fn commands(a: &CommandsArgs, out: &mut dyn Write) -> Result<(), CliError> {
         print(out, &list);
         return Ok(());
     }
+
     for c in list.as_array().into_iter().flatten() {
         let f = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         outln!(out, "{:<28} {:<36} {}", f("id"), f("label"), f("params"));
@@ -301,6 +302,7 @@ fn new(a: &NewArgs, err: &mut dyn Write) -> Result<(), CliError> {
     if is_project(&a.input) {
         return Err(CliError::AlreadyProject(a.input.clone()));
     }
+
     let mut h = open(&a.input, a.resolution, err)?;
     if a.sample {
         let bake_res = h.session.doc.project.texture_sets.first().map_or(1024, |t| t.resolution.min(1024));

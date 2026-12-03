@@ -210,6 +210,7 @@ impl EnvLight {
         if band.length() < MIN_SIDEDNESS * luminance(sh[0]) {
             return EnvLight::Fixed;
         }
+
         EnvLight::Toward { dir: band.normalize().to_array(), scale: 1.0 }
     }
 }
@@ -230,6 +231,7 @@ impl Prefiltered {
         if cfg!(target_arch = "wasm32") {
             return Self::built_in(env);
         }
+
         let sh = sh9(env);
         Prefiltered { levels: prefilter_image(env, image_levels(env.height)), curve: LodCurve::Perceptual, sh, light: EnvLight::brightest_side(&sh) }
     }
@@ -239,6 +241,7 @@ impl Prefiltered {
         if cfg!(target_arch = "wasm32") {
             return Self::built_in(env);
         }
+
         match key {
             StarterKeyLight::Toward { elevation_deg, azimuth_deg, scale } => {
                 Prefiltered { light: EnvLight::Toward { dir: direction_of(elevation_deg, azimuth_deg).to_array(), scale }, ..Self::image(env) }
@@ -329,6 +332,7 @@ fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha
             if ndl <= 0.0 {
                 return None;
             }
+
             let dd = a * a / (PI * ((cos_t * cos_t) * (a * a - 1.0) + 1.0).powi(2)).max(1e-8);
             let sa_sample = 1.0 / (samples as f32 * dd / 4.0 + 1e-6);
             let lod = (0.5 * (sa_sample / sa_texel).log2() + 1.0).max(min_lod).clamp(0.0, top_lod);
@@ -337,12 +341,12 @@ fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha
         .collect();
     let wsum: f32 = table.iter().map(|t| t.1).sum();
     let fetch = |d: Vec3, lod: f32| -> Vec3 {
-        let l0 = lod.floor() as usize;
-        let f = lod - l0 as f32;
-        let a = pyramid.get(l0).map_or(Vec3::ZERO, |p| p.sample(d));
-        match pyramid.get(l0 + 1) {
-            Some(next) if f > 1e-3 => a.lerp(next.sample(d), f),
-            _ => a,
+        let finer = lod.floor() as usize;
+        let blend = lod - finer as f32;
+        let from_finer = pyramid.get(finer).map_or(Vec3::ZERO, |p| p.sample(d));
+        match pyramid.get(finer + 1) {
+            Some(coarser) if blend > 1e-3 => from_finer.lerp(coarser.sample(d), blend),
+            _ => from_finer,
         }
     };
     let mut data = vec![[0.0f32; 3]; (w * h) as usize];
@@ -363,7 +367,14 @@ fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), alpha
     EnvImage { width: w, height: h, data }
 }
 
-/// The image filter, level `l` for roughness `(l / (levels-1))²`: unclamped, trilinear reads and 512 samples from level 2 (no sun streaks)
+/// GGX samples per texel of a level: every level of the drawn environments' chain and an image's first rough level
+const LEVEL_SAMPLES: u32 = 128;
+/// From this level of an image's chain on, a lobe spans enough of a hot sun that it needs trilinear reads and more samples
+const FIRST_SMOOTHED_LEVEL: u32 = 2;
+/// GGX samples per texel of an image's levels from [`FIRST_SMOOTHED_LEVEL`] on
+const SMOOTHED_LEVEL_SAMPLES: u32 = 512;
+
+/// The image filter, level `l` for roughness `(l / (levels-1))²`: unclamped, with smoothed rough levels (no sun streaks)
 pub fn prefilter_image(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
     prefilter_image_from(env, env, levels)
 }
@@ -377,8 +388,9 @@ pub fn prefilter_image_from(top: &EnvImage, env: &EnvImage, levels: u32) -> Vec<
     for l in 1..levels {
         size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
         let rough = level_roughness(l, LodCurve::Perceptual, levels);
-        let samples = if l >= 2 { 512 } else { 128 };
-        out.push(filter_level(env, &pyramid, size, rough * rough, samples, l >= 2, l as f32));
+        let smoothed = l >= FIRST_SMOOTHED_LEVEL;
+        let samples = if smoothed { SMOOTHED_LEVEL_SAMPLES } else { LEVEL_SAMPLES };
+        out.push(filter_level(env, &pyramid, size, rough * rough, samples, smoothed, l as f32));
     }
     out
 }
@@ -394,7 +406,7 @@ pub fn prefilter(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
     for l in 1..levels {
         size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
         let rough = level_roughness(l, LodCurve::Linear, levels);
-        out.push(filter_level(env, &pyramid, size, rough * rough, 128, false, 0.0));
+        out.push(filter_level(env, &pyramid, size, rough * rough, LEVEL_SAMPLES, false, 0.0));
     }
     out
 }

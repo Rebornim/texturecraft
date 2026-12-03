@@ -805,6 +805,7 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
         s.log.warn("Project", &warning);
         reply["warning"] = json!(warning);
     }
+
     Ok(reply)
 }
 

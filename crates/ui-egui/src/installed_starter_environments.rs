@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use texturecraft_engine::core::project::ENVIRONMENTS;
 use texturecraft_engine::core::starter_environment::{STARTER_ENVIRONMENTS, StarterEnvironment};
 use texturecraft_engine::starter_environment_loader::environment_path;
 
@@ -25,5 +26,10 @@ impl InstalledStarterEnvironments {
         let entries: Vec<_> = STARTER_ENVIRONMENTS.iter().filter(|entry| dir.is_some_and(|dir| environment_path(dir, entry).is_file())).collect();
         *found = Some((dir.map(Path::to_path_buf), entries.clone()));
         entries
+    }
+
+    /// The drawn environments to list beside the `installed` starter ones: none once one is installed (they replace them), else all
+    pub fn drawn_listed(installed: &[&StarterEnvironment]) -> &'static [&'static str] {
+        if installed.is_empty() { &ENVIRONMENTS } else { &[] }
     }
 }

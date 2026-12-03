@@ -783,6 +783,7 @@ fn new_from_mesh(session: &mut Session, params: &Value) -> Result<Value> {
     }
 
     session.switch_to(next);
+    session.start_with_starter_environment();
 
     Ok(crate::inspect::session(session))
 }
@@ -792,6 +793,11 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let path = native::path_param(p, "path", "file.open")?;
     let next = native::open_path(path)?;
     s.switch_to(next);
+
+    // A mesh file opens as a new project, without a saved environment
+    if s.path.is_none() {
+        s.start_with_starter_environment();
+    }
 
     let warning = s.load_starter_environment();
     let mut reply = crate::inspect::session(s);

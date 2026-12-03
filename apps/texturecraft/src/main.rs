@@ -397,6 +397,12 @@ fn main() {
     prefs.apply_resource_limits();
     let mut session = initial_session(&args);
     session.starter_dir = texturecraft_engine::starter_environment_loader::starter_assets_dir();
+
+    // A mesh given on the command line and a control run's project are new projects
+    if session.project_open && session.path.is_none() {
+        session.start_with_starter_environment();
+    }
+
     if let Some(warning) = session.load_starter_environment() {
         session.log.warn("Project", warning);
     }

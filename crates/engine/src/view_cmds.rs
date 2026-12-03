@@ -676,7 +676,7 @@ mod tests {
         assert_eq!((d.env_alignment, d.shadow_mode), (EnvAlignment::Camera, ShadowMode::Intensive));
     }
 
-    // Starter environments registered in the process-wide registry by this binary's tests: Satara Night only (Venice Sunset must stay unloaded)
+    // Starter environments registered in the process-wide registry by this binary's tests: Satara Night and Three-Point Studio only (Venice Sunset must stay unloaded)
 
     /// A starter environment is a valid pick: its file is read from the session's starter folder into the image every renderer resolves
     #[test]

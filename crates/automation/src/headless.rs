@@ -93,6 +93,12 @@ impl Headless {
         Headless { session, fs, gpu: None }
     }
 
+    /// A server's unsaved starting project begins with the installed starter environment, as a new project does
+    pub fn with_starter_environment(mut self) -> Headless {
+        self.session.start_with_starter_environment();
+        self
+    }
+
     /// The session a fresh server starts with: the material ball at 1024.
     pub fn default_session() -> Result<Session, AutomationError> {
         Ok(Session::new_project("Untitled", primitives::material_ball(), "builtin:material_ball", None, 1024)?)
@@ -199,11 +205,16 @@ impl Headless {
 
     /// A new project from a mesh file: one texture set per material.
     pub fn import_mesh(&mut self, path: &str, resolution: Option<u32>, name: Option<&str>) -> Result<Value, AutomationError> {
-        let f = self.read_mesh(path)?;
-        let stem = Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled");
-        let mut next = Session::from_mesh_bytes(&f.name, &f.bytes, resolution.unwrap_or(2048), name.unwrap_or(stem))?;
-        next.log.warnings("Importer", f.warnings);
-        Ok(self.replace(next))
+        let mesh_file = self.read_mesh(path)?;
+        let stem = Path::new(path).file_stem().and_then(|stem| stem.to_str()).unwrap_or("Untitled");
+
+        let mut next = Session::from_mesh_bytes(&mesh_file.name, &mesh_file.bytes, resolution.unwrap_or(2048), name.unwrap_or(stem))?;
+        next.log.warnings("Importer", mesh_file.warnings);
+
+        self.session.switch_to(next);
+        self.session.start_with_starter_environment();
+
+        Ok(self.inspect())
     }
 
     /// Mesh file `path` with the files it references next to it (a `.gltf`'s buffers and images, a

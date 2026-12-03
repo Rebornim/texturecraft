@@ -31,6 +31,9 @@ const fn toward(elevation_deg: f32, azimuth_deg: f32, scale: f32) -> StarterKeyL
     StarterKeyLight::Toward { elevation_deg, azimuth_deg, scale }
 }
 
+/// The environment a new project starts with when its file is installed (else the drawn default stays)
+pub const NEW_PROJECT_ENVIRONMENT: &str = "Three-Point Studio";
+
 /// Starter environments, in menu order (after the drawn ones): photographed maps, then our own studio rigs at one brightness
 pub const STARTER_ENVIRONMENTS: [StarterEnvironment; 20] = [
     StarterEnvironment {

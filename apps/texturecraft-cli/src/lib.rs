@@ -325,14 +325,14 @@ fn workspace(roots: &RootArgs) -> Result<Filesystem, CliError> {
 fn mcp(a: &McpArgs) -> Result<(), CliError> {
     let server = match a.bridge {
         Some(port) => TexturecraftMcp::bridge(BridgeClient::new(port, client_token(port, a.token.clone())?)),
-        None => TexturecraftMcp::headless(Headless::new(Headless::default_session()?, workspace(&a.roots)?)),
+        None => TexturecraftMcp::headless(Headless::new(Headless::default_session()?, workspace(&a.roots)?).with_starter_environment()),
     };
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(CliError::Serve)?;
     rt.block_on(server.serve_stdio()).map_err(|e| CliError::Automation(texturecraft_automation::AutomationError::Other(e.to_string())))
 }
 
 fn serve(a: &ServeArgs, err: &mut dyn Write) -> Result<(), CliError> {
-    let h = Arc::new(Mutex::new(Headless::new(Headless::default_session()?, workspace(&a.roots)?)));
+    let h = Arc::new(Mutex::new(Headless::new(Headless::default_session()?, workspace(&a.roots)?).with_starter_environment()));
     match a.port {
         None => rpc::serve_lines(&h, std::io::stdin().lock(), std::io::stdout().lock()).map_err(CliError::Serve)?,
         Some(port) => {

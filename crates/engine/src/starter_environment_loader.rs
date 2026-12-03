@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use texturecraft_compose::ImageRes;
 use texturecraft_compose::starter_registry::StarterRegistry;
-use texturecraft_core::starter_environment::StarterEnvironment;
+use texturecraft_core::starter_environment::{NEW_PROJECT_ENVIRONMENT, StarterEnvironment};
 
 use crate::Session;
 
@@ -85,6 +85,26 @@ impl Session {
     pub fn load_starter_environment(&self) -> Option<String> {
         ensure_loaded(StarterRegistry::global(), self.starter_dir.as_deref(), &self.doc.project.display.environment)
     }
+
+    /// A new project starts lit by [`NEW_PROJECT_ENVIRONMENT`] when the starter folder has it, else keeps the drawn default
+    pub fn start_with_starter_environment(&mut self) {
+        let (Some(entry), Some(dir)) = (StarterEnvironment::find(NEW_PROJECT_ENVIRONMENT), self.starter_dir.as_deref()) else { return };
+        if !environment_path(dir, entry).is_file() {
+            return;
+        }
+
+        match load(dir, entry) {
+            Ok(image) => {
+                StarterRegistry::global().register(NEW_PROJECT_ENVIRONMENT, image);
+                self.doc.project.display.environment = NEW_PROJECT_ENVIRONMENT.to_owned();
+            }
+            Err(reason) => {
+                let drawn = &self.doc.project.display.environment;
+                let message = format!("{NEW_PROJECT_ENVIRONMENT} could not be read ({reason}): the new project starts with {drawn}");
+                self.log.warn("Project", message);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -130,5 +150,43 @@ mod tests {
         assert!(warning.contains(entry.fallback));
         assert!(registry.get(entry.name).is_none());
         assert!(ensure_loaded(&registry, None, "Studio Soft").is_none());
+    }
+
+    /// A new project (or an opened mesh) starts with the installed starter environment; without the starter folder it keeps the drawn default
+    #[test]
+    fn a_new_project_starts_with_the_installed_starter_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut without_folder = Session::closed().unwrap();
+        crate::execute(&mut without_folder, "project.new", &serde_json::Value::Null).unwrap();
+        let drawn_default = without_folder.doc.project.display.environment.clone();
+
+        // An unreadable file leaves the drawn default and says so (checked before the good file is registered)
+        let broken_dir = tempfile::tempdir().unwrap();
+        let broken = environment_path(broken_dir.path(), StarterEnvironment::find(NEW_PROJECT_ENVIRONMENT).unwrap());
+        std::fs::create_dir_all(broken.parent().unwrap()).unwrap();
+        std::fs::write(&broken, b"not a radiance image").unwrap();
+        let mut unreadable = Session::closed().unwrap();
+        unreadable.starter_dir = Some(broken_dir.path().to_path_buf());
+        crate::execute(&mut unreadable, "project.new", &serde_json::Value::Null).unwrap();
+
+        assert_eq!(unreadable.doc.project.display.environment, drawn_default);
+        let says_kept = |entry: &crate::LogEntry| entry.message.contains(NEW_PROJECT_ENVIRONMENT) && entry.message.contains(drawn_default.as_str());
+        assert!(unreadable.log.entries().iter().any(says_kept), "the log names the environment the project keeps");
+
+        let mut session = Session::closed().unwrap();
+        session.starter_dir = Some(dir.path().to_path_buf());
+        write_hdr(dir.path(), StarterEnvironment::find(NEW_PROJECT_ENVIRONMENT).unwrap(), 1.0);
+        crate::execute(&mut session, "project.new", &serde_json::Value::Null).unwrap();
+
+        assert_eq!(session.doc.project.display.environment, NEW_PROJECT_ENVIRONMENT);
+        assert_ne!(drawn_default, NEW_PROJECT_ENVIRONMENT);
+        assert!(!session.modified, "the starting environment is not an edit");
+
+        // A mesh file opened on its own is a new project too
+        let mesh = dir.path().join("triangle.obj");
+        std::fs::write(&mesh, "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n").unwrap();
+        crate::execute(&mut session, "file.open", &serde_json::json!({ "path": mesh })).unwrap();
+
+        assert_eq!(session.doc.project.display.environment, NEW_PROJECT_ENVIRONMENT);
     }
 }

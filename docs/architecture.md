@@ -117,7 +117,8 @@ Besides the drawn environments, built-in environments ship as Radiance images in
 starter folder: `starter_assets/environments` beside the executable, or the folder named by
 `TEXTURECRAFT_STARTER_ASSETS` in a development checkout (`engine::starter_environment_loader`; the
 list is `core::starter_environment`). A project saves only the name; a missing file is drawn as the
-entry's drawn fallback with a warning. A loaded image sits in a small shared registry
+entry's drawn fallback with a warning. Installed starter environments replace the drawn ones in the
+picker and the Assets panel, and a new project starts with Three-Point Studio. A loaded image sits in a small shared registry
 (`compose::starter_registry`, last three), so the viewport, the headless renderer and Environment
 Lighting all read the same texels. Image environments are prefiltered on a worker thread with a
 perceptual roughness-to-level curve, and a sun or lamp found in the image becomes the key light with

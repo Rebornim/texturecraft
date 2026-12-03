@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use serde_json::json;
 use texturecraft_engine::Session;
 use texturecraft_engine::core::ProceduralKind;
-use texturecraft_engine::core::project::ENVIRONMENTS;
 use texturecraft_engine::core::starter_environment::StarterEnvironment;
 use texturecraft_engine::filter_lib::{FILTERS, FilterDef};
 use texturecraft_engine::materials::{MATERIALS, SmartMaterial};
@@ -18,6 +17,7 @@ use crate::i18n::{n_, tr};
 use crate::shelf::{Asset, Tab, apply};
 use crate::shelf_preview::ShelfPreview;
 use crate::thumbs::Thumbs;
+use crate::tile_label::TileLabel;
 
 /// Probes per side of the grid that compares a procedural under two seeds, off the pattern's grid lines
 const SEED_PROBES: usize = 4;
@@ -57,6 +57,7 @@ pub(crate) enum ShelfEntry {
 impl ShelfEntry {
     /// Every built-in asset, the user's saved brushes and the project's images
     pub(crate) fn all(app: &TextureCraftApp) -> Vec<ShelfEntry> {
+        let installed = app.starter_environments.in_folder(app.session.starter_dir.as_deref());
         let built_in = MATERIALS
             .iter()
             .map(ShelfEntry::Material)
@@ -65,8 +66,8 @@ impl ShelfEntry {
             .chain(PRESETS.iter().map(ShelfEntry::Brush))
             .chain(alphas::library().iter().map(ShelfEntry::Alpha))
             .chain(ProceduralKind::ALL.into_iter().map(ShelfEntry::Procedural))
-            .chain(ENVIRONMENTS.into_iter().map(ShelfEntry::Environment))
-            .chain(app.starter_environments.in_folder(app.session.starter_dir.as_deref()).into_iter().map(ShelfEntry::StarterEnvironment));
+            .chain(crate::installed_starter_environments::InstalledStarterEnvironments::drawn_listed(&installed).iter().copied().map(ShelfEntry::Environment))
+            .chain(installed.iter().copied().map(ShelfEntry::StarterEnvironment));
         let saved = app.session.brush_presets.list.iter().enumerate().map(|(index, preset)| ShelfEntry::SavedBrush {
             path: preset.file.clone(),
             name: preset.name.clone(),
@@ -158,6 +159,14 @@ impl ShelfEntry {
             ShelfEntry::Environment(name) => name,
             ShelfEntry::StarterEnvironment(entry) => tr(entry.name),
             ShelfEntry::Image(name) => name,
+        }
+    }
+
+    /// The name under the tile: an environment's may wrap onto two lines, since several differ only at the end
+    pub(crate) fn tile_label(&self) -> TileLabel<'_> {
+        match self {
+            ShelfEntry::Environment(_) | ShelfEntry::StarterEnvironment(_) => TileLabel::two_lines(self.label()),
+            _ => TileLabel::one_line(self.label()),
         }
     }
 

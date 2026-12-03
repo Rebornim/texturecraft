@@ -2,7 +2,7 @@
 
 use super::vec3::{Vec3, add, cross, dot, normalize, scale};
 
-/// The default viewport camera's azimuth around the ball (degrees), measured in c5 from a direction grid rendered behind the ball
+/// The default viewport camera's azimuth around the ball (degrees), measured from a direction grid rendered behind the ball in the default viewport camera
 pub const CAMERA_AZIMUTH_DEG: f64 = -125.0;
 /// The default viewport camera looks down on the ball from this elevation (degrees), measured the same way
 pub const CAMERA_ELEVATION_DEG: f64 = 13.7;

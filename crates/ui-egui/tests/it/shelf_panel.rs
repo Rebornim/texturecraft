@@ -300,6 +300,7 @@ fn shelf_lists_starter_environments_with_thumbnails() {
     harness.run_steps(3);
 
     assert!(harness.query_by_label(STARTER_ENVIRONMENTS[1].name).is_none(), "a starter environment without its file is not listed");
+    assert!(harness.query_by_label("Studio Soft").is_none(), "the drawn environments make way for the installed ones");
     button(&harness, installed.name).click();
     harness.run_steps(2);
     assert_eq!(harness.state().session.doc.project.display.environment, installed.name);

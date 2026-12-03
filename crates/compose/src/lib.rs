@@ -71,6 +71,7 @@ mod slot_placement;
 mod smooth_noise;
 mod soft_box;
 pub mod solo;
+mod spots;
 pub mod store;
 mod texel_edge;
 mod texture_layer;

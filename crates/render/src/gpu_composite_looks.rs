@@ -61,6 +61,11 @@ const STRANDS_OPCODE: u32 = 87;
 const STRANDS_FUR: u32 = 0;
 const STRANDS_HAIRLINES: u32 = 1;
 
+/// The spots (`look_spots` in WGSL), scattered blobs on a jittered lattice over tiling noise: Skin pores (its style, then pores, pore size and creases) and Moss (its style, then coverage, clump size and grain)
+const SPOTS_OPCODE: u32 = 88;
+const SPOTS_PORES: u32 = 0;
+const SPOTS_MOSS: u32 = 1;
+
 /// The cells' styles, their first family word (the CELLS_* styles in WGSL)
 const CELLS_ROUND: u32 = 0;
 const CELLS_OUTLINES: u32 = 1;
@@ -115,6 +120,12 @@ impl LookLowering {
             }
             PatternLook::Brushed { length, rows, vertical } => {
                 Some(LookLowering { opcode: STRANDS_OPCODE, words: vec![STRANDS_HAIRLINES, length.to_bits(), rows, u32::from(vertical)] })
+            }
+            PatternLook::SkinPores { pores, pore_size, creases } => {
+                Some(LookLowering { opcode: SPOTS_OPCODE, words: vec![SPOTS_PORES, pores.to_bits(), pore_size.to_bits(), creases.to_bits()] })
+            }
+            PatternLook::Moss { coverage, clump_size, grain } => {
+                Some(LookLowering { opcode: SPOTS_OPCODE, words: vec![SPOTS_MOSS, coverage.to_bits(), clump_size.to_bits(), grain.to_bits()] })
             }
         }
     }
@@ -311,6 +322,18 @@ mod tests {
 
         // Strands fade in and out at their ends and sides: no hard edge to flip
         assert_looks_match_cpu(&looks, 0);
+    }
+
+    #[test]
+    fn spots_match_the_cpu() {
+        let pores = [(0.6, 1.0, 0.7), (1.0, 2.0, 1.0), (0.0, 0.4, 0.0)]
+            .map(|(pores, pore_size, creases)| gate_pattern(ProceduralKind::Pores, PatternLook::SkinPores { pores, pore_size, creases }));
+        let moss = [(0.5, 1.0, 0.7), (1.0, 0.5, 1.0), (0.0, 1.0, 0.0)]
+            .map(|(coverage, clump_size, grain)| gate_pattern(ProceduralKind::Moss, PatternLook::Moss { coverage, clump_size, grain }));
+
+        // Whether a cell holds a blob is a hard decision on a random value: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&pores.into_iter().chain(moss).collect::<Vec<_>>(), flips);
     }
 
     #[test]

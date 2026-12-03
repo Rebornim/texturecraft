@@ -118,6 +118,30 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_variation")]
         variation: f32,
     },
+    /// Skin pores: soft skin crossed by networks of fine creases, with small round pores scattered over it
+    SkinPores {
+        /// The share of places holding a pore, 0 (none) to 1
+        #[serde(default = "PatternLook::default_pores")]
+        pores: f32,
+        /// How large the pores are, 0.4 to 2 (1: about a quarter of the space between them)
+        #[serde(default = "PatternLook::default_size")]
+        pore_size: f32,
+        /// How deep the creases cut, 0 (none) to 1
+        #[serde(default = "PatternLook::default_creases")]
+        creases: f32,
+    },
+    /// Moss: domed clumps at three sizes lit from above, with torn edges, gathered into masses with dark gaps between
+    Moss {
+        /// How much of the surface the masses cover, 0 to 1
+        #[serde(default = "PatternLook::default_coverage")]
+        coverage: f32,
+        /// How large the clumps are, 0.5 to 1
+        #[serde(default = "PatternLook::default_size")]
+        clump_size: f32,
+        /// How strong the fine flecks and grain are, 0 (none) to 1
+        #[serde(default = "PatternLook::default_moss_grain")]
+        grain: f32,
+    },
     /// Fur: short tapered strands laid along a flow
     Fur {
         /// How the strands run
@@ -177,6 +201,17 @@ impl PatternLook {
     pub const DOMED_CELLS_DETAIL: RangeInclusive<u32> = 1..=5;
     const DOMED_CELLS_SCALE: u32 = 8;
 
+    /// The range of Skin pores' Pore size
+    pub const PORE_SIZES: RangeInclusive<f32> = 0.4..=2.0;
+
+    /// The range of Moss's Clump size: past 1 a clump would reach beyond the cells searched for it
+    pub const CLUMP_SIZES: RangeInclusive<f32> = 0.5..=1.0;
+
+    /// The scales of Skin pores and Moss: whole repeats of their blobs
+    const SPOTS_SCALES: RangeInclusive<u32> = 1..=16;
+    const SKIN_PORES_SCALE: u32 = 4;
+    const MOSS_SCALE: u32 = 8;
+
     /// The scales of Fur: whole repeats of its strands
     const FUR_SCALES: RangeInclusive<u32> = 1..=16;
     const FUR_SCALE: u32 = 2;
@@ -207,6 +242,26 @@ impl PatternLook {
 
     fn default_dent_variation() -> f32 {
         0.2
+    }
+
+    fn default_pores() -> f32 {
+        0.6
+    }
+
+    fn default_size() -> f32 {
+        1.0
+    }
+
+    fn default_creases() -> f32 {
+        0.7
+    }
+
+    fn default_coverage() -> f32 {
+        0.5
+    }
+
+    fn default_moss_grain() -> f32 {
+        0.7
     }
 
     fn default_ridged_detail() -> u32 {
@@ -270,6 +325,16 @@ impl PatternLook {
                 roundness: PatternLook::default_roundness(),
                 variation: PatternLook::default_variation(),
             }),
+            ProceduralKind::Pores => Some(PatternLook::SkinPores {
+                pores: PatternLook::default_pores(),
+                pore_size: PatternLook::default_size(),
+                creases: PatternLook::default_creases(),
+            }),
+            ProceduralKind::Moss => Some(PatternLook::Moss {
+                coverage: PatternLook::default_coverage(),
+                clump_size: PatternLook::default_size(),
+                grain: PatternLook::default_moss_grain(),
+            }),
             ProceduralKind::SmoothFur => Some(PatternLook::Fur { flow: FurFlow::default(), waviness: PatternLook::default_waviness() }),
             _ => None,
         }
@@ -287,6 +352,7 @@ impl PatternLook {
                 | ProceduralKind::CellPatches
                 | ProceduralKind::StripWeave
                 | ProceduralKind::RidgedNoise
+                | ProceduralKind::Moss
         )
     }
 
@@ -308,6 +374,7 @@ impl PatternLook {
             | PatternLook::DomedCells { .. } => PatternLook::CELLS_SCALES,
             PatternLook::SmoothNoise { .. } | PatternLook::RidgedNoise { .. } => PatternLook::SMOOTH_NOISE_SCALES,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALES,
+            PatternLook::SkinPores { .. } | PatternLook::Moss { .. } => PatternLook::SPOTS_SCALES,
         })
     }
 
@@ -327,6 +394,8 @@ impl PatternLook {
             PatternLook::RidgedNoise { .. } => PatternLook::RIDGED_NOISE_SCALE,
             PatternLook::DomedCells { .. } => PatternLook::DOMED_CELLS_SCALE,
             PatternLook::Fur { .. } => PatternLook::FUR_SCALE,
+            PatternLook::SkinPores { .. } => PatternLook::SKIN_PORES_SCALE,
+            PatternLook::Moss { .. } => PatternLook::MOSS_SCALE,
         })
     }
 
@@ -338,6 +407,7 @@ impl PatternLook {
     /// This look with every control in range (a saved project is hostile input)
     pub fn clamped(&self) -> PatternLook {
         let unit = |value: f32| if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+        let within = |value: f32, range: RangeInclusive<f32>| if value.is_finite() { value.clamp(*range.start(), *range.end()) } else { *range.end() };
         match *self {
             PatternLook::Clouds { disorder } => PatternLook::Clouds { disorder: unit(disorder) },
             PatternLook::Noise { disorder } => PatternLook::Noise { disorder: unit(disorder) },
@@ -374,6 +444,12 @@ impl PatternLook {
                 variation: unit(variation),
             },
             PatternLook::Fur { flow, waviness } => PatternLook::Fur { flow, waviness: unit(waviness) },
+            PatternLook::SkinPores { pores, pore_size, creases } => {
+                PatternLook::SkinPores { pores: unit(pores), pore_size: within(pore_size, PatternLook::PORE_SIZES), creases: unit(creases) }
+            }
+            PatternLook::Moss { coverage, clump_size, grain } => {
+                PatternLook::Moss { coverage: unit(coverage), clump_size: within(clump_size, PatternLook::CLUMP_SIZES), grain: unit(grain) }
+            }
         }
     }
 }

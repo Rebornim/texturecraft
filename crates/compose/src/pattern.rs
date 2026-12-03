@@ -47,6 +47,10 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
             let look = PatternLook::default_for(kind).unwrap_or(PatternLook::RidgedNoise { detail: 4, sharpness: 0.5 });
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
+        ProceduralKind::Moss => {
+            let look = PatternLook::default_for(kind).unwrap_or(PatternLook::Moss { coverage: 0.5, clump_size: 1.0, grain: 0.7 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -1252,6 +1256,16 @@ mod tests {
                 ("detail", PatternLook::DomedCells { detail: 5, roundness, variation }),
                 ("roundness", PatternLook::DomedCells { detail, roundness: 1.0, variation }),
                 ("variation", PatternLook::DomedCells { detail, roundness, variation: 1.0 }),
+            ],
+            PatternLook::SkinPores { pores, pore_size, creases } => vec![
+                ("pores", PatternLook::SkinPores { pores: 1.0, pore_size, creases }),
+                ("pore_size", PatternLook::SkinPores { pores, pore_size: 2.0, creases }),
+                ("creases", PatternLook::SkinPores { pores, pore_size, creases: 0.0 }),
+            ],
+            PatternLook::Moss { coverage, clump_size, grain } => vec![
+                ("coverage", PatternLook::Moss { coverage: 1.0, clump_size, grain }),
+                ("clump_size", PatternLook::Moss { coverage, clump_size: 0.5, grain }),
+                ("grain", PatternLook::Moss { coverage, clump_size, grain: 0.0 }),
             ],
             PatternLook::Fur { waviness, .. } => vec![
                 ("flowing", PatternLook::Fur { flow: FurFlow::Flowing, waviness }),

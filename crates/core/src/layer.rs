@@ -516,6 +516,8 @@ pub enum ProceduralKind {
     Smudges,
     /// Small round pores and pits (0 = pore).
     Pores,
+    /// Domed clumps of moss gathered into masses, dark gaps between
+    Moss,
     /// Sharp-edged paint chips.
     Chips,
     /// Hexagon tiles with joints (0 = joint).
@@ -563,7 +565,7 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 51] = [
+    pub const ALL: [ProceduralKind; 52] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
@@ -593,6 +595,7 @@ impl ProceduralKind {
         ProceduralKind::Streaks,
         ProceduralKind::Smudges,
         ProceduralKind::Pores,
+        ProceduralKind::Moss,
         ProceduralKind::Chips,
         ProceduralKind::HexagonTiles,
         ProceduralKind::WaveScales,
@@ -648,6 +651,7 @@ impl ProceduralKind {
             ProceduralKind::Streaks => "Streaks",
             ProceduralKind::Smudges => "Fingerprints",
             ProceduralKind::Pores => "Pores",
+            ProceduralKind::Moss => "Moss",
             ProceduralKind::Chips => "Paint chips",
             ProceduralKind::HexagonTiles => "Hexagon tiles",
             ProceduralKind::WaveScales => "Wave scales",
@@ -3098,6 +3102,7 @@ mod tests {
             ProceduralKind::CellPatches,
             ProceduralKind::StripWeave,
             ProceduralKind::RidgedNoise,
+            ProceduralKind::Moss,
         ];
         for kind in added {
             let lookless = Procedural { look: None, ..Procedural::new(kind) };

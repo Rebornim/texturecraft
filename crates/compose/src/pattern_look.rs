@@ -8,7 +8,7 @@ use crate::brushed::Brushed;
 use crate::cells_look::CellsLook;
 use crate::cloud_octaves::CloudOctaves;
 use crate::weave::Weave;
-use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, hammered, smooth_noise};
+use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, hammered, smooth_noise, spots};
 
 /// The farthest point (in repeats) a look is drawn at: past it a float holds no fraction of a repeat, and the densest lattice still stays inside `i32`
 pub(crate) const FARTHEST: f32 = 1_048_576.0;
@@ -41,6 +41,8 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::RidgedNoise { detail, sharpness } => smooth_noise::ridged_value(point, detail, sharpness, seed, period),
         PatternLook::DomedCells { detail, roundness, variation } => domed_cells::value(point, detail, roundness, variation, seed, period),
         PatternLook::Fur { flow, waviness } => fur::value(point, flow, waviness, seed, period),
+        PatternLook::SkinPores { pores, pore_size, creases } => spots::skin_pores(point, pores, pore_size, creases, seed, period),
+        PatternLook::Moss { coverage, clump_size, grain } => spots::moss(point, coverage, clump_size, grain, seed, period),
     }
 }
 

@@ -213,6 +213,87 @@ const FUR_NARROWEST: f32 = 0.05;
 const FUR_WARP_SALT: u32 = 0x5Fu;
 const FUR_SLANT_SALT: u32 = 0x3Au;
 
+// The spots' opcode and family words (SPOTS_OPCODE and LookLowering::of in gpu_composite_looks.rs)
+const LOOK_SPOTS: u32 = 88u;
+const SPOTS_STYLE: u32 = 1u;
+const SPOTS_FIRST: u32 = 2u;
+const SPOTS_SECOND: u32 = 3u;
+const SPOTS_THIRD: u32 = 4u;
+const SPOTS_MOSS: u32 = 1u;
+
+// The spots' drawing values (the constants of spots.rs)
+const SPOTS_WARP_ACROSS_SALT: u32 = 1001u;
+const SPOTS_WARP_DOWN_SALT: u32 = 2002u;
+const SPOTS_GRAIN_SALT: u32 = 9001u;
+const SPOTS_GRAIN_ROUGHNESS: f32 = 0.6;
+const SPOTS_GRAIN_SHIFT: f32 = 0.25;
+const BLOB_JITTER: f32 = 0.8;
+const BLOB_PRESENCE_SPREAD: f32 = 7.0;
+const BLOB_SIZE_SPREAD: f32 = 13.0;
+const BLOB_TONE_SPREAD: f32 = 29.0;
+const CREASE_JITTER: f32 = 0.9;
+const CREASE_CELLS = array<u32, 3>(10u, 18u, 30u);
+const CREASE_WIDTHS = array<f32, 3>(0.12, 0.13, 0.14);
+const CREASE_DEPTHS = array<f32, 3>(1.0, 0.8, 0.5);
+const CREASE_POWER: f32 = 2.5;
+const DEEPEST_CREASES: f32 = 1.4;
+const CREASE_WARP: f32 = 0.05;
+const CREASE_WARP_CELLS: u32 = 4u;
+const CREASE_WARP_LAYERS: u32 = 2u;
+const PORE_CELLS: u32 = 16u;
+const PORE_SMALLEST: f32 = 0.12;
+const PORE_LARGEST: f32 = 0.28;
+const PORE_SKEW: f32 = 1.5;
+const SKIN_MIDDLE: f32 = 0.6;
+const SKIN_MOTTLING: f32 = 0.3;
+const SKIN_GRAIN: f32 = 0.3;
+const SKIN_CREASE_DEPTH: f32 = 0.32;
+const SKIN_PORE_DEPTH: f32 = 0.2;
+const CREASE_BREAKUP_FLOOR: f32 = 0.6;
+const CREASE_BREAKUP: f32 = 0.8;
+const SKIN_GRAIN_CELLS: u32 = 256u;
+const SKIN_GRAIN_LAYERS: u32 = 2u;
+const CREASE_WARP_SALT: u32 = 5u;
+const MOTTLING_SALT: u32 = 9u;
+const SKIN_GRAIN_SALT: u32 = 7u;
+const PORES_SALT: u32 = 101u;
+const CLUMP_CELLS = array<u32, 3>(4u, 8u, 16u);
+const CLUMP_DENSITIES = array<f32, 3>(0.9, 0.9, 0.85);
+const CLUMP_SMALLEST = array<f32, 3>(0.35, 0.35, 0.3);
+const CLUMP_LARGEST = array<f32, 3>(0.7, 0.65, 0.6);
+const CLUMP_SKEW: f32 = 1.2;
+const CLUMP_LAYER_DIMMING: f32 = 0.12;
+const TEAR_CELLS: u32 = 32u;
+const TEAR: f32 = 0.9;
+const UNDERSIDE: f32 = 0.55;
+const CLUMP_DARKEST: f32 = 0.45;
+const MASS_CELLS: u32 = 2u;
+const MASS_LAYERS: u32 = 6u;
+const MASS_SQUASH: u32 = 2u;
+const MASS_HARDNESS: f32 = 30.0;
+const MASS_COVERAGE_REACH: f32 = 3.0;
+const MOSS_GRAIN_CELLS: u32 = 64u;
+const MOSS_GRAIN: f32 = 1.2;
+const SPECK_CELLS: u32 = 256u;
+const SPECK_FROM: f32 = 0.6;
+const SPECK_HARDNESS: f32 = 8.0;
+const SPECK_TONE: f32 = 0.3;
+const SPECK_BARE: f32 = 0.2;
+const HOLE_CELLS: u32 = 128u;
+const HOLE_BELOW: f32 = 0.45;
+const HOLE_HARDNESS: f32 = 10.0;
+const HOLE_DEPTH: f32 = 0.9;
+const MOSS_GROUND: f32 = 0.03;
+const MOSS_GROUND_GRAIN: f32 = 0.14;
+const CLUMP_FLOOR: f32 = 0.15;
+const CLUMP_LIGHT: f32 = 1.9;
+const MASS_SALT: u32 = 5u;
+const TEAR_SALT: u32 = 3u;
+const CLUMP_SALT: u32 = 101u;
+const MOSS_GRAIN_SALT: u32 = 7u;
+const SPECK_SALT: u32 = 8u;
+const HOLE_SALT: u32 = 9u;
+
 // The salts and strides of a lattice feature's hash (pattern_look::lattice_feature)
 const FEATURE_SEED_SALT: u32 = 0xC2B2AE35u;
 const FEATURE_SEED_STRIDE: u32 = 7u;
@@ -891,6 +972,153 @@ fn look_strands(layer: Operation, point: vec2<f32>) -> f32 {
     return clamp(tone, 0.0, 1.0);
 }
 
+// `octaves` noise layers from `frequency` cells per repeat on (`squash` times as many down), each twice as fine and `roughness` as strong as the last, around mid grey (spots::layers)
+fn spots_layers(p: vec2<f32>, period: u32, seed: u32, octaves: u32, frequency: u32, roughness: f32, squash: u32) -> f32 {
+    var sum = 0.0;
+    var amplitude = 1.0;
+    var total = 0.0;
+    for (var octave = 0u; octave < octaves; octave++) {
+        let across = frequency << octave;
+        let down = across * squash;
+        let periods = vec2(look_lattice_period(period, across), look_lattice_period(period, down));
+        sum += amplitude * (tiled_gradient_by_axis(vec2(p.x * f32(across), p.y * f32(down)), periods, seed + octave * LAYER_SEED_STRIDE) - 0.5);
+        total += amplitude;
+        amplitude *= roughness;
+    }
+
+    return sum / total + 0.5;
+}
+
+// Fine grain (spots::grain)
+fn spots_grain(p: vec2<f32>, period: u32, seed: u32, frequency: u32, octaves: u32) -> f32 {
+    let shifted = p + vec2(SPOTS_GRAIN_SHIFT / f32(frequency));
+    return spots_layers(shifted, period, seed + SPOTS_GRAIN_SALT, octaves, frequency, SPOTS_GRAIN_ROUGHNESS, 1u);
+}
+
+// The distances to the nearest and second nearest point of a jittered lattice at `point` (in cells) (spots::nearest_two)
+fn spots_nearest_two(point: vec2<f32>, period: u32, seed: u32) -> vec2<f32> {
+    let base = floor(point);
+    let cell = vec2<i32>(base);
+    let f = point - base;
+    var first = LOOK_UNREACHED;
+    var second = LOOK_UNREACHED;
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let feature = look_lattice_feature(cell + vec2(dx, dy), seed, vec2(period), 0u);
+            let offset_x = f32(dx) + 0.5 + (feature.x - 0.5) * CREASE_JITTER - f.x;
+            let offset_y = f32(dy) + 0.5 + (feature.y - 0.5) * CREASE_JITTER - f.y;
+            let squared = offset_x * offset_x + offset_y * offset_y;
+            if squared < first {
+                second = first;
+                first = squared;
+            } else {
+                second = min(second, squared);
+            }
+        }
+    }
+
+    return sqrt(max(vec2(first, second), vec2(0.0)));
+}
+
+// The brightest of the nine nearby cells' blobs (spots::blobs): a pore's bowl, or with `moss` a clump's dome lit from above
+fn spots_blobs(p: vec2<f32>, frequency: u32, period: u32, seed: u32, density: f32, sizes: vec3<f32>, ragged: f32, moss: bool) -> f32 {
+    let at = p * f32(frequency);
+    let base = floor(at);
+    let cell = vec2<i32>(base);
+    let f = at - base;
+    let lattice_period = look_lattice_period(period, frequency);
+
+    var brightest = 0.0;
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let feature = look_lattice_feature(cell + vec2(dx, dy), seed, vec2(lattice_period), 0u);
+            if fract(feature.z * BLOB_PRESENCE_SPREAD) >= density {
+                continue;
+            }
+
+            let offset_x = f32(dx) + 0.5 + (feature.x - 0.5) * BLOB_JITTER - f.x;
+            let offset_y = f32(dy) + 0.5 + (feature.y - 0.5) * BLOB_JITTER - f.y;
+            let radius = sizes.x + (sizes.y - sizes.x) * look_power(fract(feature.z * BLOB_SIZE_SPREAD), sizes.z);
+            let reach = sqrt(offset_x * offset_x + offset_y * offset_y) / radius + ragged;
+            let tone = fract(feature.z * BLOB_TONE_SPREAD);
+            let t = clamp(reach, 0.0, 1.0);
+            var value: f32;
+            if moss {
+                let top = clamp(UNDERSIDE + (1.0 - UNDERSIDE) * offset_y / radius, 0.0, 1.0);
+                value = sqrt(1.0 - t * t) * top * (CLUMP_DARKEST + (1.0 - CLUMP_DARKEST) * tone);
+            } else {
+                let bowl = 1.0 - t * t;
+                value = bowl * bowl * (0.6 + 0.4 * tone);
+            }
+            brightest = max(brightest, value);
+        }
+    }
+
+    return brightest;
+}
+
+// Skin pores (spots::skin_pores): three networks of fine creases bent by a slow wave, with round pores, mottling and grain
+fn skin_pores(p: vec2<f32>, pores: f32, pore_size: f32, creases: f32, seed: u32, period: u32) -> f32 {
+    let warp_seed = seed + CREASE_WARP_SALT;
+    let bend_across = spots_layers(p, period, warp_seed + SPOTS_WARP_ACROSS_SALT, CREASE_WARP_LAYERS, CREASE_WARP_CELLS, 0.5, 1u) - 0.5;
+    let bend_down = spots_layers(p, period, warp_seed + SPOTS_WARP_DOWN_SALT, CREASE_WARP_LAYERS, CREASE_WARP_CELLS, 0.5, 1u) - 0.5;
+    let warped = p + vec2(bend_across, bend_down) * CREASE_WARP;
+
+    var crease = 0.0;
+    for (var index = 0u; index < 3u; index++) {
+        let cells = CREASE_CELLS[index];
+        let nearest = spots_nearest_two(warped * f32(cells), look_lattice_period(period, cells), seed + index * LAYER_SEED_STRIDE);
+        let edge = clamp((nearest.y - nearest.x) / CREASE_WIDTHS[index], 0.0, 1.0);
+        crease += CREASE_DEPTHS[index] * look_power(1.0 - edge, CREASE_POWER);
+    }
+    crease = min(crease, DEEPEST_CREASES);
+
+    let sizes = vec3(PORE_SMALLEST * pore_size, PORE_LARGEST * pore_size, PORE_SKEW);
+    let pits = spots_blobs(p, PORE_CELLS, period, seed + PORES_SALT, pores, sizes, 0.0, false);
+    let mottling = spots_layers(p, period, seed + MOTTLING_SALT, 2u, 1u, 0.5, 1u);
+    let fine = spots_grain(p, period, seed + SKIN_GRAIN_SALT, SKIN_GRAIN_CELLS, SKIN_GRAIN_LAYERS);
+
+    let height = SKIN_MIDDLE + SKIN_MOTTLING * (mottling - 0.5) + SKIN_GRAIN * (fine - 0.5)
+        - SKIN_CREASE_DEPTH * creases * crease * (CREASE_BREAKUP_FLOOR + CREASE_BREAKUP * fine)
+        - SKIN_PORE_DEPTH * pits;
+    return clamp(height, 0.0, 1.0);
+}
+
+// Moss (spots::moss): domed clumps at three sizes with torn edges, gathered into masses, with grain, flecks and holes
+fn moss(p: vec2<f32>, coverage: f32, clump_size: f32, grain: f32, seed: u32, period: u32) -> f32 {
+    let field = spots_layers(p, period, seed + MASS_SALT, MASS_LAYERS, MASS_CELLS, 0.6, MASS_SQUASH);
+    let mass = clamp((field - 0.5) * MASS_HARDNESS + (coverage - 0.5) * MASS_COVERAGE_REACH + 0.5, 0.0, 1.0);
+    let tear = (spots_layers(p, period, seed + TEAR_SALT, 2u, TEAR_CELLS, 0.6, 1u) - 0.5) * TEAR;
+
+    var clumps = 0.0;
+    for (var index = 0u; index < 3u; index++) {
+        let sizes = vec3(CLUMP_SMALLEST[index] * clump_size, CLUMP_LARGEST[index] * clump_size, CLUMP_SKEW);
+        let lit = spots_blobs(p, CLUMP_CELLS[index], period, seed + CLUMP_SALT * index, CLUMP_DENSITIES[index], sizes, tear, true);
+        clumps = max(clumps, lit * (1.0 - CLUMP_LAYER_DIMMING * f32(index)));
+    }
+
+    let fine = spots_grain(p, period, seed + MOSS_GRAIN_SALT, MOSS_GRAIN_CELLS, 2u);
+    let speck = clamp((spots_grain(p, period, seed + SPECK_SALT, SPECK_CELLS, 1u) - SPECK_FROM) * SPECK_HARDNESS, 0.0, 1.0) * grain;
+    let holes = clamp((HOLE_BELOW - spots_grain(p, period, seed + HOLE_SALT, HOLE_CELLS, 2u)) * HOLE_HARDNESS, 0.0, 1.0);
+    let grained = 1.0 + (fine - 0.5) * MOSS_GRAIN * grain;
+    let lit = (CLUMP_FLOOR + CLUMP_LIGHT * clumps * clumps) * mass * grained * (1.0 - HOLE_DEPTH * holes);
+    return clamp(MOSS_GROUND + MOSS_GROUND_GRAIN * fine * fine + lit + speck * SPECK_TONE * (SPECK_BARE + mass), 0.0, 1.0);
+}
+
+// Skin pores or Moss
+fn look_spots(layer: Operation, p: vec2<f32>) -> f32 {
+    let seed = layer.ids.z;
+    let period = look_period(layer);
+    let first = look_float(layer, SPOTS_FIRST);
+    let second = look_float(layer, SPOTS_SECOND);
+    let third = look_float(layer, SPOTS_THIRD);
+    if look_word(layer, SPOTS_STYLE) == SPOTS_MOSS {
+        return moss(p, first, second, third, seed, period);
+    }
+
+    return skin_pores(p, first, second, third, seed, period);
+}
+
 // The value of the look at `p` (in repeats) of its plane
 fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
     // So far out a float can't tell one cell from the next (or isn't a number): every look draws it flat
@@ -906,6 +1134,7 @@ fn look_pattern(layer: Operation, p: vec2<f32>) -> f32 {
         case LOOK_NOISE: { return look_noise(layer, p); }
         case LOOK_CELL_FIELDS: { return look_cell_fields(layer, p); }
         case LOOK_STRANDS: { return look_strands(layer, p); }
+        case LOOK_SPOTS: { return look_spots(layer, p); }
         default: { return 0.0; }
     }
 }

@@ -414,12 +414,12 @@ fn scale_and_contrast(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) ->
     if let Some(merge) = sheet.slider(tr("Contrast"), &mut edited.contrast, PATTERN_CONTRAST, 2) {
         edit = edit.or(Some(("contrast", json!(edited.contrast), merge)));
     }
+
     let look_edit = look_rows(edited, |row| match row {
         LookRow::Slider { label, value, range, decimals } => sheet.slider(label, value, range, decimals),
         LookRow::Toggle { label, on } => sheet.toggle(label, on).then_some(false),
         LookRow::Choice { label, chosen, options } => {
-            let indices: Vec<usize> = (0..options.len()).collect();
-            let (picked, _) = sheet.dropdown(label, *chosen, &indices, |index| options[index].to_string(), None);
+            let (picked, _) = sheet.dropdown_built(label, *chosen, || 0..options.len(), |index| options[index].to_string(), None);
             picked.map(|index| *chosen = index).map(|()| false)
         }
     });

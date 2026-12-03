@@ -99,3 +99,19 @@ fn an_import_and_a_legacy_resource_keep_their_own_pixels_when_picking_an_alpha()
         assert_eq!(reopened.library_alpha(&name).unwrap().id, alpha.id);
     }
 }
+
+/// A retired alpha is off the shelf but still listed (marked) and still accepted by id, so saved brushes, fills and scripts keep working
+#[test]
+fn a_retired_alpha_is_marked_in_the_list_and_still_works_by_id() {
+    let (mut session, layer) = fill();
+    let list = execute(&mut session, "alpha.list", &Value::Null).unwrap();
+    let on_shelf = |id: &str| list["library"].as_array().and_then(|all| all.iter().find(|alpha| alpha["id"] == id)).map(|alpha| alpha["onShelf"].clone());
+    assert_eq!(on_shelf("speckle"), Some(json!(false)), "{list}");
+    assert_eq!(on_shelf("scratches"), Some(json!(true)));
+
+    execute(&mut session, "tool.brush", &json!({"alpha": {"library": "speckle"}})).unwrap();
+    assert_eq!(session.tool.brush.alpha_library.as_deref(), Some("speckle"));
+    execute(&mut session, "layer.fill.set", &json!({"layer": layer.0, "channel": "roughness", "alpha": "Stencil A"})).unwrap();
+    let name = resource_name(alphas::find("letter_a").unwrap());
+    assert_eq!(source(&session, layer, Channel::Roughness), Source::image(name));
+}

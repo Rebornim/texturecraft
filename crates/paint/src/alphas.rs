@@ -61,6 +61,8 @@ pub struct LibraryAlpha {
     maker: Maker,
     options: &'static [AlphaOption],
     image: OnceLock<Arc<AlphaImage>>,
+    /// Replaced or dropped: off the shelf and the pickers, still found by id and label so saved brushes and fills keep drawing
+    retired: bool,
 }
 
 /// Bound the pixel buffer and supersampling work for a single alpha render
@@ -70,6 +72,11 @@ const MAX_SAMPLES_PER_AXIS: usize = 4;
 impl LibraryAlpha {
     pub fn options(&self) -> &'static [AlphaOption] {
         self.options
+    }
+
+    /// Whether the shelf and the pickers offer this alpha (see [`shelf`])
+    pub fn on_shelf(&self) -> bool {
+        !self.retired
     }
 
     /// Keep only this alpha's valid non-default settings.
@@ -212,7 +219,10 @@ impl AlphaImage {
 }
 
 static LIBRARY: LazyLock<Vec<LibraryAlpha>> = LazyLock::new(|| {
-    let entry = |id: String, label: String, category, options, maker| LibraryAlpha { id, label, category, maker, options, image: OnceLock::new() };
+    let entry = |id: String, label: String, category, options, maker| {
+        let retired = matches!(maker, Maker::Glyph(_)) || RETIRED.contains(&id.as_str());
+        LibraryAlpha { id, label, category, maker, options, image: OnceLock::new(), retired }
+    };
     let shapes = SHAPES.iter().map(|&(id, label, cat, options, make)| entry(id.into(), label.into(), cat, options, Maker::Shape(make)));
     let glyphs = GLYPHS
         .iter()
@@ -224,6 +234,14 @@ static LIBRARY: LazyLock<Vec<LibraryAlpha>> = LazyLock::new(|| {
 pub fn library() -> &'static [LibraryAlpha] {
     &LIBRARY
 }
+
+/// The alphas the shelf and the pickers offer, in shelf order: [`library`] without the retired ones
+pub fn shelf() -> impl Iterator<Item = &'static LibraryAlpha> {
+    library().iter().filter(|alpha| alpha.on_shelf())
+}
+
+/// Alphas taken off the shelf with no replacement; every stencil letter is retired too. They still load by id and label.
+const RETIRED: [&str; 4] = ["speckle", "leaf", "fabric", "bricks"];
 
 /// A library alpha by id or label (case, spaces, `_` and `-` ignored).
 pub fn find(name: &str) -> Option<&'static LibraryAlpha> {
@@ -768,6 +786,18 @@ mod tests {
             assert!(img.sample(last, 0.0, 0.0).is_finite() && img.sample(99, 0.3, -0.2).is_finite());
         }
         assert!(find("STENCIL a").is_some() && find("letter_7").is_some() && find("nope").is_none());
+    }
+
+    #[test]
+    fn retired_alphas_leave_the_shelf_but_still_load() {
+        let on_shelf = |id: &str| shelf().any(|alpha| alpha.id == id);
+        for id in ["speckle", "letter_a", "letter_7"] {
+            assert!(!on_shelf(id), "{id} is retired");
+            let alpha = find(id).unwrap_or_else(|| panic!("{id} still loads"));
+            assert!(find(&alpha.label).is_some_and(|found| found.id == id), "{id} is still found by its label");
+        }
+        assert!(on_shelf("round_soft") && on_shelf("scratches"), "the kept alphas stay");
+        assert!(shelf().count() < library().len());
     }
 
     #[test]

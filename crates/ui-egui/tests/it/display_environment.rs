@@ -261,3 +261,27 @@ fn environment_picker_lists_found_starter_environments() {
     assert_eq!(display(&h).environment, installed);
     h.get_by_role_and_label(Role::Button, installed);
 }
+
+/// Picking a starter environment in the panel reads its file, so the viewport and Environment Lighting show it, not its drawn stand-in
+#[test]
+fn a_starter_environment_picked_in_the_panel_is_loaded() {
+    // Registered in the process-wide registry by this binary's tests only here
+    let picked = texturecraft_engine::core::starter_environment::StarterEnvironment::find("Ring Light").unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("environments")).unwrap();
+    let sky = image::Rgb32FImage::from_pixel(8, 4, image::Rgb([10.0; 3]));
+    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join("environments").join(picked.file_name), image::ImageFormat::Hdr).unwrap();
+    let mut h = app();
+    h.state_mut().session.starter_dir = Some(folder.path().to_path_buf());
+    h.run_steps(SETTLE);
+
+    h.get_by_role_and_label(Role::Button, "Studio Soft").click();
+    h.run_steps(SETTLE);
+    h.get_by_role_and_label(Role::Button, picked.name).click();
+    h.run_steps(SETTLE);
+
+    let session = &h.state().session;
+    assert_eq!(session.doc.project.display.environment, picked.name);
+    let shown = texturecraft_engine::compose::environment_image::resolve(&session.doc.project.display, &session.images);
+    assert!(shown.is_some_and(|image| image.rgba[0][0] > 1.0), "the file's image lights the scene");
+}

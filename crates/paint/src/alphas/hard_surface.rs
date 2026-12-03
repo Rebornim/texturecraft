@@ -1,11 +1,13 @@
-//! Hard-surface height alphas: screw and bolt heads, built from bevel ramps of signed distances (white is high)
+//! Hard-surface height alphas: screw heads, vent plates and bevelled solids, built from bevel ramps of signed distances (white is high)
 
 use std::f32::consts::PI;
 
 use super::shapes::box_distance;
-use super::{AlphaControl, AlphaOption, Gen, HARD, LibraryAlphaParams, ShapeDef, len, ngon, smoothstep};
+use super::{AlphaControl, AlphaOption, Gen, HARD, LibraryAlphaParams, ShapeDef, THICKNESS, VENT_COUNT, len, ngon, seg, smoothstep};
 
 const DRIVE_SIZE: AlphaOption = AlphaOption::new(AlphaControl::Thickness, "Drive size", 0.5, 1.6, 1.0);
+const DOT_RINGS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Rings", 1.0, 6.0, 2.0);
+const HOLE_RINGS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Rings", 1.0, 6.0, 3.0);
 
 pub(super) const SHAPES: &[ShapeDef] = &[
     ("screw_round", "Round head", HARD, &[], |p| screw(p, false, no_drive)),
@@ -20,6 +22,9 @@ pub(super) const SHAPES: &[ShapeDef] = &[
     ("screw_hex_hex", "Hex head, hex socket", HARD, &[DRIVE_SIZE], |p| screw(p, true, hex_socket)),
     ("screw_hex_star", "Hex head, star socket", HARD, &[DRIVE_SIZE], |p| screw(p, true, star_socket)),
     ("screw_hex_square", "Hex head, square socket", HARD, &[DRIVE_SIZE], |p| screw(p, true, square_socket)),
+    ("vent_dots", "Vent dots", HARD, &[DOT_RINGS, THICKNESS], vent_dots),
+    ("vent_holes", "Vent holes", HARD, &[HOLE_RINGS, THICKNESS], vent_holes),
+    ("vent_slotted", "Slotted vent plate", HARD, &[VENT_COUNT, THICKNESS], vent_slots),
 ];
 
 /// Height rising straight from 0 at the edge to 1 at `width` inside (`d` is negative inside)
@@ -76,6 +81,60 @@ fn screw(params: &LibraryAlphaParams, hex: bool, drive: fn(f32, f32, f32) -> f32
     })
 }
 
+/// The nearest point of a hex lattice of spacing `spacing` (rows along x) and how many rings out from the centre it sits
+fn hex_nearest(x: f32, y: f32, spacing: f32) -> ([f32; 2], f32) {
+    let row = spacing * 3f32.sqrt() / 2.0;
+    let a = [(x / spacing).round() * spacing, (y / (2.0 * row)).round() * 2.0 * row];
+    let b = [((x - spacing / 2.0) / spacing).round() * spacing + spacing / 2.0, ((y - row) / (2.0 * row)).round() * 2.0 * row + row];
+    let [cx, cy] = if len(x - a[0], y - a[1]) < len(x - b[0], y - b[1]) { a } else { b };
+    let r = (cy / row).round();
+    let q = (cx / spacing - r / 2.0).round();
+    ([cx, cy], (q.abs() + r.abs() + (q + r).abs()) / 2.0)
+}
+
+/// Raised round buttons in a hex cluster of `Rings` rings
+fn vent_dots(params: &LibraryAlphaParams) -> Gen {
+    let rings = DOT_RINGS.value(params);
+    let spacing = 1.75 / (2.0 * rings + 1.0);
+    let radius = (0.42 * THICKNESS.value(params)).min(0.48) * spacing;
+    Box::new(move |x, y| {
+        let ([cx, cy], ring) = hex_nearest(x, y, spacing);
+        if ring > rings {
+            return 0.0;
+        }
+
+        0.8 * round_bevel(len(x - cx, y - cy) - radius, radius * 0.35)
+    })
+}
+
+/// A square plate with a rounded chamfer, `hole` (a signed distance) cut into it with bevelled walls
+fn vent_plate(x: f32, y: f32, hole: f32) -> f32 {
+    let plate = 0.7 * round_bevel(box_distance(x, y, 0.84, 0.84) - 0.08, 0.07);
+    (plate - 0.55 * bevel(hole, 0.035)).clamp(0.0, 1.0)
+}
+
+/// Round holes in a hex cluster of `Rings` rings
+fn vent_holes(params: &LibraryAlphaParams) -> Gen {
+    let rings = HOLE_RINGS.value(params);
+    let spacing = 1.4 / (2.0 * rings + 1.0);
+    let radius = (0.36 * THICKNESS.value(params)).min(0.46) * spacing;
+    Box::new(move |x, y| {
+        let ([cx, cy], ring) = hex_nearest(x, y, spacing);
+        vent_plate(x, y, if ring > rings { f32::MAX } else { len(x - cx, y - cy) - radius })
+    })
+}
+
+/// Rounded slots stacked across the plate
+fn vent_slots(params: &LibraryAlphaParams) -> Gen {
+    let count = VENT_COUNT.value(params);
+    let step = 1.25 / (count - 1.0).max(1.0);
+    let half_width = (0.075 * THICKNESS.value(params)).min(step * 0.4);
+    Box::new(move |x, y| {
+        let row = if count > 1.0 { ((y + 0.625) / step).round().clamp(0.0, count - 1.0) * step - 0.625 } else { 0.0 };
+        vent_plate(x, y, seg(x, y - row, [-0.55, 0.0], [0.55, 0.0]).0 - half_width)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{find, shelf};
@@ -97,5 +156,15 @@ mod tests {
         }
         let on_shelf = |id: &str| shelf().any(|alpha| alpha.id == id);
         assert!(["rivet", "bolt_head", "screw_slot", "screw_cross"].iter().all(|id| !on_shelf(id) && find(id).is_some()));
+    }
+
+    #[test]
+    fn vent_holes_sit_below_the_plate_and_vent_dots_stand_above_the_gaps() {
+        for (id, hole, face) in [("vent_holes", [0.0, 0.0], [0.1, 0.0]), ("vent_slotted", [0.0, 0.0], [0.0, 0.156])] {
+            assert!(at(id, face[0], face[1]) > at(id, hole[0], hole[1]) + 0.3, "{id}");
+            assert!(at(id, 0.0, 0.97) < 0.05, "{id} ends at the plate's edge");
+        }
+        assert!(at("vent_dots", 0.0, 0.0) > at("vent_dots", 0.175, 0.0) + 0.5);
+        assert!(!shelf().any(|alpha| alpha.id == "vent") && find("Vent slots").is_some(), "the old vent slots are retired");
     }
 }

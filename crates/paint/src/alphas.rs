@@ -248,7 +248,7 @@ pub fn shelf() -> impl Iterator<Item = &'static LibraryAlpha> {
 }
 
 /// Alphas taken off the shelf, replaced by a newer look or dropped; every stencil letter is retired too. They still load by id and label
-const RETIRED: [&str; 10] = ["speckle", "leaf", "fabric", "bricks", "star_5", "star_6", "rivet", "bolt_head", "screw_slot", "screw_cross"];
+const RETIRED: [&str; 11] = ["speckle", "leaf", "fabric", "bricks", "star_5", "star_6", "rivet", "bolt_head", "screw_slot", "screw_cross", "vent"];
 
 /// A library alpha by id or label (case, spaces, `_` and `-` ignored).
 pub fn find(name: &str) -> Option<&'static LibraryAlpha> {

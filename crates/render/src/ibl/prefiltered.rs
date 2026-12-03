@@ -24,19 +24,20 @@ impl Prefiltered {
     }
 
     /// An image's chain: unclamped, more levels on the perceptual curve; the browser keeps the drawn filter (too slow without threads)
-    pub fn image(env: &EnvImage) -> Prefiltered {
+    pub fn image(env: EnvImage) -> Prefiltered {
         if cfg!(target_arch = "wasm32") {
-            return Self::built_in(env);
+            return Self::built_in(&env);
         }
 
-        let sh = sh9(env);
-        Prefiltered { levels: prefilter_image(env, image_levels(env.height)), curve: LodCurve::Perceptual, sh, light: EnvLight::brightest_side(&sh) }
+        let sh = sh9(&env);
+        let levels = image_levels(env.height);
+        Prefiltered { levels: prefilter_image(env, levels), curve: LodCurve::Perceptual, sh, light: EnvLight::brightest_side(&sh) }
     }
 
     /// An image's chain and key light found as `key` says; an extracted light leaves the rough levels and SH, level 0 keeps it for mirrors
-    pub fn lit_image(env: &EnvImage, key: StarterKeyLight) -> Prefiltered {
+    pub fn lit_image(env: EnvImage, key: StarterKeyLight) -> Prefiltered {
         if cfg!(target_arch = "wasm32") {
-            return Self::built_in(env);
+            return Self::built_in(&env);
         }
 
         match key {
@@ -45,9 +46,10 @@ impl Prefiltered {
             }
             StarterKeyLight::FromImage => match EnvironmentKeyLight::extract(env.width, env.height, &env.data) {
                 Some((rest, light)) => {
-                    let rest = EnvImage { data: rest, ..env.clone() };
-                    let levels = prefilter_image_from(env, &rest, image_levels(env.height));
-                    Prefiltered { levels, curve: LodCurve::Perceptual, sh: sh9(&rest), light: EnvLight::Extracted(light) }
+                    let rest = EnvImage { width: env.width, height: env.height, data: rest };
+                    let sh = sh9(&rest);
+                    let levels = image_levels(env.height);
+                    Prefiltered { levels: prefilter_image_from(env, rest, levels), curve: LodCurve::Perceptual, sh, light: EnvLight::Extracted(light) }
                 }
                 None => Self::image(env),
             },

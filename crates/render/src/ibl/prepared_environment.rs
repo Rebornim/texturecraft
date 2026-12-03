@@ -25,7 +25,8 @@ impl PreparedEnvironment {
     /// Filters environment `name`: `image` when it holds a usable one (an import or a starter file), else the built-in of that name
     pub fn new(name: &str, image: Option<&ImageRes>) -> PreparedEnvironment {
         let imported = image.and_then(|image| EnvImage::from_rgba(image.width, image.height, &image.rgba, image.srgb));
-        let filtered = match &imported {
+        let is_image = imported.is_some();
+        let filtered = match imported {
             Some(env) => Prefiltered::lit_image(env, StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light)),
             None => Prefiltered::built_in(&environment(name, environment_sky::VIEWPORT_WIDTH)),
         };
@@ -34,7 +35,7 @@ impl PreparedEnvironment {
         };
         PreparedEnvironment {
             name: name.to_owned(),
-            is_image: imported.is_some(),
+            is_image,
             levels: filtered.levels.iter().map(|level| (level.width, level.height, pack(level))).collect(),
             curve: filtered.curve,
             sh: filtered.sh,

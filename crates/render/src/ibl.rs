@@ -236,31 +236,41 @@ const FIRST_SMOOTHED_LEVEL: u32 = 2;
 const SMOOTHED_LEVEL_SAMPLES: u32 = 512;
 
 /// The image filter, level `l` for roughness `(l / (levels-1))²`: unclamped, with smoothed rough levels (no sun streaks)
-pub fn prefilter_image(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
-    prefilter_image_from(env, env, levels)
+pub fn prefilter_image(env: EnvImage, levels: u32) -> Vec<EnvImage> {
+    let pyramid = pyramid(env);
+    let rough_levels = rough_image_levels(&pyramid, levels);
+
+    // The source is level 0: moved out of the pyramid, not copied
+    pyramid.into_iter().take(1).chain(rough_levels).collect()
 }
 
 /// [`prefilter_image`] with level 0 `top` and the rough levels filtered from `env` (`top` without its extracted light; same size)
-pub fn prefilter_image_from(top: &EnvImage, env: &EnvImage, levels: u32) -> Vec<EnvImage> {
+pub fn prefilter_image_from(top: EnvImage, env: EnvImage, levels: u32) -> Vec<EnvImage> {
+    let rough_levels = rough_image_levels(&pyramid(env), levels);
+    std::iter::once(top).chain(rough_levels).collect()
+}
+
+/// Levels 1 and up of the image filter, read from `pyramid` (the source first)
+fn rough_image_levels(pyramid: &[EnvImage], levels: u32) -> Vec<EnvImage> {
+    let Some(source) = pyramid.first() else { return Vec::new() };
     let levels = levels.clamp(1, 8);
-    let pyramid = pyramid(env.clone());
-    let mut out = vec![top.clone()];
-    let mut size = (env.width, env.height);
-    for l in 1..levels {
-        size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
-        let rough = level_roughness(l, LodCurve::Perceptual, levels);
-        let smoothed = l >= FIRST_SMOOTHED_LEVEL;
-        let samples = if smoothed { SMOOTHED_LEVEL_SAMPLES } else { LEVEL_SAMPLES };
-        out.push(filter_level(env, &pyramid, size, rough * rough, samples, smoothed, l as f32));
-    }
-    out
+    let mut size = (source.width, source.height);
+    (1..levels)
+        .map(|l| {
+            size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
+            let rough = level_roughness(l, LodCurve::Perceptual, levels);
+            let smoothed = l >= FIRST_SMOOTHED_LEVEL;
+            let samples = if smoothed { SMOOTHED_LEVEL_SAMPLES } else { LEVEL_SAMPLES };
+            filter_level(source, pyramid, size, rough * rough, samples, smoothed, l as f32)
+        })
+        .collect()
 }
 
 /// The drawn environments' chain: level `l` for roughness `l / (levels-1)`, from a source clamped to 64 (their filter before images)
 pub fn prefilter(env: &EnvImage, levels: u32) -> Vec<EnvImage> {
     let levels = levels.clamp(1, 8);
     // Clamp fireflies, then build a box pyramid to sample from (filtered importance sampling)
-    let clamped = EnvImage { data: env.data.iter().map(|c| c.map(|v| v.min(64.0))).collect(), ..env.clone() };
+    let clamped = EnvImage { width: env.width, height: env.height, data: env.data.iter().map(|c| c.map(|v| v.min(64.0))).collect() };
     let pyramid = pyramid(clamped);
     let mut out = vec![env.clone()];
     let mut size = (env.width, env.height);
@@ -373,7 +383,7 @@ mod tests {
             for (x, y) in [(64, 40), (65, 40), (64, 41), (65, 41)] {
                 set(&mut env, x, y, value);
             }
-            Prefiltered::image(&env)
+            Prefiltered::image(env)
         };
         let (dim, hot) = (with_spot(50.0), with_spot(10_000.0));
         for l in 1..dim.levels.len() {
@@ -389,7 +399,7 @@ mod tests {
         for y in 0..256 {
             set(&mut env, 256, y, 10.0);
         }
-        let p = Prefiltered::image(&env);
+        let p = Prefiltered::image(env);
         let profile: Vec<f32> = (-12..=12).map(|k| shade(&p, dir_of((256.5 + k as f32) / 512.0, 0.5), 0.1) - 0.1).collect();
         let peak = profile.iter().enumerate().fold((0, 0.0f32), |best, (i, v)| if *v > best.1 { (i, *v) } else { best }).0;
         assert!((4..profile.len() - 4).contains(&peak), "{profile:?}");
@@ -407,7 +417,7 @@ mod tests {
             set(&mut env, x, y, 20_000.0);
         }
         let levels = image_levels(env.height);
-        let filtered = prefilter_image(&env, levels);
+        let filtered = prefilter_image(env.clone(), levels);
         let cheap_pyramid = pyramid(env.clone());
         for l in 3..6 {
             let alpha = level_roughness(l, LodCurve::Perceptual, levels).powi(2);
@@ -429,7 +439,7 @@ mod tests {
             set(&mut env, (i * 137 + 11) % 512, 20 + (i * 59) % 216, 2_000.0);
         }
         let levels = image_levels(env.height);
-        let filtered = prefilter_image(&env, levels);
+        let filtered = prefilter_image(env.clone(), levels);
         for l in 2..4 {
             let alpha = level_roughness(l, LodCurve::Perceptual, levels).powi(2);
             let error = error_vs_converged(&filtered[l as usize], &env, alpha, l as f32);
@@ -441,8 +451,8 @@ mod tests {
     #[test]
     fn level_count_follows_image_height() {
         // Small imports keep the built-in count; a 2K map (1024 tall) gets 8 levels, so low roughness has its own
-        assert_eq!(Prefiltered::image(&flat(128, 64, 1.0)).levels.len() as u32, LEGACY_LEVELS);
-        let big = Prefiltered::image(&flat(512, 256, 1.0));
+        assert_eq!(Prefiltered::image(flat(128, 64, 1.0)).levels.len() as u32, LEGACY_LEVELS);
+        let big = Prefiltered::image(flat(512, 256, 1.0));
         assert_eq!(big.levels.len(), 8);
         assert_eq!(big.curve, LodCurve::Perceptual);
         assert!(big.levels.last().is_some_and(|l| l.height >= 2));
@@ -487,14 +497,14 @@ mod tests {
     fn key_light_follows_image_sun() {
         let toward = Vec3::new(-0.4, 0.5, 0.75).normalize();
         let env = sunny(toward);
-        let lit = Prefiltered::lit_image(&env, StarterKeyLight::FromImage);
+        let lit = Prefiltered::lit_image(env.clone(), StarterKeyLight::FromImage);
         let (light, colour) = lit.light.key_light(SHADOWS_ON);
         assert!(Vec3::new(light[0], light[1], light[2]).dot(toward) > 0.99, "shadows fall away from the sun, not from {light:?}");
         assert!(colour[3] > 0.0, "the shaders see an extracted light");
         assert_eq!(lit.light.key_light([0.0; 4]), (light, colour), "the sun keeps lighting with shadows off");
 
         // The sun's energy moves into the key light, out of the diffuse light and the rough levels; level 0 keeps it for mirrors
-        let plain = Prefiltered::image(&env);
+        let plain = Prefiltered::image(env);
         let (before, after) = (irradiance(&plain.sh, toward), irradiance(&lit.sh, toward) + light[3] / PI);
         assert!((after / before - 1.0).abs() < 0.1, "diffuse light toward the sun {before} became {after}");
         assert!(total(&lit.levels[3]) < 0.5 * total(&plain.levels[3]), "the sun still blurs into the rough levels");
@@ -509,25 +519,25 @@ mod tests {
             let d = dir_of(((i % 256) as f32 + 0.5) / 256.0, ((i / 256) as f32 + 0.5) / 128.0);
             *texel = [0.5 + 2.0 * d.x.max(0.0); 3];
         }
-        let lit = Prefiltered::lit_image(&env, StarterKeyLight::FromImage);
+        let lit = Prefiltered::lit_image(env, StarterKeyLight::FromImage);
         let (light, colour) = lit.light.key_light(SHADOWS_ON);
         assert!(light[0] > 0.9 * Vec3::new(light[0], light[1], light[2]).length(), "{light:?}");
         assert_eq!((light[3], colour), (SHADOWS_ON[3], PLAIN_KEY_LIGHT));
         assert_eq!(lit.light.key_light([0.0; 4]).0[3], 0.0, "shadows off turns it off, as before");
 
         // An even sky has no side: the fixed light stays
-        assert_eq!(Prefiltered::lit_image(&flat(256, 128, 2.0), StarterKeyLight::FromImage).light, EnvLight::Fixed);
+        assert_eq!(Prefiltered::lit_image(flat(256, 128, 2.0), StarterKeyLight::FromImage).light, EnvLight::Fixed);
     }
 
     #[test]
     fn key_light_override_replaces_extracted() {
         let env = sunny(Vec3::new(0.0, 0.2, 1.0));
         let key = StarterKeyLight::Toward { elevation_deg: 90.0, azimuth_deg: 0.0, scale: 0.5 };
-        let lit = Prefiltered::lit_image(&env, key);
+        let lit = Prefiltered::lit_image(env.clone(), key);
         let (light, colour) = lit.light.key_light(SHADOWS_ON);
         assert!(light[1] > 0.999, "straight down: {light:?}");
         assert!(light[3] < SHADOWS_ON[3] && colour == PLAIN_KEY_LIGHT);
-        assert_eq!(total(&lit.levels[3]), total(&Prefiltered::image(&env).levels[3]), "the image keeps its sun");
+        assert_eq!(total(&lit.levels[3]), total(&Prefiltered::image(env).levels[3]), "the image keeps its sun");
     }
 
     #[test]

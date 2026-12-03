@@ -75,6 +75,15 @@ pub fn specs() -> Vec<CommandSpec> {
             always,
             display
         ),
+        cmd!(
+            "display.environments",
+            "List environments",
+            [],
+            None,
+            "{} → {environments: [{name, kind: drawn|starter (an image file in the install's starter folder), available (false: its file is missing, so its fallback shows), fallback? (starter: the drawn environment shown instead)}]}, drawn ones first, in menu order",
+            always,
+            |s, _| Ok(environments(s))
+        ),
     ]
 }
 
@@ -416,6 +425,16 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(reply)
 }
 
+/// Every built-in environment `display.set` takes, with whether a starter one's file is installed
+fn environments(s: &Session) -> Value {
+    let drawn = ENVIRONMENTS.iter().map(|name| json!({"name": name, "kind": "drawn", "available": true}));
+    let starter = STARTER_ENVIRONMENTS.iter().map(|entry| {
+        let available = s.starter_dir.as_deref().is_some_and(|dir| crate::starter_environment_loader::environment_path(dir, entry).is_file());
+        json!({"name": entry.name, "kind": "starter", "available": available, "fallback": entry.fallback})
+    });
+    json!({ "environments": drawn.chain(starter).collect::<Vec<_>>() })
+}
+
 /// After the viewport environment changed from `environment_before` turned
 /// `rotation_before_degrees` (`display.set`, the Display Settings panel, Shift+right-drag in the
 /// viewport): the texture sets whose layers Baked Lighting Environment lights with it composite
@@ -690,6 +709,26 @@ mod tests {
 
         assert_eq!(s.doc.project.display.environment, "Venice Sunset");
         assert!(r["warning"].as_str().unwrap().contains("Sunset"), "{r}");
+    }
+
+    /// The list holds every drawn environment and every starter one, and marks a starter one available only when its file is installed
+    #[test]
+    fn environments_lists_drawn_and_installed_starter_ones() {
+        let mut s = sphere_session();
+        let dir = tempfile::tempdir().unwrap();
+        let installed = &STARTER_ENVIRONMENTS[0];
+        let path = crate::starter_environment_loader::environment_path(dir.path(), installed);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"listed by name only").unwrap();
+        s.starter_dir = Some(dir.path().to_path_buf());
+
+        let listed = execute(&mut s, "display.environments", &json!({})).unwrap();
+
+        let entries = listed["environments"].as_array().unwrap();
+        let available = |name: &str| entries.iter().find(|entry| entry["name"] == name).map(|entry| entry["available"] == true);
+        assert!(ENVIRONMENTS.iter().all(|name| available(name) == Some(true)));
+        assert_eq!(available(installed.name), Some(true));
+        assert!(STARTER_ENVIRONMENTS[1..].iter().all(|entry| available(entry.name) == Some(false)));
     }
 
     #[test]

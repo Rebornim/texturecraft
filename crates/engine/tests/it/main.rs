@@ -75,6 +75,7 @@ mod resource_updater;
 mod resources_used;
 mod sample;
 mod solo;
+mod starter_environments;
 mod swatches;
 mod symmetry;
 mod thumbs;

@@ -784,6 +784,13 @@ from `ior` (clamped to 1–3). Specular Level scales this reflectance in the vie
 tracers and F0 map export. Path-traced transmission uses its own Fresnel calculation for glass
 interfaces. The setting defaults to false and is saved with the project and its templates.
 
+Besides the six drawn environments, `display.set {environment}` takes the built-in environments that ship
+as image files in the install's starter folder (`starter_assets/environments` beside the executable, or
+the folder in `TEXTURECRAFT_STARTER_ASSETS`). A project saves only the name. When the file is missing,
+the name is kept, a drawn environment stands in, and `display.set`, `file.open` and the CLI reply with a
+`warning` naming it. `display.environments` lists every built-in environment with its `kind` (`drawn` or
+`starter`), whether it is `available` and, for a starter one, its `fallback`.
+
 `viewport.view {mode: "image", image: <image resource>}` shows a project image as it is, stretched over
 the UV square, on the mesh and in the 2D view (the view picker's "Other..."). `display.set {soloUnlit}`
 (default true) says whether a single-channel view is flat; off, Base color, Metallic, Roughness, Normal

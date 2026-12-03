@@ -60,8 +60,7 @@ pub fn load(dir: &Path, entry: &StarterEnvironment) -> Result<Arc<ImageRes>, Str
     Ok(Arc::new(ImageRes::new(decoded.width, decoded.height, rgba, false)))
 }
 
-/// Loads starter environment `name` from folder `dir` into `registry` unless it is there already.
-/// The warning to show when it can't be read (the environment is drawn as its fallback then); None for any other name
+/// Loads starter environment `name` from `dir` into `registry` unless it is there: the warning when it can't be read, else None
 pub fn ensure_loaded(registry: &StarterRegistry, dir: Option<&Path>, name: &str) -> Option<String> {
     let entry = StarterEnvironment::find(name)?;
     if registry.get(name).is_some() {

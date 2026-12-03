@@ -29,3 +29,18 @@ The labels describe TextureCraft's behavior in independent wording. The review
 compared them with the wording recorded in [#663](https://github.com/storytold/texturecraft/issues/663)
 and looked for exact phrase matches in painting software on 2026-12-01.
 Trademark registry coverage remains open.
+
+## Brush alpha shapes
+
+The alpha shelf adds plain descriptive labels: **Pointed star**, **Faceted
+star**, outlines (**Circle outline** and similar), arrows (**Flat arrow**,
+**Rounded arrow**, **Double arrow**, **Bent arrow**, **Chevron arrow**), height
+profiles (**Bell**, **Cone**, **Pyramid**, **Dome**), screw heads named by head
+and drive (**Round head, slot**, **Hex head, star socket** and similar), **Vent
+dots**, **Vent holes**, **Slotted vent plate** and bevelled solids
+(**Bevelled hexagon** and similar). Drives are described by their shape
+(slot, cross, hex, star and square socket) rather than by fastener brand names.
+Each label differs from every existing alpha id and label after the shelf
+search ignores case, spaces, `_` and `-`, so saved brushes and scripts that
+name an older alpha still find it. Reviewed 2026-12-03 against the common
+drive brand names; trademark registry coverage remains open.

@@ -16,6 +16,16 @@ impl EnvironmentKey {
         EnvironmentKey { name: name.to_owned(), image: image.map(Arc::downgrade) }
     }
 
+    /// Whether it names environment `name` showing `image`
+    pub(super) fn is(&self, name: &str, image: Option<&Arc<ImageRes>>) -> bool {
+        self.name == name
+            && match (&self.image, image) {
+                (Some(kept), Some(image)) => std::ptr::eq(kept.as_ptr(), Arc::as_ptr(image)),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+
     /// Whether its image still exists: a key whose image was dropped (its project closed, a starter one evicted) never matches again
     pub(super) fn is_live(&self) -> bool {
         self.image.as_ref().is_none_or(|image| image.strong_count() > 0)

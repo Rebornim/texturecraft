@@ -36,8 +36,8 @@ impl EnvironmentJob {
 
     /// Environment `name` showing `image` is wanted: its filtered levels to show now, else None (shown already, or the old one stays while it filters)
     pub fn poll(&mut self, name: &str, image: Option<Arc<ImageRes>>) -> Option<Arc<PreparedEnvironment>> {
-        let key = EnvironmentKey::new(name, image.as_ref());
-        if self.shown.as_ref() == Some(&key) {
+        // Every frame asks: the one already shown is answered without building a key
+        if self.shown.as_ref().is_some_and(|shown| shown.is(name, image.as_ref())) {
             return None;
         }
 
@@ -49,6 +49,7 @@ impl EnvironmentJob {
         // An environment whose image is gone never shows again
         self.kept.retain(|(kept, _)| kept.is_live());
 
+        let key = EnvironmentKey::new(name, image.as_ref());
         if let Some(index) = self.kept.iter().position(|(kept, _)| *kept == key) {
             let entry = self.kept.remove(index)?;
             let prepared = Arc::clone(&entry.1);

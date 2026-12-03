@@ -2,7 +2,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use super::{FurFlow, ProceduralKind};
+use super::{FurFlow, HalftoneTone, ProceduralKind, RampDirection};
 
 /// A pattern's own controls beyond the ones every pattern shares, for the kinds drawn to tile: their scale is a whole number of repeats, so they meet themselves seamlessly at the edges of every repeat
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -217,6 +217,84 @@ pub enum PatternLook {
         #[serde(default = "PatternLook::default_plate_grain")]
         grain: f32,
     },
+    /// Checker: squares in two tones, two of each way per repeat
+    Checker {
+        /// How much the light squares' greys differ, 0 (all white) to 1
+        #[serde(default)]
+        variation: f32,
+        /// The dark squares' tone, 0 (black) to 1
+        #[serde(default)]
+        dark: f32,
+    },
+    /// Stripes: a light and a dark stripe per repeat, slanted a whole number of repeats so they still tile
+    Stripes {
+        /// The light stripe's share of a repeat, 0 to 1
+        #[serde(default = "PatternLook::default_stripe_width")]
+        width: f32,
+        /// How soft the stripes' edges are, 0 (a sharp step) to 0.5
+        #[serde(default)]
+        softness: f32,
+        /// How many repeats across the stripes move per repeat down, -3 to 3 (0: upright)
+        #[serde(default = "PatternLook::default_slant")]
+        slant: i32,
+    },
+    /// Halftone dots: round dots on a square grid, each as large as its tone
+    HalftoneDots {
+        /// How many dots lie along a repeat, 4 to 64
+        #[serde(default = "PatternLook::default_dots")]
+        dots: u32,
+        /// A dot's radius at full tone, 0.3 to 0.72 of the dot spacing (past 0.5 the dots merge)
+        #[serde(default = "PatternLook::default_dot_size")]
+        size: f32,
+        /// What sets the dots' tone
+        #[serde(default)]
+        tone: HalftoneTone,
+    },
+    /// Wave scales: round scales in shifted rows, each row over the one above, drawn as concentric lines
+    WaveScales {
+        /// How many lines a scale holds, 1 to 8
+        #[serde(default = "PatternLook::default_rings")]
+        rings: u32,
+        /// How wide a line is, 0.05 to 0.9 of the space between lines
+        #[serde(default = "PatternLook::default_ring_line")]
+        line: f32,
+        /// How wide a scale's dark rim is, 0 (none) to 0.2 of its radius
+        #[serde(default = "PatternLook::default_scale_outline")]
+        outline: f32,
+        /// How much a scale darkens toward its rim, 0 (flat) to 1
+        #[serde(default = "PatternLook::default_scale_shade")]
+        shade: f32,
+    },
+    /// Gradient: a ramp from black to white, once per repeat
+    Gradient {
+        /// The way the ramp brightens
+        #[serde(default)]
+        direction: RampDirection,
+        /// Dark at both ends and light in the middle
+        #[serde(default)]
+        mirror: bool,
+        /// How the ramp bends, 0.25 to 4 (1: straight; above 1 the bright end narrows)
+        #[serde(default = "PatternLook::default_curve")]
+        curve: f32,
+    },
+    /// Round gradient: a ramp around a centre or out from it, once per repeat
+    RoundGradient {
+        /// Brightening once around the centre, else outward from it
+        #[serde(default = "PatternLook::default_around")]
+        around: bool,
+        /// Where the centre lies across a repeat, 0 to 1
+        #[serde(default = "PatternLook::default_centre")]
+        centre_x: f32,
+        /// Where the centre lies down a repeat, 0 to 1
+        #[serde(default = "PatternLook::default_centre")]
+        centre_y: f32,
+        /// Where the seam of the ramp around points, 0 to 360 degrees (0: right)
+        #[serde(default)]
+        angle: f32,
+        /// How far the ramp outward reaches, 0.05 to 1 of a repeat (black past it)
+        #[serde(default = "PatternLook::default_round_radius")]
+        radius: f32,
+    },
     /// Fur: short tapered strands laid along a flow
     Fur {
         /// How the strands run
@@ -311,6 +389,25 @@ impl PatternLook {
     const HEXAGONS_SCALE: u32 = 5;
     const TREAD_PLATE_SCALE: u32 = 4;
 
+    /// The ranges of the line, dot and ramp looks' controls
+    pub const STRIPE_SOFTNESS: RangeInclusive<f32> = 0.0..=0.5;
+    pub const STRIPE_SLANTS: RangeInclusive<i32> = -3..=3;
+    pub const HALFTONE_DOTS: RangeInclusive<u32> = 4..=64;
+    pub const DOT_SIZES: RangeInclusive<f32> = 0.3..=0.72;
+    pub const SCALE_RINGS: RangeInclusive<u32> = 1..=8;
+    pub const RING_LINES: RangeInclusive<f32> = 0.05..=0.9;
+    pub const SCALE_OUTLINES: RangeInclusive<f32> = 0.0..=0.2;
+    pub const RAMP_CURVES: RangeInclusive<f32> = 0.25..=4.0;
+    pub const ROUND_ANGLES: RangeInclusive<f32> = 0.0..=360.0;
+    pub const ROUND_RADII: RangeInclusive<f32> = 0.05..=1.0;
+
+    /// The default scales of the line, dot and ramp looks (they take the tile looks' range)
+    const CHECKER_SCALE: u32 = 1;
+    const STRIPES_SCALE: u32 = 10;
+    const HALFTONE_SCALE: u32 = 1;
+    const WAVE_SCALES_SCALE: u32 = 5;
+    const GRADIENT_SCALE: u32 = 1;
+
     /// The scales of Fur: whole repeats of its strands
     const FUR_SCALES: RangeInclusive<u32> = 1..=16;
     const FUR_SCALE: u32 = 2;
@@ -361,6 +458,54 @@ impl PatternLook {
 
     fn default_moss_grain() -> f32 {
         0.7
+    }
+
+    fn default_stripe_width() -> f32 {
+        0.5
+    }
+
+    fn default_slant() -> i32 {
+        -1
+    }
+
+    fn default_dots() -> u32 {
+        24
+    }
+
+    fn default_dot_size() -> f32 {
+        0.672
+    }
+
+    fn default_rings() -> u32 {
+        4
+    }
+
+    fn default_ring_line() -> f32 {
+        0.28
+    }
+
+    fn default_scale_outline() -> f32 {
+        0.07
+    }
+
+    fn default_scale_shade() -> f32 {
+        0.25
+    }
+
+    fn default_curve() -> f32 {
+        1.0
+    }
+
+    fn default_around() -> bool {
+        true
+    }
+
+    fn default_centre() -> f32 {
+        0.5
+    }
+
+    fn default_round_radius() -> f32 {
+        0.5
     }
 
     fn default_tile_size() -> f32 {
@@ -515,6 +660,27 @@ impl PatternLook {
                 base: PatternLook::default_plate_base(),
                 grain: PatternLook::default_plate_grain(),
             }),
+            ProceduralKind::Checker => Some(PatternLook::Checker { variation: 0.0, dark: 0.0 }),
+            ProceduralKind::Stripes => {
+                Some(PatternLook::Stripes { width: PatternLook::default_stripe_width(), softness: 0.0, slant: PatternLook::default_slant() })
+            }
+            ProceduralKind::HalftoneDots => {
+                Some(PatternLook::HalftoneDots { dots: PatternLook::default_dots(), size: PatternLook::default_dot_size(), tone: HalftoneTone::default() })
+            }
+            ProceduralKind::WaveScales => Some(PatternLook::WaveScales {
+                rings: PatternLook::default_rings(),
+                line: PatternLook::default_ring_line(),
+                outline: PatternLook::default_scale_outline(),
+                shade: PatternLook::default_scale_shade(),
+            }),
+            ProceduralKind::Gradient => Some(PatternLook::Gradient { direction: RampDirection::default(), mirror: false, curve: PatternLook::default_curve() }),
+            ProceduralKind::RoundGradient => Some(PatternLook::RoundGradient {
+                around: PatternLook::default_around(),
+                centre_x: PatternLook::default_centre(),
+                centre_y: PatternLook::default_centre(),
+                angle: 0.0,
+                radius: PatternLook::default_round_radius(),
+            }),
             ProceduralKind::SmoothFur => Some(PatternLook::Fur { flow: FurFlow::default(), waviness: PatternLook::default_waviness() }),
             _ => None,
         }
@@ -535,6 +701,7 @@ impl PatternLook {
                 | ProceduralKind::Moss
                 | ProceduralKind::RandomTiles
                 | ProceduralKind::TreadPlate
+                | ProceduralKind::RoundGradient
         )
     }
 
@@ -561,7 +728,13 @@ impl PatternLook {
             | PatternLook::Bricks { .. }
             | PatternLook::RandomTiles { .. }
             | PatternLook::Hexagons { .. }
-            | PatternLook::TreadPlate { .. } => PatternLook::TILES_SCALES,
+            | PatternLook::TreadPlate { .. }
+            | PatternLook::Checker { .. }
+            | PatternLook::Stripes { .. }
+            | PatternLook::HalftoneDots { .. }
+            | PatternLook::WaveScales { .. }
+            | PatternLook::Gradient { .. }
+            | PatternLook::RoundGradient { .. } => PatternLook::TILES_SCALES,
         })
     }
 
@@ -588,6 +761,11 @@ impl PatternLook {
             PatternLook::RandomTiles { .. } => PatternLook::RANDOM_TILES_SCALE,
             PatternLook::Hexagons { .. } => PatternLook::HEXAGONS_SCALE,
             PatternLook::TreadPlate { .. } => PatternLook::TREAD_PLATE_SCALE,
+            PatternLook::Checker { .. } => PatternLook::CHECKER_SCALE,
+            PatternLook::Stripes { .. } => PatternLook::STRIPES_SCALE,
+            PatternLook::HalftoneDots { .. } => PatternLook::HALFTONE_SCALE,
+            PatternLook::WaveScales { .. } => PatternLook::WAVE_SCALES_SCALE,
+            PatternLook::Gradient { .. } | PatternLook::RoundGradient { .. } => PatternLook::GRADIENT_SCALE,
         })
     }
 
@@ -671,6 +849,31 @@ impl PatternLook {
                 width: within(width, PatternLook::BAR_WIDTHS),
                 base: within(base, PatternLook::PLATE_BASES),
                 grain: within(grain, PatternLook::PLATE_GRAINS),
+            },
+            PatternLook::Checker { variation, dark } => PatternLook::Checker { variation: unit(variation), dark: unit(dark) },
+            PatternLook::Stripes { width, softness, slant } => PatternLook::Stripes {
+                width: unit(width),
+                softness: within(softness, PatternLook::STRIPE_SOFTNESS),
+                slant: slant.clamp(*PatternLook::STRIPE_SLANTS.start(), *PatternLook::STRIPE_SLANTS.end()),
+            },
+            PatternLook::HalftoneDots { dots, size, tone } => PatternLook::HalftoneDots {
+                dots: dots.clamp(*PatternLook::HALFTONE_DOTS.start(), *PatternLook::HALFTONE_DOTS.end()),
+                size: within(size, PatternLook::DOT_SIZES),
+                tone,
+            },
+            PatternLook::WaveScales { rings, line, outline, shade } => PatternLook::WaveScales {
+                rings: rings.clamp(*PatternLook::SCALE_RINGS.start(), *PatternLook::SCALE_RINGS.end()),
+                line: within(line, PatternLook::RING_LINES),
+                outline: within(outline, PatternLook::SCALE_OUTLINES),
+                shade: unit(shade),
+            },
+            PatternLook::Gradient { direction, mirror, curve } => PatternLook::Gradient { direction, mirror, curve: within(curve, PatternLook::RAMP_CURVES) },
+            PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => PatternLook::RoundGradient {
+                around,
+                centre_x: unit(centre_x),
+                centre_y: unit(centre_y),
+                angle: within(angle, PatternLook::ROUND_ANGLES),
+                radius: within(radius, PatternLook::ROUND_RADII),
             },
         }
     }

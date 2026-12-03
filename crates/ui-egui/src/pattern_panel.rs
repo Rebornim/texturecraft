@@ -4,8 +4,8 @@ use egui::{RichText, Ui};
 use egui_phosphor::regular as ic;
 use serde_json::{Value, json};
 use texturecraft_engine::core::{
-    FurFlow, OutputResolution, PatternLook, Procedural, ProceduralKind, ResolutionMode, Source, TileBlending, TileGenerator, TileInputDistribution, TileShape,
-    TileSizeMode, TileSymmetry,
+    FurFlow, HalftoneTone, OutputResolution, PatternLook, Procedural, ProceduralKind, RampDirection, ResolutionMode, Source, TileBlending, TileGenerator,
+    TileInputDistribution, TileShape, TileSizeMode, TileSymmetry,
 };
 
 use crate::TextureCraftApp;
@@ -171,6 +171,73 @@ pub(crate) fn look_rows(edited: &mut Procedural, mut row: impl FnMut(LookRow<'_>
             let grain_edit = row(LookRow::Slider { label: tr("Mottling"), value: grain, range: PatternLook::PLATE_GRAINS, decimals: 2 })
                 .map(|merge| (json!({"grain": *grain}), merge));
             bars_edit.or(length_edit).or(width_edit).or(base_edit).or(grain_edit)
+        }
+        PatternLook::Checker { variation, dark } => {
+            let variation_edit = row(LookRow::Slider { label: tr("Variation"), value: variation, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"variation": *variation}), merge));
+            let dark_edit =
+                row(LookRow::Slider { label: tr("Dark squares"), value: dark, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"dark": *dark}), merge));
+            variation_edit.or(dark_edit)
+        }
+        PatternLook::Stripes { width, softness, slant } => {
+            let width_edit =
+                row(LookRow::Slider { label: tr("Width"), value: width, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"width": *width}), merge));
+            let softness_edit = row(LookRow::Slider { label: tr("Softness"), value: softness, range: PatternLook::STRIPE_SOFTNESS, decimals: 2 })
+                .map(|merge| (json!({"softness": *softness}), merge));
+            let range = PatternLook::STRIPE_SLANTS;
+            let mut value = *slant as f32;
+            let slant_edit = row(LookRow::Slider { label: tr("Slant"), value: &mut value, range: *range.start() as f32..=*range.end() as f32, decimals: 0 })
+                .map(|merge| {
+                    *slant = (value.round() as i32).clamp(*range.start(), *range.end());
+                    (json!({"slant": *slant}), merge)
+                });
+            width_edit.or(softness_edit).or(slant_edit)
+        }
+        PatternLook::HalftoneDots { dots, size, tone } => {
+            let dots_edit = whole_row(&mut row, tr("Dots"), dots, PatternLook::HALFTONE_DOTS).map(|merge| (json!({"dots": *dots}), merge));
+            let size_edit = row(LookRow::Slider { label: tr("Dot size"), value: size, range: PatternLook::DOT_SIZES, decimals: 3 })
+                .map(|merge| (json!({"size": *size}), merge));
+            let names = HalftoneTone::ALL.map(|option| tr(option.label()));
+            let mut chosen = HalftoneTone::ALL.iter().position(|option| option == tone).unwrap_or(0);
+            let tone_edit = row(LookRow::Choice { label: tr("Tone"), chosen: &mut chosen, options: &names }).map(|merge| {
+                *tone = HalftoneTone::ALL.get(chosen).copied().unwrap_or_default();
+                (json!({"tone": *tone}), merge)
+            });
+            dots_edit.or(size_edit).or(tone_edit)
+        }
+        PatternLook::WaveScales { rings, line, outline, shade } => {
+            let rings_edit = whole_row(&mut row, tr("Rings"), rings, PatternLook::SCALE_RINGS).map(|merge| (json!({"rings": *rings}), merge));
+            let line_edit = row(LookRow::Slider { label: tr("Line width"), value: line, range: PatternLook::RING_LINES, decimals: 2 })
+                .map(|merge| (json!({"line": *line}), merge));
+            let outline_edit = row(LookRow::Slider { label: tr("Outline"), value: outline, range: PatternLook::SCALE_OUTLINES, decimals: 2 })
+                .map(|merge| (json!({"outline": *outline}), merge));
+            let shade_edit =
+                row(LookRow::Slider { label: tr("Shade"), value: shade, range: UNIT_RANGE, decimals: 2 }).map(|merge| (json!({"shade": *shade}), merge));
+            rings_edit.or(line_edit).or(outline_edit).or(shade_edit)
+        }
+        PatternLook::Gradient { direction, mirror, curve } => {
+            let names = RampDirection::ALL.map(|option| tr(option.label()));
+            let mut chosen = RampDirection::ALL.iter().position(|option| option == direction).unwrap_or(0);
+            let direction_edit = row(LookRow::Choice { label: tr("Direction"), chosen: &mut chosen, options: &names }).map(|merge| {
+                *direction = RampDirection::ALL.get(chosen).copied().unwrap_or_default();
+                (json!({"direction": *direction}), merge)
+            });
+            let mirror_edit = row(LookRow::Toggle { label: tr("Mirror"), on: mirror }).map(|merge| (json!({"mirror": *mirror}), merge));
+            let curve_edit = row(LookRow::Slider { label: tr("Curve"), value: curve, range: PatternLook::RAMP_CURVES, decimals: 2 })
+                .map(|merge| (json!({"curve": *curve}), merge));
+            direction_edit.or(mirror_edit).or(curve_edit)
+        }
+        PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => {
+            let around_edit = row(LookRow::Toggle { label: tr("Around the centre"), on: around }).map(|merge| (json!({"around": *around}), merge));
+            let x_edit = row(LookRow::Slider { label: tr("Centre across"), value: centre_x, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"centre_x": *centre_x}), merge));
+            let y_edit = row(LookRow::Slider { label: tr("Centre down"), value: centre_y, range: UNIT_RANGE, decimals: 2 })
+                .map(|merge| (json!({"centre_y": *centre_y}), merge));
+            let angle_edit = row(LookRow::Slider { label: tr("Angle"), value: angle, range: PatternLook::ROUND_ANGLES, decimals: 0 })
+                .map(|merge| (json!({"angle": *angle}), merge));
+            let radius_edit = row(LookRow::Slider { label: tr("Radius"), value: radius, range: PatternLook::ROUND_RADII, decimals: 2 })
+                .map(|merge| (json!({"radius": *radius}), merge));
+            around_edit.or(x_edit).or(y_edit).or(angle_edit).or(radius_edit)
         }
     };
     edited.look = Some(look);

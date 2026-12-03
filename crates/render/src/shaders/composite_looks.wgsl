@@ -307,6 +307,31 @@ const GEO_TILES: u32 = 0u;
 const GEO_BRICKS: u32 = 1u;
 const GEO_RANDOM_TILES: u32 = 2u;
 const GEO_HEXAGONS: u32 = 3u;
+const GEO_TREAD_PLATE: u32 = 4u;
+const GEO_CHECKER: u32 = 5u;
+const GEO_STRIPES: u32 = 6u;
+const GEO_HALFTONE_DOTS: u32 = 7u;
+const GEO_WAVE_SCALES: u32 = 8u;
+const GEO_GRADIENT: u32 = 9u;
+const GEO_ROUND_GRADIENT: u32 = 10u;
+
+// The line, dot and ramp looks' drawing values (the constants of geo_lines.rs) and their choices' words (HalftoneTone, RampDirection)
+const SMALLEST_DOT: f32 = 0.008;
+const CLOUDY_CYCLES: u32 = 3u;
+const CLOUDY_LAYERS: u32 = 3u;
+const CLOUDY_GAIN: f32 = 2.2;
+const CLOUDY_SEED_STRIDE: u32 = 31u;
+const SCALE_ROW: f32 = 0.25;
+const SCALE_RADIUS: f32 = 0.5;
+const SCALE_ROWS_REACHING: i32 = 2;
+const SCALE_EDGE: f32 = 0.02;
+const SCALE_LIGHT: f32 = 0.92;
+const SCALE_DARK: f32 = 0.12;
+const HALFTONE_RAMP: u32 = 0u;
+const HALFTONE_MIRRORED: u32 = 1u;
+const RAMP_UP: u32 = 0u;
+const RAMP_LEFT: u32 = 3u;
+const RAMP_DOWN: u32 = 2u;
 
 // The tile looks' drawing values (the constants of geo.rs)
 const GEO_NARROWEST_RAMP: f32 = 1.5e-2;
@@ -1351,7 +1376,135 @@ fn geo_tread_plate(p: vec2<f32>, bars: u32, length: f32, width: f32, base: f32, 
     return clamp(plate, 0.0, 1.0);
 }
 
-// Tiles, Bricks, Random tiles, Hexagons or Tread plate
+// How far into its repeat `x` lies (geo_lines::fraction)
+fn geo_fraction(x: f32) -> f32 {
+    return x - floor(x);
+}
+
+// Checker (geo_lines::checker)
+fn geo_checker(p: vec2<f32>, variation: f32, dark: f32, seed: u32, period: u32) -> f32 {
+    let cell = vec2<i32>(floor(p * 2.0));
+    if ((cell.x + cell.y) % 2 + 2) % 2 != 0 {
+        return dark;
+    }
+
+    if variation <= 0.0 {
+        return 1.0;
+    }
+
+    let grey = look_lattice_feature(cell, seed, vec2(look_lattice_period(period, 2u)), 0u).x;
+    return 1.0 + (grey - 1.0) * variation;
+}
+
+// Stripes (geo_lines::stripes)
+fn geo_stripes(p: vec2<f32>, width: f32, softness: f32, slant: i32) -> f32 {
+    let along = geo_fraction(p.x + f32(slant) * p.y);
+    let half = width * 0.5;
+    let inside = half - abs(geo_fraction(along - half + 0.5) - 0.5);
+    return geo_soft_step(inside, softness);
+}
+
+// The tone of Halftone dots' dot at lattice position `dot` (geo_lines::dot_tone)
+fn geo_dot_tone(dot: vec2<f32>, dots: u32, tone: u32, seed: u32, period: u32) -> f32 {
+    let count = f32(dots);
+    let down = (dot.y - floor(dot.y / count) * count) / count + 0.5 / count;
+    if tone == HALFTONE_RAMP {
+        return down;
+    }
+    if tone == HALFTONE_MIRRORED {
+        return abs(down * 2.0 - 1.0);
+    }
+
+    var sum = 0.0;
+    var amplitude = 1.0;
+    var total = 0.0;
+    for (var layer = 0u; layer < CLOUDY_LAYERS; layer++) {
+        let cycles = CLOUDY_CYCLES << layer;
+        let per_dot = f32(cycles) / count;
+        let periods = vec2(look_lattice_period(period, cycles));
+        sum += amplitude * (tiled_gradient_by_axis(dot * per_dot, periods, seed + layer * CLOUDY_SEED_STRIDE) - 0.5);
+        total += amplitude;
+        amplitude *= 0.5;
+    }
+    return clamp(sum / total * CLOUDY_GAIN + 0.5, 0.0, 1.0);
+}
+
+// Halftone dots (geo_lines::halftone_dots)
+fn geo_halftone_dots(p: vec2<f32>, dots: u32, size: f32, tone: u32, seed: u32, period: u32) -> f32 {
+    let scaled = p * f32(dots);
+    let base = floor(scaled);
+    let f = scaled - base;
+    let cell = vec2<i32>(base);
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let dot = vec2<f32>(cell + vec2(dx, dy));
+            let radius = SMALLEST_DOT + (size - SMALLEST_DOT) * geo_dot_tone(dot, dots, tone, seed, period);
+            let o = f - vec2(f32(dx), f32(dy)) - 0.5;
+            if o.x * o.x + o.y * o.y - radius * radius < 0.0 {
+                return 1.0;
+            }
+        }
+    }
+    return 0.0;
+}
+
+// 0 up to `at`, rising to 1 across `width` (geo_lines::ramp)
+fn geo_ramp(x: f32, at: f32, width: f32) -> f32 {
+    return clamp((x - at) / width, 0.0, 1.0);
+}
+
+// Wave scales (geo_lines::wave_scales)
+fn geo_wave_scales(p: vec2<f32>, rings: u32, line: f32, outline: f32, shade: f32) -> f32 {
+    let row = i32(floor(p.y / SCALE_ROW));
+    for (var offset = SCALE_ROWS_REACHING; offset >= -SCALE_ROWS_REACHING; offset--) {
+        let scale_row = row + offset;
+        let shift = select(0.0, 0.5, (scale_row % 2 + 2) % 2 == 1);
+        let dy = p.y - f32(scale_row) * SCALE_ROW;
+        let dx = p.x - (floor(p.x - shift + 0.5) + shift);
+        let reach = sqrt(dx * dx + dy * dy) / SCALE_RADIUS;
+        if reach - 1.0 > 0.0 {
+            continue;
+        }
+
+        let count = f32(rings);
+        let ring = reach * count;
+        let to_line = abs(ring - floor(ring + 0.5)) / count;
+        let lines = geo_ramp(to_line, line * 0.5 / count - SCALE_EDGE * 0.5, SCALE_EDGE);
+        var rim = 1.0;
+        if outline > 0.0 {
+            rim = geo_ramp(1.0 - reach, outline - SCALE_EDGE * 0.5, SCALE_EDGE);
+        }
+        let light = SCALE_LIGHT * (1.0 - shade * reach * reach);
+        return SCALE_DARK + (light - SCALE_DARK) * lines * rim;
+    }
+    return 0.0;
+}
+
+// Gradient (geo_lines::gradient)
+fn geo_gradient(p: vec2<f32>, direction: u32, mirror: bool, curve: f32) -> f32 {
+    let vertical = direction == RAMP_UP || direction == RAMP_DOWN;
+    let along = geo_fraction(select(p.x, p.y, vertical));
+    var ramp = along;
+    if mirror {
+        ramp = 1.0 - abs(along * 2.0 - 1.0);
+    } else if direction == RAMP_UP || direction == RAMP_LEFT {
+        ramp = 1.0 - along;
+    }
+    return select(0.0, pow(ramp, curve), ramp > 0.0);
+}
+
+// Round gradient (geo_lines::round_gradient)
+fn geo_round_gradient(p: vec2<f32>, around: bool, centre: vec2<f32>, angle: f32, radius: f32) -> f32 {
+    let offset = vec2(geo_fraction(p.x), geo_fraction(p.y)) - centre;
+    if around {
+        return geo_fraction(atan2(offset.y, offset.x) / LOOK_TAU - angle / 360.0);
+    }
+
+    let reach = length(offset) / radius;
+    return select(0.0, reach, reach - 1.0 < 0.0);
+}
+
+// Tiles, Bricks, Random tiles, Hexagons, Tread plate, Checker, Stripes, Halftone dots, Wave scales, Gradient or Round gradient
 fn look_geo(layer: Operation, p: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
@@ -1364,10 +1517,20 @@ fn look_geo(layer: Operation, p: vec2<f32>) -> f32 {
         case GEO_BRICKS: { return geo_bricks(p, first, second, third, fourth, seed, period); }
         case GEO_RANDOM_TILES: { return geo_random_tiles(p, look_word(layer, GEO_FIRST), second, third, fourth, seed, period); }
         case GEO_HEXAGONS: { return geo_hexagons(p, first, second, third, fourth, seed, period); }
-        default: {
+        case GEO_TREAD_PLATE: {
             let grain = look_float(layer, GEO_FIRST + 4u);
             return geo_tread_plate(p, look_word(layer, GEO_FIRST), second, third, fourth, grain, seed, period);
         }
+        case GEO_CHECKER: { return geo_checker(p, first, second, seed, period); }
+        case GEO_STRIPES: { return geo_stripes(p, first, second, bitcast<i32>(look_word(layer, GEO_FIRST + 2u))); }
+        case GEO_HALFTONE_DOTS: { return geo_halftone_dots(p, look_word(layer, GEO_FIRST), second, look_word(layer, GEO_FIRST + 2u), seed, period); }
+        case GEO_WAVE_SCALES: { return geo_wave_scales(p, look_word(layer, GEO_FIRST), second, third, fourth); }
+        case GEO_GRADIENT: { return geo_gradient(p, look_word(layer, GEO_FIRST), look_word(layer, GEO_FIRST + 1u) != 0u, third); }
+        case GEO_ROUND_GRADIENT: {
+            let radius = look_float(layer, GEO_FIRST + 4u);
+            return geo_round_gradient(p, look_word(layer, GEO_FIRST) != 0u, vec2(second, third), fourth, radius);
+        }
+        default: { return 0.0; }
     }
 }
 

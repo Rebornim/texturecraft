@@ -59,6 +59,11 @@ fn raw(kind: ProceduralKind, p: Vec3, seed: u32) -> f32 {
             let look = PatternLook::default_for(kind).unwrap_or(PatternLook::TreadPlate { bars: 1, length: 0.46, width: 0.13, base: 0.12, grain: 0.05 });
             pattern_look::value(kind, &look, p.truncate(), seed, None)
         }
+        ProceduralKind::RoundGradient => {
+            let look =
+                PatternLook::default_for(kind).unwrap_or(PatternLook::RoundGradient { around: true, centre_x: 0.5, centre_y: 0.5, angle: 0.0, radius: 0.5 });
+            pattern_look::value(kind, &look, p.truncate(), seed, None)
+        }
         ProceduralKind::Perlin => noise::fbm(a, 4, seed, noise::perlin),
         ProceduralKind::Noise => noise::value((p * 16.0).to_array(), seed),
         ProceduralKind::Cells => noise::worley(a, seed),
@@ -798,7 +803,7 @@ pub fn world_noise(pos: Vec3, scale: f32, seed: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use texturecraft_core::{FurFlow, OutputResolution, ResolutionMode};
+    use texturecraft_core::{FurFlow, HalftoneTone, OutputResolution, RampDirection, ResolutionMode};
 
     #[test]
     fn a_pattern_is_drawn_coarser_only_below_the_uv_tiles_resolution() {
@@ -1305,6 +1310,37 @@ mod tests {
                 ("base", PatternLook::TreadPlate { bars, length, width, base: 0.4, grain }),
                 ("grain", PatternLook::TreadPlate { bars, length, width, base, grain: 0.3 }),
             ],
+            PatternLook::Checker { variation, dark } => {
+                vec![("variation", PatternLook::Checker { variation: 1.0, dark }), ("dark", PatternLook::Checker { variation, dark: 0.5 })]
+            }
+            PatternLook::Stripes { width, softness, slant } => vec![
+                ("width", PatternLook::Stripes { width: 0.2, softness, slant }),
+                ("softness", PatternLook::Stripes { width, softness: 0.5, slant }),
+                ("slant", PatternLook::Stripes { width, softness, slant: 2 }),
+            ],
+            PatternLook::HalftoneDots { dots, size, tone } => vec![
+                ("dots", PatternLook::HalftoneDots { dots: 8, size, tone }),
+                ("size", PatternLook::HalftoneDots { dots, size: 0.3, tone }),
+                ("tone", PatternLook::HalftoneDots { dots, size, tone: HalftoneTone::Cloudy }),
+            ],
+            PatternLook::WaveScales { rings, line, outline, shade } => vec![
+                ("rings", PatternLook::WaveScales { rings: 8, line, outline, shade }),
+                ("line", PatternLook::WaveScales { rings, line: 0.8, outline, shade }),
+                ("outline", PatternLook::WaveScales { rings, line, outline: 0.0, shade }),
+                ("shade", PatternLook::WaveScales { rings, line, outline, shade: 1.0 }),
+            ],
+            PatternLook::Gradient { direction, mirror, curve } => vec![
+                ("direction", PatternLook::Gradient { direction: RampDirection::Right, mirror, curve }),
+                ("mirror", PatternLook::Gradient { direction, mirror: true, curve }),
+                ("curve", PatternLook::Gradient { direction, mirror, curve: 3.0 }),
+            ],
+            PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => vec![
+                ("around", PatternLook::RoundGradient { around: false, centre_x, centre_y, angle, radius }),
+                ("centre_x", PatternLook::RoundGradient { around, centre_x: 0.2, centre_y, angle, radius }),
+                ("centre_y", PatternLook::RoundGradient { around, centre_x, centre_y: 0.2, angle, radius }),
+                ("angle", PatternLook::RoundGradient { around, centre_x, centre_y, angle: 90.0, radius }),
+                ("radius", PatternLook::RoundGradient { around: false, centre_x, centre_y, angle, radius: 0.2 }),
+            ],
             PatternLook::Fur { waviness, .. } => vec![
                 ("flowing", PatternLook::Fur { flow: FurFlow::Flowing, waviness }),
                 ("parted", PatternLook::Fur { flow: FurFlow::Parted, waviness }),
@@ -1642,11 +1678,17 @@ mod tests {
                 assert_ne!(tile_values(&Procedural { look: Some(look), ..pattern.clone() }, &projection, GRID), defaults, "{:?} {control}", pattern.kind);
             }
 
-            // Woven looks are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part); nor does one change tiles at Variation 0
+            // Woven looks are regular, as woven cloth is: no seed changes them (Twill's Disorder is its only random part); nor does one change tiles or a checker at Variation 0, halftone dots but cloudy ones, stripes, wave scales or ramps
             let look = pattern.look.expect("a look pattern");
             let regular = matches!(look, PatternLook::Weave { .. } | PatternLook::StripWeave { .. } | PatternLook::BasketWeave { .. })
                 || matches!(look, PatternLook::Twill { disorder, .. } if disorder <= 0.0)
-                || matches!(look, PatternLook::Tiles { variation, .. } | PatternLook::Bricks { variation, .. } | PatternLook::Hexagons { variation, .. } if variation <= 0.0);
+                || matches!(look, PatternLook::Tiles { variation, .. } | PatternLook::Bricks { variation, .. } | PatternLook::Hexagons { variation, .. } if variation <= 0.0)
+                || matches!(look, PatternLook::Checker { variation, .. } if variation <= 0.0)
+                || matches!(look, PatternLook::HalftoneDots { tone, .. } if tone != HalftoneTone::Cloudy)
+                || matches!(
+                    look,
+                    PatternLook::Stripes { .. } | PatternLook::WaveScales { .. } | PatternLook::Gradient { .. } | PatternLook::RoundGradient { .. }
+                );
             if !regular {
                 assert_ne!(tile_values(&Procedural { seed: 2, ..pattern.clone() }, &projection, GRID), defaults, "{:?} seed", pattern.kind);
             }

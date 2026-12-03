@@ -8,7 +8,7 @@ use crate::brushed::Brushed;
 use crate::cells_look::CellsLook;
 use crate::cloud_octaves::CloudOctaves;
 use crate::weave::Weave;
-use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, geo, hammered, smooth_noise, spots};
+use crate::{clouds, crumpled_foil, domed_cells, fine_noise, fur, geo, geo_lines, hammered, smooth_noise, spots};
 
 /// The farthest point (in repeats) a look is drawn at: past it a float holds no fraction of a repeat, and the densest lattice still stays inside `i32`
 pub(crate) const FARTHEST: f32 = 1_048_576.0;
@@ -48,6 +48,14 @@ pub(crate) fn value(kind: ProceduralKind, look: &PatternLook, point: Vec2, seed:
         PatternLook::RandomTiles { splits, gap, bevel, variation } => geo::random_tiles(point, splits, gap, bevel, variation, seed, period),
         PatternLook::Hexagons { outline, gap, fill, variation } => geo::hexagons(point, outline, gap, fill, variation, seed, period),
         PatternLook::TreadPlate { bars, length, width, base, grain } => geo::tread_plate(point, bars, [length, width], base, grain, seed, period),
+        PatternLook::Checker { variation, dark } => geo_lines::checker(point, variation, dark, seed, period),
+        PatternLook::Stripes { width, softness, slant } => geo_lines::stripes(point, width, softness, slant),
+        PatternLook::HalftoneDots { dots, size, tone } => geo_lines::halftone_dots(point, dots, size, tone, seed, period),
+        PatternLook::WaveScales { rings, line, outline, shade } => geo_lines::wave_scales(point, rings, line, outline, shade),
+        PatternLook::Gradient { direction, mirror, curve } => geo_lines::gradient(point, direction, mirror, curve),
+        PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => {
+            geo_lines::round_gradient(point, around, Vec2::new(centre_x, centre_y), angle, radius)
+        }
     }
 }
 

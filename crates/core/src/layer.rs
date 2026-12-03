@@ -27,6 +27,7 @@ mod fur_flow;
 mod generator_global;
 mod generator_grayscale;
 mod grayscale_conversion_parameters;
+mod halftone_tone;
 mod kind_controls;
 mod light_parameters;
 mod linear_gradient_parameters;
@@ -34,6 +35,7 @@ mod micro_curvature_type;
 mod micro_details;
 mod output_resolution;
 mod pattern_look;
+mod ramp_direction;
 mod resolution_mode;
 mod sampling;
 mod scale_mode;
@@ -67,6 +69,7 @@ pub use fur_flow::FurFlow;
 pub use generator_global::GeneratorGlobal;
 pub use generator_grayscale::GeneratorGrayscale;
 pub use grayscale_conversion_parameters::GrayscaleConversionParameters;
+pub use halftone_tone::HalftoneTone;
 pub use kind_controls::KindControls;
 pub use light_parameters::LightParameters;
 pub use linear_gradient_parameters::LinearGradientParameters;
@@ -74,6 +77,7 @@ pub use micro_curvature_type::MicroCurvatureType;
 pub use micro_details::MicroDetails;
 pub use output_resolution::OutputResolution;
 pub use pattern_look::PatternLook;
+pub use ramp_direction::RampDirection;
 pub use resolution_mode::ResolutionMode;
 pub use sampling::Sampling;
 pub use scale_mode::ScaleMode;
@@ -522,6 +526,8 @@ pub enum ProceduralKind {
     RandomTiles,
     /// Raised rounded bars on a metal plate, laid diagonally
     TreadPlate,
+    /// A ramp around or out from a centre
+    RoundGradient,
     /// Sharp-edged paint chips.
     Chips,
     /// Hexagon tiles with joints (0 = joint).
@@ -569,7 +575,7 @@ pub enum ProceduralKind {
 }
 
 impl ProceduralKind {
-    pub const ALL: [ProceduralKind; 54] = [
+    pub const ALL: [ProceduralKind; 55] = [
         ProceduralKind::Clouds,
         ProceduralKind::SoftClouds,
         ProceduralKind::DarkClouds,
@@ -602,6 +608,7 @@ impl ProceduralKind {
         ProceduralKind::Moss,
         ProceduralKind::RandomTiles,
         ProceduralKind::TreadPlate,
+        ProceduralKind::RoundGradient,
         ProceduralKind::Chips,
         ProceduralKind::HexagonTiles,
         ProceduralKind::WaveScales,
@@ -660,6 +667,7 @@ impl ProceduralKind {
             ProceduralKind::Moss => "Moss",
             ProceduralKind::RandomTiles => "Random tiles",
             ProceduralKind::TreadPlate => "Tread plate",
+            ProceduralKind::RoundGradient => "Round gradient",
             ProceduralKind::Chips => "Paint chips",
             ProceduralKind::HexagonTiles => "Hexagon tiles",
             ProceduralKind::WaveScales => "Wave scales",
@@ -3113,6 +3121,7 @@ mod tests {
             ProceduralKind::Moss,
             ProceduralKind::RandomTiles,
             ProceduralKind::TreadPlate,
+            ProceduralKind::RoundGradient,
         ];
         for kind in added {
             let lookless = Procedural { look: None, ..Procedural::new(kind) };

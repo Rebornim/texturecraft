@@ -34,7 +34,7 @@ const TREAD_CELLS: f32 = 2.0;
 const PLATE_GRAIN_CELLS: u32 = 4;
 
 /// 0 below `at`, 1 above it, or across `width` centred on it an S-curve when `width` is a ramp wide enough
-fn soft_step(at: f32, width: f32) -> f32 {
+pub(crate) fn soft_step(at: f32, width: f32) -> f32 {
     if width >= NARROWEST_RAMP {
         let t = ((at + width * 0.5) / width).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
@@ -54,7 +54,7 @@ fn step(edge: f32) -> f32 {
 }
 
 /// `period` times `factor`, None when the lattice never repeats
-fn times(period: Option<u32>, factor: u32) -> Option<u32> {
+pub(crate) fn times(period: Option<u32>, factor: u32) -> Option<u32> {
     period.map(|repeats| repeats.saturating_mul(factor))
 }
 

@@ -44,6 +44,7 @@ mod fur_lock;
 mod generator_maps;
 pub mod generator_terms;
 mod geo;
+mod geo_lines;
 mod grunge_pattern;
 mod hammered;
 mod held_fields;

@@ -5,6 +5,12 @@ use texturecraft_texel::noise;
 
 use crate::pattern_look::{lattice_cell, lattice_feature};
 
+mod blob;
+mod blob_sizes;
+
+use blob::Blob;
+use blob_sizes::BlobSizes;
+
 /// The seed step between noise layers, so their lattices don't line up
 const LAYER_SEED_STRIDE: u32 = 31;
 
@@ -49,27 +55,6 @@ fn grain(point: Vec2, period: Option<u32>, seed: u32, frequency: u32, octaves: u
     const ROUGHNESS: f32 = 0.6;
     let shifted = point + Vec2::splat(GRAIN_SHIFT / frequency as f32);
     layers(shifted, period, seed.wrapping_add(GRAIN_SALT), octaves, frequency, ROUGHNESS, 1)
-}
-
-/// One blob as [`blobs`] hands it to its profile
-struct Blob {
-    /// The distance from the blob's middle over its radius, nudged by the ragged edge
-    reach: f32,
-    /// The blob's own tone, 0..1
-    tone: f32,
-    /// The blob's radius, in cells
-    radius: f32,
-    /// How far the blob's middle lies below the point (cells): positive when the point is above it
-    above: f32,
-}
-
-/// The sizes of a layer of blobs, in cells, and how their size is spread between the two
-#[derive(Clone, Copy)]
-struct BlobSizes {
-    smallest: f32,
-    largest: f32,
-    /// The power on a cell's random size: above 1, most blobs stay small
-    skew: f32,
 }
 
 /// The brightest of the nine nearby cells' blobs at `point` (in repeats) on `lattice` (cells per repeat, and the repeats after which the pattern meets itself), each cell holding one with chance `density`; `ragged` nudges every blob's reach so its outline tears

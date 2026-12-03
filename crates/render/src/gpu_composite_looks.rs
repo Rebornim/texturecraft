@@ -74,6 +74,14 @@ const GEO_RANDOM_TILES: u32 = 2;
 const GEO_HEXAGONS: u32 = 3;
 const GEO_TREAD_PLATE: u32 = 4;
 
+/// The line, dot and ramp looks in the tile family: Checker (its style, then variation and dark), Stripes (width, softness, slant), Halftone dots (dots, size, tone), Wave scales (rings, line, outline, shade), Gradient (direction, mirror, curve) and Round gradient (around, centre across and down, angle, radius)
+const GEO_CHECKER: u32 = 5;
+const GEO_STRIPES: u32 = 6;
+const GEO_HALFTONE_DOTS: u32 = 7;
+const GEO_WAVE_SCALES: u32 = 8;
+const GEO_GRADIENT: u32 = 9;
+const GEO_ROUND_GRADIENT: u32 = 10;
+
 /// The cells' styles, their first family word (the CELLS_* styles in WGSL)
 const CELLS_ROUND: u32 = 0;
 const CELLS_OUTLINES: u32 = 1;
@@ -151,6 +159,25 @@ impl LookLowering {
                 opcode: GEO_OPCODE,
                 words: vec![GEO_TREAD_PLATE, bars, length.to_bits(), width.to_bits(), base.to_bits(), grain.to_bits()],
             }),
+            PatternLook::Checker { variation, dark } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_CHECKER, variation.to_bits(), dark.to_bits()] })
+            }
+            PatternLook::Stripes { width, softness, slant } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_STRIPES, width.to_bits(), softness.to_bits(), slant.cast_unsigned()] })
+            }
+            PatternLook::HalftoneDots { dots, size, tone } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_HALFTONE_DOTS, dots, size.to_bits(), tone as u32] })
+            }
+            PatternLook::WaveScales { rings, line, outline, shade } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_WAVE_SCALES, rings, line.to_bits(), outline.to_bits(), shade.to_bits()] })
+            }
+            PatternLook::Gradient { direction, mirror, curve } => {
+                Some(LookLowering { opcode: GEO_OPCODE, words: vec![GEO_GRADIENT, direction as u32, u32::from(mirror), curve.to_bits()] })
+            }
+            PatternLook::RoundGradient { around, centre_x, centre_y, angle, radius } => Some(LookLowering {
+                opcode: GEO_OPCODE,
+                words: vec![GEO_ROUND_GRADIENT, u32::from(around), centre_x.to_bits(), centre_y.to_bits(), angle.to_bits(), radius.to_bits()],
+            }),
         }
     }
 
@@ -190,7 +217,10 @@ mod tests {
     use std::sync::Arc;
 
     use texturecraft_compose::{BakedMaps, ImageStore, PixelStore};
-    use texturecraft_core::{Channel, ChannelKind, Effect, EffectKind, Fill, Layer, LayerKind, Mask, MaskBackground, Project, Sampling, Source, TextureSet};
+    use texturecraft_core::{
+        Channel, ChannelKind, Effect, EffectKind, Fill, HalftoneTone, Layer, LayerKind, Mask, MaskBackground, Project, RampDirection, Sampling, Source,
+        TextureSet,
+    };
     use texturecraft_geom::primitives;
 
     use super::*;
@@ -376,6 +406,29 @@ mod tests {
         ];
 
         // Edges and cuts are sharp steps: allow 0.1 % of the texels to flip
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&looks, flips);
+    }
+
+    #[test]
+    fn lines_dots_and_ramps_match_the_cpu() {
+        let looks = [
+            gate_pattern(ProceduralKind::Checker, PatternLook::Checker { variation: 0.0, dark: 0.0 }),
+            gate_pattern(ProceduralKind::Checker, PatternLook::Checker { variation: 1.0, dark: 0.4 }),
+            gate_pattern(ProceduralKind::Stripes, PatternLook::Stripes { width: 0.5, softness: 0.0, slant: -1 }),
+            gate_pattern(ProceduralKind::Stripes, PatternLook::Stripes { width: 0.3, softness: 0.5, slant: 3 }),
+            gate_pattern(ProceduralKind::HalftoneDots, PatternLook::HalftoneDots { dots: 24, size: 0.672, tone: HalftoneTone::Ramp }),
+            gate_pattern(ProceduralKind::HalftoneDots, PatternLook::HalftoneDots { dots: 16, size: 0.72, tone: HalftoneTone::Cloudy }),
+            gate_pattern(ProceduralKind::HalftoneDots, PatternLook::HalftoneDots { dots: 4, size: 0.3, tone: HalftoneTone::Mirrored }),
+            gate_pattern(ProceduralKind::WaveScales, PatternLook::WaveScales { rings: 4, line: 0.28, outline: 0.07, shade: 0.25 }),
+            gate_pattern(ProceduralKind::WaveScales, PatternLook::WaveScales { rings: 8, line: 0.9, outline: 0.0, shade: 1.0 }),
+            gate_pattern(ProceduralKind::Gradient, PatternLook::Gradient { direction: RampDirection::Up, mirror: false, curve: 1.0 }),
+            gate_pattern(ProceduralKind::Gradient, PatternLook::Gradient { direction: RampDirection::Left, mirror: true, curve: 4.0 }),
+            gate_pattern(ProceduralKind::RoundGradient, PatternLook::RoundGradient { around: true, centre_x: 0.5, centre_y: 0.5, angle: 0.0, radius: 0.5 }),
+            gate_pattern(ProceduralKind::RoundGradient, PatternLook::RoundGradient { around: false, centre_x: 0.2, centre_y: 0.7, angle: 90.0, radius: 1.0 }),
+        ];
+
+        // Dot, stripe and square edges are sharp steps, and the ramp around flips at its seam: allow 0.1 % of the texels to flip
         let flips = (SIZE * SIZE / 1000) as usize;
         assert_looks_match_cpu(&looks, flips);
     }

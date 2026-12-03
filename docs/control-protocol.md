@@ -817,7 +817,7 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 
 Some patterns are drawn with a look of their own: Clouds, Soft clouds, Dark clouds, Fine noise,
 Perlin noise, Ridged noise, Hammered, Brushed lines, Crumpled foil, Cells, Cell outlines, Faint cells, Cell patches,
-Voronoi, Pores, Moss, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
+Voronoi, Pores, Moss, Tiles, Bricks, Random tiles, Hexagon tiles, Tread plate, Checker, Stripes, Halftone dots, Wave scales, Gradient, Round gradient, Fabric weave, Twill weave, Strip weave, Basket weave and Smooth fur. A look repeats seamlessly across the UV tile, so its `scale`
 is a whole number of repeats in its kind's range (other values are rounded and clamped), and it adds
 its kind's controls:
 
@@ -842,6 +842,12 @@ its kind's controls:
 | Random tiles | 1..64 (4), one cell per repeat | `splits` 0..4 (3): how many times a cell is cut into smaller rectangles; `gap` 0..0.1 (0.008) joint width; `bevel` 0..0.25 (0.05); `variation` 0..1 (0) |
 | Hexagon tiles (hexagons) | 1..64 (5), one hexagon across per repeat | `outline` 0..0.3 (0.095) outline width; `gap` 0..0.29 (0.056): how much is cut off each outline at the corners; `fill` 0..1 (0): brightness of a fill bright in the middle; `variation` 0..1 (0) |
 | Tread plate | 1..64 (4), two cells per repeat | `bars` 1..5 (1) raised bars per cell along its diagonal; `length` 0.15..0.48 (0.46); `width` 0.03..0.15 (0.13); `base` 0..0.5 (0.12) plate height; `grain` 0..0.3 (0.05) plate mottling |
+| Checker | 1..64 (1), two squares each way per repeat | `variation` 0..1 (0): how much the light squares' greys differ; `dark` 0..1 (0): the dark squares' tone |
+| Stripes | 1..64 (10), one light and one dark stripe per repeat | `width` 0..1 (0.5) the light stripe's share; `softness` 0..0.5 (0) edge width; `slant` -3..3 (-1): repeats across per repeat down |
+| Halftone dots | 1..64 (1) | `dots` 4..64 (24) dots along a repeat; `size` 0.3..0.72 (0.672) a full-tone dot's radius (past 0.5 they merge); `tone` `ramp` / `mirrored` / `cloudy` (`ramp`) |
+| Wave scales | 1..64 (5), four rows of scales per repeat | `rings` 1..8 (4) lines per scale; `line` 0.05..0.9 (0.28) line width; `outline` 0..0.2 (0.07) dark rim; `shade` 0..1 (0.25) darkening toward the rim |
+| Gradient | 1..64 (1), one ramp per repeat | `direction` `up` / `right` / `down` / `left` (`up`): the way it brightens; `mirror` (false): dark at both ends; `curve` 0.25..4 (1) |
+| Round gradient | 1..64 (1), one per repeat | `around` (true): once around the centre, else outward; `centre_x`, `centre_y` 0..1 (0.5); `angle` 0..360 (0) the seam; `radius` 0.05..1 (0.5), black past it |
 | Smooth fur (fur) | 1..16 (2) | `flow` `straight` / `flowing` / `parted` (`straight`); `waviness` 0..1 (0.35): how far the flow bends the strands |
 | Brushed lines | 1..16 (1) | `length` 0.03..1 (0.5): hairlines from short dashes to the whole repeat; `rows` 1..512 (256) rows of hairlines per repeat; `vertical` (false) |
 

@@ -127,7 +127,7 @@ const FACET_SLOPE: f32 = 0.4;
 const FACET_RANGE: [f32; 2] = [0.04, 0.8];
 
 /// Cells across a stamp unit at Cell size 1
-const WEB_FREQUENCY: f32 = 5.2;
+const WEB_FREQUENCY: f32 = 4.2;
 /// How far Breakup 1 bends the web's straight cracks, in stamp units
 const WEB_WARP: f32 = 0.02;
 /// Half width of a crack: a little over the narrowest groove, so cracks stay one hard line at every size
@@ -143,7 +143,7 @@ const QUIET_TONE: f32 = 0.34;
 /// Radius where the web starts to dim, and where it is gone
 const WEB_FADE: [f32; 2] = [0.42, 1.08];
 /// Share of cells split by a later crack
-const SPLIT_SHARE: f32 = 0.1;
+const SPLIT_SHARE: f32 = 0.04;
 /// A splitting crack's tone beside the cell's own cracks
 const SPLIT_TONE: f32 = 0.8;
 /// The glow's level at a heart

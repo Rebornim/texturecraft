@@ -315,6 +315,22 @@ mod tests {
     }
 
     #[test]
+    fn the_hairline_crack_web_leaves_wide_plates_between_its_cracks() {
+        // Along every row and column of the middle half, each step from dark onto a crack is one crack met
+        let image = pixels_at(FINE, "hairline_crack_web", &[]);
+        let crack = |along: usize, across: usize, by_row: bool| image[if by_row { across * FINE + along } else { along * FINE + across }] > 0.15;
+        let middle = FINE / 4..FINE * 3 / 4;
+        let met = middle
+            .clone()
+            .flat_map(|across| middle.clone().map(move |along| (along, across)))
+            .flat_map(|(along, across)| [true, false].map(|by_row| crack(along, across, by_row) && !crack(along - 1, across, by_row)))
+            .filter(|met| *met)
+            .count();
+        let walked = 2 * middle.len() * middle.len();
+        assert!(met * FINE < walked * 11, "{met} cracks met over {walked} pixels: under an eleventh of the tip apart");
+    }
+
+    #[test]
     fn a_splash_body_dries_evenly_inside_its_rim() {
         // Means of 8-pixel blocks deep inside the body (the block and its neighbours fully covered) stay close: no darker band
         const BODY_SIDE: usize = 256;

@@ -7,6 +7,7 @@ use super::{along, border, bounds, inside, polyline};
 
 pub(super) const STRANDS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Strand count", 1.0, 96.0, 60.0);
 
+/// Points along each strand, from its root to its tip
 const STRAND_NODES: usize = 8;
 /// How far below the middle the roots start
 const ROOT_DEPTH: f32 = 0.9;

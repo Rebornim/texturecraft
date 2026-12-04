@@ -72,8 +72,9 @@ fn square_socket(x: f32, y: f32, size: f32) -> f32 {
     box_distance(x, y, 0.15 * size, 0.15 * size)
 }
 
-/// A hex head's outer edge and face, as the radius of each hexagon's inner circle
+/// A hex head's outer edge, as the radius of its hexagon's inner circle
 const HEX_EDGE_RADIUS: f32 = 0.84;
+/// A hex head's face, as the radius of its hexagon's inner circle
 const HEX_FACE_RADIUS: f32 = 0.71;
 /// A round head's outer edge radius
 const ROUND_EDGE_RADIUS: f32 = 0.93;

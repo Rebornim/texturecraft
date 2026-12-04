@@ -208,6 +208,7 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
                     if end_reach <= 1.12 {
                         break;
                     }
+
                     half_length *= 0.9;
                 }
 

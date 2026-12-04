@@ -502,8 +502,8 @@ mod tests {
     }
 
     #[test]
-    fn the_hairline_crack_web_is_mostly_faint_with_a_few_strong_cracks() {
-        // The brightest pixel across each crack, in the middle where none thins out: the faint tenth and the typical crack sit well below the strong tenth
+    fn the_hairline_crack_web_keeps_its_cracks_near_one_tone() {
+        // The brightest pixel across each crack, in the middle where none thins out: the faint tenth stays close to the strong tenth
         const FINE: usize = 512;
         let image = pixels_at(FINE, "hairline_crack_web", &[]);
         let c = |k: usize| (k as f32 + 0.5) / FINE as f32 * 2.0 - 1.0;
@@ -514,12 +514,8 @@ mod tests {
         let mut crests: Vec<f32> =
             (1..FINE - 1).flat_map(|y| (1..FINE - 1).map(move |x| (x, y))).filter(|&(x, y)| crest(x, y)).map(|(x, y)| image[y * FINE + x]).collect();
         crests.sort_by(f32::total_cmp);
-        let (faint, typical, strong) = (crests[crests.len() / 10], crests[crests.len() / 2], crests[crests.len() * 9 / 10]);
-        assert!(
-            crests.len() > 100 && faint < 0.55 * strong && typical < 0.5 * strong,
-            "{} crests, faint {faint}, typical {typical}, strong {strong}",
-            crests.len()
-        );
+        let (faint, strong) = (crests[crests.len() / 10], crests[crests.len() * 9 / 10]);
+        assert!(crests.len() > 100 && faint > 0.55 * strong, "{} crests, faint {faint}, strong {strong}", crests.len());
     }
 
     #[test]
@@ -568,6 +564,23 @@ mod tests {
                 along += step(x, y, [ux, uy]);
             }
             assert!(deep.len() > 1000 && across < along, "{id}: across {across}, along {along}");
+        }
+    }
+
+    #[test]
+    fn a_splash_body_keeps_its_fine_detail_under_its_rim() {
+        // Deep inside the body a pixel sits close to the mean of the pixels round it: all its fine detail is small beside the step up to the rim
+        const FINE: usize = 512;
+        for id in ["round_splash", "heavy_blob"] {
+            let image = &pixels_at(FINE, id, &[]);
+            let covered = |x: usize, y: usize| (0..81).all(|k| image[(y + k / 9 - 4) * FINE + x + k % 9 - 4] > 0.3);
+            let around = |x: usize, y: usize| mean((0..25).map(|k| image[(y + k / 5 - 2) * FINE + x + k % 5 - 2]));
+            let deep: Vec<(usize, usize)> = (4..FINE - 4).flat_map(|y| (4..FINE - 4).map(move |x| (x, y))).filter(|&(x, y)| covered(x, y)).collect();
+            let detail = mean(deep.iter().map(|&(x, y)| (image[y * FINE + x] - around(x, y)).abs()));
+            let mut body: Vec<f32> = deep.iter().map(|&(x, y)| image[y * FINE + x]).collect();
+            body.sort_by(f32::total_cmp);
+            let rim = image.iter().copied().fold(0.0f32, f32::max) - body[body.len() / 2];
+            assert!(deep.len() > 1000 && detail < 0.065 * rim, "{id}: detail {detail}, rim step {rim}");
         }
     }
 

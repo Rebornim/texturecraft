@@ -319,23 +319,23 @@ fn liquid(x: f32, y: f32, sd: f32, cen: [f32; 2], r0: f32, seed: u32) -> f32 {
     let (dx, dy) = (x - cen[0], y - cen[1]);
     let (r, a) = (len(dx, dy), dy.atan2(dx) / PI);
     // Broad thickness swells: the film was never level, so the body shades softly across
-    v += 0.07 * (fbm(x * 2.5, y * 2.5, 35.0, 2, seed) - 0.5) * 2.0;
+    v += 0.05 * (fbm(x * 2.5, y * 2.5, 35.0, 2, seed) - 0.5) * 2.0;
     // Faint streaks from the impact, broken along their length so only some stretches show
     let flow = smoothstep(0.25, 0.8, r / r0.max(0.08));
     let streaks = (value(a * 38.0, r * 4.0, 30.0, seed) - 0.5) * 1.2 + (value(a * 90.0, r * 7.0, 31.0, seed) - 0.5) * 0.8;
     let broken = 0.5 + 0.5 * smoothstep(0.45, 0.75, value(a * 12.0, r * 6.0, 36.0, seed));
-    v += 0.045 * streaks * flow * broken;
+    v += 0.028 * streaks * flow * broken;
     if depth_in > 0.05 {
         let cells = seed.wrapping_add(7);
         let wx = (fbm(x * 9.0, y * 9.0, 32.0, 2, seed) - 0.5) * 0.05;
         let wy = (fbm(x * 9.0, y * 9.0, 33.0, 2, seed) - 0.5) * 0.05;
         let b = nearest_border((x + wx) * 15.0 + 3.3, (y + wy) * 15.0 + 1.1, cells);
-        if border_hash(&b, 0, cells) > 0.35 {
+        if border_hash(&b, 0, cells) > 0.55 {
             let patch = smoothstep(0.45, 0.65, fbm(x * 3.0, y * 3.0, 34.0, 2, seed));
-            v -= 0.08 * (1.0 - smoothstep(0.0, 0.05, b.distance)) * patch * smoothstep(0.05, 0.12, depth_in);
+            v -= 0.05 * (1.0 - smoothstep(0.0, 0.05, b.distance)) * patch * smoothstep(0.05, 0.12, depth_in);
         }
     }
-    v += (value(x * 260.0, y * 260.0, 12.0, seed) - 0.5) * 0.05;
+    v += (value(x * 260.0, y * 260.0, 12.0, seed) - 0.5) * 0.03;
     if depth_in > 0.025 {
         // One bubble candidate per lattice cell, a few kept
         const CELL: f32 = 0.07;
@@ -343,14 +343,14 @@ fn liquid(x: f32, y: f32, sd: f32, cen: [f32; 2], r0: f32, seed: u32) -> f32 {
         for iy in iy0 - 1..=iy0 + 1 {
             for ix in ix0 - 1..=ix0 + 1 {
                 let h = |k: i32| noise::cell_hash(ix, iy, k, seed);
-                if h(23) >= 0.1 {
+                if h(23) >= 0.05 {
                     continue;
                 }
 
                 let (hx, hy) = ((ix as f32 + h(20)) * CELL, (iy as f32 + h(21)) * CELL);
                 let rp = 0.004 + 0.008 * h(22);
                 let d = len(x - hx, y - hy);
-                v += 0.14 * (-((d - rp) / 0.002).powi(2)).exp() - if d < rp * 0.85 { 0.12 } else { 0.0 };
+                v += 0.1 * (-((d - rp) / 0.002).powi(2)).exp() - if d < rp * 0.85 { 0.08 } else { 0.0 };
             }
         }
     }

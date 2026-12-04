@@ -39,7 +39,7 @@ struct Network {
     facets: bool,
     /// Exponent of the groove profile: lower is a harder, brighter core
     profile: f32,
-    /// Each crack its own strength, most faint and a few strong, fading in and out along its length
+    /// One even tone over the whole web, drifting gently across it, instead of a tone drawn per crack
     varied: bool,
 }
 
@@ -79,7 +79,7 @@ const WEB: Network = Network {
     warp: 0.04,
     jag: 0.004,
     width: 0.0042,
-    width_spread: 0.6,
+    width_spread: 0.3,
     tone: [0.6, 1.0],
     dropped: 0.13,
     reach: [0.62, 0.98],
@@ -98,7 +98,7 @@ fn shattered_facets(params: &LibraryAlphaParams) -> Gen {
     crack_network(params, SHARDS)
 }
 
-/// A fine web of thin hard cracks with dead ends, faint ones and strong ones that fade in and out, the light only on the cracks
+/// A fine web of thin hard cracks with dead ends, all near one quiet tone, the light only on the cracks
 fn hairline_crack_web(params: &LibraryAlphaParams) -> Gen {
     crack_network(params, WEB)
 }
@@ -181,11 +181,10 @@ fn crack_network(params: &LibraryAlphaParams, net: Network) -> Gen {
         // Borders thin out towards the stamp edge
         let taper = 1.0 - smoothstep(r0, r1, r);
         let (strength, tone, profile) = if net.varied {
-            // Stronger cracks are a little wider, brighter and harder; the strongest hardly fade
-            let s = tone.powf(1.8);
-            let fade = 0.3 + 0.7 * smoothstep(0.3, 0.7, fbm(x * 3.5, y * 3.5, 13.0, 2, seed));
-            let k = s * (fade + (1.0 - fade) * s.powi(3));
-            (0.6 + 0.6 * k, (0.15 + 1.1 * k).min(1.0), net.profile - 0.3 * k)
+            // One quiet tone that drifts gently across the web, each crack a touch off its neighbours; stronger is a little wider and harder
+            let drift = smoothstep(0.3, 0.7, fbm(x * 2.2, y * 2.2, 13.0, 2, seed));
+            let k = 0.6 * drift + 0.4 * tone;
+            (0.85 + 0.25 * k, 0.5 + 0.45 * k, net.profile - 0.1 * k)
         } else {
             (1.0, net.tone[0] + (net.tone[1] - net.tone[0]) * tone, net.profile)
         };

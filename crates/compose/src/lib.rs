@@ -60,6 +60,7 @@ mod slot_placement;
 mod soft_box;
 pub mod solo;
 pub mod starter_registry;
+pub mod stencil_samples;
 pub mod store;
 mod texel_edge;
 mod texture_layer;

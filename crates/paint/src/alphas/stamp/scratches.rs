@@ -12,10 +12,16 @@ use super::scratch_layout::ScratchLayout;
 use super::scratch_lens::ScratchLens;
 use super::scratch_look::ScratchLook;
 use super::scratch_spread::ScratchSpread;
-use super::{border, bounds, inside, value};
+use super::{border, bounds, culling, inside, value};
 
 /// How sharply a cell-hashed scratch narrows to its ends
 const CELL_END_EXPONENT: f32 = 0.6;
+/// The span of turns off the axis cell-hashed scratches spread over, as a share of their look's spread at Breakup 1
+const CELL_TURN_SPAN: f32 = 2.2;
+/// How much further the share of scratches that stray turn
+const STRAY_TURN: f32 = 1.8;
+/// How far out a cell's scratches can be from it, in cells, with culling off
+const UNCULLED_CELLS: i32 = 12;
 
 const GOUGES: AlphaOption = AlphaOption::new(AlphaControl::Count, "Gouge count", 1.0, 24.0, 9.0);
 const HAIRLINES: AlphaOption = AlphaOption::new(AlphaControl::Count, "Line count", 1.0, 96.0, 46.0);
@@ -111,15 +117,24 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
         ScratchLayout::Cells { across, along, per_cell, ellipse, kept_outside, rubbed, centre_glow } => {
             let density = DENSITY.value(params).sqrt();
             let (cell_across, cell_along) = (across / density, along / density);
+            // The farthest a scratch reaches from its centre across and along the axis: its longest length turned its furthest, plus its width
+            let longest = look.half_length.high.min(1.9 * cell_along);
+            let widest = (look.half_width.high * thickness).max(AA * 0.5);
+            let furthest_turn = (0.5 * look.spread * CELL_TURN_SPAN * STRAY_TURN * (0.3 + 0.7 * breakup)).min(PI / 2.0);
+            let (cells_across, cells_along) = if culling() {
+                (((longest * furthest_turn.sin() + widest) / cell_across).ceil() as i32, ((longest + widest) / cell_along).ceil() as i32)
+            } else {
+                (UNCULLED_CELLS, UNCULLED_CELLS)
+            };
             Box::new(move |x, y| {
                 // Frame coordinates: across and along the scratch axis
                 let (frame_across, frame_along) = (x * uy - y * ux, x * ux + y * uy);
                 let (ix0, iy0) = ((frame_across / cell_across).floor() as i32, (frame_along / cell_along).floor() as i32);
 
-                // Only the 5x5 cells round the pixel can reach it
+                // Only the cells within a scratch's reach of the pixel can touch it
                 let mut out = 0.0f32;
-                for dj in -2..=2 {
-                    for di in -2..=2 {
+                for dj in -cells_along..=cells_along {
+                    for di in -cells_across..=cells_across {
                         let (ix, iy) = (ix0 + di, iy0 + dj);
                         for k in 0..per_cell {
                             let cell_hash = |n: u32| noise::cell_hash(ix, iy, (k * 16 + n) as i32, seed);
@@ -133,11 +148,11 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
 
                             // A share of 0.15 of the scratches stray 1.8 times further off the axis; those outside the ellipse are under half as long
                             let outside = ellipse_reach >= 1.0;
-                            let stray = if cell_hash(3) < 0.15 { 1.8 } else { 1.0 };
-                            let angle = (cell_hash(4) - 0.5) * look.spread * 2.2 * stray * (0.3 + 0.7 * breakup);
+                            let stray = if cell_hash(3) < 0.15 { STRAY_TURN } else { 1.0 };
+                            let angle = (cell_hash(4) - 0.5) * look.spread * CELL_TURN_SPAN * stray * (0.3 + 0.7 * breakup);
                             let half_length = (look.half_length.at(cell_hash(5)) * if outside { 0.45 } else { 1.0 }).min(1.9 * cell_along);
                             // Skip a scratch whose box, with 0.05 to spare, misses the pixel
-                            if (frame_across - scratch_across).abs().max((frame_along - scratch_along).abs()) > half_length + 0.05 {
+                            if culling() && (frame_across - scratch_across).abs().max((frame_along - scratch_along).abs()) > half_length + 0.05 {
                                 continue;
                             }
 

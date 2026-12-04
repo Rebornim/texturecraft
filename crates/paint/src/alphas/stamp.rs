@@ -52,7 +52,25 @@ fn bounds(points: &[[f32; 2]], pad: f32) -> [f32; 4] {
 }
 
 fn inside(b: &[f32; 4], x: f32, y: f32) -> bool {
-    x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]
+    !culling() || (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3])
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests turn this off to see a stamp with every feature tried at every pixel
+    static CULLING: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Whether features skip pixels outside their boxes
+#[cfg(test)]
+fn culling() -> bool {
+    CULLING.with(std::cell::Cell::get)
+}
+
+/// Features always skip pixels outside their boxes outside tests
+#[cfg(not(test))]
+const fn culling() -> bool {
+    true
 }
 
 /// `values` read at `s` 0..1 spread evenly over them, linearly between neighbours
@@ -430,6 +448,38 @@ mod tests {
             let mut cloth: Vec<f32> = image.iter().copied().filter(|v| *v > 0.05).collect();
             cloth.sort_by(f32::total_cmp);
             assert!(cloth[cloth.len() / 2] < 0.3, "most of the stamp is low cloth under the raised thread");
+        }
+    }
+
+    #[test]
+    fn no_stamp_feature_is_cut_off_at_its_box_at_extreme_settings() {
+        use AlphaControl::{Breakup, Count, Density, Thickness};
+        // The settings where features reached past the room their boxes left
+        let cases: [(&str, &[(AlphaControl, f32)]); 7] = [
+            ("scratch_field", &[(Breakup, 2.0)]),
+            ("scratch_field", &[(Density, 2.0), (Breakup, 2.0)]),
+            ("flicked_droplets", &[(Breakup, 2.0)]),
+            ("round_splash", &[(Thickness, 0.25)]),
+            ("running_splash", &[(Thickness, 0.25)]),
+            ("seam_stitches", &[(Thickness, 0.25)]),
+            ("seam_stitches", &[(Count, 20.0)]),
+        ];
+        // Pixel centres of a FINE² render, -1..1
+        let c = |k: usize| (k as f32 + 0.5) / FINE as f32 * 2.0 - 1.0;
+        for (id, params) in cases {
+            let params: LibraryAlphaParams = params.iter().copied().collect();
+            let make = super::FAMILIES.iter().flat_map(|family| family.iter()).find(|shape| shape.0 == id).unwrap_or_else(|| panic!("{id}")).4;
+            let render = |culled: bool| {
+                super::CULLING.with(|culling| culling.set(culled));
+                let generate = make(&params);
+                let image: Vec<f32> = (0..FINE * FINE).map(|i| generate(c(i % FINE), -c(i / FINE))).collect();
+                super::CULLING.with(|culling| culling.set(true));
+                image
+            };
+            let (culled, whole) = (render(true), render(false));
+            // Half an 8-bit level
+            let cut = culled.iter().zip(&whole).filter(|(a, b)| (*a - *b).abs() > 0.5 / 255.0).count();
+            assert!(cut == 0, "{id} {params:?}: {cut} pixels differ from the stamp with every feature tried everywhere");
         }
     }
 }

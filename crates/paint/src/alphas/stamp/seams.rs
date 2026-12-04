@@ -26,6 +26,8 @@ const FOLD_DEPTH: f32 = 0.55;
 const FOLD_WIDTH: f32 = 0.018;
 /// The cloth's height under the thread
 const CLOTH_LEVEL: f32 = 0.2;
+/// How far off a thread the cloth's bunching has faded under half an 8-bit level
+const BUNCH_FADE: f32 = 0.07;
 /// Plies twisted into each thread
 const PLIES: u32 = 3;
 /// How far a ply swings off the thread's middle, as a share of the thread's half width
@@ -83,7 +85,7 @@ fn seam_stitches(params: &LibraryAlphaParams) -> Gen {
                 tone: 1.0 + jitter(10) * 0.12 * breakup,
                 twist: 3.6 * width * (1.0 + jitter(11) * 0.25),
                 phase: rnd(i, 12, seed) * TAU,
-                bounds: bounds(&curve, width * 2.2 + 0.02),
+                bounds: bounds(&curve, width * 2.2 + BUNCH_FADE),
             }
         })
         .collect();

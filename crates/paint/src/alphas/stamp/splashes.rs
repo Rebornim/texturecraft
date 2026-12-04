@@ -5,7 +5,8 @@ use std::f32::consts::{PI, TAU};
 use texturecraft_texel::noise;
 
 use super::super::{
-    AlphaControl, AlphaOption, BREAKUP, GRUNGE, Gen, LibraryAlphaParams, SEED_OPTION, ShapeDef, THICKNESS, fbm, fill, len, random_seed, rnd, seg, smoothstep,
+    AA, AlphaControl, AlphaOption, BREAKUP, GRUNGE, Gen, LibraryAlphaParams, SEED_OPTION, ShapeDef, THICKNESS, fbm, fill, len, random_seed, rnd, seg,
+    smoothstep,
 };
 use super::crack_border::CrackBorder;
 use super::splash_droplet::SplashDroplet;
@@ -20,10 +21,16 @@ const CREASE_LATTICE_SHIFT: [f32; 2] = [3.3, 1.1];
 const SPLASH_REACH: f32 = 0.86;
 /// How far from the middle a drop may end
 const DROP_REACH: f32 = 0.9;
-/// Room left round a spike's box for the smooth joins and edge ripple
-const SPIKE_BOUNDS_PAD: f32 = 0.03;
-/// Room left round a drop's box for the smooth joins and edge ripple
-const DROP_BOUNDS_PAD: f32 = 0.02;
+/// How far a spike melts into a body, a leg into the others and a bead into its spike
+const BODY_JOIN: f32 = 0.025;
+const LEG_JOIN: f32 = 0.01;
+const BEAD_JOIN: f32 = 0.01;
+/// How far flicked drops run into each other, and a streak into its drop
+const DROP_JOIN: f32 = 0.012;
+const STREAK_JOIN: f32 = 0.006;
+/// The full swing of the fine ripple on every edge, and of a flicked splash's lumps, at Breakup 1
+const RIPPLE: f32 = 0.006;
+const LUMPS: f32 = 0.032;
 /// How far the dried film dips in the trough inside the rim
 const TROUGH_DEPTH: f32 = 0.12;
 /// How far inside the outline the trough is deepest, in stamp units
@@ -145,6 +152,12 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
     // The body moves up to 0.06 off its place and is never wider than 0.45
     let centre = [look.centre[0] + (rnd(0, 30, seed) - 0.5) * 0.12, look.centre[1] + (rnd(0, 31, seed) - 0.5) * 0.12];
     let body_radius = (look.body * thickness).min(0.45);
+    let spike_join = if body_radius > 0.0 { BODY_JOIN } else { LEG_JOIN };
+    let drop_join = if look.band.is_some() { DROP_JOIN } else { 0.0 };
+    // Box room: each of two chained smooth joins reaches 1.25 of its width; lumps, ripple and the soft rim move the edge further
+    let edge_slack = AA * 0.5 + 0.5 * breakup * (RIPPLE + if look.band.is_some() { LUMPS } else { 0.0 });
+    let spike_pad = 2.5 * (spike_join + BEAD_JOIN) + edge_slack;
+    let drop_pad = 2.5 * (drop_join + STREAK_JOIN) + edge_slack;
 
     // The crown of spikes round the body
     let mut spikes = Vec::new();
@@ -156,7 +169,7 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
         // Beads 0.7 to 1.2 of the spike's width; spikes root 0.8 of the way out in the body so they join it smoothly
         let bead = if rnd(k, 4, seed) < look.beads { width * (0.7 + 0.5 * rnd(k, 3, seed)) } else { 0.0 };
         let (from, to) = (polar(centre, angle, body_radius * 0.8), polar(centre, angle, body_radius + length));
-        spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + SPIKE_BOUNDS_PAD) });
+        spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + spike_pad) });
     }
 
     // The fan of legs, kept inside the stamp
@@ -173,7 +186,7 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
                 to = [to[0] * SPLASH_REACH / reach, to[1] * SPLASH_REACH / reach];
             }
             let bead = fan.bead * (0.8 + 0.4 * rnd(k, 63, seed)) * thickness;
-            spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + SPIKE_BOUNDS_PAD) });
+            spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + spike_pad) });
         }
     }
 
@@ -211,7 +224,7 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
             continue;
         }
 
-        drops.push(SplashDroplet { head, tail, radius, bounds: bounds(&[head, tail], radius + DROP_BOUNDS_PAD) });
+        drops.push(SplashDroplet { head, tail, radius, bounds: bounds(&[head, tail], radius + drop_pad) });
     }
 
     Box::new(move |x0, y0| {
@@ -240,31 +253,31 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
             let mut spike_sd = distance - (spike.width * (1.0 - t) + 0.002 + flare);
             if spike.bead > 0.0 {
                 let bead = polar(spike.to, spike.angle, spike.bead * 0.6);
-                spike_sd = smooth_min(spike_sd, len(x - bead[0], y - bead[1]) - spike.bead, 0.01);
+                spike_sd = smooth_min(spike_sd, len(x - bead[0], y - bead[1]) - spike.bead, BEAD_JOIN);
             }
             // Spikes melt into a body over 0.025, legs without one over 0.01
-            sd = smooth_min(sd, spike_sd, if body_radius > 0.0 { 0.025 } else { 0.01 });
+            sd = smooth_min(sd, spike_sd, spike_join);
         }
         for drop in drops.iter().filter(|drop| inside(&drop.bounds, x, y)) {
             let mut drop_sd = len(x - drop.head[0], y - drop.head[1]) - drop.radius;
             if drop.tail != drop.head {
                 // The streak thickens from its tail to 0.85 of the head's radius
                 let (distance, t) = seg(x, y, drop.tail, drop.head);
-                drop_sd = smooth_min(drop_sd, distance - drop.radius * 0.85 * t.powf(0.7), 0.006);
+                drop_sd = smooth_min(drop_sd, distance - drop.radius * 0.85 * t.powf(0.7), STREAK_JOIN);
             }
             // Flicked drops run into each other
-            sd = if look.band.is_some() { smooth_min(sd, drop_sd, 0.012) } else { sd.min(drop_sd) };
+            sd = if look.band.is_some() { smooth_min(sd, drop_sd, DROP_JOIN) } else { sd.min(drop_sd) };
         }
 
         if look.band.is_some() {
             // Flicked drops are lumpier
-            sd += (fbm(x * 12.0, y * 12.0, 9.0, 3, seed) - 0.5) * 0.032 * breakup;
+            sd += (fbm(x * 12.0, y * 12.0, 9.0, 3, seed) - 0.5) * LUMPS * breakup;
         }
         if look.mist > 0.0 {
             sd = sd.min(mist(x, y, centre, body_radius, look, thickness, seed));
         }
         // A fine 0.003 ripple on every edge at Breakup 1
-        sd += (value_fbm(x * 40.0, y * 40.0, 6.0, 2, seed) - 0.5) * 0.006 * breakup;
+        sd += (value_fbm(x * 40.0, y * 40.0, 6.0, 2, seed) - 0.5) * RIPPLE * breakup;
         let cover = fill(sd);
         if cover <= 0.0 {
             return 0.0;

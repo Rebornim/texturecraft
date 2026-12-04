@@ -1,8 +1,8 @@
 //! Crack stamps, one per job: big crack plates, shattered facets, a hairline web and a pebbled grain, all height alphas
-//! (white is the deepest groove). Plates, facets and the web share one cell-network generator with a table of
-//! fixed settings; it reads the exact distance to the nearest cell border
+//! (white is the deepest groove). Plates and facets share one cell-network generator with a table of fixed settings;
+//! the web has its own. Both read the exact distance to the nearest cell border
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use texturecraft_texel::noise;
 
@@ -39,8 +39,6 @@ struct Network {
     facets: bool,
     /// Exponent of the groove profile: lower is a harder, brighter core
     profile: f32,
-    /// One even tone over the whole web, drifting gently across it, instead of a tone drawn per crack
-    varied: bool,
 }
 
 const PLATES: Network = Network {
@@ -55,7 +53,6 @@ const PLATES: Network = Network {
     reach: [0.55, 1.0],
     facets: false,
     profile: 0.6,
-    varied: false,
 };
 
 const SHARDS: Network = Network {
@@ -70,22 +67,6 @@ const SHARDS: Network = Network {
     reach: [0.55, 0.75],
     facets: true,
     profile: 0.6,
-    varied: false,
-};
-
-const WEB: Network = Network {
-    seed: 151,
-    frequency: 5.6,
-    warp: 0.04,
-    jag: 0.004,
-    width: 0.0042,
-    width_spread: 0.3,
-    tone: [0.6, 1.0],
-    dropped: 0.13,
-    reach: [0.62, 0.98],
-    facets: false,
-    profile: 0.35,
-    varied: true,
 };
 
 /// A few big plates parted by wide soft grooves that thin out towards the border (dried mud, old plaster)
@@ -96,11 +77,6 @@ fn crack_plates(params: &LibraryAlphaParams) -> Gen {
 /// Angular fragments, each a flat facet tilted its own way, bright lines on their borders; loose outlined fragments round the edge
 fn shattered_facets(params: &LibraryAlphaParams) -> Gen {
     crack_network(params, SHARDS)
-}
-
-/// A fine web of thin hard cracks with dead ends, all near one quiet tone, the light only on the cracks
-fn hairline_crack_web(params: &LibraryAlphaParams) -> Gen {
-    crack_network(params, WEB)
 }
 
 /// The nearest cell border of a jittered lattice at `p`
@@ -180,18 +156,11 @@ fn crack_network(params: &LibraryAlphaParams, net: Network) -> Gen {
         let r = len(x, y) * (1.0 + 0.25 * (fbm(x * 1.7, y * 1.7, 9.0, 2, seed) - 0.5));
         // Borders thin out towards the stamp edge
         let taper = 1.0 - smoothstep(r0, r1, r);
-        let (strength, tone, profile) = if net.varied {
-            // One quiet tone that drifts gently across the web, each crack a touch off its neighbours; stronger is a little wider and harder
-            let drift = smoothstep(0.3, 0.7, fbm(x * 2.2, y * 2.2, 13.0, 2, seed));
-            let k = 0.6 * drift + 0.4 * tone;
-            (0.85 + 0.25 * k, 0.5 + 0.45 * k, net.profile - 0.1 * k)
-        } else {
-            (1.0, net.tone[0] + (net.tone[1] - net.tone[0]) * tone, net.profile)
-        };
-        let w = net.width * thickness * strength * (1.0 - net.width_spread * 0.5 + net.width_spread * shade) * (0.25 + 0.75 * taper);
+        let tone = net.tone[0] + (net.tone[1] - net.tone[0]) * tone;
+        let w = net.width * thickness * (1.0 - net.width_spread * 0.5 + net.width_spread * shade) * (0.25 + 0.75 * taper);
         let tone = tone * (0.35 + 0.65 * taper);
         let alive = shade > net.dropped * (0.5 + 0.5 * breakup) && r < r1;
-        let line = if alive { groove(d, w).powf(profile) * tone } else { 0.0 };
+        let line = if alive { groove(d, w).powf(net.profile) * tone } else { 0.0 };
         let mut out = line;
         if net.facets {
             // Each fragment a flat facet with its own level and tilt; fragments past the blob keep only an outline
@@ -209,6 +178,124 @@ fn crack_network(params: &LibraryAlphaParams, net: Network) -> Gen {
         }
         out * border(x, y)
     })
+}
+
+/// Cells across a stamp unit at Cell size 1
+const WEB_FREQUENCY: f32 = 5.2;
+/// How far Breakup 1 bends the web's straight cracks, in stamp units
+const WEB_WARP: f32 = 0.02;
+/// Half width of a crack: a little over the narrowest groove, so cracks stay one hard line at every size
+const WEB_WIDTH: f32 = 0.0034;
+/// The web has this many hearts: junctions where it cracked first, set round the middle
+const WEB_HEARTS: usize = 3;
+/// Each next heart is this much weaker than the one before
+const HEART_STEP: f32 = 0.15;
+/// How far a heart's pull on the crack tone reaches, in stamp units
+const HEART_REACH: f32 = 0.3;
+/// Crack tone far from every heart, as a share of the tone at one
+const QUIET_TONE: f32 = 0.34;
+/// Radius where the web starts to dim, and where it is gone
+const WEB_FADE: [f32; 2] = [0.42, 1.08];
+/// Share of cells split by a later crack, and that crack's tone beside the cell's own cracks
+const SPLIT_SHARE: f32 = 0.1;
+const SPLIT_TONE: f32 = 0.8;
+/// The glow pooled round a heart: its level at the heart, how far it reaches in cells, and how far from a crack it holds up
+const GLOW: f32 = 0.26;
+const GLOW_REACH: f32 = 0.78;
+const GLOW_HUG: f32 = 0.07;
+/// The knot of the strongest heart: its level, and the radius it holds before falling away over as much again
+const KNOT: f32 = 0.36;
+const KNOT_RADIUS: f32 = 0.0105;
+/// The texel of the 64 px level, the smallest the knot has to survive; the strongest heart sits on a texel centre
+const SMALL_TEXEL: f32 = 2.0 / 64.0;
+/// At Breakup 1, the share of the faintest cracks left out, and how much of a faint crack breaks into runs
+const WEB_DROPPED: f32 = 0.32;
+const WEB_GAPS: f32 = 0.5;
+
+/// A fine web of straight hairline cracks, strongest at a few hearts and dimming to nothing at the rim, a low glow pooled at each heart
+fn hairline_crack_web(params: &LibraryAlphaParams) -> Gen {
+    let seed = random_seed(params) + 151;
+    let thickness = THICKNESS.value(params);
+    let breakup = BREAKUP.value(params);
+    let f = WEB_FREQUENCY / CELL_SIZE.value(params);
+    let lattice = move |x: f32, y: f32| {
+        let wx = (fbm(x * 1.6, y * 1.6, 1.0, 2, seed) - 0.5) * 2.0 * WEB_WARP * breakup;
+        let wy = (fbm(x * 1.6, y * 1.6, 4.0, 2, seed) - 0.5) * 2.0 * WEB_WARP * breakup;
+        ((x + wx) * f + 7.3, (y + wy) * f + 3.1)
+    };
+
+    // Each heart: a seeded spot round the middle, moved onto the junction nearest to it, with its strength
+    let hearts: [[f32; 3]; WEB_HEARTS] = std::array::from_fn(|i| {
+        let h = |k: i32| noise::cell_hash(i as i32, k, 50, seed);
+        let angle = (noise::cell_hash(0, 0, 50, seed) + i as f32 / WEB_HEARTS as f32) * TAU + (h(1) - 0.5) * 1.2;
+        let radius = 0.2 + 0.14 * h(2);
+        let [x, y] = nearest_junction(radius * angle.cos(), radius * angle.sin(), 0.7 / f, |x, y| {
+            let (px, py) = lattice(x, y);
+            nearest_border(px, py, seed).to_centre
+        });
+        [x, y, 1.0 - HEART_STEP * i as f32]
+    });
+    let [first_x, first_y, _] = hearts[0];
+    let onto_texel_centre = |v: f32| v - ((v / SMALL_TEXEL).floor() + 0.5) * SMALL_TEXEL;
+    let (shift_x, shift_y) = (onto_texel_centre(first_x), onto_texel_centre(first_y));
+
+    Box::new(move |stamp_x, stamp_y| {
+        let (x, y) = (stamp_x + shift_x, stamp_y + shift_y);
+        let (px, py) = lattice(x, y);
+        let b = nearest_border(px, py, seed);
+        let h = |k: i32| noise::cell_hash(b.cell[0], b.cell[1], k, seed);
+
+        let (mut stress, mut pool) = (0.0f32, 0.0f32);
+        for [hx, hy, strength] in hearts {
+            let distance = len(x - hx, y - hy);
+            stress += strength * (-(distance / HEART_REACH).powi(2)).exp();
+            pool += strength * (-(distance * f / GLOW_REACH).powi(2)).exp();
+        }
+        let r = len(x, y) * (1.0 + 0.3 * (fbm(x * 1.3, y * 1.3, 9.0, 2, seed) - 0.5));
+        let fade = 1.0 - smoothstep(WEB_FADE[0], WEB_FADE[1], r);
+        let level = fade * (QUIET_TONE + (1.0 - QUIET_TONE) * stress.min(1.0));
+
+        // A later crack splits some cells in two, stopping at the cell's own cracks
+        let angle = h(3) * PI;
+        let across = b.to_site[0] * angle.cos() + b.to_site[1] * angle.sin() + (h(4) - 0.5) * 0.12;
+        let split = h(2) < SPLIT_SHARE;
+        let on_split = split && across.abs() < b.distance;
+        let (d, own, tone) = if on_split { (across.abs() / f, h(5), SPLIT_TONE) } else { (b.distance / f, border_hash(&b, 0, seed), 1.0) };
+
+        // Breakup leaves out the faintest cracks and breaks faint ones into runs
+        let faint = 1.0 - level;
+        let runs = smoothstep(0.5, 0.62, fbm(x * 9.0, y * 9.0, 21.0, 2, seed)) * smoothstep(0.3, 0.8, faint);
+        let tone = level * tone * (0.86 + 0.14 * border_hash(&b, 1, seed)) * (1.0 - WEB_GAPS * breakup * runs).clamp(0.0, 1.0);
+        let line = if own > WEB_DROPPED * breakup * faint { groove(d, WEB_WIDTH * thickness) * tone } else { 0.0 };
+
+        // The glow: each plate holds its own share of the pool, so it steps at the cracks and is strongest beside them
+        let share = (0.12 + 0.88 * h(6).powf(1.5)) * if split && across > 0.0 { 0.55 } else { 1.0 };
+        let to_crack = if split { b.distance.min(across.abs()) } else { b.distance } / f;
+        let hug = 0.45 + 0.55 * (-to_crack / GLOW_HUG).exp();
+        let knot = 1.0 - smoothstep(KNOT_RADIUS, KNOT_RADIUS * 2.0, len(x - first_x, y - first_y));
+        let glow = (fade * (GLOW * pool * share * hug + KNOT * knot)).min(1.0);
+        (1.0 - (1.0 - line) * (1.0 - glow)) * border(stamp_x, stamp_y)
+    })
+}
+
+/// The junction of three cells nearest to (x, y): where `to_site`, the distance to the nearest site, peaks within `span`
+fn nearest_junction(x: f32, y: f32, span: f32, to_site: impl Fn(f32, f32) -> f32) -> [f32; 2] {
+    // Each round looks over a grid of this many points a side, then a quarter of the span round the best
+    const SIDE: usize = 9;
+    const ROUNDS: usize = 3;
+    let (mut at, mut span) = ([x, y], span);
+    for _ in 0..ROUNDS {
+        let point = |k: usize| {
+            let offset = |i: usize| (i as f32 / (SIDE - 1) as f32 * 2.0 - 1.0) * span;
+            [at[0] + offset(k % SIDE), at[1] + offset(k / SIDE)]
+        };
+        let best = (0..SIDE * SIDE).map(point).fold((f32::MIN, at), |best, p| {
+            let far = to_site(p[0], p[1]);
+            if far > best.0 { (far, p) } else { best }
+        });
+        (at, span) = (best.1, span / 4.0);
+    }
+    at
 }
 
 /// A fine leather grain: soft dark pebble pits under a sparkly speckle with faint creases between, in a soft round patch

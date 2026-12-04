@@ -367,6 +367,8 @@ mod tests {
     use super::super::{AlphaControl, LibraryAlphaParams, find, shelf};
 
     const SIDE: usize = 128;
+    /// A side fine enough to tell a hairline from a wide crack
+    const FINE: usize = 512;
 
     /// The alpha's pixels at `SIDE`², top row first, with `params`
     fn pixels(id: &str, params: &[(AlphaControl, f32)]) -> Vec<f32> {
@@ -481,13 +483,21 @@ mod tests {
     }
 
     #[test]
-    fn the_hairline_crack_web_keeps_its_light_on_the_cracks() {
+    fn the_hairline_crack_web_pools_a_low_glow_beside_its_strongest_cracks() {
         // A soft glow is a patch where every pixel round a pixel is lit; a crack is never that wide
         let image = pixels("hairline_crack_web", &[]);
         let lit = |x: usize, y: usize| image[y * SIDE + x] > 0.03;
-        let patch = (2..SIDE - 2).flat_map(|y| (2..SIDE - 2).map(move |x| (x, y))).filter(|&(x, y)| (0..25).all(|k| lit(x + k % 5 - 2, y + k / 5 - 2))).count();
-        let cracks = image.iter().filter(|v| **v > 0.03).count();
-        assert!(patch * 100 < cracks, "{patch} pixels sit in a soft patch, of {cracks} lit");
+        let mut glow: Vec<f32> = (2..SIDE - 2)
+            .flat_map(|y| (2..SIDE - 2).map(move |x| (x, y)))
+            .filter(|&(x, y)| (0..25).all(|k| lit(x + k % 5 - 2, y + k / 5 - 2)))
+            .map(|(x, y)| image[y * SIDE + x])
+            .collect();
+        glow.sort_by(f32::total_cmp);
+
+        let typical = glow.get(glow.len() / 2).copied().unwrap_or(1.0);
+        let strongest = image.iter().copied().fold(0.0, f32::max);
+        assert!(!glow.is_empty() && glow.len() * 10 < image.len(), "{} pixels glow: some, yet most of the tip stays dark", glow.len());
+        assert!(typical * 4.0 < strongest, "the glow stays far under the cracks: typical {typical}, strongest crack {strongest}");
     }
 
     #[test]
@@ -501,21 +511,54 @@ mod tests {
         assert!(wide * 50 < cracks, "{wide} pixels sit inside a wide crack, of {cracks} lit");
     }
 
-    #[test]
-    fn the_hairline_crack_web_keeps_its_cracks_near_one_tone() {
-        // The brightest pixel across each crack, in the middle where none thins out: the faint tenth stays close to the strong tenth
-        const FINE: usize = 512;
-        let image = pixels_at(FINE, "hairline_crack_web", &[]);
+    /// The brightest pixel across each crack of `image` (`FINE` a side) between two radii, sorted
+    fn crack_crests(image: &[f32], radii: std::ops::Range<f32>, inside: impl Fn(usize, usize) -> bool) -> Vec<f32> {
         let c = |k: usize| (k as f32 + 0.5) / FINE as f32 * 2.0 - 1.0;
         let crest = |x: usize, y: usize| {
             let v = image[y * FINE + x];
-            v > 0.05 && c(x).hypot(c(y)) < 0.5 && (0..9).all(|k| image[(y + k / 3 - 1) * FINE + x + k % 3 - 1] <= v)
+            v > 0.05 && radii.contains(&c(x).hypot(c(y))) && inside(x, y) && (0..9).all(|k| image[(y + k / 3 - 1) * FINE + x + k % 3 - 1] <= v)
         };
         let mut crests: Vec<f32> =
             (1..FINE - 1).flat_map(|y| (1..FINE - 1).map(move |x| (x, y))).filter(|&(x, y)| crest(x, y)).map(|(x, y)| image[y * FINE + x]).collect();
         crests.sort_by(f32::total_cmp);
-        let (faint, strong) = (crests[crests.len() / 10], crests[crests.len() * 9 / 10]);
-        assert!(crests.len() > 100 && faint > 0.55 * strong, "{} crests, faint {faint}, strong {strong}", crests.len());
+        crests
+    }
+
+    #[test]
+    fn the_hairline_crack_web_changes_tone_gradually() {
+        // The strong cracks of each block in the middle against those of the blocks next to it: no part far brighter than its neighbours
+        const BLOCKS: usize = 8;
+        let image = pixels_at(FINE, "hairline_crack_web", &[]);
+        let block = FINE / BLOCKS;
+        let strong = |i: usize, j: usize| {
+            let centre = |k: usize| (k as f32 + 0.5) / BLOCKS as f32 * 2.0 - 1.0;
+            let crests = crack_crests(&image, 0.0..2.0, |x, y| x / block == i && y / block == j);
+            (centre(i).hypot(centre(j)) < 0.55 && crests.len() >= 8).then(|| crests[crests.len() * 9 / 10])
+        };
+        let pairs: Vec<(f32, f32)> = (0..BLOCKS * BLOCKS)
+            .flat_map(|k| [(k, k + 1), (k, k + BLOCKS)])
+            .filter(|&(a, b)| b < BLOCKS * BLOCKS && (b == a + BLOCKS || b % BLOCKS != 0))
+            .filter_map(|(a, b)| strong(a % BLOCKS, a / BLOCKS).zip(strong(b % BLOCKS, b / BLOCKS)))
+            .collect();
+
+        assert!(pairs.len() > 10, "{} pairs of blocks", pairs.len());
+        for (a, b) in pairs {
+            assert!(a.min(b) > 0.4 * a.max(b), "cracks of tone {a} lie next to cracks of tone {b}");
+        }
+    }
+
+    #[test]
+    fn the_hairline_crack_web_dims_from_its_heart_to_its_rim() {
+        // Cracks reach the rim, there far fainter than at the heart, so the tip ends in no outline
+        let image = pixels_at(FINE, "hairline_crack_web", &[]);
+        let typical = |radii: std::ops::Range<f32>| {
+            let crests = crack_crests(&image, radii, |_, _| true);
+            (crests.len(), crests.get(crests.len() / 2).copied().unwrap_or(0.0))
+        };
+        let ((_, heart), (_, middle), (cracks, rim)) = (typical(0.0..0.3), typical(0.4..0.6), typical(0.7..0.9));
+
+        assert!(heart > middle && middle > rim, "heart {heart}, middle {middle}, rim {rim}");
+        assert!(cracks > 100 && rim < 0.4 * heart, "{cracks} crests at the rim of tone {rim}, heart {heart}");
     }
 
     #[test]

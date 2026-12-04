@@ -1,4 +1,4 @@
-//! An edge between two cells of a jittered lattice
+//! An edge between two cells, each around a point scattered about a lattice
 
 use texturecraft_texel::noise;
 

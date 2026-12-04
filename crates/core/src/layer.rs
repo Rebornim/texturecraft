@@ -468,7 +468,7 @@ pub enum ProceduralKind {
     SoftClouds,
     /// Dark cloud with bright flecks
     DarkClouds,
-    /// Crumpled foil: flat facets between soft dark folds
+    /// Crumpled foil: crushed tilted facets at many sizes, down to a fine grain
     CrumpledFoil,
     /// Gradient (Perlin-style) noise.
     Perlin,

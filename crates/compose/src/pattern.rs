@@ -1564,17 +1564,17 @@ mod tests {
     }
 
     #[test]
-    fn crumpled_foil_is_dark_folds_between_brighter_facets() {
-        const SIZE: usize = 256;
+    fn crumpled_foil_is_a_bright_crushed_grain_down_to_neighbouring_texels() {
+        const SIZE: usize = 512;
         let values = tile_values(&Procedural::with_look(ProceduralKind::CrumpledFoil), &Projection::default(), SIZE);
-        let ToneAndGrain { mean, spread, .. } = ToneAndGrain::of(&values, SIZE);
-
-        // Mostly dark, with fewer bright facets pulling the mean above the middle value
-        assert!(mean < 0.5 && spread > 0.05, "mean {mean}, spread {spread}");
+        let ToneAndGrain { mean, spread, grain } = ToneAndGrain::of(&values, SIZE);
         let mut sorted = values.clone();
         sorted.sort_by(f32::total_cmp);
         let median = sorted[sorted.len() / 2];
-        assert!(median < mean, "median {median}, mean {mean}");
+
+        // Lighter than middle grey, and so finely crushed that neighbouring texels already differ by a good part of the whole spread
+        assert!(median > 0.5 && mean > 0.5, "median {median}, mean {mean}");
+        assert!(grain > 0.3 * spread, "grain {grain}, spread {spread}");
     }
 
     #[test]
@@ -1616,6 +1616,36 @@ mod tests {
         assert!(white > 0.8, "{white} white");
         let darkest = [&light, &middle, &black].map(|values| darkest(values));
         assert!(darkest[0] > 0.7 && (0.35..0.75).contains(&darkest[1]) && darkest[2] < 0.05, "{darkest:?}");
+    }
+
+    #[test]
+    fn cell_patches_come_in_many_sizes_as_scattered_points_make_them() {
+        const SIZE: usize = 512;
+        let values = tile_values(&Procedural::with_look(ProceduralKind::CellPatches), &Projection::default(), SIZE);
+        let mut areas = std::collections::HashMap::new();
+        for value in &values {
+            *areas.entry(value.to_bits()).or_insert(0.0_f32) += 1.0;
+        }
+        let count = areas.len() as f32;
+        let mean = areas.values().sum::<f32>() / count;
+        let spread = (areas.values().map(|area| (area - mean).powi(2)).sum::<f32>() / count).sqrt();
+
+        // Points scattered wider than their lattice cells: some cells several times another's size, not a near-even grid of cells
+        assert!(spread > 0.35 * mean, "areas spread {spread} about a mean of {mean} over {count} cells");
+    }
+
+    #[test]
+    fn faint_cell_lines_are_finer_than_the_thinnest_outlines() {
+        const SIZE: usize = 512;
+        let inked = |pattern: Procedural| {
+            let values = tile_values(&pattern, &Projection::default(), SIZE);
+            values.iter().filter(|value| **value < 0.999).count() as f32 / values.len() as f32
+        };
+        let faint = inked(Procedural { look: Some(PatternLook::FaintCells { darkness: 1.0 }), ..Procedural::with_look(ProceduralKind::FaintCells) });
+        let outlines = inked(Procedural { look: Some(PatternLook::CellOutlines { width: 0.0 }), ..Procedural::with_look(ProceduralKind::CellOutlines) });
+
+        // A faint line is a hairline thread, well under the area of an outline at its thinnest
+        assert!(faint < 0.65 * outlines, "faint lines cover {faint}, thinnest outlines {outlines}");
     }
 
     #[test]

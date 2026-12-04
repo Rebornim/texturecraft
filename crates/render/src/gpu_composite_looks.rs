@@ -38,7 +38,7 @@ const CLOUDS_OPCODE: u32 = 81;
 /// The cells (`look_cells` in WGSL): Cells, Cell outlines, Faint cells and Cell patches around the nearest point of a jittered lattice
 const CELLS_OPCODE: u32 = 82;
 
-/// Crumpled foil (`look_crumpled_foil` in WGSL): folds at three sizes under broad light and shade; no family words
+/// Crumpled foil (`look_crumpled_foil` in WGSL): crushed tilted facets at seven sizes; no family words
 const CRUMPLED_FOIL_OPCODE: u32 = 83;
 
 /// The weaves (`look_weave` in WGSL): Fabric, Twill, Strip and Basket weave
@@ -252,8 +252,9 @@ mod tests {
 
     #[test]
     fn crumpled_foil_matches_the_cpu() {
-        // Creases are smooth (folds rise from them): no hard edge to flip
-        assert_looks_match_cpu(&[gate_pattern(ProceduralKind::CrumpledFoil, PatternLook::CrumpledFoil)], 0);
+        // Facets meet in hard steps where the nearest point changes: allow 0.1 % of the texels to flip, as the cells
+        let flips = (SIZE * SIZE / 1000) as usize;
+        assert_looks_match_cpu(&[gate_pattern(ProceduralKind::CrumpledFoil, PatternLook::CrumpledFoil)], flips);
     }
 
     #[test]

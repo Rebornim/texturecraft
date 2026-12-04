@@ -25,52 +25,43 @@ const CELLS_ROUND: u32 = 0u;
 const CELLS_OUTLINES: u32 = 1u;
 const CELLS_FAINT: u32 = 2u;
 
-// The cells' drawing values (the constants of cells_look.rs and cell_edge.rs)
-const CELLS_FALLOFF: f32 = 0.7;
-const CELLS_FALLOFF_POWER: f32 = 2.5;
+// The cells' drawing values (the constants of cells_look.rs, scattered_cell.rs and cell_edge.rs)
+const CELLS_FALLOFF: f32 = 0.42;
+const SCATTER_JITTER: f32 = 2.2;
+const SCATTER_REACH: i32 = 2;
 const OUTLINE_HALF_WIDTH: f32 = 0.0142;
 const OUTLINE_HALF_WIDTH_PER_STEP: f32 = 0.061;
 const OUTLINE_SOFTNESS: f32 = 0.008;
-const FAINT_LIGHTEST: f32 = 0.04;
-const FAINT_SPREAD: f32 = 0.34;
+const FAINT_LIGHTEST: f32 = 0.06;
+const FAINT_SPREAD: f32 = 0.42;
 const FAINT_CURVE: f32 = 1.5;
-const FAINT_WAVES: u32 = 2u;
-const FAINT_WANDER: f32 = 0.6;
-const FAINT_HALF_WIDTH: f32 = 0.0132;
-const FAINT_SOFTNESS: f32 = 0.004;
-const PATCH_TONE_SALT: i32 = 2;
+const FAINT_HALF_WIDTH: f32 = 0.007;
+const FAINT_SOFTNESS: f32 = 0.005;
 const EDGE_SALT: i32 = 3;
 const EDGE_PAIR_STRIDE: i32 = 0x01F3;
 
-// Crumpled foil's opcode and drawing values (CRUMPLED_FOIL_OPCODE; the constants of crumpled_foil.rs and crumpled_fold.rs)
+// Crumpled foil's opcode and drawing values (CRUMPLED_FOIL_OPCODE; the constants of crumpled_foil.rs)
 const LOOK_CRUMPLED_FOIL: u32 = 83u;
-const FOIL_WARP_CELLS: u32 = 3u;
-const FOIL_WARP: f32 = 0.08;
-const FOIL_FINE_WARP_CELLS: u32 = 7u;
-const FOIL_FINE_WARP: f32 = 0.07;
-const FOIL_FOLD_CELLS = array<u32, 3>(4u, 7u, 15u);
-const FOIL_FOLD_WEIGHTS = array<f32, 3>(1.0, 0.6, 0.24);
-const FOIL_LIP: f32 = 0.08;
-const FOIL_LIP_WIDTH: f32 = 0.07;
-const FOIL_SOFT_WIDTH: f32 = 0.2;
-const FOIL_SOFT_HEIGHT: f32 = 0.6;
-const FOIL_LOWEST_FOLD: f32 = 0.25;
-const FOIL_MASK_CELLS: u32 = 4u;
-const FOIL_MASK_FLOOR: f32 = 0.2;
-const FOIL_MASK_RANGE = vec2(0.35, 0.65);
-const FOIL_SHADE_CELLS: u32 = 2u;
-const FOIL_SHADE: f32 = 0.85;
-const FOIL_TONE_SCALE: f32 = 1.7017;
-const FOIL_TONE_CURVE: f32 = 1.3462;
-const FOIL_WARP_ACROSS_SALT: u32 = 0x3C6EF372u;
-const FOIL_WARP_DOWN_SALT: u32 = 0xA54FF53Au;
-const FOIL_FINE_WARP_ACROSS_SALT: u32 = 0x510E527Fu;
-const FOIL_FINE_WARP_DOWN_SALT: u32 = 0x9B05688Cu;
-const FOIL_SHADE_SALT: u32 = 0x1F83D9ABu;
-const FOIL_FOLD_SALTS = array<u32, 3>(0u, 0x5BE0CD19u, 0x6A09E667u);
-const FOIL_MASK_SALTS = array<u32, 3>(0u, 0xBB67AE85u, 0x3C6EF373u);
-const FOLD_BLEND: f32 = 0.05;
-const FOLD_HEIGHT_SALT: i32 = 2;
+const FOIL_LAYER_CELLS = array<u32, 7>(12u, 24u, 48u, 96u, 192u, 384u, 768u);
+const FOIL_LAYER_WEIGHTS = array<f32, 7>(0.15, 0.6, 1.0, 1.0, 0.9, 1.0, 2.2);
+const FOIL_LAYER_TILTS = array<f32, 7>(0.5, 0.7, 0.8, 0.8, 0.5, 0.4, 0.3);
+const FOIL_LAYER_CREASES = array<f32, 7>(0.0, 0.3, 0.3, 0.0, 0.0, 0.0, 0.0);
+const FOIL_LAYER_SALTS = array<u32, 7>(0x68E31DA4u, 0xB5297A4Du, 0x1B56C4E9u, 0x7FEB352Du, 0x846CA68Bu, 0xE6546B64u, 0x2C1B3C6Du);
+const FOIL_GRAIN_FROM: u32 = 4u;
+const FOIL_GRAIN_CELLS: u32 = 10u;
+const FOIL_GRAIN_FLOOR: f32 = 0.25;
+const FOIL_GRAIN_RANGE = vec2(0.35, 0.65);
+const FOIL_GRAIN_SALT: u32 = 0x5BE0CD19u;
+const FOIL_CREASE_WIDTH: f32 = 0.06;
+const FOIL_WARP_CELLS: u32 = 6u;
+const FOIL_WARP: f32 = 0.02;
+const FOIL_FINE_WARP_CELLS: u32 = 40u;
+const FOIL_FINE_WARP: f32 = 0.004;
+const FOIL_WARP_SALTS = array<u32, 4>(0x3C6EF372u, 0xA54FF53Au, 0x510E527Fu, 0x9B05688Cu);
+const FOIL_TILT_ACROSS: f32 = 97.0;
+const FOIL_TILT_DOWN: f32 = 61.0;
+const FOIL_RAW_KNOTS = array<f32, 17>(-0.08478, 0.22121, 0.27575, 0.30413, 0.34657, 0.39661, 0.4321, 0.46214, 0.49022, 0.51813, 0.54812, 0.5834, 0.63309, 0.67526, 0.70326, 0.75746, 1.03737);
+const FOIL_TONE_KNOTS = array<f32, 17>(0.0, 0.0941, 0.1765, 0.2275, 0.3059, 0.4118, 0.4902, 0.5608, 0.6275, 0.698, 0.7725, 0.8431, 0.898, 0.9255, 0.9412, 0.9725, 1.0);
 
 // The weaves' opcode and family words (WEAVE_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_WEAVE: u32 = 84u;
@@ -717,69 +708,10 @@ fn look_power(base: f32, exponent: f32) -> f32 {
     return select(0.0, pow(base, exponent), base > 0.0);
 }
 
-// The jittered point of the lattice cell at `lattice`, named by `cell` (lattice brought into the period), as nearest_cell::cell_point
-fn look_cell_point(lattice: vec2<i32>, cell: vec2<i32>, seed: u32) -> vec2<f32> {
-    return vec2<f32>(lattice) + vec2(look_cell_hash(cell.x, cell.y, 0, seed), look_cell_hash(cell.x, cell.y, 1, seed));
-}
-
-// The cell nearest a point (NearestCell): its lattice position, that position brought into the period, and the offset from the point to its point
-struct LookNearestCell {
-    lattice: vec2<i32>,
-    cell: vec2<i32>,
-    offset: vec2<f32>,
-}
-
-// The cell nearest `point`, as NearestCell::find
-fn look_nearest_cell(point: vec2<f32>, seed: u32, period: u32) -> LookNearestCell {
-    let base = vec2<i32>(floor(point));
-    var nearest = LookNearestCell(base, vec2(look_wrap(base.x, period), look_wrap(base.y, period)), vec2(LOOK_UNREACHED));
-    var nearest_squared = LOOK_UNREACHED;
-    for (var down = -1; down <= 1; down++) {
-        for (var across = -1; across <= 1; across++) {
-            let lattice = base + vec2(across, down);
-            let cell = vec2(look_wrap(lattice.x, period), look_wrap(lattice.y, period));
-            let offset = look_cell_point(lattice, cell, seed) - point;
-            let squared = dot(offset, offset);
-            if squared < nearest_squared {
-                nearest = LookNearestCell(lattice, cell, offset);
-                nearest_squared = squared;
-            }
-        }
-    }
-    return nearest;
-}
-
 // The nearest edge of a cell (CellEdge): its distance from the point, and the wrapped neighbour it parts the cell from
 struct LookCellEdge {
     distance: f32,
     other: vec2<i32>,
-}
-
-// The nearest edge of `nearest`'s cell, as NearestCell::edge
-fn look_cell_edge(nearest: LookNearestCell, point: vec2<f32>, seed: u32, period: u32) -> LookCellEdge {
-    var distance = LOOK_UNREACHED;
-    var other = nearest.cell;
-    for (var down = -2; down <= 2; down++) {
-        for (var across = -2; across <= 2; across++) {
-            if across == 0 && down == 0 {
-                continue;
-            }
-
-            let lattice = nearest.lattice + vec2(across, down);
-            let cell = vec2(look_wrap(lattice.x, period), look_wrap(lattice.y, period));
-            let offset = look_cell_point(lattice, cell, seed) - point;
-            let between = offset - nearest.offset;
-            let length = sqrt(dot(between, between));
-            if length > 0.0 {
-                let across_edge = dot(0.5 * (nearest.offset + offset), between * (1.0 / length));
-                if across_edge < distance {
-                    distance = across_edge;
-                    other = cell;
-                }
-            }
-        }
-    }
-    return LookCellEdge(distance, other);
 }
 
 // A random value 0..1 of the edge between cells `first` and `second`, the same from either (CellEdge::random)
@@ -790,32 +722,92 @@ fn look_edge_random(first: vec2<i32>, second: vec2<i32>, seed: u32) -> f32 {
     return look_cell_hash(low.x * EDGE_PAIR_STRIDE + high.x, low.y * EDGE_PAIR_STRIDE + high.y, EDGE_SALT, seed);
 }
 
+// The scattered cell nearest a point (ScatteredCell): the offset to its point, its wrapped lattice position, its own random value,
+// and every point searched (offsets and wrapped cells) with the nearest one's place among them
+struct LookScatteredCell {
+    offset: vec2<f32>,
+    cell: vec2<i32>,
+    own: f32,
+    index: i32,
+}
+
+// The cell nearest `point` among points scattered wider than their lattice cells, as ScatteredCell::find; fills `offsets` and `cells`
+fn look_scattered_cell(point: vec2<f32>, seed: u32, period: u32, offsets: ptr<function, array<vec2<f32>, 25>>, cells: ptr<function, array<vec2<i32>, 25>>) -> LookScatteredCell {
+    let base = floor(point);
+    let inside = point - base;
+    let lattice = vec2<i32>(base);
+    var nearest = LookScatteredCell(vec2(0.0), vec2(0), 0.0, 0);
+    var nearest_squared = LOOK_UNREACHED;
+    for (var down = -SCATTER_REACH; down <= SCATTER_REACH; down++) {
+        for (var across = -SCATTER_REACH; across <= SCATTER_REACH; across++) {
+            let cell = vec2(look_wrap(lattice.x + across, period), look_wrap(lattice.y + down, period));
+            let feature = look_lattice_feature(cell, seed, vec2(0u), 0u);
+            let offset = vec2(
+                f32(across) + 0.5 + SCATTER_JITTER * (feature.x - 0.5) - inside.x,
+                f32(down) + 0.5 + SCATTER_JITTER * (feature.y - 0.5) - inside.y,
+            );
+            let index = (down + SCATTER_REACH) * (2 * SCATTER_REACH + 1) + across + SCATTER_REACH;
+            (*offsets)[index] = offset;
+            (*cells)[index] = cell;
+            let squared = offset.x * offset.x + offset.y * offset.y;
+            if squared < nearest_squared {
+                nearest_squared = squared;
+                nearest = LookScatteredCell(offset, cell, feature.z, index);
+            }
+        }
+    }
+    return nearest;
+}
+
+// The nearest edge of `nearest`'s cell among the points it was chosen from, as ScatteredCell::edge
+fn look_scattered_edge(nearest: LookScatteredCell, offsets: ptr<function, array<vec2<f32>, 25>>, cells: ptr<function, array<vec2<i32>, 25>>) -> LookCellEdge {
+    var distance = LOOK_UNREACHED;
+    var other = nearest.cell;
+    for (var index = 0; index < 25; index++) {
+        if index == nearest.index {
+            continue;
+        }
+
+        let offset = (*offsets)[index];
+        let between = offset - nearest.offset;
+        let length = sqrt(dot(between, between));
+        if length > 0.0 {
+            let across_edge = dot(0.5 * (nearest.offset + offset), between * (1.0 / length));
+            if across_edge < distance {
+                distance = across_edge;
+                other = (*cells)[index];
+            }
+        }
+    }
+    return LookCellEdge(distance, other);
+}
+
 // Cells, Cell outlines, Faint cells and Cell patches (CellsLook::value)
 fn look_cells(layer: Operation, point: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
-    let nearest = look_nearest_cell(point, seed, period);
+    var offsets: array<vec2<f32>, 25>;
+    var cells: array<vec2<i32>, 25>;
+    let nearest = look_scattered_cell(point, seed, period, &offsets, &cells);
     let style = look_word(layer, CELLS_STYLE);
     if style == CELLS_ROUND {
-        return clamp(1.0 - CELLS_FALLOFF * look_power(length(nearest.offset), CELLS_FALLOFF_POWER), 0.0, 1.0);
+        return clamp(1.0 - CELLS_FALLOFF * dot(nearest.offset, nearest.offset), 0.0, 1.0);
     }
 
     if style == CELLS_OUTLINES {
         let edge = OUTLINE_HALF_WIDTH + OUTLINE_HALF_WIDTH_PER_STEP * look_float(layer, CELLS_CONTROL);
-        return look_smoothstep(edge - OUTLINE_SOFTNESS, edge + OUTLINE_SOFTNESS, look_cell_edge(nearest, point, seed, period).distance);
+        return look_smoothstep(edge - OUTLINE_SOFTNESS, edge + OUTLINE_SOFTNESS, look_scattered_edge(nearest, &offsets, &cells).distance);
     }
 
     if style == CELLS_FAINT {
-        let edge = look_cell_edge(nearest, point, seed, period);
+        let edge = look_scattered_edge(nearest, &offsets, &cells);
         let darkness = look_float(layer, CELLS_CONTROL);
-        let wave = tiled_gradient(point * f32(FAINT_WAVES), look_lattice_period(period, FAINT_WAVES), seed);
-        let random = look_edge_random(nearest.cell, edge.other, seed);
-        let own = (FAINT_LIGHTEST + FAINT_SPREAD * look_power(random, FAINT_CURVE)) * (1.0 - FAINT_WANDER + 2.0 * FAINT_WANDER * wave);
+        let own = FAINT_LIGHTEST + FAINT_SPREAD * look_power(look_edge_random(nearest.cell, edge.other, seed), FAINT_CURVE);
         let line = select(own + (1.0 - own) * (2.0 * darkness - 1.0), own * (0.5 + darkness), darkness < 0.5);
         return 1.0 - line * (1.0 - look_smoothstep(FAINT_HALF_WIDTH - FAINT_SOFTNESS, FAINT_HALF_WIDTH + FAINT_SOFTNESS, edge.distance));
     }
 
-    return look_cell_hash(nearest.cell.x, nearest.cell.y, PATCH_TONE_SALT, seed);
+    return nearest.own;
 }
 
 // Gradient noise of `cells` per repeat at `point` (in repeats), about 0..1, as crumpled_foil::wave
@@ -823,70 +815,73 @@ fn foil_wave(point: vec2<f32>, cells: u32, seed: u32, period: u32) -> f32 {
     return tiled_gradient(point * f32(cells), look_lattice_period(period, cells), seed);
 }
 
-// How far from the nearest crease a point is (x, in cells) and its fold's own height blended across creases (y), as CrumpledFold::at
-fn foil_fold(at: vec2<f32>, cells: u32, seed: u32, period: u32) -> vec2<f32> {
+// The facet point nearest a point (crumpled_foil::Facet): its distance, the second nearest's, its random value and the offset to it
+struct FoilFacet {
+    first: f32,
+    second: f32,
+    random: f32,
+    offset: vec2<f32>,
+}
+
+// The nearest of the jittered points of `cells` per repeat to `point` (in repeats), as Facet::nearest
+fn foil_facet(point: vec2<f32>, cells: u32, seed: u32, period: u32) -> FoilFacet {
     let lattice_period = look_lattice_period(period, cells);
-    let point = at * f32(cells);
-    let nearest = look_nearest_cell(point, seed, lattice_period);
-    var crease = LOOK_UNREACHED;
-    var own = 0.0;
-    var weights = 0.0;
-    for (var down = -2; down <= 2; down++) {
-        for (var across = -2; across <= 2; across++) {
-            let lattice = nearest.lattice + vec2(across, down);
-            let cell = vec2(look_wrap(lattice.x, lattice_period), look_wrap(lattice.y, lattice_period));
-            var distance = 0.0;
-            if across != 0 || down != 0 {
-                let offset = look_cell_point(lattice, cell, seed) - point;
-                let between = offset - nearest.offset;
-                let length = sqrt(dot(between, between));
-                if !(length > 0.0) {
-                    continue;
-                }
-
-                distance = dot(0.5 * (nearest.offset + offset), between * (1.0 / length));
-                crease = min(crease, distance);
+    let scaled = point * f32(cells);
+    let base = floor(scaled);
+    let inside = scaled - base;
+    let lattice = vec2<i32>(base);
+    var first = LOOK_UNREACHED;
+    var second = LOOK_UNREACHED;
+    var random = 0.0;
+    var offset = vec2(0.0);
+    for (var down = -1; down <= 1; down++) {
+        for (var across = -1; across <= 1; across++) {
+            let feature = look_lattice_feature(lattice + vec2(across, down), seed, vec2(lattice_period), 0u);
+            let to = vec2(f32(across) + 0.5 + (feature.x - 0.5) - inside.x, f32(down) + 0.5 + (feature.y - 0.5) - inside.y);
+            let squared = to.x * to.x + to.y * to.y;
+            if squared < first {
+                second = first;
+                first = squared;
+                random = feature.z;
+                offset = to;
+            } else {
+                second = min(second, squared);
             }
-
-            let weight = exp(-distance / FOLD_BLEND);
-            own += weight * look_cell_hash(cell.x, cell.y, FOLD_HEIGHT_SALT, seed);
-            weights += weight;
         }
     }
-    return vec2(crease, own / weights);
+    return FoilFacet(sqrt(max(first, 0.0)), sqrt(max(second, 0.0)), random, offset);
 }
 
 // Crumpled foil (crumpled_foil::value)
 fn look_crumpled_foil(layer: Operation, point: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
-    let bend = vec2(foil_wave(point, FOIL_WARP_CELLS, seed ^ FOIL_WARP_ACROSS_SALT, period), foil_wave(point, FOIL_WARP_CELLS, seed ^ FOIL_WARP_DOWN_SALT, period));
-    let bent = point + (bend - 0.5) * FOIL_WARP;
+    let bend = vec2(foil_wave(point, FOIL_WARP_CELLS, seed ^ FOIL_WARP_SALTS[0], period), foil_wave(point, FOIL_WARP_CELLS, seed ^ FOIL_WARP_SALTS[1], period));
     let fine_bend =
-        vec2(foil_wave(point, FOIL_FINE_WARP_CELLS, seed ^ FOIL_FINE_WARP_ACROSS_SALT, period), foil_wave(point, FOIL_FINE_WARP_CELLS, seed ^ FOIL_FINE_WARP_DOWN_SALT, period));
-    let finer = bent + (fine_bend - 0.5) * FOIL_FINE_WARP;
+        vec2(foil_wave(point, FOIL_FINE_WARP_CELLS, seed ^ FOIL_WARP_SALTS[2], period), foil_wave(point, FOIL_FINE_WARP_CELLS, seed ^ FOIL_WARP_SALTS[3], period));
+    let bent = point + (bend - 0.5) * FOIL_WARP + (fine_bend - 0.5) * FOIL_FINE_WARP;
+    let showing = look_smoothstep(FOIL_GRAIN_RANGE.x, FOIL_GRAIN_RANGE.y, foil_wave(point, FOIL_GRAIN_CELLS, seed ^ FOIL_GRAIN_SALT, period));
+    let grain = FOIL_GRAIN_FLOOR + (1.0 - FOIL_GRAIN_FLOOR) * showing;
 
-    var height = 0.0;
-    for (var index = 0u; index < 3u; index++) {
-        let fold = foil_fold(select(finer, bent, index == 0u), FOIL_FOLD_CELLS[index], seed ^ FOIL_FOLD_SALTS[index], period);
-        let crease = fold.x;
-        var stands = FOIL_LOWEST_FOLD + (1.0 - FOIL_LOWEST_FOLD) * fold.y;
-        let soft = crease / FOIL_SOFT_WIDTH;
-        var rise = FOIL_SOFT_HEIGHT * (1.0 - exp(-(soft * soft)));
-        if index == 0u {
-            rise = crease + FOIL_LIP * (1.0 - exp(-crease / FOIL_LIP_WIDTH));
-        } else {
-            let showing = look_smoothstep(FOIL_MASK_RANGE.x, FOIL_MASK_RANGE.y, foil_wave(point, FOIL_MASK_CELLS, seed ^ FOIL_MASK_SALTS[index], period));
-            stands *= FOIL_MASK_FLOOR + (1.0 - FOIL_MASK_FLOOR) * showing;
-            if index == 1u {
-                rise = crease;
-            }
+    var sum = 0.0;
+    var weights = 0.0;
+    for (var index = 0u; index < 7u; index++) {
+        let facet = foil_facet(bent, FOIL_LAYER_CELLS[index], seed ^ FOIL_LAYER_SALTS[index], period);
+        let slope = vec2(fract(facet.random * FOIL_TILT_ACROSS), fract(facet.random * FOIL_TILT_DOWN)) * 2.0 - 1.0;
+        var height = facet.random + FOIL_LAYER_TILTS[index] * dot(slope, facet.offset);
+        if FOIL_LAYER_CREASES[index] > 0.0 {
+            height -= FOIL_LAYER_CREASES[index] * exp(-(facet.second - facet.first) / FOIL_CREASE_WIDTH);
         }
-        height += FOIL_FOLD_WEIGHTS[index] * stands * rise;
+        sum += FOIL_LAYER_WEIGHTS[index] * select(height, (height - 0.5) * grain + 0.5, index >= FOIL_GRAIN_FROM);
+        weights += FOIL_LAYER_WEIGHTS[index];
     }
 
-    let shaded = max(height * (1.0 - FOIL_SHADE + 2.0 * FOIL_SHADE * foil_wave(point, FOIL_SHADE_CELLS, seed ^ FOIL_SHADE_SALT, period)), 0.0);
-    return min(FOIL_TONE_SCALE * look_power(shaded, FOIL_TONE_CURVE), 1.0);
+    let raw = sum / weights;
+    var tone = FOIL_TONE_KNOTS[0];
+    for (var knot = 0u; knot < 16u; knot++) {
+        tone += clamp((raw - FOIL_RAW_KNOTS[knot]) / (FOIL_RAW_KNOTS[knot + 1u] - FOIL_RAW_KNOTS[knot]), 0.0, 1.0) * (FOIL_TONE_KNOTS[knot + 1u] - FOIL_TONE_KNOTS[knot]);
+    }
+    return clamp(tone, 0.0, 1.0);
 }
 
 // x - 2 floor(x / 2): x brought into 0..2 like f32::rem_euclid(2.0)

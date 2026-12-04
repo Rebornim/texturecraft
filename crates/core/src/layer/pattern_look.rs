@@ -454,8 +454,8 @@ impl PatternLook {
     /// The scales of the weaves: whole repeats
     const WEAVE_SCALES: RangeInclusive<u32> = 1..=16;
 
-    /// The scales of Crumpled foil: whole repeats of its facets
-    const CRUMPLED_FOIL_SCALES: RangeInclusive<u32> = 1..=16;
+    /// The scales of Crumpled foil: whole repeats of its facets; its finest grain is 768 facets per repeat, so past 4 it would be finer than a texel
+    const CRUMPLED_FOIL_SCALES: RangeInclusive<u32> = 1..=4;
 
     /// The scales of Smooth noise: one noise cell per repeat, so the scale is the count across
     const SMOOTH_NOISE_SCALES: RangeInclusive<u32> = 1..=64;

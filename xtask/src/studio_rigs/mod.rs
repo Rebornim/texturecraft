@@ -1,4 +1,4 @@
-//! `cargo xtask studio-rigs <dir> [rig ...]`: our own studio light rigs as 2048x1024 Radiance `.hdr` maps
+//! `cargo xtask studio-rigs <dir> [rig ...]`: our own studio light rigs as 4096x2048 Radiance `.hdr` maps
 //!
 //! Each rig is a small scene ray-traced from the ball's position (metres, ball at the origin)
 //! - real-size softboxes, strips, octas, a ring light, a window grid, a curved gradient scrim, a fresnel spot or a beauty dish
@@ -34,8 +34,8 @@ use vec3::Vec3;
 
 const RIGS_JSON: &str = include_str!("rigs.json");
 /// The shipped map size
-const MAP_W: usize = 2048;
-const MAP_H: usize = 1024;
+const MAP_W: usize = 4096;
+const MAP_H: usize = 2048;
 /// White Lambert peak a rig is scaled to when it sets no `exposure` (about the brightest photographed studio map's)
 const DEFAULT_EXPOSURE: f64 = 1.2;
 /// Faces are shaped in render units, so the exposure scale is iterated until it moves less than this
@@ -44,7 +44,7 @@ const MAX_PASSES: usize = 4;
 
 pub const USAGE: &str = "studio-rigs <dir> [rig ...]";
 
-/// Writes `<dir>/<rig>_2k.hdr` for the named rigs, or all of them
+/// Writes `<dir>/<rig>_4k.hdr` for the named rigs, or all of them
 pub fn run(args: &[&str]) -> Result<(), String> {
     let (dir, names) = args.split_first().ok_or_else(|| format!("usage: cargo xtask {USAGE}"))?;
     let rigs = rigs()?;
@@ -59,7 +59,7 @@ pub fn run(args: &[&str]) -> Result<(), String> {
     for name in chosen {
         let spec = rigs.get(name).and_then(Value::as_object).ok_or(format!("rig `{name}` is not an object"))?;
         let (map, scale, passes) = generate(&Spec::new(spec), &grid);
-        let path = std::path::Path::new(dir).join(format!("{name}_2k.hdr"));
+        let path = std::path::Path::new(dir).join(format!("{name}_4k.hdr"));
         write_hdr(&path, &map, MAP_W, MAP_H)?;
         let peak = map.iter().flat_map(|texel| texel.iter()).fold(0.0_f64, |brightest, value| brightest.max(*value));
         println!("{name}: peak {peak:.1}, scale {scale:.4}, passes {passes}, {}", path.display());

@@ -27,7 +27,7 @@ fn render_finds_starter_folder() {
     let folder = dir.join("starter_assets");
     std::fs::create_dir_all(folder.join("environments")).unwrap();
     let sky = image::Rgb32FImage::from_pixel(16, 8, image::Rgb([2.0, 0.5, 0.25]));
-    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.join("environments").join("venice_sunset_2k.hdr"), image::ImageFormat::Hdr).unwrap();
+    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.join("environments").join("venice_sunset_4k.hdr"), image::ImageFormat::Hdr).unwrap();
     let plain = project(&dir, "plain.tcraft");
     let lit = dir.join("lit.tcraft");
 

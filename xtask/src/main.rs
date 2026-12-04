@@ -24,7 +24,7 @@ commands:
   icns <out.icns> <in.png>...
                   pack square PNGs (16-1024 px) into a macOS .icns (see packaging/icons.sh)
   studio-rigs <dir> [rig ...]
-                  generate our own studio light rigs as <dir>/<rig>_2k.hdr (xtask/src/studio_rigs/rigs.json)
+                  generate our own studio light rigs as <dir>/<rig>_4k.hdr (xtask/src/studio_rigs/rigs.json)
 ";
 
 fn main() -> ExitCode {

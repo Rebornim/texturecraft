@@ -693,7 +693,7 @@ mod tests {
         let mut hdr = Vec::new();
         let sky = image::Rgb32FImage::from_fn(16, 8, |_, y| image::Rgb([if y < 2 { 20.0 } else { 0.25 }; 3]));
         image::DynamicImage::ImageRgb32F(sky).write_to(&mut std::io::Cursor::new(&mut hdr), image::ImageFormat::Hdr).unwrap();
-        std::fs::write(environments.join("satara_night_2k.hdr"), hdr).unwrap();
+        std::fs::write(environments.join("satara_night_4k.hdr"), hdr).unwrap();
         s.starter_dir = Some(dir.path().to_path_buf());
 
         let r = execute(&mut s, "display.set", &json!({"environment": "Satara Night"})).unwrap();

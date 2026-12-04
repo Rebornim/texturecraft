@@ -115,6 +115,7 @@ struct GlobalsRaw {
     uv_rotation: [f32; 4],
     height_slope: [f32; 4],
     key_light: [f32; 4],
+    env_backdrop: [f32; 4],
 }
 
 /// The post pass uniform (see `Post` in post.wgsl).
@@ -722,6 +723,9 @@ pub struct Renderer {
     env_name: String,
     /// How roughness picks a level of `env` and how many it has
     env_curve: ibl::LodCurve,
+    /// Levels of the environment texture above its lighting chain, which only the background reads
+    env_backdrop_levels: u32,
+    /// Levels of the environment's lighting chain
     env_levels: u32,
     env_is_imported: bool,
     /// Where the current environment's key light comes from
@@ -1373,6 +1377,7 @@ impl Renderer {
             env,
             env_name: String::new(),
             env_curve: ibl::LodCurve::Linear,
+            env_backdrop_levels: 0,
             env_levels: ENV_LEVELS,
             env_is_imported: false,
             env_light: ibl::EnvLight::Fixed,
@@ -1417,12 +1422,16 @@ impl Renderer {
 
     /// Show `prepared` (see [`ibl::PreparedEnvironment::new`]); the viewport prepares it on a worker thread
     pub fn upload_environment(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, prepared: &ibl::PreparedEnvironment) {
-        let Some(&(width, height, _)) = prepared.levels.first() else { return };
-        let levels = prepared.levels.len() as u32;
+        // A device that cannot hold the backdrop level shows the lighting chain's finest level instead
+        let fits = |(width, height, _): &&(u32, u32, Vec<u8>)| (*width).max(*height) <= device.limits().max_texture_dimension_2d;
+        let dropped = prepared.levels.iter().take(prepared.backdrop_levels as usize).take_while(|level| !fits(level)).count();
+        let shown = &prepared.levels[dropped..];
+        let Some(&(width, height, _)) = shown.first() else { return };
+        let levels = shown.len() as u32;
         if self.env.texture.width() != width || self.env.texture.height() != height || self.env.texture.mip_level_count() != levels {
             self.env = Tex::environment(device, width, height, levels);
         }
-        for (l, (level_width, level_height, bytes)) in prepared.levels.iter().enumerate() {
+        for (l, (level_width, level_height, bytes)) in shown.iter().enumerate() {
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo { texture: &self.env.texture, mip_level: l as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
                 bytes,
@@ -1435,7 +1444,8 @@ impl Renderer {
         self.env_name.clone_from(&prepared.name);
         self.env_is_imported = prepared.is_image;
         self.env_curve = prepared.curve;
-        self.env_levels = levels;
+        self.env_backdrop_levels = prepared.backdrop_levels - dropped as u32;
+        self.env_levels = levels.saturating_sub(self.env_backdrop_levels);
         self.content_rev += 1;
         for v in self.views.values_mut() {
             v.globals_bg = None;
@@ -2744,7 +2754,13 @@ impl Renderer {
             env: [env_radians, ibl::lod_scale(self.env_curve, self.env_levels), s.ao_intensity, if solo_lit { 1.0 } else { 0.0 }],
             sh: self.sh,
             mode: [s.view_mode as f32, s.channel as f32, s.height_strength, s.normal_y],
-            bg: [s.env_opacity, ibl::roughness_to_lod(s.env_blur, self.env_curve, self.env_levels), uv_view, s.wireframe_opacity.clamp(0.0, 1.0)],
+            bg: [
+                s.env_opacity,
+                ibl::backdrop_lod(ibl::roughness_to_lod(s.env_blur, self.env_curve, self.env_levels), self.env_backdrop_levels),
+                uv_view,
+                s.wireframe_opacity.clamp(0.0, 1.0),
+            ],
+            env_backdrop: [self.env_backdrop_levels as f32, 0.0, 0.0, 0.0],
             uv_xform,
             uv_rotation: [
                 uv_rotation[0],

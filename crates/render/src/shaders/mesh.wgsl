@@ -11,10 +11,10 @@ struct Globals {
     view_proj: mat4x4<f32>,
     inv_view_proj: mat4x4<f32>, // background rays: a perspective camera even when the view is orthographic
     eye: vec4<f32>,      // xyz eye position, w -
-    env: vec4<f32>,      // x rotation (radians), y last lod (negative: an image's perceptual curve, see env_lod), z AO intensity, w lit single-channel view (1: the channel on a lit neutral material)
+    env: vec4<f32>,      // x rotation (radians), y last lod of the lighting chain (negative: an image's perceptual curve, see env_chain_lod), z AO intensity, w lit single-channel view (1: the channel on a lit neutral material)
     sh: array<vec4<f32>, 9>,
     mode: vec4<f32>,     // x view mode (0 material, 1 channel, 2 mesh map, 3 UV checker), y channel index, z height strength, w normal Y sign
-    bg: vec4<f32>,       // x environment opacity, y background blur lod, z UV view (1) or 3D (0), w wireframe opacity
+    bg: vec4<f32>,       // x environment opacity, y background lod (ibl::backdrop_lod), z UV view (1) or 3D (0), w wireframe opacity
     uv_xform: vec4<f32>, // UV view: scale xy, offset zw (clip space)
     light: vec4<f32>,    // xyz world direction to the key light (rotated with the environment), w intensity (0 = off)
     light_vp: mat4x4<f32>, // world -> shadow map clip space
@@ -38,6 +38,7 @@ struct Globals {
     uv_rotation: vec4<f32>, // UV view: x cos, y sin of the view rotation (counter-clockwise on screen), z view aspect (width / height); w Smooth (Sobel) height to normal (1) or Sharp (0)
     height_slope: vec4<f32>, // xy height slope factors across and down the texture (y: columns over rows of a UV tile grid), zw -
     key_light: vec4<f32>, // a light extracted from the environment image: rgb colour (luminance 1), w angular spread (0 = not extracted)
+    env_backdrop: vec4<f32>, // x levels of env_tex above its lighting chain that only the background reads (a 4K image's finest), yzw -
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -126,14 +127,19 @@ fn env_uv(d: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(fract(phi / (2.0 * PI) + 1.0), acos(clamp(r.y, -1.0, 1.0)) / PI);
 }
 
-// The prefiltered level of roughness r: g.env.y is the last level, negative for an image's
+// The lighting chain's prefiltered level of roughness r: g.env.y is the last level, negative for an image's
 // perceptual curve (ibl::roughness_to_lod)
-fn env_lod(r: f32) -> f32 {
+fn env_chain_lod(r: f32) -> f32 {
     let rough = clamp(r, 0.0, 1.0);
     if (g.env.y < 0.0) {
         return sqrt(rough) * -g.env.y;
     }
     return rough * g.env.y;
+}
+
+// The texture lod of roughness r: the chain's level below the backdrop levels
+fn env_lod(r: f32) -> f32 {
+    return env_chain_lod(r) + g.env_backdrop.x;
 }
 
 fn env_rotate(d: vec3<f32>) -> vec3<f32> {
@@ -691,7 +697,7 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
         } else {
             dv = ggx_dv(select(a, min(a + 0.5 * g.key_light.w, 1.0), extracted), nov, nol, noh);
         }
-        dv *= select(1.0, clamp(env_lod(rough), 0.0, 1.0), extracted);
+        dv *= select(1.0, clamp(env_chain_lod(rough), 0.0, 1.0), extracted);
 
         let f = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - voh, 5.0);
 
@@ -706,7 +712,7 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
 
         if (coat_w > 0.0) {
             let nol_c = max(dot(n_c, l), 0.0);
-            let coat_share = select(1.0, clamp(env_lod(coat_rough), 0.0, 1.0), extracted);
+            let coat_share = select(1.0, clamp(env_chain_lod(coat_rough), 0.0, 1.0), extracted);
             direct += vec3<f32>(ggx_dv(coat_rough * coat_rough, nov_c, nol_c, max(dot(n_c, h), 0.0)) * schlick(0.04, voh) * coat_w * nol_c * g.light.w * coat_share);
         }
 

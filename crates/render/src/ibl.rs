@@ -79,34 +79,54 @@ impl EnvImage {
     /// range, and images larger than [`MAX_IMPORT_WIDTH`] are box-downsampled. None when the
     /// pixel count does not match the size.
     pub fn from_rgba(width: u32, height: u32, rgba: &[[f32; 4]], srgb: bool) -> Option<EnvImage> {
-        Self::from_pixels(width, height, rgba, srgb)
+        Self::from_pixels(width, height, rgba, srgb, MAX_IMPORT_WIDTH)
+    }
+
+    /// [`EnvImage::from_rgba`] and, for an image larger than it keeps, the finer backdrop level (up to [`MAX_BACKDROP_WIDTH`]) it halves; none in the browser
+    pub fn from_rgba_with_backdrop(width: u32, height: u32, rgba: &[[f32; 4]], srgb: bool) -> Option<(EnvImage, Option<EnvImage>)> {
+        if cfg!(target_arch = "wasm32") {
+            return Self::from_rgba(width, height, rgba, srgb).map(|env| (env, None));
+        }
+
+        let backdrop = Self::from_pixels(width, height, rgba, srgb, MAX_BACKDROP_WIDTH)?;
+        if backdrop.width <= MAX_IMPORT_WIDTH && backdrop.height <= MAX_IMPORT_WIDTH {
+            return Some((backdrop, None));
+        }
+
+        // A sliver the minimum size stretched is not a halving of what `from_rgba` keeps
+        if backdrop.width / 2 < MIN_IMPORT_WIDTH || backdrop.height / 2 < MIN_IMPORT_HEIGHT {
+            return Self::from_rgba(width, height, rgba, srgb).map(|env| (env, None));
+        }
+
+        // One halving brings anything up to twice the import width within it, the same reduction `from_rgba` makes
+        Some((backdrop.half(), Some(backdrop)))
     }
 
     /// An equirectangular linear RGB image with the same radiance and size limits as an RGBA import.
     pub fn from_linear_rgb(width: u32, height: u32, rgb: &[[f32; 3]]) -> Option<EnvImage> {
-        Self::from_pixels(width, height, rgb, false)
+        Self::from_pixels(width, height, rgb, false, MAX_IMPORT_WIDTH)
     }
 
-    fn from_pixels<const COMPONENTS: usize>(width: u32, height: u32, pixels: &[[f32; COMPONENTS]], srgb: bool) -> Option<EnvImage> {
+    fn from_pixels<const COMPONENTS: usize>(width: u32, height: u32, pixels: &[[f32; COMPONENTS]], srgb: bool, max_width: u32) -> Option<EnvImage> {
         if width == 0 || height == 0 || pixels.len() as u64 != u64::from(width) * u64::from(height) {
             return None;
         }
 
         let linear_rgb = |pixel: &[f32; COMPONENTS]| std::array::from_fn(|component| environment_sky::environment_linear(pixel[component], srgb));
-        let mut img = if width > MAX_IMPORT_WIDTH || height > MAX_IMPORT_WIDTH {
+        let mut img = if width > max_width || height > max_width {
             // Linearize only the texels that contribute to the first reduced level
             Self::half_from(width, height, |x, y| Vec3::from(linear_rgb(&pixels[y as usize * width as usize + x as usize])))
         } else {
             Self { width, height, data: pixels.par_iter().map(linear_rgb).collect() }
         };
 
-        while img.width > MAX_IMPORT_WIDTH || img.height > MAX_IMPORT_WIDTH {
+        while img.width > max_width || img.height > max_width {
             img = img.half();
         }
 
         // The mip chain needs at least 4×2 texels at its last level
-        if img.width < 128 || img.height < 64 {
-            let (w, h) = (img.width.max(128), img.height.max(64));
+        if img.width < MIN_IMPORT_WIDTH || img.height < MIN_IMPORT_HEIGHT {
+            let (w, h) = (img.width.max(MIN_IMPORT_WIDTH), img.height.max(MIN_IMPORT_HEIGHT));
             let data = (0..w * h).map(|i| img.sample(dir_of(((i % w) as f32 + 0.5) / w as f32, ((i / w) as f32 + 0.5) / h as f32)).to_array()).collect();
             img = EnvImage { width: w, height: h, data };
         }
@@ -116,6 +136,13 @@ impl EnvImage {
 
 /// Widest imported environment kept (2K equirect: about 5.6 texels per degree).
 pub const MAX_IMPORT_WIDTH: u32 = 2048;
+
+/// Narrowest and shortest imported environment kept: smaller ones are stretched, so the chain's last level is at least 4×2
+const MIN_IMPORT_WIDTH: u32 = 128;
+const MIN_IMPORT_HEIGHT: u32 = 64;
+
+/// Widest backdrop level kept above an image's lighting chain (4K equirect: the background at blur 0 stays sharp)
+pub const MAX_BACKDROP_WIDTH: u32 = 2 * MAX_IMPORT_WIDTH;
 
 fn hammersley(i: u32, n: u32) -> Vec2 {
     Vec2::new(i as f32 / n as f32, i.reverse_bits() as f32 * 2.328_306_4e-10)
@@ -147,6 +174,12 @@ pub fn lod_scale(curve: LodCurve, levels: u32) -> f32 {
         LodCurve::Linear => last,
         LodCurve::Perceptual => -last,
     }
+}
+
+/// The background's level for the chain's blur level `blur_lod` under `backdrop_levels` finer levels: blur 0 reads the finest, 1 and up the same chain level
+pub fn backdrop_lod(blur_lod: f32, backdrop_levels: u32) -> f32 {
+    let backdrop = backdrop_levels as f32;
+    if blur_lod < 1.0 { blur_lod * (backdrop + 1.0) } else { blur_lod + backdrop }
 }
 
 /// Levels of the built-in environments' chain
@@ -474,6 +507,23 @@ mod tests {
         }
         let first: Vec<f32> = prepared.levels[0].2[..8].chunks(2).map(|v| half::f16::from_le_bytes([v[0], v[1]]).to_f32()).collect();
         assert_eq!(first, [0.25, 0.5, 2.0, 1.0]);
+    }
+
+    /// A wider image keeps its texels as a backdrop level over the lighting source `from_rgba` makes; a 2K one gets none
+    #[test]
+    fn a_wide_image_keeps_a_sharp_backdrop_over_the_same_lighting_source() {
+        let (width, height) = (MAX_IMPORT_WIDTH + 128, (MAX_IMPORT_WIDTH + 128) / 2);
+        let checker: Vec<[f32; 4]> = (0..width * height).map(|i| if (i % width + i / width) % 2 == 0 { [2.0; 4] } else { [0.0; 4] }).collect();
+
+        let (env, backdrop) = EnvImage::from_rgba_with_backdrop(width, height, &checker, false).expect("a valid image");
+        let reduced = EnvImage::from_rgba(width, height, &checker, false).expect("a valid image");
+        let narrow = vec![[1.0; 4]; (MAX_IMPORT_WIDTH * MAX_IMPORT_WIDTH / 2) as usize];
+
+        let backdrop = backdrop.expect("a backdrop level");
+        assert_eq!((backdrop.width, backdrop.height), (width, height));
+        assert_ne!(backdrop.data[0], backdrop.data[1], "the backdrop keeps single-texel detail");
+        assert_eq!((env.width, env.height, &env.data), (reduced.width, reduced.height, &reduced.data), "lighting starts from what it did");
+        assert!(EnvImage::from_rgba_with_backdrop(MAX_IMPORT_WIDTH, MAX_IMPORT_WIDTH / 2, &narrow, false).is_some_and(|(_, backdrop)| backdrop.is_none()));
     }
 
     /// The display's light with shadows on (direction in environment space, strength)

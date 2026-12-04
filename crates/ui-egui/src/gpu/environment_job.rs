@@ -131,6 +131,7 @@ mod tests {
             name: name.to_owned(),
             is_image: false,
             levels: vec![(1, 1, vec![0; 8])],
+            backdrop_levels: 0,
             curve: LodCurve::Linear,
             sh: [[0.0; 3]; 9],
             light: EnvLight::Fixed,

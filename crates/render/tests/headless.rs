@@ -869,7 +869,7 @@ fn a_wide_environment_shows_a_sharper_backdrop_and_the_same_ball() {
     // A one-texel checker whose halving is a flat grey, any width over the import limit
     let width = texturecraft_render::ibl::MAX_IMPORT_WIDTH + 128;
     let height = width / 2;
-    let checker = (0..width * height).map(|i| if (i % width + i / width) % 2 == 0 { [2.0; 4] } else { [0.0, 0.0, 0.0, 1.0] }).collect();
+    let checker = (0..width * height).map(|i| if (i % width + i / width).is_multiple_of(2) { [2.0; 4] } else { [0.0, 0.0, 0.0, 1.0] }).collect();
     let flat = vec![[1.0; 4]; (width / 2 * height / 2) as usize];
     h.renderer.set_environment(&h.device, &h.queue, "resource:checker.hdr", Some(&ImageRes::new(width, height, checker, false)));
     let wide = render(&mut h, &frame, "env_wide_checker");

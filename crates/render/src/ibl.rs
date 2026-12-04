@@ -79,26 +79,6 @@ impl EnvImage {
         Self::from_pixels(width, height, rgba, srgb, MAX_IMPORT_WIDTH)
     }
 
-    /// [`EnvImage::from_rgba`] and, for an image larger than it keeps, the finer backdrop level (up to [`MAX_BACKDROP_WIDTH`]) it halves; none in the browser
-    pub fn from_rgba_with_backdrop(width: u32, height: u32, rgba: &[[f32; 4]], srgb: bool) -> Option<(EnvImage, Option<EnvImage>)> {
-        if cfg!(target_arch = "wasm32") {
-            return Self::from_rgba(width, height, rgba, srgb).map(|env| (env, None));
-        }
-
-        let backdrop = Self::from_pixels(width, height, rgba, srgb, MAX_BACKDROP_WIDTH)?;
-        if backdrop.width <= MAX_IMPORT_WIDTH && backdrop.height <= MAX_IMPORT_WIDTH {
-            return Some((backdrop, None));
-        }
-
-        // A sliver the minimum size stretched is not a halving of what `from_rgba` keeps
-        if backdrop.width / 2 < MIN_IMPORT_WIDTH || backdrop.height / 2 < MIN_IMPORT_HEIGHT {
-            return Self::from_rgba(width, height, rgba, srgb).map(|env| (env, None));
-        }
-
-        // One halving brings anything up to twice the import width within it, the same reduction `from_rgba` makes
-        Some((backdrop.half(), Some(backdrop)))
-    }
-
     /// An equirectangular linear RGB image with the same radiance and size limits as an RGBA import
     pub fn from_linear_rgb(width: u32, height: u32, rgb: &[[f32; 3]]) -> Option<EnvImage> {
         Self::from_pixels(width, height, rgb, false, MAX_IMPORT_WIDTH)
@@ -506,24 +486,33 @@ mod tests {
         assert_eq!(first, [0.25, 0.5, 2.0, 1.0]);
     }
 
-    /// A wider image keeps its texels as a backdrop level over the lighting source `from_rgba` makes; a 2K one gets none
+    /// A wider image's texels become a backdrop level above the chain `from_rgba` starts; one past the backdrop width is halved to fit; a 2K one gets none
     #[test]
     fn a_wide_image_keeps_a_sharp_backdrop_over_the_same_lighting_source() {
-        // Any width over the import limit
-        let (width, height) = (MAX_IMPORT_WIDTH + 128, (MAX_IMPORT_WIDTH + 128) / 2);
-        let checker: Vec<[f32; 4]> = (0..width * height).map(|i| if (i % width + i / width) % 2 == 0 { [2.0; 4] } else { [0.0; 4] }).collect();
+        // Any width over the import limit, then one over the backdrop limit; short, so the filter stays quick
+        let (width, height) = (MAX_IMPORT_WIDTH + 128, 256);
+        let (past_width, past_height) = (MAX_BACKDROP_WIDTH + 256, 256);
+        let checker = |width: u32, height: u32| -> Vec<[f32; 4]> {
+            (0..width * height).map(|i| if (i % width + i / width).is_multiple_of(2) { [2.0; 4] } else { [0.0; 4] }).collect()
+        };
+        let texel = |level: &(u32, u32, Vec<u8>), at: usize| -> Vec<f32> {
+            level.2[at * 8..at * 8 + 8].chunks(2).map(|v| half::f16::from_le_bytes([v[0], v[1]]).to_f32()).collect()
+        };
 
-        let (env, backdrop) = EnvImage::from_rgba_with_backdrop(width, height, &checker, false).expect("a valid image");
-        let reduced = EnvImage::from_rgba(width, height, &checker, false).expect("a valid image");
-        let at_import_width = vec![[1.0; 4]; (MAX_IMPORT_WIDTH * MAX_IMPORT_WIDTH / 2) as usize];
-
-        let backdrop = backdrop.expect("a backdrop level");
-        assert_eq!((backdrop.width, backdrop.height), (width, height));
-        assert_ne!(backdrop.data[0], backdrop.data[1], "the backdrop keeps single-texel detail");
-        assert_eq!((env.width, env.height, &env.data), (reduced.width, reduced.height, &reduced.data), "lighting starts from what it did");
-        assert!(
-            EnvImage::from_rgba_with_backdrop(MAX_IMPORT_WIDTH, MAX_IMPORT_WIDTH / 2, &at_import_width, false).is_some_and(|(_, backdrop)| backdrop.is_none())
+        let wide = PreparedEnvironment::new("resource:wide", Some(&ImageRes::new(width, height, checker(width, height), false)));
+        let past = PreparedEnvironment::new("resource:past", Some(&ImageRes::new(past_width, past_height, checker(past_width, past_height), false)));
+        let at_import_width = PreparedEnvironment::new(
+            "resource:2k",
+            Some(&ImageRes::new(MAX_IMPORT_WIDTH, height, vec![[1.0; 4]; (MAX_IMPORT_WIDTH * height) as usize], false)),
         );
+        let reduced = EnvImage::from_rgba(width, height, &checker(width, height), false).expect("a valid image");
+
+        assert_eq!((wide.backdrop_levels, wide.levels[0].0, wide.levels[0].1), (1, width, height));
+        assert_eq!((texel(&wide.levels[0], 0), texel(&wide.levels[0], 1)), (vec![2.0; 4], vec![0.0, 0.0, 0.0, 1.0]), "the backdrop keeps single-texel detail");
+        assert_eq!((wide.levels[1].0, wide.levels[1].1), (reduced.width, reduced.height), "lighting starts from what it did");
+        assert!((0..reduced.data.len()).step_by(997).all(|at| texel(&wide.levels[1], at)[..3] == reduced.data[at]), "lighting starts from what it did");
+        assert_eq!((past.backdrop_levels, past.levels[0].0, past.levels[0].1), (1, past_width / 2, past_height / 2));
+        assert_eq!(at_import_width.backdrop_levels, 0);
     }
 
     /// The display's light with shadows on (direction in environment space, strength)

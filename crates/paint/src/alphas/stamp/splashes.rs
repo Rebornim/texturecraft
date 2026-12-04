@@ -16,6 +16,14 @@ use super::{FAR, border, bounds, inside, polar, smooth_min, value, value_fbm};
 
 /// Moves the crease lattice's origin off the stamp's centre
 const CREASE_LATTICE_SHIFT: [f32; 2] = [3.3, 1.1];
+/// How far from the middle legs reach and drops are thrown
+const SPLASH_REACH: f32 = 0.86;
+/// How far from the middle a drop may end
+const DROP_REACH: f32 = 0.9;
+/// Room left round a spike's box for the smooth joins and edge ripple
+const SPIKE_BOUNDS_PAD: f32 = 0.03;
+/// Room left round a drop's box for the smooth joins and edge ripple
+const DROP_BOUNDS_PAD: f32 = 0.02;
 /// How far the dried film dips in the trough inside the rim
 const TROUGH_DEPTH: f32 = 0.12;
 /// How far inside the outline the trough is deepest, in stamp units
@@ -134,6 +142,7 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
     let seed = random_seed(params) + look.seed;
     let thickness = THICKNESS.value(params);
     let breakup = BREAKUP.value(params);
+    // The body moves up to 0.06 off its place and is never wider than 0.45
     let centre = [look.centre[0] + (rnd(0, 30, seed) - 0.5) * 0.12, look.centre[1] + (rnd(0, 31, seed) - 0.5) * 0.12];
     let body_radius = (look.body * thickness).min(0.45);
 
@@ -144,9 +153,10 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
         let [shortest, longest] = look.spike_length;
         let length = body_radius * (shortest + (longest - shortest) * rnd(k, 1, seed).powi(2)) * (0.4 + 0.6 * breakup);
         let width = body_radius * (look.spike_width[0] + look.spike_width[1] * rnd(k, 2, seed));
+        // Beads 0.7 to 1.2 of the spike's width; spikes root 0.8 of the way out in the body so they join it smoothly
         let bead = if rnd(k, 4, seed) < look.beads { width * (0.7 + 0.5 * rnd(k, 3, seed)) } else { 0.0 };
         let (from, to) = (polar(centre, angle, body_radius * 0.8), polar(centre, angle, body_radius + length));
-        spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + 0.03) });
+        spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + SPIKE_BOUNDS_PAD) });
     }
 
     // The fan of legs, kept inside the stamp
@@ -154,15 +164,16 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
         for k in 0..fan.legs {
             let angle = fan.angle + fan.spread * ((k as f32 + 0.5) / fan.legs as f32 - 0.5) * 2.0 + (rnd(k, 60, seed) - 0.5) * fan.spread / fan.legs as f32;
             let length = fan.length[0] + (fan.length[1] - fan.length[0]) * rnd(k, 61, seed).powf(0.8);
+            // Legs and their beads 0.8 to 1.2 of the fan's size; legs root 0.7 of the way out in the body
             let width = fan.width * (0.8 + 0.4 * rnd(k, 62, seed)) * thickness;
             let from = polar(centre, angle, body_radius * 0.7);
             let mut to = polar(centre, angle, body_radius + length);
             let reach = len(to[0], to[1]);
-            if reach > 0.86 {
-                to = [to[0] * 0.86 / reach, to[1] * 0.86 / reach];
+            if reach > SPLASH_REACH {
+                to = [to[0] * SPLASH_REACH / reach, to[1] * SPLASH_REACH / reach];
             }
             let bead = fan.bead * (0.8 + 0.4 * rnd(k, 63, seed)) * thickness;
-            spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + 0.03) });
+            spikes.push(SplashSpike { angle, from, to, width, bead, bounds: bounds(&[from, to], width + bead * 2.0 + SPIKE_BOUNDS_PAD) });
         }
     }
 
@@ -170,9 +181,11 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
     let mut drops = Vec::new();
     for i in 0..look.drops.value(params) as u32 {
         let (head, mut radius, angle) = if let Some(band) = look.band {
+            // Across the middle 1.6, a few drops flung 2.5 times wider; drops are 0.006 to 0.061, smaller towards the band's ends
             let wide = if rnd(i, 12, seed) < 0.3 { 2.5 } else { 1.0 };
             let head = [-0.8 + 1.6 * rnd(i, 6, seed), (rnd(i, 8, seed) + rnd(i, 9, seed) - 1.0) * band * wide];
             let radius = (0.006 + 0.055 * rnd(i, 13, seed).powf(2.6)) * thickness * (1.2 - 0.6 * head[0].abs());
+            // Each points outward along the band, turned up to 0.3 radians
             (head, radius, (rnd(i, 7, seed) - 0.5) * 0.6 + if head[0] > 0.0 { 0.0 } else { PI })
         } else {
             let along_spike = if look.spikes > 0 && rnd(i, 5, seed) < 0.5 { spikes.get((rnd(i, 6, seed) * look.spikes as f32) as usize) } else { None };
@@ -181,22 +194,24 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
                 (None, Some(fan)) => fan.angle + (rnd(i, 6, seed) - 0.5) * 2.2 * fan.spread,
                 (None, None) => rnd(i, 6, seed) * TAU,
             };
-            let distance = body_radius + 0.04 + look.throw * (0.86 - body_radius) * rnd(i, 8, seed).powf(0.9);
+            // Thrown from 0.04 past the body into the room left, drops 0.006 to 0.036 across and smaller further out
+            let distance = body_radius + 0.04 + look.throw * (SPLASH_REACH - body_radius) * rnd(i, 8, seed).powf(0.9);
             let radius = (0.006 + 0.03 * rnd(i, 9, seed).powf(2.2)) * thickness * (1.2 - 0.8 * distance);
-            (polar(centre, angle, distance.min(0.9 - radius)), radius, angle)
+            (polar(centre, angle, distance.min(DROP_REACH - radius)), radius, angle)
         };
         let streak = rnd(i, 10, seed) < look.streaks;
         let [shortest_streak, longest_streak] = look.streak_length;
         let tail_length = if streak { radius * (shortest_streak + (longest_streak - shortest_streak) * rnd(i, 11, seed)) } else { 0.0 };
+        // A streaked drop's head is thinner
         if streak {
             radius *= 0.7;
         }
         let tail = polar(head, angle, -tail_length);
-        if head[0].abs().max(head[1].abs()) + radius > 0.9 {
+        if head[0].abs().max(head[1].abs()) + radius > DROP_REACH {
             continue;
         }
 
-        drops.push(SplashDroplet { head, tail, radius, bounds: bounds(&[head, tail], radius + 0.02) });
+        drops.push(SplashDroplet { head, tail, radius, bounds: bounds(&[head, tail], radius + DROP_BOUNDS_PAD) });
     }
 
     Box::new(move |x0, y0| {
@@ -210,29 +225,34 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
         // The lumpy body, then each spike and drop joined onto it
         let (dx, dy) = (x - centre[0], y - centre[1]);
         let mut sd = if body_radius > 0.0 {
-            let a = dy.atan2(dx);
+            // The outline's lobes read noise round a circle, so the body closes on itself
+            let angle = dy.atan2(dx);
             let lobes = look.lobes * (0.3 + 0.7 * breakup);
-            let rim = body_radius * (1.0 + lobes * (fbm(a.cos() * 2.0 + 4.0, a.sin() * 2.0, 0.0, 3, seed) - 0.5) * 2.0);
+            let rim = body_radius * (1.0 + lobes * (fbm(angle.cos() * 2.0 + 4.0, angle.sin() * 2.0, 0.0, 3, seed) - 0.5) * 2.0);
             len(dx, if dy > 0.0 { dy / look.stretch } else { dy }) - rim
         } else {
             FAR
         };
         for spike in spikes.iter().filter(|spike| inside(&spike.bounds, x, y)) {
             let (distance, t) = seg(x, y, spike.from, spike.to);
+            // A spike tapers to a 0.002 tip, or flares a little into a bead bigger than it; the bead sits 0.6 of its radius past the tip
             let flare = if spike.bead > spike.width { spike.width * 0.5 * t } else { 0.0 };
             let mut spike_sd = distance - (spike.width * (1.0 - t) + 0.002 + flare);
             if spike.bead > 0.0 {
                 let bead = polar(spike.to, spike.angle, spike.bead * 0.6);
                 spike_sd = smooth_min(spike_sd, len(x - bead[0], y - bead[1]) - spike.bead, 0.01);
             }
+            // Spikes melt into a body over 0.025, legs without one over 0.01
             sd = smooth_min(sd, spike_sd, if body_radius > 0.0 { 0.025 } else { 0.01 });
         }
         for drop in drops.iter().filter(|drop| inside(&drop.bounds, x, y)) {
             let mut drop_sd = len(x - drop.head[0], y - drop.head[1]) - drop.radius;
             if drop.tail != drop.head {
+                // The streak thickens from its tail to 0.85 of the head's radius
                 let (distance, t) = seg(x, y, drop.tail, drop.head);
                 drop_sd = smooth_min(drop_sd, distance - drop.radius * 0.85 * t.powf(0.7), 0.006);
             }
+            // Flicked drops run into each other
             sd = if look.band.is_some() { smooth_min(sd, drop_sd, 0.012) } else { sd.min(drop_sd) };
         }
 
@@ -243,6 +263,7 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
         if look.mist > 0.0 {
             sd = sd.min(mist(x, y, centre, body_radius, look, thickness, seed));
         }
+        // A fine 0.003 ripple on every edge at Breakup 1
         sd += (value_fbm(x * 40.0, y * 40.0, 6.0, 2, seed) - 0.5) * 0.006 * breakup;
         let cover = fill(sd);
         if cover <= 0.0 {
@@ -256,17 +277,19 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
 /// The nearest fine mist dot (one candidate per lattice cell, kept more often near the body's rim), as a signed distance
 fn mist(x: f32, y: f32, centre: [f32; 2], body_radius: f32, look: SplashLook, thickness: f32, seed: u32) -> f32 {
     const CELL: f32 = 0.035;
+    // Round a flicked band the mist hugs it, squashed to half its height
     let squash = if look.band.is_some() { 0.5 } else { 1.0 };
     let (ix0, iy0) = ((x / CELL).floor() as i32, (y / CELL).floor() as i32);
     let mut sd = FAR;
     for iy in iy0 - 1..=iy0 + 1 {
         for ix in ix0 - 1..=ix0 + 1 {
-            let h = |k: i32| noise::cell_hash(ix, iy, k, seed);
-            let (hx, hy) = ((ix as f32 + h(0)) * CELL, (iy as f32 + h(1)) * CELL);
-            let reach = len(hx - centre[0], (hy - centre[1]) / squash);
+            let cell_hash = |k: i32| noise::cell_hash(ix, iy, k, seed);
+            let dot = [(ix as f32 + cell_hash(0)) * CELL, (iy as f32 + cell_hash(1)) * CELL];
+            let reach = len(dot[0] - centre[0], (dot[1] - centre[1]) / squash);
+            // Dots start just inside the rim and thin out over about 0.28 beyond it; each is 0.0025 to 0.008 across
             let chance = if reach > body_radius * 0.9 { look.mist * (-((reach - body_radius) / 0.28).powi(2)).exp() } else { 0.0 };
-            if h(2) < chance {
-                sd = sd.min(len(x - hx, y - hy) - (0.0025 + 0.0055 * h(3).powi(2)) * thickness);
+            if cell_hash(2) < chance {
+                sd = sd.min(len(x - dot[0], y - dot[1]) - (0.0025 + 0.0055 * cell_hash(3).powi(2)) * thickness);
             }
         }
     }
@@ -276,22 +299,23 @@ fn mist(x: f32, y: f32, centre: [f32; 2], body_radius: f32, look: SplashLook, th
 /// The dried-liquid interior: a bright rim with a thinner trough inside it, soft swells, faint broken streaks from the impact, creases on the thick middle and a few bubbles
 fn liquid(x: f32, y: f32, sd: f32, centre: [f32; 2], body_radius: f32, seed: u32) -> f32 {
     let depth_in = (-sd).max(0.0);
+    // The bright rim falls away over about 0.009 inside the outline
     let rim = (-depth_in / 0.009).exp();
-    // The film's level, dipping into a trough just inside the rim and lifting a little on the thick middle
-    let mut v = 0.8 - TROUGH_DEPTH * (-((depth_in - TROUGH_AT) / TROUGH_WIDTH).powi(2)).exp() + 0.08 * smoothstep(0.03, 0.14, depth_in);
+    // The film's level 0.8, dipping into a trough just inside the rim and lifting 0.08 on the thick middle
+    let mut film = 0.8 - TROUGH_DEPTH * (-((depth_in - TROUGH_AT) / TROUGH_WIDTH).powi(2)).exp() + 0.08 * smoothstep(0.03, 0.14, depth_in);
     let (dx, dy) = (x - centre[0], y - centre[1]);
     let (reach, half_turns) = (len(dx, dy), dy.atan2(dx) / PI);
 
     // Broad thickness swells: the film was never level, so the body shades softly across
-    v += 0.05 * (fbm(x * 2.5, y * 2.5, 35.0, 2, seed) - 0.5) * 2.0;
+    film += 0.05 * (fbm(x * 2.5, y * 2.5, 35.0, 2, seed) - 0.5) * 2.0;
 
-    // Faint streaks from the impact, broken along their length so only some stretches show
+    // Faint streaks from the impact, from a quarter of the body radius out, broken along their length so only some stretches show
     let flow = smoothstep(0.25, 0.8, reach / body_radius.max(0.08));
     let streaks = (value(half_turns * 38.0, reach * 4.0, 30.0, seed) - 0.5) * 1.2 + (value(half_turns * 90.0, reach * 7.0, 31.0, seed) - 0.5) * 0.8;
     let broken = 0.5 + 0.5 * smoothstep(0.45, 0.75, value(half_turns * 12.0, reach * 6.0, 36.0, seed));
-    v += 0.028 * streaks * flow * broken;
+    film += 0.028 * streaks * flow * broken;
 
-    // Creases in patches where the thick middle dried
+    // Creases in patches where the thick middle dried, 0.05 in and deeper: 15 cells per unit, under half their borders kept, 0.05 deep
     if depth_in > 0.05 {
         let cells = seed.wrapping_add(7);
         let wx = (fbm(x * 9.0, y * 9.0, 32.0, 2, seed) - 0.5) * 0.05;
@@ -299,28 +323,29 @@ fn liquid(x: f32, y: f32, sd: f32, centre: [f32; 2], body_radius: f32, seed: u32
         let nearest_border = CrackBorder::nearest((x + wx) * 15.0 + CREASE_LATTICE_SHIFT[0], (y + wy) * 15.0 + CREASE_LATTICE_SHIFT[1], cells);
         if nearest_border.shared_hash(0, cells) > 0.55 {
             let patch = smoothstep(0.45, 0.65, fbm(x * 3.0, y * 3.0, 34.0, 2, seed));
-            v -= 0.05 * (1.0 - smoothstep(0.0, 0.05, nearest_border.distance)) * patch * smoothstep(0.05, 0.12, depth_in);
+            film -= 0.05 * (1.0 - smoothstep(0.0, 0.05, nearest_border.distance)) * patch * smoothstep(0.05, 0.12, depth_in);
         }
     }
-    v += (value(x * 260.0, y * 260.0, 12.0, seed) - 0.5) * 0.03;
+    // A fine grain over the whole film
+    film += (value(x * 260.0, y * 260.0, 12.0, seed) - 0.5) * 0.03;
 
     if depth_in > 0.025 {
-        // One bubble candidate per lattice cell, a few kept
+        // One bubble candidate per lattice cell, one in twenty kept: a bright 0.1 ring round a 0.08 dip, 0.004 to 0.012 across
         const CELL: f32 = 0.07;
         let (ix0, iy0) = ((x / CELL).floor() as i32, (y / CELL).floor() as i32);
         for iy in iy0 - 1..=iy0 + 1 {
             for ix in ix0 - 1..=ix0 + 1 {
-                let h = |k: i32| noise::cell_hash(ix, iy, k, seed);
-                if h(23) >= 0.05 {
+                let cell_hash = |k: i32| noise::cell_hash(ix, iy, k, seed);
+                if cell_hash(23) >= 0.05 {
                     continue;
                 }
 
-                let (hx, hy) = ((ix as f32 + h(20)) * CELL, (iy as f32 + h(21)) * CELL);
-                let bubble_radius = 0.004 + 0.008 * h(22);
-                let d = len(x - hx, y - hy);
-                v += 0.1 * (-((d - bubble_radius) / 0.002).powi(2)).exp() - if d < bubble_radius * 0.85 { 0.08 } else { 0.0 };
+                let bubble = [(ix as f32 + cell_hash(20)) * CELL, (iy as f32 + cell_hash(21)) * CELL];
+                let bubble_radius = 0.004 + 0.008 * cell_hash(22);
+                let distance = len(x - bubble[0], y - bubble[1]);
+                film += 0.1 * (-((distance - bubble_radius) / 0.002).powi(2)).exp() - if distance < bubble_radius * 0.85 { 0.08 } else { 0.0 };
             }
         }
     }
-    (v + (1.0 - v) * rim).clamp(0.0, 1.0)
+    (film + (1.0 - film) * rim).clamp(0.0, 1.0)
 }

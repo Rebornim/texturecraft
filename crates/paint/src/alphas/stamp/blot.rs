@@ -23,6 +23,9 @@ struct Blot {
     ring: Option<f32>,
 }
 
+/// The radius where the dirt has faded out
+const DIRT_REACH: f32 = 0.95;
+
 /// Ragged dirt blots, some stretched or clustered, bitten through with holes; high Breakup turns more of them into rings
 pub(super) fn dirt_blots(params: &LibraryAlphaParams) -> Gen {
     let seed = random_seed(params);
@@ -41,6 +44,7 @@ pub(super) fn dirt_blots(params: &LibraryAlphaParams) -> Gen {
             Some(parent) => polar(parent.centre, angle, parent.radius * 0.9),
             None => polar([0.0, 0.0], angle, 0.78 * rnd(i, 1, seed).sqrt()),
         };
+        // Blots, with their ragged edges 1.4 radii out, end by 0.86 from the middle; those left under 0.006 are dropped
         let radius = radius.min((0.86 - len(centre[0], centre[1])) / 1.4);
         if radius < 0.006 {
             continue;
@@ -56,12 +60,13 @@ pub(super) fn dirt_blots(params: &LibraryAlphaParams) -> Gen {
     let warp = 0.7 * (0.4 + 0.6 * breakup.min(1.0));
     Box::new(move |x, y| {
         let reach = len(x, y);
-        if reach >= 0.95 {
+        if reach >= DIRT_REACH {
             return 0.0;
         }
 
         let mut out = 0.0f32;
         for (i, blot) in blots.iter().enumerate() {
+            // Skip blots whose ragged edge, 1.45 radii and a hair more, falls short of the pixel
             let (dx, dy) = ((x - blot.centre[0]) / blot.radius, (y - blot.centre[1]) / blot.radius);
             if dx.abs().max(dy.abs()) > 1.45 + 0.01 / blot.radius {
                 continue;
@@ -86,6 +91,7 @@ pub(super) fn dirt_blots(params: &LibraryAlphaParams) -> Gen {
 
             let tone = blot.tone * (0.82 + 0.36 * (fbm(x * 16.0, y * 16.0, 5.0 + i as f32, 2, seed) - 0.5));
             let coverage = match blot.ring {
+                // A ring, with a faint 0.08 stain left inside it
                 Some(width) => {
                     let width = blot.radius * width * (1.0 + 1.2 * edge_noise);
                     fill(sd) * (1.0 - fill(sd + width)) + fill(sd + width) * 0.08
@@ -98,14 +104,16 @@ pub(super) fn dirt_blots(params: &LibraryAlphaParams) -> Gen {
 
         // Fine specks gather in patches, more of them with Density
         let patch = smoothstep(0.38, 0.62, fbm(x * 2.5, y * 2.5, 8.0, 2, seed));
+        // Two layers of specks: cells per stamp unit, share kept at Density 1, and tone
         for (k, (frequency, keep, amount)) in [(55.0, 0.12, 0.8), (120.0, 0.18, 0.55)].into_iter().enumerate() {
             let (distance, id) = specks(x * frequency, y * frequency, seed + 11 * k as u32);
             if id < keep * density * (0.25 + 0.75 * patch) {
+                // Each speck's radius 0.12 to 0.34 of its cell and its tone from its id; 0.75 softens its edge
                 let radius = 0.12 + 0.22 * (id * 7.31).fract();
                 out = out.max(((radius - distance) * frequency * 0.75).clamp(0.0, 1.0) * amount * (0.5 + 0.5 * (id * 13.7).fract()));
             }
         }
-        out * (1.0 - smoothstep(0.65, 0.95, reach)) * border(x, y)
+        out * (1.0 - smoothstep(0.65, DIRT_REACH, reach)) * border(x, y)
     })
 }
 

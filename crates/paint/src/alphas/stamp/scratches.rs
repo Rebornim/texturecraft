@@ -104,7 +104,8 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
     // Near vertical: the stamp turns anyway
     let base = PI / 2.0 + (rnd(0, 9, seed) - 0.5) * tilt;
     let (ux, uy) = (base.cos(), base.sin());
-    let finish = move |x: f32, y: f32, v: f32| v * (1.0 - smoothstep(0.86, 0.98, len(x, y) * 0.92)) * border(x, y);
+    // Scratches fade out towards the rim, from about 0.93 to 1.07 out
+    let finish = move |x: f32, y: f32, strength: f32| strength * (1.0 - smoothstep(0.86, 0.98, len(x, y) * 0.92)) * border(x, y);
 
     match look.layout {
         ScratchLayout::Cells { across, along, per_cell, ellipse, kept_outside, rubbed, centre_glow } => {
@@ -121,19 +122,21 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
                     for di in -2..=2 {
                         let (ix, iy) = (ix0 + di, iy0 + dj);
                         for k in 0..per_cell {
-                            let h = |n: u32| noise::cell_hash(ix, iy, (k * 16 + n) as i32, seed);
-                            let (scratch_across, scratch_along) = ((ix as f32 + h(0)) * cell_across, (iy as f32 + h(1)) * cell_along);
+                            let cell_hash = |n: u32| noise::cell_hash(ix, iy, (k * 16 + n) as i32, seed);
+                            let (scratch_across, scratch_along) = ((ix as f32 + cell_hash(0)) * cell_across, (iy as f32 + cell_hash(1)) * cell_along);
                             let ellipse_reach = len(scratch_across / ellipse[0], scratch_along / ellipse[1]);
                             // Everything inside the ellipse, a thinning share of short faint fragments outside
                             let keep = if ellipse_reach < 1.0 { 1.0 } else { kept_outside * (1.0 - smoothstep(1.0, 1.6, ellipse_reach)) };
-                            if h(2) >= keep {
+                            if cell_hash(2) >= keep {
                                 continue;
                             }
 
+                            // A share of 0.15 of the scratches stray 1.8 times further off the axis; those outside the ellipse are under half as long
                             let outside = ellipse_reach >= 1.0;
-                            let stray = if h(3) < 0.15 { 1.8 } else { 1.0 };
-                            let angle = (h(4) - 0.5) * look.spread * 2.2 * stray * (0.3 + 0.7 * breakup);
-                            let half_length = (look.half_length.at(h(5)) * if outside { 0.45 } else { 1.0 }).min(1.9 * cell_along);
+                            let stray = if cell_hash(3) < 0.15 { 1.8 } else { 1.0 };
+                            let angle = (cell_hash(4) - 0.5) * look.spread * 2.2 * stray * (0.3 + 0.7 * breakup);
+                            let half_length = (look.half_length.at(cell_hash(5)) * if outside { 0.45 } else { 1.0 }).min(1.9 * cell_along);
+                            // Skip a scratch whose box, with 0.05 to spare, misses the pixel
                             if (frame_across - scratch_across).abs().max((frame_along - scratch_along).abs()) > half_length + 0.05 {
                                 continue;
                             }
@@ -142,28 +145,32 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
                                 centre: [scratch_across, scratch_along],
                                 direction: [angle.sin(), angle.cos()],
                                 half_length,
-                                half_width: look.half_width.at(h(6)) * thickness,
-                                depth: (look.depth[0] + (look.depth[1] - look.depth[0]) * h(7))
+                                half_width: look.half_width.at(cell_hash(6)) * thickness,
+                                // Fragments outside the ellipse are fainter
+                                depth: (look.depth[0] + (look.depth[1] - look.depth[0]) * cell_hash(7))
                                     * if outside { 0.55 } else { 1.0 }
                                     * (1.0 - centre_glow * ellipse_reach.clamp(0.0, 1.0).powi(2)),
-                                skew: (h(8) - 0.5) * 0.7,
+                                // The widest point sits up to 0.35 of the half length off the middle
+                                skew: (cell_hash(8) - 0.5) * 0.7,
                             };
-                            let mut v = lens.value(frame_across, frame_along, look.profile, CELL_END_EXPONENT, look.value_fade);
-                            if v > 0.0 && breakup > 0.0 && !rubbed {
-                                // A few scratches break up along their length
-                                let t = ((frame_across - scratch_across) * lens.direction[0] + (frame_along - scratch_along) * lens.direction[1]) / half_length;
-                                let n = value(t * 3.0 + h(9) * 50.0, k as f32 * 7.1, 0.5, seed);
-                                v *= smoothstep(0.12 * breakup - 0.08, 0.12 * breakup + 0.08, n);
+                            let mut scratch = lens.value(frame_across, frame_along, look.profile, CELL_END_EXPONENT, look.value_fade);
+                            if scratch > 0.0 && breakup > 0.0 && !rubbed {
+                                // A few scratches break up along their length, in about three runs, more of them gone with Breakup
+                                let along_scratch =
+                                    ((frame_across - scratch_across) * lens.direction[0] + (frame_along - scratch_along) * lens.direction[1]) / half_length;
+                                let run_noise = value(along_scratch * 3.0 + cell_hash(9) * 50.0, k as f32 * 7.1, 0.5, seed);
+                                scratch *= smoothstep(0.12 * breakup - 0.08, 0.12 * breakup + 0.08, run_noise);
                             }
-                            out = out.max(v);
+                            out = out.max(scratch);
                         }
                     }
                 }
 
                 if rubbed {
-                    // The rubbed patch: a brighter middle, ragged holes and bitten borders
+                    // The rubbed patch, 0.7 across by 0.8 along: a brighter middle, ragged holes and bitten borders
                     let reach = len(frame_across / 0.7, frame_along / 0.8);
                     let wear_noise = fbm(x * 11.0 + 1.3, y * 11.0, 3.0, 3, seed) + 0.45 * (fbm(x * 38.0, y * 38.0, 5.0, 2, seed) - 0.5);
+                    // More is eaten away towards the patch's edge and with Breakup; the middle glows and carries a faint 0.22 sheen
                     let threshold = 0.4 + 0.22 * smoothstep(0.2, 1.1, reach) + 0.06 * (breakup - 1.0);
                     let eaten = soft_fill((threshold - wear_noise) * 0.15, 1.0);
                     let glow = 1.0 - smoothstep(0.2, 1.15, reach);
@@ -178,22 +185,23 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
             let mut lenses = Vec::new();
             for i in 0..count {
                 let (scratch_across, scratch_along, angle) = if row {
-                    // Stratified across the width so lines stay apart
+                    // Stratified across the middle 1.56 so lines stay apart, centres within 0.2 of the middle along
                     let scratch_across = -0.78 + 1.56 * (i as f32 + 0.2 + 0.6 * rnd(i, 0, seed)) / count as f32;
                     (scratch_across, (rnd(i, 1, seed) - 0.5) * 0.4, (rnd(i, 2, seed) - 0.5) * look.spread * (0.3 + 0.7 * breakup))
                 } else {
-                    // Fanned round the axis from centres over the middle, so they cross
+                    // Fanned round the axis from centres over the middle 1.35 by 0.7, leaning against their offset so they cross
                     let scratch_across = (rnd(i, 0, seed) - 0.5) * 1.35;
                     (scratch_across, (rnd(i, 1, seed) - 0.5) * 0.7, (rnd(i, 2, seed) - 0.5) * 2.0 * look.spread * (0.3 + 0.7 * breakup) - scratch_across * 0.35)
                 };
                 let mut half_length = look.half_length.at(rnd(i, 3, seed));
                 let half_width = look.half_width.at(rnd(i, 4, seed)) * thickness;
                 let depth = look.depth[0] + (look.depth[1] - look.depth[0]) * rnd(i, 5, seed);
+                // The widest point sits up to 0.4 of the half length off the middle
                 let skew = (rnd(i, 6, seed) - 0.5) * 0.8;
                 let centre = [scratch_across * uy + scratch_along * ux, -scratch_across * ux + scratch_along * uy];
                 let direction = [(base + angle).cos(), (base + angle).sin()];
 
-                // Shorten until both ends sit inside the stamp
+                // Shorten by a tenth at a time, up to six times, until both ends sit within 1.12 of the middle
                 for _ in 0..6 {
                     let end_reach = len(centre[0] + direction[0] * half_length, centre[1] + direction[1] * half_length)
                         .max(len(centre[0] - direction[0] * half_length, centre[1] - direction[1] * half_length));

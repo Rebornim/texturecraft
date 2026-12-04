@@ -41,22 +41,28 @@ fn star_distance(q: [f32; 2], valley: [f32; 2], outer: f32) -> f32 {
     if outside { d } else { -d }
 }
 
+/// The radius of a star's tips
+const STAR_TIP_RADIUS: f32 = 0.96;
+/// A five-pointed star's valley radius at Thickness 1
+const FIVE_POINT_VALLEY: f32 = 0.42;
+/// How far an odd star is lifted so it sits centred on its bounding box
+const ODD_STAR_LIFT: f32 = 0.06;
+
 /// A star with `Points` rays; a faceted star is two flat faces per ray, each a triangle from the tip and the inner corner up to one sharp point at the centre
 fn star(params: &LibraryAlphaParams, faceted: bool) -> Gen {
     let points = POINTS.value(params);
     // The valleys' radius at Thickness 1: higher is a fatter star with shorter rays
     let depth = match points as u32 {
-        5 => 0.42,
+        5 => FIVE_POINT_VALLEY,
         6 => 0.55,
         _ => 0.5,
     };
-    // The tips' radius
-    let outer = 0.96;
+    let outer = STAR_TIP_RADIUS;
+    // The valleys stay just inside the tips however thick the star
     let inner = (depth * THICKNESS.value(params)).min(0.95);
     let half = PI / points;
     let valley = [inner * half.sin(), inner * half.cos()];
-    // Odd stars sit centred on their bounding box
-    let lift = if points as u32 % 2 == 1 { 0.06 } else { 0.0 };
+    let lift = if points as u32 % 2 == 1 { ODD_STAR_LIFT } else { 0.0 };
     // The face's plane is 1 at the centre and 0 along the edge from the tip to the valley; a height from the distance to the edge would round into a cone at each inner corner
     let slope = [(1.0 - valley[1] / outer) / valley[0].max(1e-6), 1.0 / outer];
 
@@ -142,6 +148,7 @@ fn arrow(params: &LibraryAlphaParams, offset: [f32; 2], shape: fn(f32, f32, f32)
 
 /// Rounds the foot of a height `h` that falls to 0 at the rim
 fn foot(h: f32, softness: f32) -> f32 {
+    // The rounding spans the lowest 0.12 of the height at Softness 1
     h * smoothstep(0.0, 0.12 * softness, h)
 }
 
@@ -166,6 +173,7 @@ fn profile(params: &LibraryAlphaParams, shape: fn(f32, f32, f32) -> f32) -> Gen 
 #[cfg(test)]
 mod tests {
     use super::super::{AlphaControl, find, shelf};
+    use super::{FIVE_POINT_VALLEY, ODD_STAR_LIFT, STAR_TIP_RADIUS};
 
     fn at(id: &str, x: f32, y: f32) -> f32 {
         find(id).unwrap_or_else(|| panic!("{id}")).image().sample(0, x, y)
@@ -176,10 +184,12 @@ mod tests {
         // A ray tip is covered, the gap beside it is not
         assert!(at("star_pointed", 0.0, 0.8) > 0.9 && at("star_pointed", 0.3, 0.75) < 0.1);
         assert!(at("star_pointed", 0.0, 0.0) > 0.99 && at("star_pointed", 0.0, 0.6) > 0.99, "a flat star is solid inside");
-        assert!(at("star_faceted", 0.0, -0.06) > at("star_faceted", 0.0, 0.7) + 0.3, "a faceted star rises towards its centre");
+        assert!(at("star_faceted", 0.0, -ODD_STAR_LIFT) > at("star_faceted", 0.0, 0.7) + 0.3, "a faceted star rises towards its centre");
         // The facets meet in a point: no flat top around the centre
-        let (top, step) = (at("star_faceted", 0.0, -0.06), 0.04);
-        assert!((0..8).map(|i| i as f32 * std::f32::consts::TAU / 8.0).all(|a| at("star_faceted", a.sin() * step, a.cos() * step - 0.06) < top - 0.02));
+        let (top, step) = (at("star_faceted", 0.0, -ODD_STAR_LIFT), 0.04);
+        assert!(
+            (0..8).map(|i| i as f32 * std::f32::consts::TAU / 8.0).all(|a| at("star_faceted", a.sin() * step, a.cos() * step - ODD_STAR_LIFT) < top - 0.02)
+        );
 
         let on_shelf = |id: &str| shelf().any(|alpha| alpha.id == id);
         assert!(on_shelf("star_pointed") && !on_shelf("star_5") && !on_shelf("star_6"));
@@ -189,7 +199,8 @@ mod tests {
     fn a_faceted_star_face_is_flat_right_up_to_its_inner_corner() {
         // One face of the upward ray: centre, tip and the valley on its right
         let half = std::f32::consts::PI / 5.0;
-        let (centre, tip, valley) = ([0.0, -0.06], [0.0, 0.9], [0.42 * half.sin(), 0.42 * half.cos() - 0.06]);
+        let (centre, tip) = ([0.0, -ODD_STAR_LIFT], [0.0, STAR_TIP_RADIUS - ODD_STAR_LIFT]);
+        let valley = [FIVE_POINT_VALLEY * half.sin(), FIVE_POINT_VALLEY * half.cos() - ODD_STAR_LIFT];
         let point = |w: [f32; 3]| {
             let mix = |i: usize| w[0] * centre[i] + w[1] * tip[i] + w[2] * valley[i];
             [mix(0), mix(1)]
@@ -212,7 +223,7 @@ mod tests {
         let alpha = find("star_pointed").unwrap_or_else(|| panic!("star"));
         for points in [4.0f32, 7.0] {
             let image = alpha.configured_image(&[(AlphaControl::Count, points)].into_iter().collect());
-            let lift = if points as u32 % 2 == 1 { 0.06 } else { 0.0 };
+            let lift = if points as u32 % 2 == 1 { ODD_STAR_LIFT } else { 0.0 };
             // Walk a circle through the rays and count the entries into them
             let in_ray = |i: usize| {
                 let a = i as f32 / 720.0 * std::f32::consts::TAU;

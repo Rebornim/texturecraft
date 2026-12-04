@@ -17,7 +17,7 @@ struct Chip {
 }
 
 impl Chip {
-    /// One to four big jagged flakes with medium and small ones gathered round their edges, a few scattered on their own
+    /// One to four big jagged flakes first, then smaller ones, most gathered round the edge of an earlier chip and the rest scattered
     fn list(params: &LibraryAlphaParams) -> Vec<Chip> {
         let seed = random_seed(params);
         let count = CHIPS.value(params) as u32;
@@ -27,6 +27,7 @@ impl Chip {
         let mut chips: Vec<Chip> = Vec::new();
         for i in 0..count {
             let scattered = |reach: f32| polar([0.0, 0.0], rnd(i, 1, seed) * TAU, reach * rnd(i, 2, seed).sqrt());
+            // Big chips 0.16 to 0.26 across the middle, the rest 0.012 to 0.13 and mostly small
             let (radius, centre) = if (i as usize) < big_count {
                 ((0.16 + 0.1 * rnd(i, 0, seed)) * size, scattered(0.45))
             } else {
@@ -41,7 +42,7 @@ impl Chip {
                 }
             };
 
-            // Chips shrink to stay clear of the stamp's border, and those left too small are dropped
+            // Chips shrink to end by 0.9 from the middle, and those centred past 0.86 or left under 0.006 are dropped
             let reach = len(centre[0], centre[1]);
             let radius = if reach < 0.86 { radius.min(0.9 - reach) } else { -1.0 };
             if radius <= 0.006 {
@@ -59,6 +60,7 @@ impl Chip {
                     [centre[0] + u * turn.cos() - v * turn.sin(), centre[1] + u * turn.sin() + v * turn.cos()]
                 })
                 .collect();
+            // The box takes in the edge jag too
             let bounds = bounds(&corners, 0.02);
             chips.push(Chip { centre, radius, corners, bounds });
         }
@@ -82,6 +84,7 @@ pub(super) fn paint_chips(params: &LibraryAlphaParams) -> Gen {
                 continue;
             }
 
+            // A fine jag up to 0.008 each way at Breakup 1, smaller on chips under 0.08 across
             let jag = *jag.get_or_insert_with(|| (value_fbm(x * 45.0, y * 45.0, 3.3, 2, seed) - 0.5) * 0.016 * breakup);
             out = out.max(fill(polygon(x, y, &chip.corners) + jag * (chip.radius / 0.08).min(1.0)));
         }

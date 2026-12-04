@@ -28,12 +28,12 @@ impl CrackBorder {
         let (mut best, mut cell, mut to_site) = (FAR, [ix, iy], [0.0f32, 0.0f32]);
         for dj in -1..=1 {
             for di in -1..=1 {
-                let c = [ix + di, iy + dj];
-                let s = site(c, seed);
-                let offset = [di as f32 + s[0] - fx, dj as f32 + s[1] - fy];
-                let d2 = offset[0] * offset[0] + offset[1] * offset[1];
-                if d2 < best {
-                    (best, cell, to_site) = (d2, c, offset);
+                let candidate = [ix + di, iy + dj];
+                let candidate_site = site(candidate, seed);
+                let offset = [di as f32 + candidate_site[0] - fx, dj as f32 + candidate_site[1] - fy];
+                let squared_distance = offset[0] * offset[0] + offset[1] * offset[1];
+                if squared_distance < best {
+                    (best, cell, to_site) = (squared_distance, candidate, offset);
                 }
             }
         }
@@ -45,13 +45,15 @@ impl CrackBorder {
                     continue;
                 }
 
-                let c = [cell[0] + di, cell[1] + dj];
-                let s = site(c, seed);
-                let offset = [(c[0] - ix) as f32 + s[0] - fx, (c[1] - iy) as f32 + s[1] - fy];
+                let other = [cell[0] + di, cell[1] + dj];
+                let other_site = site(other, seed);
+                let offset = [(other[0] - ix) as f32 + other_site[0] - fx, (other[1] - iy) as f32 + other_site[1] - fy];
                 let between = [offset[0] - to_site[0], offset[1] - to_site[1]];
-                let d = ((to_site[0] + offset[0]) * 0.5 * between[0] + (to_site[1] + offset[1]) * 0.5 * between[1]) / (len(between[0], between[1]) + 1e-9);
-                if d < distance {
-                    (distance, neighbour) = (d, c);
+                // The distance from the point to the bisector between the two sites
+                let bisector_distance =
+                    ((to_site[0] + offset[0]) * 0.5 * between[0] + (to_site[1] + offset[1]) * 0.5 * between[1]) / (len(between[0], between[1]) + 1e-9);
+                if bisector_distance < distance {
+                    (distance, neighbour) = (bisector_distance, other);
                 }
             }
         }
@@ -61,10 +63,10 @@ impl CrackBorder {
 
     /// A hash both cells of the border share
     pub(super) fn shared_hash(&self, k: i32, seed: u32) -> f32 {
-        let (m, n) = (self.cell, self.neighbour);
+        let (cell, neighbour) = (self.cell, self.neighbour);
         // Symmetric in the two cells; 3 and 5 tell most directions between them apart, and 100 keeps clear of the per-cell hash slots
-        let pair = (m[0] - n[0]) * 3 + (m[1] - n[1]) * 5;
-        noise::cell_hash(m[0] + n[0], m[1] + n[1], 100 + k + pair * pair, seed)
+        let pair = (cell[0] - neighbour[0]) * 3 + (cell[1] - neighbour[1]) * 5;
+        noise::cell_hash(cell[0] + neighbour[0], cell[1] + neighbour[1], 100 + k + pair * pair, seed)
     }
 }
 

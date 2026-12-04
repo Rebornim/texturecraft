@@ -8,6 +8,10 @@ use super::{along, border, bounds, inside, polyline};
 pub(super) const STRANDS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Strand count", 1.0, 96.0, 60.0);
 
 const STRAND_NODES: usize = 8;
+/// How far below the middle the roots start
+const ROOT_DEPTH: f32 = 0.9;
+/// How far from the middle a strand may reach before it is shrunk towards its root
+const STRAND_REACH: f32 = 0.94;
 
 /// One strand of fur, from its root to its tip
 struct Strand {
@@ -49,7 +53,9 @@ pub(super) fn fur_tuft(params: &LibraryAlphaParams) -> Gen {
         .map(|i| {
             let lock = ((rnd(i, 0, seed) * LOCKS as f32) as u32).min(LOCKS - 1);
             let [direction, length, sway, curl, width] = locks[lock as usize];
-            let root = [(rnd(i, 1, seed) + rnd(i, 2, seed) - 1.0) * 0.3 + ((lock as f32 + 0.5) / LOCKS as f32 - 0.5) * 0.3, -0.9 + 0.06 * rnd(i, 3, seed)];
+            // Roots spread 0.3 round their lock's place along a band 0.06 deep at the bottom
+            let root =
+                [(rnd(i, 1, seed) + rnd(i, 2, seed) - 1.0) * 0.3 + ((lock as f32 + 0.5) / LOCKS as f32 - 0.5) * 0.3, -ROOT_DEPTH + 0.06 * rnd(i, 3, seed)];
             let across = (rnd(i, 5, seed) - 0.5) * 2.0 * width;
             // Some strands end early
             let reach = 0.7 + 0.3 * rnd(i, 4, seed);
@@ -63,11 +69,12 @@ pub(super) fn fur_tuft(params: &LibraryAlphaParams) -> Gen {
 
             // A strand reaching past the stamp shrinks towards its root
             let reach_out = points.iter().fold(0.0f32, |m, p| m.max(p[0].abs()).max(p[1].abs()));
-            if reach_out > 0.94 {
-                let shrink = (0.94 + 0.9) / (reach_out + 0.9);
+            if reach_out > STRAND_REACH {
+                let shrink = (STRAND_REACH + ROOT_DEPTH) / (reach_out + ROOT_DEPTH);
                 points = points.map(|p| [root[0] + (p[0] - root[0]) * shrink, root[1] + (p[1] - root[1]) * shrink]);
             }
 
+            // Half widths 0.008 to 0.015 at the root at Thickness 1, tapering to a 0.0005 tip
             let root_width = (0.008 + 0.007 * rnd(i, 7, seed)) * thickness;
             let widths = std::array::from_fn(|k| root_width * (1.0 - k as f32 / (STRAND_NODES - 1) as f32).powf(0.9) + 0.0005);
             Strand { points, widths, bright: 0.7 + 0.3 * rnd(i, 8, seed), bounds: bounds(&points, root_width + AA) }
@@ -84,10 +91,12 @@ pub(super) fn fur_tuft(params: &LibraryAlphaParams) -> Gen {
             let (sd, s) = polyline(x, y, &strand.points, &strand.widths);
             let cover = fill(sd);
             if cover > 0.0 {
+                // The core is the middle 0.7 of the width; strands brighten from half tone at the root and darken to 0.65 at their edges
                 let core = (-sd / (along(&strand.widths, s) * 0.7).max(1e-4)).clamp(0.0, 1.0);
                 out = out * (1.0 - cover) + cover * strand.bright * (0.5 + 0.5 * s.powf(0.7)) * (0.65 + 0.35 * core);
             }
         }
+        // The roots fade in over the bottom of the stamp
         out * smoothstep(-0.95, -0.78, y) * border(x, y)
     })
 }

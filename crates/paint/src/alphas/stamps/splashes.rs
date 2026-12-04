@@ -311,16 +311,20 @@ fn mist(x: f32, y: f32, cen: [f32; 2], r0: f32, look: Look, thickness: f32, seed
     sd
 }
 
-/// The dried-liquid interior: a bright rim with a thinner trough inside it, flow lines running out from the impact, creases on the thick middle and a few bubbles
+/// The dried-liquid interior: a bright rim with a thinner trough inside it, soft swells, faint broken streaks from the impact, creases on the thick middle and a few bubbles
 fn liquid(x: f32, y: f32, sd: f32, cen: [f32; 2], r0: f32, seed: u32) -> f32 {
     let depth_in = (-sd).max(0.0);
     let rim = (-depth_in / 0.009).exp();
     let mut v = 0.8 - 0.12 * (-((depth_in - 0.022) / 0.011).powi(2)).exp() + 0.08 * smoothstep(0.03, 0.14, depth_in);
     let (dx, dy) = (x - cen[0], y - cen[1]);
     let (r, a) = (len(dx, dy), dy.atan2(dx) / PI);
+    // Broad thickness swells: the film was never level, so the body shades softly across
+    v += 0.07 * (fbm(x * 2.5, y * 2.5, 35.0, 2, seed) - 0.5) * 2.0;
+    // Faint streaks from the impact, broken along their length so only some stretches show
     let flow = smoothstep(0.25, 0.8, r / r0.max(0.08));
     let streaks = (value(a * 38.0, r * 4.0, 30.0, seed) - 0.5) * 1.2 + (value(a * 90.0, r * 7.0, 31.0, seed) - 0.5) * 0.8;
-    v += 0.11 * streaks * flow;
+    let broken = 0.5 + 0.5 * smoothstep(0.45, 0.75, value(a * 12.0, r * 6.0, 36.0, seed));
+    v += 0.045 * streaks * flow * broken;
     if depth_in > 0.05 {
         let cells = seed.wrapping_add(7);
         let wx = (fbm(x * 9.0, y * 9.0, 32.0, 2, seed) - 0.5) * 0.05;

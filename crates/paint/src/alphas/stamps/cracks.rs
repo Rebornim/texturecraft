@@ -75,10 +75,10 @@ const SHARDS: Network = Network {
 
 const WEB: Network = Network {
     seed: 151,
-    frequency: 4.4,
+    frequency: 5.6,
     warp: 0.04,
     jag: 0.004,
-    width: 0.004,
+    width: 0.0042,
     width_spread: 0.6,
     tone: [0.6, 1.0],
     dropped: 0.13,
@@ -182,10 +182,10 @@ fn crack_network(params: &LibraryAlphaParams, net: Network) -> Gen {
         let taper = 1.0 - smoothstep(r0, r1, r);
         let (strength, tone, profile) = if net.varied {
             // Stronger cracks are a little wider, brighter and harder; the strongest hardly fade
-            let s = tone.powf(0.7);
+            let s = tone.powf(1.8);
             let fade = 0.3 + 0.7 * smoothstep(0.3, 0.7, fbm(x * 3.5, y * 3.5, 13.0, 2, seed));
             let k = s * (fade + (1.0 - fade) * s.powi(3));
-            (0.6 + 0.5 * k, (0.3 + k).min(1.0), net.profile - 0.2 * k)
+            (0.6 + 0.6 * k, (0.15 + 1.1 * k).min(1.0), net.profile - 0.3 * k)
         } else {
             (1.0, net.tone[0] + (net.tone[1] - net.tone[0]) * tone, net.profile)
         };

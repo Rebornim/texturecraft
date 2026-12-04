@@ -502,8 +502,8 @@ mod tests {
     }
 
     #[test]
-    fn the_hairline_crack_web_has_faint_cracks_and_strong_ones() {
-        // The brightest pixel across each crack, in the middle where none thins out: the faint tenth sits well below the strong tenth
+    fn the_hairline_crack_web_is_mostly_faint_with_a_few_strong_cracks() {
+        // The brightest pixel across each crack, in the middle where none thins out: the faint tenth and the typical crack sit well below the strong tenth
         const FINE: usize = 512;
         let image = pixels_at(FINE, "hairline_crack_web", &[]);
         let c = |k: usize| (k as f32 + 0.5) / FINE as f32 * 2.0 - 1.0;
@@ -514,8 +514,12 @@ mod tests {
         let mut crests: Vec<f32> =
             (1..FINE - 1).flat_map(|y| (1..FINE - 1).map(move |x| (x, y))).filter(|&(x, y)| crest(x, y)).map(|(x, y)| image[y * FINE + x]).collect();
         crests.sort_by(f32::total_cmp);
-        let (faint, strong) = (crests[crests.len() / 10], crests[crests.len() * 9 / 10]);
-        assert!(crests.len() > 100 && faint < 0.55 * strong, "{} crests, faint {faint}, strong {strong}", crests.len());
+        let (faint, typical, strong) = (crests[crests.len() / 10], crests[crests.len() / 2], crests[crests.len() * 9 / 10]);
+        assert!(
+            crests.len() > 100 && faint < 0.55 * strong && typical < 0.5 * strong,
+            "{} crests, faint {faint}, typical {typical}, strong {strong}",
+            crests.len()
+        );
     }
 
     #[test]
@@ -539,8 +543,8 @@ mod tests {
     }
 
     #[test]
-    fn a_splash_body_carries_flow_lines_running_out_from_its_middle() {
-        // Deep inside the body, a step across the line from the middle changes the value more than a step along it
+    fn a_splash_body_keeps_its_streaks_quiet() {
+        // Deep inside the body, a step across the lines from the middle changes the value less than a step along them: streaks never outweigh the rest
         const FINE: usize = 512;
         for id in ["round_splash", "heavy_blob"] {
             let image = &pixels_at(FINE, id, &[]);
@@ -563,7 +567,7 @@ mod tests {
                 across += step(x, y, [-uy, ux]);
                 along += step(x, y, [ux, uy]);
             }
-            assert!(deep.len() > 1000 && across > 1.12 * along, "{id}: across {across}, along {along}");
+            assert!(deep.len() > 1000 && across < along, "{id}: across {across}, along {along}");
         }
     }
 

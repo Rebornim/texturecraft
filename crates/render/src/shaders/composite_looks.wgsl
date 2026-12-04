@@ -17,6 +17,9 @@ const CLOUDS_LAYERS_PER_DOUBLING: u32 = 10u;
 const CLOUDS_TURNS = array<vec2<i32>, 4>(vec2(2, 1), vec2(1, -2), vec2(2, -1), vec2(1, 2));
 const CLOUDS_OFFSETS = array<vec2<f32>, 4>(vec2(0.375, 0.6875), vec2(0.75, 0.375), vec2(0.125, 0.0625), vec2(0.5, 0.75));
 
+// The seed step between a stack's layers (cloud_octaves.rs LAYER_SEED_STRIDE)
+const CLOUDS_LAYER_SEED_STRIDE: u32 = 31u;
+
 // The cells' opcode and family words (CELLS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_CELLS: u32 = 82u;
 const CELLS_STYLE: u32 = 1u;
@@ -582,6 +585,9 @@ fn look_lattice_period(period: u32, factor: u32) -> u32 {
     return period * factor;
 }
 
+// A random gradient of up to √2 reaches about ±0.7 at a cell's middle (noise.rs OUTPUT_SPREAD)
+const GRADIENT_OUTPUT_SPREAD: f32 = 0.7;
+
 // One corner's gradient of tiled_gradient at `offset` from it
 fn tiled_gradient_corner(corner: vec2<i32>, seed: u32, offset: vec2<f32>) -> f32 {
     let bits = bitcast<vec2<u32>>(corner);
@@ -614,7 +620,7 @@ fn tiled_gradient_by_axis(p: vec2<f32>, periods: vec2<u32>, seed: u32) -> f32 {
 
     let top = lerp(tiled_gradient_corner(first, seed, f), tiled_gradient_corner(vec2(next.x, first.y), seed, f - vec2(1.0, 0.0)), s.x);
     let bottom = lerp(tiled_gradient_corner(vec2(first.x, next.y), seed, f - vec2(0.0, 1.0)), tiled_gradient_corner(next, seed, f - 1.0), s.x);
-    return clamp(lerp(top, bottom, s.y) / 0.7 * 0.5 + 0.5, 0.0, 1.0);
+    return clamp(lerp(top, bottom, s.y) / GRADIENT_OUTPUT_SPREAD * 0.5 + 0.5, 0.0, 1.0);
 }
 
 // tiled_gradient on a lattice turned by `asked_turn` brought into -2..=2, still repeating every `period` unturned cells (0: never), as noise::turned_gradient
@@ -644,7 +650,7 @@ fn turned_gradient(p: vec2<f32>, asked_turn: vec2<i32>, period: u32, seed: u32) 
 
     let top = lerp(tiled_gradient_corner(corners[0], seed, f), tiled_gradient_corner(corners[1], seed, f - vec2(1.0, 0.0)), s.x);
     let bottom = lerp(tiled_gradient_corner(corners[2], seed, f - vec2(0.0, 1.0)), tiled_gradient_corner(corners[3], seed, f - 1.0), s.x);
-    return clamp(lerp(top, bottom, s.y) / 0.7 * 0.5 + 0.5, 0.0, 1.0);
+    return clamp(lerp(top, bottom, s.y) / GRADIENT_OUTPUT_SPREAD * 0.5 + 0.5, 0.0, 1.0);
 }
 
 // `value` divided by a positive `length`, rounded down (i32::div_euclid)
@@ -678,7 +684,7 @@ fn look_clouds(layer: Operation, p: vec2<f32>) -> f32 {
 
         // Each layer gets its own seed so their lattices don't line up
         let at = point * f32(frequency) + CLOUDS_OFFSETS[index % 4u];
-        sum += amplitude * turned_gradient(at, CLOUDS_TURNS[index % 4u], look_lattice_period(period, frequency), seed + index * 31u);
+        sum += amplitude * turned_gradient(at, CLOUDS_TURNS[index % 4u], look_lattice_period(period, frequency), seed + index * CLOUDS_LAYER_SEED_STRIDE);
         total += amplitude;
     }
 

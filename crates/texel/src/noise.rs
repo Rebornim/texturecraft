@@ -262,7 +262,7 @@ mod tests {
             }
         }
 
-        // Without a period the next cell along is another value, and a point a fifth of a cell along already is a corner of a (2, 1) cell
+        // Without a period the next cell along is another value, and (2, 1) / 5 is already a corner of the turned lattice, so it draws the middle tone
         assert_ne!(turned_gradient([0.5, 0.5], [2, 1], None, 5), turned_gradient([1.5, 0.5], [2, 1], None, 5));
         assert_eq!(turned_gradient([0.4, 0.2], [2, 1], Some(4), 5), 0.5);
     }

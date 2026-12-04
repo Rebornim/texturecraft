@@ -107,7 +107,7 @@ fn a_retired_alpha_is_marked_in_the_list_and_still_works_by_id() {
     let list = execute(&mut session, "alpha.list", &Value::Null).unwrap();
     let on_shelf = |id: &str| list["library"].as_array().and_then(|all| all.iter().find(|alpha| alpha["id"] == id)).map(|alpha| alpha["onShelf"].clone());
     assert_eq!(on_shelf("speckle"), Some(json!(false)), "{list}");
-    assert_eq!(on_shelf("scratches"), Some(json!(true)));
+    assert_eq!(on_shelf("scratch_field"), Some(json!(true)));
 
     execute(&mut session, "tool.brush", &json!({"alpha": {"library": "speckle"}})).unwrap();
     assert_eq!(session.tool.brush.alpha_library.as_deref(), Some("speckle"));

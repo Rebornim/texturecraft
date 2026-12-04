@@ -47,10 +47,18 @@ drive brand names; trademark registry coverage remains open.
 
 ## Brush alpha stamps
 
-The grunge and organic stamps use plain descriptive labels: **Paint chips**,
-**Dirt blots** and **Fur tuft**, with count controls that name what they count
-(**Chip count**, **Blot count**, **Strand count**). As with the shapes, each
-label differs from every existing alpha id and label after the shelf search
-ignores case, spaces, `_` and `-`, so saved brushes and scripts that name the
-alphas these replace (Chips, Grunge spots, Fur strands) still find them.
-Reviewed 2026-12-04; trademark registry coverage remains open.
+The grunge, organic and seam stamps use plain descriptive labels that say what
+each one is for: **Paint chips**, **Dirt blots**, **Fur tuft**; the scratches
+**Scratch field**, **Deep gouges**, **Rubbed wear patch** and **Sparse
+hairlines**; the cracks **Crack plates**, **Shattered facets**, **Hairline crack
+web** and **Pebbled grain**; the splashes **Round
+splash**, **Flicked droplets**, **Running splash** and **Heavy blob**; and
+**Seam stitches**. Count controls name what they count (**Chip count**, **Blot
+count**, **Strand count**, **Gouge count**, **Line count**,
+**Drop count**, **Stitch count**), and the cell-network cracks size their cells
+with **Cell size**, the grain its pebbles with **Pebble size**. As with the
+shapes, each label differs from every existing alpha id and label after the
+shelf search ignores case, spaces, `_` and `-`, so saved brushes and scripts
+that name the alphas these replace (Chips, Grunge spots, Fur strands,
+Scratches, Cracks, Splatter, Stitches) still find them. Reviewed 2026-12-04;
+trademark registry coverage remains open.

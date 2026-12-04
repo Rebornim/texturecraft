@@ -99,7 +99,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Splatter",
         category: GRUNGE,
         recipe: |b| {
-            library(b, "splatter");
+            library(b, "round_splash");
             (b.jitter_angle, b.jitter_size, b.jitter_position, b.spacing) = (1.0, 0.5, 1.5, 1.2);
         },
     },
@@ -108,7 +108,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Scratches",
         category: GRUNGE,
         recipe: |b| {
-            library(b, "scratches");
+            library(b, "scratch_field");
             (b.follow_path, b.jitter_angle, b.spacing) = (true, 0.1, 0.5);
         },
     },
@@ -126,7 +126,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Cracks",
         category: GRUNGE,
         recipe: |b| {
-            library(b, "cracks");
+            library(b, "crack_plates");
             (b.jitter_angle, b.spacing) = (1.0, 0.9);
         },
     },
@@ -144,7 +144,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Stitches",
         category: DETAIL,
         recipe: |b| {
-            library(b, "stitches");
+            library(b, "seam_stitches");
             (b.follow_path, b.spacing) = (true, 0.9);
         },
     },

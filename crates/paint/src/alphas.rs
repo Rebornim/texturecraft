@@ -231,7 +231,7 @@ static LIBRARY: LazyLock<Vec<LibraryAlpha>> = LazyLock::new(|| {
         .iter()
         .chain(shapes::SHAPES)
         .chain(hard_surface::SHAPES)
-        .chain(stamps::SHAPES)
+        .chain(stamps::FAMILIES.iter().flat_map(|family| family.iter()))
         .map(|&(id, label, cat, options, make)| entry(id.into(), label.into(), cat, options, Maker::Shape(make)));
     let glyphs = GLYPHS
         .iter()
@@ -250,8 +250,26 @@ pub fn shelf() -> impl Iterator<Item = &'static LibraryAlpha> {
 }
 
 /// Alphas taken off the shelf, replaced by a newer look or dropped; every stencil letter is retired too. They still load by id and label
-const RETIRED: [&str; 14] =
-    ["speckle", "leaf", "fabric", "bricks", "star_5", "star_6", "rivet", "bolt_head", "screw_slot", "screw_cross", "vent", "chips", "grunge_spots", "fur"];
+const RETIRED: [&str; 18] = [
+    "speckle",
+    "leaf",
+    "fabric",
+    "bricks",
+    "star_5",
+    "star_6",
+    "rivet",
+    "bolt_head",
+    "screw_slot",
+    "screw_cross",
+    "vent",
+    "chips",
+    "grunge_spots",
+    "fur",
+    "scratches",
+    "splatter",
+    "cracks",
+    "stitches",
+];
 
 /// A library alpha by id or label (case, spaces, `_` and `-` ignored).
 pub fn find(name: &str) -> Option<&'static LibraryAlpha> {
@@ -806,7 +824,7 @@ mod tests {
             let alpha = find(id).unwrap_or_else(|| panic!("{id} still loads"));
             assert!(find(&alpha.label).is_some_and(|found| found.id == id), "{id} is still found by its label");
         }
-        assert!(on_shelf("round_soft") && on_shelf("scratches"), "the kept alphas stay");
+        assert!(on_shelf("round_soft") && on_shelf("sponge"), "the kept alphas stay");
         assert!(shelf().count() < library().len());
     }
 
@@ -831,7 +849,7 @@ mod tests {
     #[test]
     #[ignore]
     fn bench_library_sampling() {
-        let img = find("scratches").map(LibraryAlpha::image).unwrap();
+        let img = find("scratch_field").map(LibraryAlpha::image).unwrap();
         let t = std::time::Instant::now();
         let mut sum = 0.0;
         for i in 0..4_000_000u32 {

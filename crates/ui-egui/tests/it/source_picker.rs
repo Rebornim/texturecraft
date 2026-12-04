@@ -118,15 +118,15 @@ fn an_alpha_from_the_search_becomes_the_channels_source() {
 
     type_search(&mut harness, "crack");
 
-    click_tile(&mut harness, "Cracks");
+    click_tile(&mut harness, "Crack plates");
     let Source::Image { name, .. } = source(&harness, layer, Channel::Roughness) else { panic!("an alpha is read as an image") };
-    assert_eq!(texturecraft_engine::fill_alpha::library_alpha_of(&name).map(|alpha| alpha.label.as_str()), Some("Cracks"));
+    assert_eq!(texturecraft_engine::fill_alpha::library_alpha_of(&name).map(|alpha| alpha.label.as_str()), Some("Crack plates"));
 }
 
 #[test]
 fn the_picker_opens_on_the_current_sources_tab_scrolled_to_it() {
     let (mut harness, layer) = app_with_fill(|session, layer| {
-        let stencil = json!({"layer": layer.0, "channel": "roughness", "alpha": "stitches"});
+        let stencil = json!({"layer": layer.0, "channel": "roughness", "alpha": "seam_stitches"});
         texturecraft_engine::execute(session, "layer.fill.set", &stencil).unwrap();
     });
 
@@ -136,10 +136,10 @@ fn the_picker_opens_on_the_current_sources_tab_scrolled_to_it() {
     harness.run_steps(SCROLL_FRAMES);
 
     // The last shelf alpha sits far below the picker's first rows; it shows, outlined as the current
-    let tile = harness.get_by_role_and_label(Role::ListBoxOption, "Stitches");
+    let tile = harness.get_by_role_and_label(Role::ListBoxOption, "Seam stitches");
     assert_eq!(tile.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "the current tile is outlined");
 
-    let picker = picker_rect(&harness, "Stitches");
+    let picker = picker_rect(&harness, "Seam stitches");
     assert!(picker.contains_rect(tile.rect()), "the current tile is scrolled into view: {:?} in {picker:?}", tile.rect());
 }
 

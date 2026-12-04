@@ -107,7 +107,7 @@ fn the_picker_leaves_out_retired_alphas() {
     let label = |id: &str| alphas::find(id).map(|alpha| alpha.label.clone()).unwrap_or_default();
 
     assert!(!offered(&label("speckle")), "a retired alpha is not offered");
-    assert!(offered(&label("scratches")), "a kept alpha is");
+    assert!(offered(&label("scratch_field")), "a kept alpha is");
 }
 
 #[test]

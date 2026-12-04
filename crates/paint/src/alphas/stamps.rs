@@ -1,5 +1,6 @@
-//! Grunge and organic stamps: scattered features (chips, blots, strands),
-//! each laid out once from the seed and drawn per pixel only where its bounding box covers it; the parent's helpers are only read here
+//! Grunge, organic and seam stamps: scattered features (chips, blots, strands, and in the child modules scratches, cracks,
+//! splashes and stitches), each laid out once from the seed and drawn per pixel only where its bounding box covers it; the
+//! parent's helpers are only read here
 
 use std::f32::consts::{PI, TAU};
 
@@ -16,7 +17,15 @@ const BLOTS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Blot count", 1
 const BLOT_SIZE: AlphaOption = AlphaOption::new(AlphaControl::Scale, "Blot size", 0.25, 2.0, 1.0);
 const STRANDS: AlphaOption = AlphaOption::new(AlphaControl::Count, "Strand count", 1.0, 96.0, 60.0);
 
-pub(super) const SHAPES: &[ShapeDef] = &[
+mod cracks;
+mod scratches;
+mod seams;
+mod splashes;
+
+/// Every stamp, in shelf order
+pub(super) const FAMILIES: [&[ShapeDef]; 5] = [SHAPES, scratches::SHAPES, cracks::SHAPES, splashes::SHAPES, seams::SHAPES];
+
+const SHAPES: &[ShapeDef] = &[
     ("paint_chips", "Paint chips", GRUNGE, &[SEED_OPTION, CHIPS, CHIP_SIZE, BREAKUP], paint_chips),
     ("dirt_blots", "Dirt blots", GRUNGE, &[SEED_OPTION, BLOTS, BLOT_SIZE, DENSITY, BREAKUP], dirt_blots),
     ("fur_tuft", "Fur tuft", ORGANIC, &[SEED_OPTION, STRANDS, THICKNESS, BREAKUP], fur_tuft),
@@ -72,6 +81,22 @@ fn polygon(x: f32, y: f32, points: &[[f32; 2]]) -> f32 {
         }
     }
     if inside { -nearest } else { nearest }
+}
+
+/// A V-groove 1 on the line falling to 0 at half width `w`; under a pixel wide it keeps half a pixel and fades instead of breaking up
+fn groove(d: f32, w: f32) -> f32 {
+    let narrowest = AA * 0.5;
+    (1.0 - d / w.max(narrowest)).clamp(0.0, 1.0) * (w / narrowest).min(1.0)
+}
+
+/// Polynomial smooth minimum over `k`: two shapes flow into each other like liquid
+fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
+    let h = (0.5 + 0.5 * (b - a) / k).clamp(0.0, 1.0);
+    b + (a - b) * h - k * h * (1.0 - h)
+}
+
+fn value(x: f32, y: f32, z: f32, seed: u32) -> f32 {
+    noise::value([x, y, z], seed)
 }
 
 fn value_fbm(x: f32, y: f32, z: f32, octaves: u32, seed: u32) -> f32 {
@@ -345,8 +370,25 @@ mod tests {
 
     /// The alpha's pixels at `SIDE`², top row first, with `params`
     fn pixels(id: &str, params: &[(AlphaControl, f32)]) -> Vec<f32> {
+        pixels_at(SIDE, id, params)
+    }
+
+    fn pixels_at(side: usize, id: &str, params: &[(AlphaControl, f32)]) -> Vec<f32> {
         let params: LibraryAlphaParams = params.iter().copied().collect();
-        find(id).unwrap_or_else(|| panic!("{id}")).render_configured(SIDE, 1, &params)
+        find(id).unwrap_or_else(|| panic!("{id}")).render_configured(side, 1, &params)
+    }
+
+    /// Share of the stamp above `level`
+    fn cover(image: &[f32], level: f32) -> f32 {
+        image.iter().filter(|v| **v > level).count() as f32 / image.len() as f32
+    }
+
+    /// Mean and spread of x and of y over the pixels above `level`
+    fn spread(image: &[f32], level: f32) -> ([f32; 2], [f32; 2]) {
+        let points: Vec<(f32, f32)> = (0..image.len()).filter(|&i| image[i] > level).map(at).collect();
+        let m = [mean(points.iter().map(|p| p.0)), mean(points.iter().map(|p| p.1))];
+        let sd = [mean(points.iter().map(|p| (p.0 - m[0]).powi(2))).sqrt(), mean(points.iter().map(|p| (p.1 - m[1]).powi(2))).sqrt()];
+        (m, sd)
     }
 
     /// Stamp coordinates (-1..1, y up) of pixel `i`
@@ -363,7 +405,15 @@ mod tests {
     #[test]
     fn each_stamp_replaces_an_older_alpha_on_the_shelf() {
         let on_shelf = |id: &str| shelf().any(|alpha| alpha.id == id);
-        for (new, old) in [("paint_chips", "chips"), ("dirt_blots", "grunge_spots"), ("fur_tuft", "fur")] {
+        for (new, old) in [
+            ("paint_chips", "chips"),
+            ("dirt_blots", "grunge_spots"),
+            ("fur_tuft", "fur"),
+            ("scratch_field", "scratches"),
+            ("crack_plates", "cracks"),
+            ("round_splash", "splatter"),
+            ("seam_stitches", "stitches"),
+        ] {
             assert!(on_shelf(new) && !on_shelf(old) && find(old).is_some(), "{new} replaces {old}, which still loads");
         }
         assert!(on_shelf("sponge"), "Sponge stays");
@@ -404,5 +454,75 @@ mod tests {
         assert!(tips > roots + 0.03 && up * 3 < down, "tips {tips} over {up} px, roots {roots} over {down} px");
         let bottom = mean((0..image.len()).filter(|&i| at(i).1 < -0.96).map(|i| image[i]));
         assert!(bottom < 0.01, "the root fades out: {bottom}");
+    }
+
+    #[test]
+    fn scratch_looks_do_different_jobs() {
+        let (field, hairlines, gouges) = (pixels("scratch_field", &[]), pixels("sparse_hairlines", &[]), pixels("deep_gouges", &[]));
+        assert!(cover(&field, 0.2) > 2.0 * cover(&hairlines, 0.2), "the field is packed, the hairlines sparse");
+        assert!(cover(&gouges, 0.8) > 5.0 * cover(&field, 0.8), "gouges are wide with a bright core, the field's hairlines faint");
+        let field_at = |density: f32| cover(&pixels("scratch_field", &[(AlphaControl::Density, density)]), 0.2);
+        assert!(field_at(2.0) > 2.0 * field_at(0.5), "Density packs the field");
+        let patch_at = |breakup: f32| cover(&pixels("rubbed_wear_patch", &[(AlphaControl::Breakup, breakup)]), 0.1);
+        assert!(patch_at(2.0) < 0.7 * patch_at(0.0), "Breakup wears more of the patch away");
+    }
+
+    #[test]
+    fn crack_looks_do_different_jobs() {
+        let plates = pixels("crack_plates", &[]);
+        assert!(cover(&pixels("shattered_facets", &[]), 0.1) > 4.0 * cover(&plates, 0.1), "facets fill their fragments, plates are only grooves");
+        let plates_at = |size: f32| cover(&pixels("crack_plates", &[(AlphaControl::Scale, size)]), 0.1);
+        assert!(plates_at(0.5) > 2.0 * plates_at(2.0), "smaller cells crack more");
+        let grain = pixels("pebbled_grain", &[]);
+        let mut patch: Vec<f32> = grain.iter().copied().filter(|v| *v > 0.05).collect();
+        patch.sort_by(f32::total_cmp);
+        let typical = patch.get(patch.len() / 2).copied().unwrap_or(1.0);
+        assert!(typical < 0.3 && cover(&grain, 0.05) > 0.2, "a low grain over a whole patch: typical {typical}");
+    }
+
+    #[test]
+    fn the_hairline_crack_web_keeps_its_light_on_the_cracks() {
+        // A soft glow is a patch where every pixel round a pixel is lit; a crack is never that wide
+        let image = pixels("hairline_crack_web", &[]);
+        let lit = |x: usize, y: usize| image[y * SIDE + x] > 0.03;
+        let patch = (2..SIDE - 2).flat_map(|y| (2..SIDE - 2).map(move |x| (x, y))).filter(|&(x, y)| (0..25).all(|k| lit(x + k % 5 - 2, y + k / 5 - 2))).count();
+        let cracks = image.iter().filter(|v| **v > 0.03).count();
+        assert!(patch * 100 < cracks, "{patch} pixels sit in a soft patch, of {cracks} lit");
+    }
+
+    #[test]
+    fn a_splash_dries_with_a_bright_rim_round_a_greyer_middle() {
+        const FINE: usize = 512;
+        let image = pixels_at(FINE, "round_splash", &[]);
+        let c = |k: usize| (k as f32 + 0.5) / FINE as f32 * 2.0 - 1.0;
+        let mut middle: Vec<f32> = (0..image.len()).filter(|&i| c(i % FINE).hypot(c(i / FINE)) < 0.1).map(|i| image[i]).collect();
+        middle.sort_by(f32::total_cmp);
+        let (median, peak) = (middle[middle.len() / 2], image.iter().copied().fold(0.0f32, f32::max));
+        assert!(median < 0.9 && peak > 0.95, "middle {median}, rim {peak}");
+    }
+
+    #[test]
+    fn splash_looks_do_different_jobs() {
+        let round = pixels("round_splash", &[]);
+        let (_, [wide, tall]) = spread(&round, 0.5);
+        assert!(wide < 1.5 * tall, "a round splash spreads every way");
+        let (_, [wide, tall]) = spread(&pixels("flicked_droplets", &[]), 0.5);
+        assert!(wide > 2.0 * tall, "flicked drops lie along a band: {wide} by {tall}");
+        let ([_, middle], _) = spread(&pixels("running_splash", &[]), 0.5);
+        assert!(middle < 0.3, "the legs run down from a body near the top: {middle}");
+        assert!(cover(&pixels("heavy_blob", &[]), 0.5) > 1.3 * cover(&round, 0.5), "the blob is heavier");
+    }
+
+    #[test]
+    fn seam_stitches_cross_the_seam_once_per_count_above_the_cloth() {
+        for count in [3.0, 7.0, 12.0] {
+            let image = pixels("seam_stitches", &[(AlphaControl::Count, count)]);
+            let row: Vec<bool> = (0..SIDE).map(|x| image[(SIDE / 2 - 1) * SIDE + x].max(image[SIDE / 2 * SIDE + x]) > 0.45).collect();
+            let crossings = row.iter().zip(std::iter::once(&false).chain(&row)).filter(|(now, before)| **now && !**before).count();
+            assert_eq!(crossings as f32, count, "one thread over the seam per stitch");
+            let mut cloth: Vec<f32> = image.iter().copied().filter(|v| *v > 0.05).collect();
+            cloth.sort_by(f32::total_cmp);
+            assert!(cloth[cloth.len() / 2] < 0.3, "most of the stamp is low cloth under the raised thread");
+        }
     }
 }

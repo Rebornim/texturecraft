@@ -42,8 +42,21 @@ dots**, **Vent holes**, **Slotted vent plate** and bevelled solids
 (slot, cross, hex, star and square socket) rather than by fastener brand names.
 Each label differs from every existing alpha id and label after the shelf
 search ignores case, spaces, `_` and `-`, so saved brushes and scripts that
-name an older alpha still find it. Reviewed 2026-12-03 against the common
-drive brand names; trademark registry coverage remains open.
+name an older alpha still find it.
+
+Checked 2026-12-04, for every shape label above. Sources: web searches for
+each label as an exact phrase, alone and with "trademark" or "registered
+trademark", and for the drive shapes with "screw drive". Findings: no
+product, feature or word mark by any of these names; the nearest records were
+design marks of a star in a hexagon, a pair of chevrons and nested hexagons
+for unrelated goods (fixtures, sign holders, doors), which register a drawing,
+not these words. The six-point star drive is sold under a registered brand
+name, and the generic description of it is "star", so **star socket** keeps
+to the generic word and the brand name is not used anywhere a user sees. The
+USPTO, EUIPO/TMview and WIPO Global Brand Database searches could not be run
+from the review session (the registry sites refused automated access), so
+registry coverage remains open. Decision: keep every shape label as it is,
+each a plain description of the shape.
 
 Their controls are **Points** (the star's rays), **Drive size**, **Rings**
 (vent dots and holes) and **Bevel width**. Checked 2026-12-04: web searches

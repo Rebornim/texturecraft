@@ -340,7 +340,7 @@ fn brush_management_follows_the_shelf_type_folder_and_search() {
 #[test]
 fn the_alphas_type_leaves_out_retired_alphas() {
     let tiles = |id: &str| {
-        let label = texturecraft_engine::paint::alphas::find(id).map(|alpha| alpha.label.clone()).unwrap_or_default();
+        let label = texturecraft_engine::paint::alphas::find(id).unwrap_or_else(|| panic!("{id} is in the library")).label.clone();
         let mut harness = shelf(REFERENCE_WINDOW);
         harness.state_mut().ui.shelf_tab = ALPHAS_TYPE;
         harness.state_mut().ui.shelf_filter = label.clone();

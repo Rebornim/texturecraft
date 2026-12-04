@@ -112,8 +112,8 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
             let (cell_across, cell_along) = (across / density, along / density);
             Box::new(move |x, y| {
                 // Frame coordinates: across and along the scratch axis
-                let (qa, ql) = (x * uy - y * ux, x * ux + y * uy);
-                let (ix0, iy0) = ((qa / cell_across).floor() as i32, (ql / cell_along).floor() as i32);
+                let (frame_across, frame_along) = (x * uy - y * ux, x * ux + y * uy);
+                let (ix0, iy0) = ((frame_across / cell_across).floor() as i32, (frame_along / cell_along).floor() as i32);
 
                 // Only the 5x5 cells round the pixel can reach it
                 let mut out = 0.0f32;
@@ -122,8 +122,8 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
                         let (ix, iy) = (ix0 + di, iy0 + dj);
                         for k in 0..per_cell {
                             let h = |n: u32| noise::cell_hash(ix, iy, (k * 16 + n) as i32, seed);
-                            let (fa, fl) = ((ix as f32 + h(0)) * cell_across, (iy as f32 + h(1)) * cell_along);
-                            let ellipse_reach = len(fa / ellipse[0], fl / ellipse[1]);
+                            let (scratch_across, scratch_along) = ((ix as f32 + h(0)) * cell_across, (iy as f32 + h(1)) * cell_along);
+                            let ellipse_reach = len(scratch_across / ellipse[0], scratch_along / ellipse[1]);
                             // Everything inside the ellipse, a thinning share of short faint fragments outside
                             let keep = if ellipse_reach < 1.0 { 1.0 } else { kept_outside * (1.0 - smoothstep(1.0, 1.6, ellipse_reach)) };
                             if h(2) >= keep {
@@ -134,12 +134,12 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
                             let stray = if h(3) < 0.15 { 1.8 } else { 1.0 };
                             let angle = (h(4) - 0.5) * look.spread * 2.2 * stray * (0.3 + 0.7 * breakup);
                             let half_length = (look.half_length.at(h(5)) * if outside { 0.45 } else { 1.0 }).min(1.9 * cell_along);
-                            if (qa - fa).abs().max((ql - fl).abs()) > half_length + 0.05 {
+                            if (frame_across - scratch_across).abs().max((frame_along - scratch_along).abs()) > half_length + 0.05 {
                                 continue;
                             }
 
                             let lens = ScratchLens {
-                                centre: [fa, fl],
+                                centre: [scratch_across, scratch_along],
                                 direction: [angle.sin(), angle.cos()],
                                 half_length,
                                 half_width: look.half_width.at(h(6)) * thickness,
@@ -148,10 +148,10 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
                                     * (1.0 - centre_glow * ellipse_reach.clamp(0.0, 1.0).powi(2)),
                                 skew: (h(8) - 0.5) * 0.7,
                             };
-                            let mut v = lens.value(qa, ql, look.profile, CELL_END_EXPONENT, look.value_fade);
+                            let mut v = lens.value(frame_across, frame_along, look.profile, CELL_END_EXPONENT, look.value_fade);
                             if v > 0.0 && breakup > 0.0 && !rubbed {
                                 // A few scratches break up along their length
-                                let t = ((qa - fa) * lens.direction[0] + (ql - fl) * lens.direction[1]) / half_length;
+                                let t = ((frame_across - scratch_across) * lens.direction[0] + (frame_along - scratch_along) * lens.direction[1]) / half_length;
                                 let n = value(t * 3.0 + h(9) * 50.0, k as f32 * 7.1, 0.5, seed);
                                 v *= smoothstep(0.12 * breakup - 0.08, 0.12 * breakup + 0.08, n);
                             }
@@ -162,12 +162,12 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
 
                 if rubbed {
                     // The rubbed patch: a brighter middle, ragged holes and bitten borders
-                    let reach = len(qa / 0.7, ql / 0.8);
-                    let g = fbm(x * 11.0 + 1.3, y * 11.0, 3.0, 3, seed) + 0.45 * (fbm(x * 38.0, y * 38.0, 5.0, 2, seed) - 0.5);
+                    let reach = len(frame_across / 0.7, frame_along / 0.8);
+                    let wear_noise = fbm(x * 11.0 + 1.3, y * 11.0, 3.0, 3, seed) + 0.45 * (fbm(x * 38.0, y * 38.0, 5.0, 2, seed) - 0.5);
                     let threshold = 0.4 + 0.22 * smoothstep(0.2, 1.1, reach) + 0.06 * (breakup - 1.0);
-                    let eaten = soft_fill((threshold - g) * 0.15, 1.0);
+                    let eaten = soft_fill((threshold - wear_noise) * 0.15, 1.0);
                     let glow = 1.0 - smoothstep(0.2, 1.15, reach);
-                    let sheen = 0.22 * glow * (0.7 + 0.3 * fbm(qa * 40.0, ql * 2.0, 8.0, 2, seed));
+                    let sheen = 0.22 * glow * (0.7 + 0.3 * fbm(frame_across * 40.0, frame_along * 2.0, 8.0, 2, seed));
                     out = (out * (0.45 + 0.55 * glow)).max(sheen) * eaten;
                 }
                 finish(x, y, out)
@@ -177,20 +177,20 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
             let count = count.value(params) as u32;
             let mut lenses = Vec::new();
             for i in 0..count {
-                let (fa, fl, angle) = if row {
+                let (scratch_across, scratch_along, angle) = if row {
                     // Stratified across the width so lines stay apart
-                    let fa = -0.78 + 1.56 * (i as f32 + 0.2 + 0.6 * rnd(i, 0, seed)) / count as f32;
-                    (fa, (rnd(i, 1, seed) - 0.5) * 0.4, (rnd(i, 2, seed) - 0.5) * look.spread * (0.3 + 0.7 * breakup))
+                    let scratch_across = -0.78 + 1.56 * (i as f32 + 0.2 + 0.6 * rnd(i, 0, seed)) / count as f32;
+                    (scratch_across, (rnd(i, 1, seed) - 0.5) * 0.4, (rnd(i, 2, seed) - 0.5) * look.spread * (0.3 + 0.7 * breakup))
                 } else {
                     // Fanned round the axis from centres over the middle, so they cross
-                    let fa = (rnd(i, 0, seed) - 0.5) * 1.35;
-                    (fa, (rnd(i, 1, seed) - 0.5) * 0.7, (rnd(i, 2, seed) - 0.5) * 2.0 * look.spread * (0.3 + 0.7 * breakup) - fa * 0.35)
+                    let scratch_across = (rnd(i, 0, seed) - 0.5) * 1.35;
+                    (scratch_across, (rnd(i, 1, seed) - 0.5) * 0.7, (rnd(i, 2, seed) - 0.5) * 2.0 * look.spread * (0.3 + 0.7 * breakup) - scratch_across * 0.35)
                 };
                 let mut half_length = look.half_length.at(rnd(i, 3, seed));
                 let half_width = look.half_width.at(rnd(i, 4, seed)) * thickness;
                 let depth = look.depth[0] + (look.depth[1] - look.depth[0]) * rnd(i, 5, seed);
                 let skew = (rnd(i, 6, seed) - 0.5) * 0.8;
-                let centre = [fa * uy + fl * ux, -fa * ux + fl * uy];
+                let centre = [scratch_across * uy + scratch_along * ux, -scratch_across * ux + scratch_along * uy];
                 let direction = [(base + angle).cos(), (base + angle).sin()];
 
                 // Shorten until both ends sit inside the stamp
@@ -213,7 +213,7 @@ fn scratches(params: &LibraryAlphaParams, look: ScratchLook) -> Gen {
             Box::new(move |x, y| {
                 let out = lenses
                     .iter()
-                    .filter(|(b, _)| inside(b, x, y))
+                    .filter(|(bounds, _)| inside(bounds, x, y))
                     .map(|(_, lens)| lens.value(x, y, look.profile, end_exponent, look.value_fade))
                     .fold(0.0f32, f32::max);
                 finish(x, y, out)

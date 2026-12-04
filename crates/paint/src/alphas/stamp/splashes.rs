@@ -12,10 +12,16 @@ use super::splash_droplet::SplashDroplet;
 use super::splash_fan::SplashFan;
 use super::splash_look::SplashLook;
 use super::splash_spike::SplashSpike;
-use super::{border, bounds, inside, polar, smooth_min, value, value_fbm};
+use super::{FAR, border, bounds, inside, polar, smooth_min, value, value_fbm};
 
 /// Moves the crease lattice's origin off the stamp's centre
 const CREASE_LATTICE_SHIFT: [f32; 2] = [3.3, 1.1];
+/// How far the dried film dips in the trough inside the rim
+const TROUGH_DEPTH: f32 = 0.12;
+/// How far inside the outline the trough is deepest, in stamp units
+const TROUGH_AT: f32 = 0.022;
+/// The trough's half width, in stamp units
+const TROUGH_WIDTH: f32 = 0.011;
 
 const fn drops(default: f32) -> AlphaOption {
     AlphaOption::new(AlphaControl::Count, "Drop count", 0.0, 72.0, default)
@@ -196,7 +202,7 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
     Box::new(move |x0, y0| {
         let (mut x, mut y) = (x0, y0);
         if look.warp > 0.0 {
-            // Run legs wobble
+            // The whole splash wobbles a little
             x += (fbm(x0 * 2.5, y0 * 2.5, 21.0, 2, seed) - 0.5) * 2.0 * look.warp * breakup;
             y += (fbm(x0 * 2.5, y0 * 2.5, 22.0, 2, seed) - 0.5) * look.warp * breakup;
         }
@@ -209,25 +215,25 @@ fn splash(params: &LibraryAlphaParams, look: SplashLook) -> Gen {
             let rim = body_radius * (1.0 + lobes * (fbm(a.cos() * 2.0 + 4.0, a.sin() * 2.0, 0.0, 3, seed) - 0.5) * 2.0);
             len(dx, if dy > 0.0 { dy / look.stretch } else { dy }) - rim
         } else {
-            9.0
+            FAR
         };
-        for spike in spikes.iter().filter(|s| inside(&s.bounds, x, y)) {
-            let (d, t) = seg(x, y, spike.from, spike.to);
+        for spike in spikes.iter().filter(|spike| inside(&spike.bounds, x, y)) {
+            let (distance, t) = seg(x, y, spike.from, spike.to);
             let flare = if spike.bead > spike.width { spike.width * 0.5 * t } else { 0.0 };
-            let mut s = d - (spike.width * (1.0 - t) + 0.002 + flare);
+            let mut spike_sd = distance - (spike.width * (1.0 - t) + 0.002 + flare);
             if spike.bead > 0.0 {
                 let bead = polar(spike.to, spike.angle, spike.bead * 0.6);
-                s = smooth_min(s, len(x - bead[0], y - bead[1]) - spike.bead, 0.01);
+                spike_sd = smooth_min(spike_sd, len(x - bead[0], y - bead[1]) - spike.bead, 0.01);
             }
-            sd = smooth_min(sd, s, if body_radius > 0.0 { 0.025 } else { 0.01 });
+            sd = smooth_min(sd, spike_sd, if body_radius > 0.0 { 0.025 } else { 0.01 });
         }
-        for drop in drops.iter().filter(|d| inside(&d.bounds, x, y)) {
-            let mut s = len(x - drop.head[0], y - drop.head[1]) - drop.radius;
+        for drop in drops.iter().filter(|drop| inside(&drop.bounds, x, y)) {
+            let mut drop_sd = len(x - drop.head[0], y - drop.head[1]) - drop.radius;
             if drop.tail != drop.head {
-                let (d, t) = seg(x, y, drop.tail, drop.head);
-                s = smooth_min(s, d - drop.radius * 0.85 * t.powf(0.7), 0.006);
+                let (distance, t) = seg(x, y, drop.tail, drop.head);
+                drop_sd = smooth_min(drop_sd, distance - drop.radius * 0.85 * t.powf(0.7), 0.006);
             }
-            sd = if look.band.is_some() { smooth_min(sd, s, 0.012) } else { sd.min(s) };
+            sd = if look.band.is_some() { smooth_min(sd, drop_sd, 0.012) } else { sd.min(drop_sd) };
         }
 
         if look.band.is_some() {
@@ -252,7 +258,7 @@ fn mist(x: f32, y: f32, centre: [f32; 2], body_radius: f32, look: SplashLook, th
     const CELL: f32 = 0.035;
     let squash = if look.band.is_some() { 0.5 } else { 1.0 };
     let (ix0, iy0) = ((x / CELL).floor() as i32, (y / CELL).floor() as i32);
-    let mut sd = 9.0f32;
+    let mut sd = FAR;
     for iy in iy0 - 1..=iy0 + 1 {
         for ix in ix0 - 1..=ix0 + 1 {
             let h = |k: i32| noise::cell_hash(ix, iy, k, seed);
@@ -271,7 +277,8 @@ fn mist(x: f32, y: f32, centre: [f32; 2], body_radius: f32, look: SplashLook, th
 fn liquid(x: f32, y: f32, sd: f32, centre: [f32; 2], body_radius: f32, seed: u32) -> f32 {
     let depth_in = (-sd).max(0.0);
     let rim = (-depth_in / 0.009).exp();
-    let mut v = 0.8 - 0.12 * (-((depth_in - 0.022) / 0.011).powi(2)).exp() + 0.08 * smoothstep(0.03, 0.14, depth_in);
+    // The film's level, dipping into a trough just inside the rim and lifting a little on the thick middle
+    let mut v = 0.8 - TROUGH_DEPTH * (-((depth_in - TROUGH_AT) / TROUGH_WIDTH).powi(2)).exp() + 0.08 * smoothstep(0.03, 0.14, depth_in);
     let (dx, dy) = (x - centre[0], y - centre[1]);
     let (reach, half_turns) = (len(dx, dy), dy.atan2(dx) / PI);
 
@@ -289,10 +296,10 @@ fn liquid(x: f32, y: f32, sd: f32, centre: [f32; 2], body_radius: f32, seed: u32
         let cells = seed.wrapping_add(7);
         let wx = (fbm(x * 9.0, y * 9.0, 32.0, 2, seed) - 0.5) * 0.05;
         let wy = (fbm(x * 9.0, y * 9.0, 33.0, 2, seed) - 0.5) * 0.05;
-        let b = CrackBorder::nearest((x + wx) * 15.0 + CREASE_LATTICE_SHIFT[0], (y + wy) * 15.0 + CREASE_LATTICE_SHIFT[1], cells);
-        if b.shared_hash(0, cells) > 0.55 {
+        let nearest_border = CrackBorder::nearest((x + wx) * 15.0 + CREASE_LATTICE_SHIFT[0], (y + wy) * 15.0 + CREASE_LATTICE_SHIFT[1], cells);
+        if nearest_border.shared_hash(0, cells) > 0.55 {
             let patch = smoothstep(0.45, 0.65, fbm(x * 3.0, y * 3.0, 34.0, 2, seed));
-            v -= 0.05 * (1.0 - smoothstep(0.0, 0.05, b.distance)) * patch * smoothstep(0.05, 0.12, depth_in);
+            v -= 0.05 * (1.0 - smoothstep(0.0, 0.05, nearest_border.distance)) * patch * smoothstep(0.05, 0.12, depth_in);
         }
     }
     v += (value(x * 260.0, y * 260.0, 12.0, seed) - 0.5) * 0.03;

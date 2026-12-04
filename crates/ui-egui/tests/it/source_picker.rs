@@ -91,7 +91,7 @@ fn a_procedural_tile_sets_the_channel_and_closes_the_picker() {
 #[test]
 fn the_alphas_group_leaves_out_retired_alphas() {
     let offered = |id: &str| {
-        let label = texturecraft_engine::paint::alphas::find(id).map(|alpha| alpha.label.clone()).unwrap_or_default();
+        let label = texturecraft_engine::paint::alphas::find(id).unwrap_or_else(|| panic!("{id} is in the library")).label.clone();
         let (mut harness, _) = app_with_fill(|_, _| {});
         click_slot(&mut harness, "Roughness");
         type_search(&mut harness, &label);

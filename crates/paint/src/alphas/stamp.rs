@@ -1,4 +1,4 @@
-//! Grunge, organic and seam stamps: scattered features, each laid out once from the seed and drawn per pixel only inside its bounding box
+//! Grunge, organic and seam stamps: paint chips, dirt blots, a fur tuft, scratches, cracks, splashes and seam stitches
 
 use texturecraft_texel::noise;
 
@@ -36,6 +36,9 @@ const SHAPES: &[ShapeDef] = &[
     ("fur_tuft", "Fur tuft", ORGANIC, &[SEED_OPTION, STRANDS, THICKNESS, BREAKUP], fur_tuft),
 ];
 
+/// A distance past anything on the stamp, standing for nothing near
+const FAR: f32 = 9.0;
+
 /// 1 inside, falling to exactly 0 at the stamp's square border
 fn border(x: f32, y: f32) -> f32 {
     1.0 - smoothstep(0.93, 0.99, x.abs().max(y.abs()))
@@ -64,7 +67,7 @@ fn along(values: &[f32], s: f32) -> f32 {
 /// Signed distance to a polyline whose half width tapers from node to node (negative inside), and where along it 0..1 the nearest point is
 fn polyline(x: f32, y: f32, points: &[[f32; 2]], widths: &[f32]) -> (f32, f32) {
     let n = points.len().saturating_sub(1).max(1) as f32;
-    let mut best = (9.0f32, 0.0f32);
+    let mut best = (FAR, 0.0f32);
     for (k, (pair, w)) in points.windows(2).zip(widths.windows(2)).enumerate() {
         let (d, t) = seg(x, y, pair[0], pair[1]);
         let sd = d - (w[0] + (w[1] - w[0]) * t);
@@ -331,13 +334,18 @@ mod tests {
         }
     }
 
+    /// The pixels of `image` (`FINE` a side) whose whole 9x9 neighbourhood is covered: deep inside a splash body
+    fn deep_body_pixels(image: &[f32]) -> Vec<(usize, usize)> {
+        let covered = |x: usize, y: usize| (0..81).all(|k| image[(y + k / 9 - 4) * FINE + x + k % 9 - 4] > 0.3);
+        (4..FINE - 4).flat_map(|y| (4..FINE - 4).map(move |x| (x, y))).filter(|&(x, y)| covered(x, y)).collect()
+    }
+
     #[test]
     fn a_splash_body_keeps_its_streaks_quiet() {
         // Deep inside the body, a step across the lines from the middle changes the value less than a step along them: streaks never outweigh the rest
         for id in ["round_splash", "heavy_blob"] {
             let image = &pixels_at(FINE, id, &[]);
-            let covered = |x: usize, y: usize| (0..81).all(|k| image[(y + k / 9 - 4) * FINE + x + k % 9 - 4] > 0.3);
-            let deep: Vec<(usize, usize)> = (4..FINE - 4).flat_map(|y| (4..FINE - 4).map(move |x| (x, y))).filter(|&(x, y)| covered(x, y)).collect();
+            let deep = deep_body_pixels(image);
             let middle = [mean(deep.iter().map(|p| p.0 as f32)), mean(deep.iter().map(|p| p.1 as f32))];
             let step = |x: usize, y: usize, d: [f32; 2]| {
                 let (sx, sy) = ((x as f32 + d[0]).round() as usize, (y as f32 + d[1]).round() as usize);
@@ -364,9 +372,8 @@ mod tests {
         // Deep inside the body a pixel sits close to the mean of the pixels round it: all its fine detail is small beside the step up to the rim
         for id in ["round_splash", "heavy_blob"] {
             let image = &pixels_at(FINE, id, &[]);
-            let covered = |x: usize, y: usize| (0..81).all(|k| image[(y + k / 9 - 4) * FINE + x + k % 9 - 4] > 0.3);
             let around = |x: usize, y: usize| mean((0..25).map(|k| image[(y + k / 5 - 2) * FINE + x + k % 5 - 2]));
-            let deep: Vec<(usize, usize)> = (4..FINE - 4).flat_map(|y| (4..FINE - 4).map(move |x| (x, y))).filter(|&(x, y)| covered(x, y)).collect();
+            let deep = deep_body_pixels(image);
             let detail = mean(deep.iter().map(|&(x, y)| (image[y * FINE + x] - around(x, y)).abs()));
             let mut body: Vec<f32> = deep.iter().map(|&(x, y)| image[y * FINE + x]).collect();
             body.sort_by(f32::total_cmp);

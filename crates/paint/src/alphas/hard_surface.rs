@@ -71,6 +71,19 @@ fn square_socket(x: f32, y: f32, size: f32) -> f32 {
     box_distance(x, y, 0.15 * size, 0.15 * size)
 }
 
+/// The height of a screw head's rim crest
+const RIM_HEIGHT: f32 = 0.75;
+/// The width of the rounded chamfer up to the rim crest
+const RIM_CHAMFER: f32 = 0.09;
+/// How far the face sits below the rim crest
+const CREST_DROP: f32 = 0.1;
+/// How far a round head's face domes up at its middle
+const DOME_HEIGHT: f32 = 0.12;
+/// How deep the drive recess is cut
+const DRIVE_DEPTH: f32 = 0.42;
+/// The width of the drive recess's bevelled wall
+const DRIVE_WALL: f32 = 0.03;
+
 /// A round or hex screw head: a rounded rim chamfer, a face set a little below the rim crest (domed on round heads) and the drive recess cut in with short bevelled walls
 fn screw(params: &LibraryAlphaParams, hex: bool, drive: fn(f32, f32, f32) -> f32) -> Gen {
     let size = DRIVE_SIZE.value(params);
@@ -80,9 +93,10 @@ fn screw(params: &LibraryAlphaParams, hex: bool, drive: fn(f32, f32, f32) -> f32
             return 0.0;
         }
 
-        let rim = 0.75 * round_bevel(edge, 0.09) - 0.1 + 0.1 * (1.0 - smoothstep(-0.02, 0.0, face));
-        let dome = if !hex && face < 0.0 { 0.12 * (1.0 - (len(x, y) / 0.8).powi(2)).max(0.0) } else { 0.0 };
-        (rim.max(0.0) + dome - 0.42 * bevel(drive(x, y, size), 0.03)).clamp(0.0, 1.0)
+        // The face sits a little below the rim crest
+        let rim = RIM_HEIGHT * round_bevel(edge, RIM_CHAMFER) - CREST_DROP + CREST_DROP * (1.0 - smoothstep(-0.02, 0.0, face));
+        let dome = if !hex && face < 0.0 { DOME_HEIGHT * (1.0 - (len(x, y) / 0.8).powi(2)).max(0.0) } else { 0.0 };
+        (rim.max(0.0) + dome - DRIVE_DEPTH * bevel(drive(x, y, size), DRIVE_WALL)).clamp(0.0, 1.0)
     })
 }
 
@@ -112,10 +126,21 @@ fn vent_dots(params: &LibraryAlphaParams) -> Gen {
     })
 }
 
+/// The height of a vent plate's top
+const PLATE_HEIGHT: f32 = 0.7;
+/// The radius rounding the vent plate's corners
+const PLATE_CORNER_RADIUS: f32 = 0.08;
+/// The width of the vent plate's rounded chamfer
+const PLATE_CHAMFER: f32 = 0.07;
+/// How deep a vent hole is cut into the plate
+const HOLE_DEPTH: f32 = 0.55;
+/// The width of a vent hole's bevelled wall
+const HOLE_WALL: f32 = 0.035;
+
 /// A square plate with a rounded chamfer, `hole` (a signed distance) cut into it with bevelled walls
 fn vent_plate(x: f32, y: f32, hole: f32) -> f32 {
-    let plate = 0.7 * round_bevel(box_distance(x, y, 0.84, 0.84) - 0.08, 0.07);
-    (plate - 0.55 * bevel(hole, 0.035)).clamp(0.0, 1.0)
+    let plate = PLATE_HEIGHT * round_bevel(box_distance(x, y, 0.84, 0.84) - PLATE_CORNER_RADIUS, PLATE_CHAMFER);
+    (plate - HOLE_DEPTH * bevel(hole, HOLE_WALL)).clamp(0.0, 1.0)
 }
 
 /// Round holes in a hex cluster of `Rings` rings
@@ -129,13 +154,18 @@ fn vent_holes(params: &LibraryAlphaParams) -> Gen {
     })
 }
 
+/// The distance from the first slot to the last
+const SLOT_SPAN: f32 = 1.25;
+
 /// Rounded slots stacked across the plate
 fn vent_slots(params: &LibraryAlphaParams) -> Gen {
     let count = VENT_COUNT.value(params);
-    let step = 1.25 / (count - 1.0).max(1.0);
+    let step = SLOT_SPAN / (count - 1.0).max(1.0);
+    let half_span = SLOT_SPAN / 2.0;
     let half_width = (0.075 * THICKNESS.value(params)).min(step * 0.4);
+
     Box::new(move |x, y| {
-        let row = if count > 1.0 { ((y + 0.625) / step).round().clamp(0.0, count - 1.0) * step - 0.625 } else { 0.0 };
+        let row = if count > 1.0 { ((y + half_span) / step).round().clamp(0.0, count - 1.0) * step - half_span } else { 0.0 };
         vent_plate(x, y, seg(x, y - row, [-0.55, 0.0], [0.55, 0.0]).0 - half_width)
     })
 }

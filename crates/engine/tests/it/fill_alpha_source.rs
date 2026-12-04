@@ -116,7 +116,7 @@ fn a_retired_alpha_is_marked_in_the_list_and_still_works_by_id() {
     assert_eq!(source(&session, layer, Channel::Roughness), Source::image(name));
 }
 
-/// A project keeps a retired alpha's saved picture recognisable: each shared drawing helper is covered by one alpha, so a change to a helper shows here
+/// Retired alphas stay findable, so a saved picture of one reopens as that alpha; it fails if find or reopen skips retired alphas
 #[test]
 fn saved_pictures_of_retired_alphas_reopen_as_those_alphas() {
     for id in ["star_5", "chips", "rivet", "bolt_head", "scratches"] {

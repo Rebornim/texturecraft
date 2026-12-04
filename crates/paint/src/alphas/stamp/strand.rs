@@ -25,17 +25,18 @@ pub(super) fn fur_tuft(params: &LibraryAlphaParams) -> Gen {
     let thickness = THICKNESS.value(params);
     let breakup = BREAKUP.value(params);
 
-    // [direction, length, sway, curl, width] of each lock, all curling one way
+    // The locks lean together and all curl one way
     const LOCKS: u32 = 5;
     let lean = (rnd(0, 40, seed) - 0.5) * 0.5;
+    // [direction, length, sway, curl, width] of each lock
     let locks: Vec<[f32; 5]> = (0..LOCKS)
         .map(|lock| {
             let place = (lock as f32 + 0.5) / LOCKS as f32 - 0.5;
-            let phi = lean + place * (0.35 + 0.25 * breakup) + (rnd(lock, 0, seed) - 0.5) * 0.15;
+            let direction = lean + place * (0.35 + 0.25 * breakup) + (rnd(lock, 0, seed) - 0.5) * 0.15;
             let curl = (0.12 + 0.12 * rnd(lock, 3, seed)) * (0.5 + breakup) * if lean >= 0.0 { 1.0 } else { -1.0 };
             [
-                phi,
-                1.35 + 0.35 * rnd(lock, 1, seed) - 0.45 * phi.abs(),
+                direction,
+                1.35 + 0.35 * rnd(lock, 1, seed) - 0.45 * direction.abs(),
                 (rnd(lock, 2, seed) - 0.5) * 0.12 * (0.5 + breakup),
                 curl,
                 0.05 + 0.05 * rnd(lock, 4, seed),
@@ -47,12 +48,12 @@ pub(super) fn fur_tuft(params: &LibraryAlphaParams) -> Gen {
     let mut strands: Vec<Strand> = (0..STRANDS.value(params) as u32)
         .map(|i| {
             let lock = ((rnd(i, 0, seed) * LOCKS as f32) as u32).min(LOCKS - 1);
-            let [phi, length, sway, curl, width] = locks[lock as usize];
+            let [direction, length, sway, curl, width] = locks[lock as usize];
             let root = [(rnd(i, 1, seed) + rnd(i, 2, seed) - 1.0) * 0.3 + ((lock as f32 + 0.5) / LOCKS as f32 - 0.5) * 0.3, -0.9 + 0.06 * rnd(i, 3, seed)];
             let across = (rnd(i, 5, seed) - 0.5) * 2.0 * width;
             // Some strands end early
             let reach = 0.7 + 0.3 * rnd(i, 4, seed);
-            let (dx, dy) = (phi.sin(), phi.cos());
+            let (dx, dy) = (direction.sin(), direction.cos());
             let mut points = [[0.0; 2]; STRAND_NODES];
             for (k, point) in points.iter_mut().enumerate() {
                 let s = k as f32 / (STRAND_NODES - 1) as f32 * reach;

@@ -117,7 +117,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Chips",
         category: GRUNGE,
         recipe: |b| {
-            library(b, "chips");
+            library(b, "paint_chips");
             (b.jitter_angle, b.jitter_size, b.jitter_position, b.spacing) = (1.0, 0.5, 1.0, 0.8);
         },
     },
@@ -162,7 +162,7 @@ pub const PRESETS: [BrushPreset; 17] = [
         label: "Fur",
         category: DETAIL,
         recipe: |b| {
-            library(b, "fur");
+            library(b, "fur_tuft");
             (b.follow_path, b.jitter_angle, b.spacing) = (true, 0.15, 0.3);
         },
     },

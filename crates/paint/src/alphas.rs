@@ -17,6 +17,7 @@ use crate::brush::smoothstep;
 
 mod hard_surface;
 mod shapes;
+mod stamps;
 
 /// Size in pixels of the finest mip level.
 pub const BASE: usize = 512;
@@ -230,6 +231,7 @@ static LIBRARY: LazyLock<Vec<LibraryAlpha>> = LazyLock::new(|| {
         .iter()
         .chain(shapes::SHAPES)
         .chain(hard_surface::SHAPES)
+        .chain(stamps::SHAPES)
         .map(|&(id, label, cat, options, make)| entry(id.into(), label.into(), cat, options, Maker::Shape(make)));
     let glyphs = GLYPHS
         .iter()
@@ -248,7 +250,8 @@ pub fn shelf() -> impl Iterator<Item = &'static LibraryAlpha> {
 }
 
 /// Alphas taken off the shelf, replaced by a newer look or dropped; every stencil letter is retired too. They still load by id and label
-const RETIRED: [&str; 11] = ["speckle", "leaf", "fabric", "bricks", "star_5", "star_6", "rivet", "bolt_head", "screw_slot", "screw_cross", "vent"];
+const RETIRED: [&str; 14] =
+    ["speckle", "leaf", "fabric", "bricks", "star_5", "star_6", "rivet", "bolt_head", "screw_slot", "screw_cross", "vent", "chips", "grunge_spots", "fur"];
 
 /// A library alpha by id or label (case, spaces, `_` and `-` ignored).
 pub fn find(name: &str) -> Option<&'static LibraryAlpha> {

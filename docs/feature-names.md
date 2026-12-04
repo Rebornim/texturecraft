@@ -44,3 +44,13 @@ Each label differs from every existing alpha id and label after the shelf
 search ignores case, spaces, `_` and `-`, so saved brushes and scripts that
 name an older alpha still find it. Reviewed 2026-12-03 against the common
 drive brand names; trademark registry coverage remains open.
+
+## Brush alpha stamps
+
+The grunge and organic stamps use plain descriptive labels: **Paint chips**,
+**Dirt blots** and **Fur tuft**, with count controls that name what they count
+(**Chip count**, **Blot count**, **Strand count**). As with the shapes, each
+label differs from every existing alpha id and label after the shelf search
+ignores case, spaces, `_` and `-`, so saved brushes and scripts that name the
+alphas these replace (Chips, Grunge spots, Fur strands) still find them.
+Reviewed 2026-12-04; trademark registry coverage remains open.

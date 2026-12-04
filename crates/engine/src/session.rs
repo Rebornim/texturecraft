@@ -1285,6 +1285,13 @@ impl Session {
         }
 
         self.settle_mask_target(other);
+
+        // A restored starter environment may have left the registry, which keeps only the last few
+        if self.doc.project.display.environment != other.project.display.environment
+            && let Some(warning) = self.load_starter_environment()
+        {
+            self.log.warn("Project", warning);
+        }
     }
 
     /// Reconcile the live paint target with the selected layer's mask after a history step.
@@ -1317,13 +1324,6 @@ impl Session {
 
         if self.target == StackTarget::Mask && !has_current_mask {
             self.target = StackTarget::Content;
-        }
-
-        // A restored starter environment may have left the registry, which keeps only the last few
-        if self.doc.project.display.environment != other.project.display.environment
-            && let Some(warning) = self.load_starter_environment()
-        {
-            self.log.warn("Project", warning);
         }
     }
 

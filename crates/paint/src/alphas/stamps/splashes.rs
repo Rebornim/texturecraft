@@ -1,13 +1,13 @@
 //! Splash stamps, one per job: a round splash, flicked droplets, a splash that ran and a heavy blob. Each is a signed-distance
 //! shape (body, spikes or legs, drops, smooth-joined like liquid) filled with a dried-liquid interior: a bright rim hugging the
-//! outline, a grainy middle, one darker tide band and a few tiny pits. One generator reads a table of fixed settings per look
+//! outline, an even grainy middle and a few tiny pits. One generator reads a table of fixed settings per look
 
 use std::f32::consts::{PI, TAU};
 
 use texturecraft_texel::noise;
 
 use super::super::{
-    AlphaControl, AlphaOption, BREAKUP, GRUNGE, Gen, LibraryAlphaParams, SEED_OPTION, ShapeDef, THICKNESS, fbm, fill, len, random_seed, rnd, seg, smoothstep,
+    AlphaControl, AlphaOption, BREAKUP, GRUNGE, Gen, LibraryAlphaParams, SEED_OPTION, ShapeDef, THICKNESS, fbm, fill, len, random_seed, rnd, seg,
 };
 use super::{border, bounds, inside, smooth_min, value, value_fbm};
 
@@ -38,14 +38,6 @@ struct Fan {
     bead: f32,
 }
 
-/// The darker band where the liquid thinned: its width, how much darker, where it starts across the body
-#[derive(Clone, Copy)]
-struct Tide {
-    width: f32,
-    depth: f32,
-    start: f32,
-}
-
 #[derive(Clone, Copy)]
 struct Look {
     seed: u32,
@@ -72,7 +64,6 @@ struct Look {
     band: Option<f32>,
     /// Fine mist dots round the body
     mist: f32,
-    tide: Option<Tide>,
 }
 
 const ROUND: Look = Look {
@@ -93,7 +84,6 @@ const ROUND: Look = Look {
     throw: 0.9,
     band: None,
     mist: 0.0,
-    tide: Some(Tide { width: 0.12, depth: 0.32, start: -0.6 }),
 };
 
 const FLICKED: Look = Look {
@@ -110,7 +100,6 @@ const FLICKED: Look = Look {
     throw: 1.0,
     band: Some(0.16),
     mist: 0.35,
-    tide: None,
     ..ROUND
 };
 
@@ -128,7 +117,6 @@ const RUNNING: Look = Look {
     streaks: 0.3,
     streak_length: [2.0, 5.0],
     throw: 0.5,
-    tide: Some(Tide { width: 0.3, depth: 0.15, start: -0.6 }),
     ..ROUND
 };
 
@@ -145,7 +133,6 @@ const BLOB: Look = Look {
     streaks: 0.0,
     streak_length: [1.0, 1.0],
     throw: 0.3,
-    tide: Some(Tide { width: 0.05, depth: 0.22, start: 0.25 }),
     ..ROUND
 };
 
@@ -298,7 +285,7 @@ fn splash(params: &LibraryAlphaParams, look: Look) -> Gen {
             return 0.0;
         }
 
-        cover * liquid(x, y, sd, cen, r0, look.tide, seed) * border(x0, y0)
+        cover * liquid(x, y, sd, seed) * border(x0, y0)
     })
 }
 
@@ -322,9 +309,8 @@ fn mist(x: f32, y: f32, cen: [f32; 2], r0: f32, look: Look, thickness: f32, seed
     sd
 }
 
-/// The dried-liquid interior from the shape's signed distance alone: pigment pulled to a bright rim, a grainy middle, one tide
-/// band (soft on one side, sharp on the other, its edge wavy) and a few tiny pits
-fn liquid(x: f32, y: f32, sd: f32, cen: [f32; 2], r0: f32, tide: Option<Tide>, seed: u32) -> f32 {
+/// The dried-liquid interior from the shape's signed distance alone: a bright rim, an even grainy middle and a few tiny pits
+fn liquid(x: f32, y: f32, sd: f32, seed: u32) -> f32 {
     let depth_in = (-sd).max(0.0);
     let rim = (-depth_in / 0.009).exp();
     let middle = 0.88 + 0.05 * (fbm(x * 6.0, y * 6.0, 11.0, 2, seed) - 0.5) * 2.0;
@@ -332,14 +318,6 @@ fn liquid(x: f32, y: f32, sd: f32, cen: [f32; 2], r0: f32, tide: Option<Tide>, s
         + (value(x * 120.0, y * 120.0, 17.0, seed) - 0.5) * 0.07
         + (value(x * 55.0, y * 55.0, 13.0, seed) - 0.5) * 0.07;
     let mut v = middle + grain;
-    if let Some(tide) = tide.filter(|t| t.width > 0.0 && r0 > 0.0) {
-        let angle = rnd(0, 50, seed) * TAU;
-        let t = ((x - cen[0]) * angle.cos() + (y - cen[1]) * angle.sin()) / r0 + (fbm(x * 9.0, y * 9.0, 14.0, 2, seed) - 0.5) * 0.35;
-        let a0 = tide.start + 0.5 * rnd(0, 51, seed);
-        let a1 = a0 + 0.35 + tide.width;
-        let band = smoothstep(a0 - 0.45, a0, t) * (1.0 - smoothstep(a1, a1 + 0.04, t));
-        v -= tide.depth * band * (0.8 + 0.4 * value(x * 30.0, y * 4.0, 15.0, seed));
-    }
     if depth_in > 0.02 {
         // Tiny pits: one candidate per lattice cell, a few kept, each a dark ring round a slightly dark middle
         const CELL: f32 = 0.06;

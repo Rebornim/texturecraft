@@ -491,6 +491,37 @@ mod tests {
     }
 
     #[test]
+    fn the_hairline_crack_web_has_no_crack_wider_than_a_hairline() {
+        // A wide crack has lit pixels all round it; in a web of hairlines only a few junctions do
+        const FINE: usize = 512;
+        let image = pixels_at(FINE, "hairline_crack_web", &[]);
+        let lit = |x: usize, y: usize| image[y * FINE + x] > 0.3;
+        let wide = (1..FINE - 1).flat_map(|y| (1..FINE - 1).map(move |x| (x, y))).filter(|&(x, y)| (0..9).all(|k| lit(x + k % 3 - 1, y + k / 3 - 1))).count();
+        let cracks = image.iter().filter(|v| **v > 0.3).count();
+        assert!(wide * 50 < cracks, "{wide} pixels sit inside a wide crack, of {cracks} lit");
+    }
+
+    #[test]
+    fn a_splash_body_dries_evenly_inside_its_rim() {
+        // Means of 8-pixel blocks deep inside the body (the block and its neighbours fully covered) stay close: no darker band
+        const FINE: usize = 256;
+        const BLOCK: usize = 8;
+        const N: usize = FINE / BLOCK;
+        for id in ["round_splash", "heavy_blob"] {
+            let image = &pixels_at(FINE, id, &[]);
+            let block = |bx: usize, by: usize| (0..BLOCK * BLOCK).map(move |k| image[(by * BLOCK + k / BLOCK) * FINE + bx * BLOCK + k % BLOCK]);
+            let covered = |bx: usize, by: usize| block(bx, by).all(|v| v > 0.3);
+            let means: Vec<f32> = (1..N - 1)
+                .flat_map(|by| (1..N - 1).map(move |bx| (bx, by)))
+                .filter(|&(bx, by)| (0..9).all(|k| covered(bx + k % 3 - 1, by + k / 3 - 1)))
+                .map(|(bx, by)| block(bx, by).sum::<f32>() / (BLOCK * BLOCK) as f32)
+                .collect();
+            let (low, high) = means.iter().fold((1.0f32, 0.0f32), |(l, h), m| (l.min(*m), h.max(*m)));
+            assert!(means.len() > 5 && high - low < 0.12, "{id}: {} blocks from {low} to {high}", means.len());
+        }
+    }
+
+    #[test]
     fn a_splash_dries_with_a_bright_rim_round_a_greyer_middle() {
         const FINE: usize = 512;
         let image = pixels_at(FINE, "round_splash", &[]);

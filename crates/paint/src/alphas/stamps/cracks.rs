@@ -74,26 +74,11 @@ const WEB: Network = Network {
     frequency: 4.4,
     warp: 0.04,
     jag: 0.004,
-    width: 0.0016,
+    width: 0.004,
     width_spread: 0.6,
-    tone: [0.3, 0.9],
+    tone: [0.6, 1.0],
     dropped: 0.13,
     reach: [0.62, 0.98],
-    facets: false,
-    profile: 0.6,
-};
-
-/// The few long trunk cracks the hairline web hangs between
-const TRUNKS: Network = Network {
-    seed: 157,
-    frequency: 1.7,
-    warp: 0.07,
-    jag: 0.006,
-    width: 0.0075,
-    width_spread: 0.7,
-    tone: [0.85, 1.0],
-    dropped: 0.3,
-    reach: [0.5, 0.9],
     facets: false,
     profile: 0.35,
 };
@@ -108,10 +93,9 @@ fn shattered_facets(params: &LibraryAlphaParams) -> Gen {
     crack_network(params, SHARDS)
 }
 
-/// A fine web of one-pixel cracks with dead ends, hung between a few long bright trunk cracks; the light stays on the cracks
+/// A fine web of thin hard cracks with dead ends, every crack alike, the light only on the cracks
 fn hairline_crack_web(params: &LibraryAlphaParams) -> Gen {
-    let (web, trunks) = (crack_network(params, WEB), crack_network(params, TRUNKS));
-    Box::new(move |x, y| web(x, y).max(trunks(x, y)))
+    crack_network(params, WEB)
 }
 
 /// The nearest cell border of a jittered lattice at `p`

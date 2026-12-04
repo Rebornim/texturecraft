@@ -120,7 +120,7 @@ fn the_bitmap_picker_leaves_out_retired_alphas() {
         harness.run_steps(SETTLE_FRAMES);
         harness.query_all_by_label(label).count()
     };
-    let label = |id: &str| alphas::find(id).map(|alpha| alpha.label.clone()).unwrap_or_default();
+    let label = |id: &str| alphas::find(id).unwrap_or_else(|| panic!("{id} is in the library")).label.clone();
 
     assert_eq!(tiles(&label("letter_a")), 0, "a retired alpha has no tile");
     assert!(tiles(&label("round_soft")) > 0, "a kept alpha has one");

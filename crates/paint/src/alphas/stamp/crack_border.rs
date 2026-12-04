@@ -1,0 +1,72 @@
+//! The nearest cell border of a jittered lattice, which cracks and dried splash creases are drawn along
+
+use texturecraft_texel::noise;
+
+use super::super::len;
+
+/// The nearest cell border of a jittered lattice at a point
+pub(super) struct CrackBorder {
+    /// Distance to the border, in cells
+    pub(super) distance: f32,
+    /// The point's cell
+    pub(super) cell: [i32; 2],
+    /// The offset from the point to its cell's site
+    pub(super) to_site: [f32; 2],
+    /// The cell across the nearest border
+    neighbour: [i32; 2],
+    /// Distance to the cell's own site
+    pub(super) to_centre: f32,
+}
+
+impl CrackBorder {
+    /// The nearest site over the 3x3 cells round (px, py), then the nearest bisector to it over the 5x5 cells round that site
+    pub(super) fn nearest(px: f32, py: f32, seed: u32) -> Self {
+        let (ix, iy) = (px.floor() as i32, py.floor() as i32);
+        let (fx, fy) = (px - ix as f32, py - iy as f32);
+
+        let (mut best, mut cell, mut to_site) = (9.0f32, [ix, iy], [0.0f32, 0.0f32]);
+        for dj in -1..=1 {
+            for di in -1..=1 {
+                let c = [ix + di, iy + dj];
+                let s = site(c, seed);
+                let offset = [di as f32 + s[0] - fx, dj as f32 + s[1] - fy];
+                let d2 = offset[0] * offset[0] + offset[1] * offset[1];
+                if d2 < best {
+                    (best, cell, to_site) = (d2, c, offset);
+                }
+            }
+        }
+
+        let (mut distance, mut neighbour) = (9.0f32, cell);
+        for dj in -2..=2 {
+            for di in -2..=2 {
+                if di == 0 && dj == 0 {
+                    continue;
+                }
+
+                let c = [cell[0] + di, cell[1] + dj];
+                let s = site(c, seed);
+                let offset = [(c[0] - ix) as f32 + s[0] - fx, (c[1] - iy) as f32 + s[1] - fy];
+                let between = [offset[0] - to_site[0], offset[1] - to_site[1]];
+                let d = ((to_site[0] + offset[0]) * 0.5 * between[0] + (to_site[1] + offset[1]) * 0.5 * between[1]) / (len(between[0], between[1]) + 1e-9);
+                if d < distance {
+                    (distance, neighbour) = (d, c);
+                }
+            }
+        }
+
+        CrackBorder { distance, cell, to_site, neighbour, to_centre: best.sqrt() }
+    }
+
+    /// A hash both cells of the border share
+    pub(super) fn shared_hash(&self, k: i32, seed: u32) -> f32 {
+        let (m, n) = (self.cell, self.neighbour);
+        let pair = (m[0] - n[0]) * 3 + (m[1] - n[1]) * 5;
+        noise::cell_hash(m[0] + n[0], m[1] + n[1], 100 + k + pair * pair, seed)
+    }
+}
+
+/// The jittered site of `cell`, as an offset inside it
+fn site(cell: [i32; 2], seed: u32) -> [f32; 2] {
+    [noise::cell_hash(cell[0], cell[1], 0, seed), noise::cell_hash(cell[0], cell[1], 1, seed)]
+}

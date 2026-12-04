@@ -44,18 +44,22 @@ fn star_distance(q: [f32; 2], valley: [f32; 2], outer: f32) -> f32 {
 /// A star with `Points` rays; a faceted star is two flat faces per ray, each a triangle from the tip and the inner corner up to one sharp point at the centre
 fn star(params: &LibraryAlphaParams, faceted: bool) -> Gen {
     let points = POINTS.value(params);
+    // The valleys' radius at Thickness 1: higher is a fatter star with shorter rays
     let depth = match points as u32 {
         5 => 0.42,
         6 => 0.55,
         _ => 0.5,
     };
-    let (inner, outer) = ((depth * THICKNESS.value(params)).min(0.95), 0.96);
+    // The tips' radius
+    let outer = 0.96;
+    let inner = (depth * THICKNESS.value(params)).min(0.95);
     let half = PI / points;
     let valley = [inner * half.sin(), inner * half.cos()];
     // Odd stars sit centred on their bounding box
     let lift = if points as u32 % 2 == 1 { 0.06 } else { 0.0 };
     // The face's plane is 1 at the centre and 0 along the edge from the tip to the valley; a height from the distance to the edge would round into a cone at each inner corner
     let slope = [(1.0 - valley[1] / outer) / valley[0].max(1e-6), 1.0 / outer];
+
     Box::new(move |x, y| {
         let q = star_fold(x, y + lift, points);
         let shape = fill(star_distance(q, valley, outer));
@@ -143,14 +147,14 @@ fn foot(h: f32, softness: f32) -> f32 {
 
 /// A gaussian brought down to 0 at the rim; softness widens it
 fn bell(x: f32, y: f32, softness: f32) -> f32 {
-    let k = 4.5 / softness;
-    ((-k * (x * x + y * y)).exp() - (-k).exp()) / (1.0 - (-k).exp())
+    let falloff = 4.5 / softness;
+    ((-falloff * (x * x + y * y)).exp() - (-falloff).exp()) / (1.0 - (-falloff).exp())
 }
 
 /// Straight sides with the tip rounded by softness
 fn cone(x: f32, y: f32, softness: f32) -> f32 {
-    let e = 0.06 * softness;
-    1.0 - ((x * x + y * y + e * e).sqrt() - e) / ((1.0 + e * e).sqrt() - e)
+    let tip_rounding = 0.06 * softness;
+    1.0 - ((x * x + y * y + tip_rounding * tip_rounding).sqrt() - tip_rounding) / ((1.0 + tip_rounding * tip_rounding).sqrt() - tip_rounding)
 }
 
 /// Height stamps that reach 0 at the rim; the pyramid's four flat faces meet in a sharp tip, since rounding it would bend the faces and shade them unevenly

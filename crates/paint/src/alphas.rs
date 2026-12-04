@@ -17,7 +17,7 @@ use crate::brush::smoothstep;
 
 mod hard_surface;
 mod shapes;
-mod stamps;
+mod stamp;
 
 /// Size in pixels of the finest mip level.
 pub const BASE: usize = 512;
@@ -231,7 +231,7 @@ static LIBRARY: LazyLock<Vec<LibraryAlpha>> = LazyLock::new(|| {
         .iter()
         .chain(shapes::SHAPES)
         .chain(hard_surface::SHAPES)
-        .chain(stamps::FAMILIES.iter().flat_map(|family| family.iter()))
+        .chain(stamp::FAMILIES.iter().flat_map(|family| family.iter()))
         .map(|&(id, label, cat, options, make)| entry(id.into(), label.into(), cat, options, Maker::Shape(make)));
     let glyphs = GLYPHS
         .iter()
@@ -826,6 +826,11 @@ mod tests {
         }
         assert!(on_shelf("round_soft") && on_shelf("sponge"), "the kept alphas stay");
         assert!(shelf().count() < library().len());
+
+        // A misspelt retired id would leave the alpha it meant on the shelf
+        for id in RETIRED {
+            assert!(find(id).is_some_and(|alpha| alpha.id == id && !on_shelf(id)), "{id} is a library alpha, taken off the shelf");
+        }
     }
 
     #[test]

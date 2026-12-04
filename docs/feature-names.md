@@ -45,6 +45,15 @@ search ignores case, spaces, `_` and `-`, so saved brushes and scripts that
 name an older alpha still find it. Reviewed 2026-12-03 against the common
 drive brand names; trademark registry coverage remains open.
 
+Their controls are **Points** (the star's rays), **Drive size**, **Rings**
+(vent dots and holes) and **Bevel width**. Checked 2026-12-04: web searches
+for each label as an exact phrase, alone and with "trademark", found only
+plain descriptive uses of the words and no product, feature or mark by that
+name. The USPTO, EUIPO/TMview and WIPO Global Brand Database searches could
+not be run from the review session (the registry sites refused automated
+access), so registry coverage remains open. Decision: keep all four, as plain
+words for what each control changes.
+
 ## Brush alpha stamps
 
 The grunge, organic and seam stamps use plain descriptive labels that say what
@@ -60,5 +69,17 @@ with **Cell size**, the grain its pebbles with **Pebble size**. As with the
 shapes, each label differs from every existing alpha id and label after the
 shelf search ignores case, spaces, `_` and `-`, so saved brushes and scripts
 that name the alphas these replace (Chips, Grunge spots, Fur strands,
-Scratches, Cracks, Splatter, Stitches) still find them. Reviewed 2026-12-04;
-trademark registry coverage remains open.
+Scratches, Cracks, Splatter, Stitches) still find them. The chips and blots
+size themselves with **Chip size** and **Blot size**.
+
+Checked 2026-12-04, for every stamp label and control label above. Sources:
+web searches for each label as an exact phrase, alone and with "trademark" or
+"registered trademark". Findings: no product, feature or mark by any of these
+names; the words turn up only in plain descriptive use (paint and leather
+finishes, wear and damage descriptions, brush packs listing what they hold),
+and the nearest mark found shares a single ordinary word with a label
+("scratch") for unrelated goods. The USPTO, EUIPO/TMview and WIPO Global Brand
+Database searches could not be run from the review session (the registry
+sites refused automated access), so registry coverage remains open. Decision:
+keep every label as it is, each a plain description of what the stamp or
+control is.

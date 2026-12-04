@@ -104,7 +104,7 @@ fn the_picker_leaves_out_retired_alphas() {
         harness.run_steps(SLOT_CLICK_FRAMES);
         harness.query_by_role_and_label(Role::ListBoxOption, label).is_some()
     };
-    let label = |id: &str| alphas::find(id).map(|alpha| alpha.label.clone()).unwrap_or_default();
+    let label = |id: &str| alphas::find(id).unwrap_or_else(|| panic!("{id} is in the library")).label.clone();
 
     assert!(!offered(&label("speckle")), "a retired alpha is not offered");
     assert!(offered(&label("scratch_field")), "a kept alpha is");

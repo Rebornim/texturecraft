@@ -1428,9 +1428,11 @@ impl Renderer {
         let shown = &prepared.levels[dropped..];
         let Some(&(width, height, _)) = shown.first() else { return };
         let levels = shown.len() as u32;
+
         if self.env.texture.width() != width || self.env.texture.height() != height || self.env.texture.mip_level_count() != levels {
             self.env = Tex::environment(device, width, height, levels);
         }
+
         for (l, (level_width, level_height, bytes)) in shown.iter().enumerate() {
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo { texture: &self.env.texture, mip_level: l as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
@@ -1439,6 +1441,7 @@ impl Renderer {
                 wgpu::Extent3d { width: *level_width, height: *level_height, depth_or_array_layers: 1 },
             );
         }
+
         self.sh = prepared.sh.map(|c| [c[0], c[1], c[2], 0.0]);
         self.env_light = prepared.light;
         self.env_name.clone_from(&prepared.name);

@@ -127,8 +127,7 @@ fn env_uv(d: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(fract(phi / (2.0 * PI) + 1.0), acos(clamp(r.y, -1.0, 1.0)) / PI);
 }
 
-// The lighting chain's prefiltered level of roughness r: g.env.y is the last level, negative for an image's
-// perceptual curve (ibl::roughness_to_lod)
+// The lighting chain's prefiltered level of roughness r: g.env.y is the last level, negative for an image's perceptual curve (ibl::roughness_to_lod)
 fn env_chain_lod(r: f32) -> f32 {
     let rough = clamp(r, 0.0, 1.0);
     if (g.env.y < 0.0) {

@@ -16,7 +16,7 @@ pub struct PreparedEnvironment {
     pub is_image: bool,
     /// Each level's width, height and texels, finest first: the backdrop levels, then the lighting chain
     pub levels: Vec<(u32, u32, Vec<u8>)>,
-    /// How many of the finest levels only the background reads (1 for an image wider than [`super::MAX_IMPORT_WIDTH`], else 0); lighting reads the levels after them
+    /// How many of the finest levels only the background reads (1 when [`EnvImage::from_rgba_with_backdrop`] keeps a backdrop level, else 0); lighting reads the levels after them
     pub backdrop_levels: u32,
     pub curve: LodCurve,
     pub sh: [[f32; 3]; 9],
@@ -32,6 +32,7 @@ impl PreparedEnvironment {
 
         // Packed before filtering, so the full-precision backdrop is freed first
         let backdrop: Vec<_> = backdrop.map(|level| (level.width, level.height, pack(&level))).into_iter().collect();
+
         let filtered = match imported {
             Some(env) => Prefiltered::lit_image(env, StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light)),
             None => Prefiltered::built_in(&environment(name, environment_sky::VIEWPORT_WIDTH)),

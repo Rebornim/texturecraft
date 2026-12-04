@@ -74,10 +74,7 @@ impl EnvImage {
         Self { width, height, data: data.into_iter().map(|rgb| rgb.to_array()).collect() }
     }
 
-    /// An imported equirect image (`rgba` row-major, top row first, sRGB-encoded when `srgb`) as
-    /// linear radiance: non-finite and negative values become 0, values are capped to the f16
-    /// range, and images larger than [`MAX_IMPORT_WIDTH`] are box-downsampled. None when the
-    /// pixel count does not match the size.
+    /// An imported equirect image (`rgba` row-major, top row first, sRGB when `srgb`) as linear radiance (non-finite and negative values 0, capped to f16), box-downsampled to [`MAX_IMPORT_WIDTH`]; None when the pixel count does not match
     pub fn from_rgba(width: u32, height: u32, rgba: &[[f32; 4]], srgb: bool) -> Option<EnvImage> {
         Self::from_pixels(width, height, rgba, srgb, MAX_IMPORT_WIDTH)
     }
@@ -102,7 +99,7 @@ impl EnvImage {
         Some((backdrop.half(), Some(backdrop)))
     }
 
-    /// An equirectangular linear RGB image with the same radiance and size limits as an RGBA import.
+    /// An equirectangular linear RGB image with the same radiance and size limits as an RGBA import
     pub fn from_linear_rgb(width: u32, height: u32, rgb: &[[f32; 3]]) -> Option<EnvImage> {
         Self::from_pixels(width, height, rgb, false, MAX_IMPORT_WIDTH)
     }
@@ -512,18 +509,21 @@ mod tests {
     /// A wider image keeps its texels as a backdrop level over the lighting source `from_rgba` makes; a 2K one gets none
     #[test]
     fn a_wide_image_keeps_a_sharp_backdrop_over_the_same_lighting_source() {
+        // Any width over the import limit
         let (width, height) = (MAX_IMPORT_WIDTH + 128, (MAX_IMPORT_WIDTH + 128) / 2);
         let checker: Vec<[f32; 4]> = (0..width * height).map(|i| if (i % width + i / width) % 2 == 0 { [2.0; 4] } else { [0.0; 4] }).collect();
 
         let (env, backdrop) = EnvImage::from_rgba_with_backdrop(width, height, &checker, false).expect("a valid image");
         let reduced = EnvImage::from_rgba(width, height, &checker, false).expect("a valid image");
-        let narrow = vec![[1.0; 4]; (MAX_IMPORT_WIDTH * MAX_IMPORT_WIDTH / 2) as usize];
+        let at_import_width = vec![[1.0; 4]; (MAX_IMPORT_WIDTH * MAX_IMPORT_WIDTH / 2) as usize];
 
         let backdrop = backdrop.expect("a backdrop level");
         assert_eq!((backdrop.width, backdrop.height), (width, height));
         assert_ne!(backdrop.data[0], backdrop.data[1], "the backdrop keeps single-texel detail");
         assert_eq!((env.width, env.height, &env.data), (reduced.width, reduced.height, &reduced.data), "lighting starts from what it did");
-        assert!(EnvImage::from_rgba_with_backdrop(MAX_IMPORT_WIDTH, MAX_IMPORT_WIDTH / 2, &narrow, false).is_some_and(|(_, backdrop)| backdrop.is_none()));
+        assert!(
+            EnvImage::from_rgba_with_backdrop(MAX_IMPORT_WIDTH, MAX_IMPORT_WIDTH / 2, &at_import_width, false).is_some_and(|(_, backdrop)| backdrop.is_none())
+        );
     }
 
     /// The display's light with shadows on (direction in environment space, strength)

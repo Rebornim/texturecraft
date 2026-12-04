@@ -854,6 +854,9 @@ fn luma_spread(img: &Img, x0: u32, y0: u32, x1: u32, y1: u32) -> f32 {
     lumas.iter().copied().fold(f32::MIN, f32::max) - lumas.iter().copied().fold(f32::MAX, f32::min)
 }
 
+/// How much more the backdrop corner's luma must vary when it shows single-texel detail rather than the flat halving
+const MIN_BACKDROP_SPREAD_GAIN: f32 = 20.0;
+
 /// An image wider than 2K shows its own texels behind the ball at blur 0, and lights the ball exactly as its 2K halving
 #[test]
 fn a_wide_environment_shows_a_sharper_backdrop_and_the_same_ball() {
@@ -863,8 +866,9 @@ fn a_wide_environment_shows_a_sharper_backdrop_and_the_same_ball() {
         s.env_blur = 0.0;
     });
 
-    // A one-texel checker whose halving is a flat grey
-    let (width, height) = (2176u32, 1088u32);
+    // A one-texel checker whose halving is a flat grey, any width over the import limit
+    let width = texturecraft_render::ibl::MAX_IMPORT_WIDTH + 128;
+    let height = width / 2;
     let checker = (0..width * height).map(|i| if (i % width + i / width) % 2 == 0 { [2.0; 4] } else { [0.0, 0.0, 0.0, 1.0] }).collect();
     let flat = vec![[1.0; 4]; (width / 2 * height / 2) as usize];
     h.renderer.set_environment(&h.device, &h.queue, "resource:checker.hdr", Some(&ImageRes::new(width, height, checker, false)));
@@ -873,7 +877,7 @@ fn a_wide_environment_shows_a_sharper_backdrop_and_the_same_ball() {
     let halved = render(&mut h, &frame, "env_wide_halved");
 
     let (wide_spread, halved_spread) = (luma_spread(&wide, 0, 0, 60, 60), luma_spread(&halved, 0, 0, 60, 60));
-    assert!(wide_spread > halved_spread + 20.0, "the backdrop shows the checker ({wide_spread} vs {halved_spread})");
+    assert!(wide_spread > halved_spread + MIN_BACKDROP_SPREAD_GAIN, "the backdrop shows the checker ({wide_spread} vs {halved_spread})");
     let ball = |img: &Img| (100..180).flat_map(|y| (200..280).map(move |x| (x, y))).map(|(x, y)| img.at(x, y)).collect::<Vec<_>>();
     let worst = ball(&wide).iter().zip(&ball(&halved)).flat_map(|(a, b)| a.iter().zip(b).map(|(x, y)| x.abs_diff(*y))).max().unwrap_or(0);
     assert!(worst <= 1, "the ball is lit the same (pixels differ by up to {worst} levels)");

@@ -41,10 +41,12 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
         let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
         let (rect, slot) = ui.allocate_exact_size(size, Sense::click());
         slot.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &shown));
+
         let fill = if slot.hovered() { tokens.row_hover } else { tokens.field };
         ui.painter().rect(rect, TILE_ROUNDING, fill, Stroke::new(SLOT_BORDER_WIDTH, tokens.field_border), egui::StrokeKind::Inside);
         let galley = crate::widgets::elided(ui.painter(), shown.clone(), SLOT_FONT_SIZE, tokens.text, rect.width() - 2.0 * SLOT_TEXT_INSET);
         ui.painter().galley(slot_text_origin(rect, galley.size()), galley, tokens.text);
+
         let slot = slot.on_hover_text(&shown);
 
         // An image dragged from the Assets panel becomes the environment
@@ -75,7 +77,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
     import_hdr
 }
 
-/// Where the slot paints its name: centred in the slot, as the reference's field shows it
+/// Where the slot paints its name: centred in the slot, as an enum field shows its value
 fn slot_text_origin(slot: egui::Rect, text: egui::Vec2) -> egui::Pos2 {
     slot.center() - text * 0.5
 }

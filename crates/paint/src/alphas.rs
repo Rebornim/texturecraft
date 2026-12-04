@@ -244,10 +244,22 @@ pub fn library() -> &'static [LibraryAlpha] {
     &LIBRARY
 }
 
-/// The alphas the shelf and the pickers offer, in shelf order: [`library`] without the retired ones
+/// The alphas the shelf and the pickers offer: [`library`] without the retired ones, grouped by category in first-appearance order
 pub fn shelf() -> impl Iterator<Item = &'static LibraryAlpha> {
-    library().iter().filter(|alpha| alpha.on_shelf())
+    SHELF.iter().copied()
 }
+
+static SHELF: LazyLock<Vec<&'static LibraryAlpha>> = LazyLock::new(|| {
+    let mut categories: Vec<&str> = Vec::new();
+    for alpha in library() {
+        if !categories.contains(&alpha.category) {
+            categories.push(alpha.category);
+        }
+    }
+    let mut shelf: Vec<&LibraryAlpha> = library().iter().filter(|alpha| alpha.on_shelf()).collect();
+    shelf.sort_by_key(|alpha| categories.iter().position(|&category| category == alpha.category));
+    shelf
+});
 
 /// Alphas taken off the shelf, replaced by a newer look or dropped; every stencil letter is retired too. They still load by id and label
 const RETIRED: [&str; 18] = [
@@ -814,6 +826,19 @@ mod tests {
             assert!(img.sample(last, 0.0, 0.0).is_finite() && img.sample(99, 0.3, -0.2).is_finite());
         }
         assert!(find("STENCIL a").is_some() && find("letter_7").is_some() && find("nope").is_none());
+    }
+
+    #[test]
+    fn the_shelf_keeps_each_category_together() {
+        // A picker draws a caption where the category changes, so a category split in two runs shows its caption twice
+        let mut runs: Vec<&str> = Vec::new();
+        for alpha in shelf() {
+            if runs.last() != Some(&alpha.category) {
+                assert!(!runs.contains(&alpha.category), "{} comes back after {runs:?}", alpha.category);
+                runs.push(alpha.category);
+            }
+        }
+        assert!(runs.len() > 1);
     }
 
     #[test]

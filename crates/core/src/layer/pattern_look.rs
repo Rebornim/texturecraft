@@ -427,9 +427,9 @@ impl PatternLook {
     /// The scales of the Clouds family (repeats per projection unit)
     const CLOUDS_SCALES: RangeInclusive<u32> = 1..=8;
 
-    /// The scales of Fine noise: one blot cell per repeat, so the scale is the count across
-    const NOISE_SCALES: RangeInclusive<u32> = 1..=32;
-    const NOISE_SCALE: u32 = 16;
+    /// The scales of Fine noise: one turned grain cell per repeat (about 2.2 grains across it), so the scale is the count of cells across
+    const NOISE_SCALES: RangeInclusive<u32> = 1..=16;
+    const NOISE_SCALE: u32 = 7;
 
     /// The scales of Brushed: whole repeats of its rows and streaks
     const BRUSHED_SCALES: RangeInclusive<u32> = 1..=16;

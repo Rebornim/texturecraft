@@ -185,13 +185,44 @@ pub fn tiled_gradient_by_axis(p: [f32; 2], periods: [Option<u32>; 2], seed: u32)
     let (x0, y0) = (wrap(ix, across), wrap(iy, down));
     let (x1, y1) = (next(x0, across), next(y0, down));
 
-    let corner = |x: i32, y: i32, dx: f32, dy: f32| {
-        let hash = pcg3d(x as u32 ^ seed.wrapping_mul(0x27D4_EB2F), y as u32, seed);
-        let [gx, gy] = [hash[0], hash[1]].map(|component| component as f32 / u32::MAX as f32 * 2.0 - 1.0);
-        gx * (fx - dx) + gy * (fy - dy)
-    };
+    let corner = |x: i32, y: i32, dx: f32, dy: f32| gradient_slope([x, y], seed, [fx - dx, fy - dy]);
     let v = lerp(lerp(corner(x0, y0, 0.0, 0.0), corner(x1, y0, 1.0, 0.0), sx), lerp(corner(x0, y1, 0.0, 1.0), corner(x1, y1, 1.0, 1.0), sx), sy);
     (v / OUTPUT_SPREAD * 0.5 + 0.5).clamp(0.0, 1.0)
+}
+
+/// [`tiled_gradient`] on a lattice turned by the whole-number vector `turn` (each component -2..=2), its cells `|turn|` times smaller, so no row or column of features lines up with the axes. It still repeats every `period` cells of the unturned plane along both axes (None: never): a corner is brought into one cell of the turned lattice of periods before it is hashed
+pub fn turned_gradient(p: [f32; 2], turn: [i32; 2], period: Option<u32>, seed: u32) -> f32 {
+    // A random gradient of up to √2 reaches about ±0.7 at a cell's middle
+    const OUTPUT_SPREAD: f32 = 0.7;
+    // Turned cells per period past which the bringing-in below would leave i32: the noise then never repeats, as on the GPU
+    const LONGEST_PERIOD: u32 = 0x0FFF_FFFF;
+
+    let [a, b] = turn;
+    let (ix, fx) = cell(a as f32 * p[0] + b as f32 * p[1]);
+    let (iy, fy) = cell(-(b as f32) * p[0] + a as f32 * p[1]);
+    let (sx, sy) = (smooth(fx), smooth(fy));
+
+    // The periods' lattice is spanned by period·(a, −b) and period·(b, a): (i, j) in its cells' coordinates, floored, is how many of each to take away. Bringing i and j into 0..period·(a² + b²) first (a whole number of each) keeps that inside i32
+    let squared = a.unsigned_abs().pow(2) + b.unsigned_abs().pow(2);
+    let periods = period.filter(|period| *period > 0 && *period <= LONGEST_PERIOD / squared.max(1)).map(|period| (period as i32, (period * squared) as i32));
+    let bring_in = |i: i32, j: i32| -> [i32; 2] {
+        let Some((period, length)) = periods else { return [i, j] };
+        let (i, j) = (i.rem_euclid(length), j.rem_euclid(length));
+        let (along, across) = ((a * i - b * j).div_euclid(length), (b * i + a * j).div_euclid(length));
+        [i - period * (along * a + across * b), j - period * (across * a - along * b)]
+    };
+
+    let corner = |dx: i32, dy: i32| gradient_slope(bring_in(ix.wrapping_add(dx), iy.wrapping_add(dy)), seed, [fx - dx as f32, fy - dy as f32]);
+    let v = lerp(lerp(corner(0, 0), corner(1, 0), sx), lerp(corner(0, 1), corner(1, 1), sx), sy);
+    (v / OUTPUT_SPREAD * 0.5 + 0.5).clamp(0.0, 1.0)
+}
+
+/// The random gradient of lattice corner `corner` dotted with `offset`, the point's offset from that corner
+#[inline]
+fn gradient_slope(corner: [i32; 2], seed: u32, offset: [f32; 2]) -> f32 {
+    let hash = pcg3d(corner[0] as u32 ^ seed.wrapping_mul(0x27D4_EB2F), corner[1] as u32, seed);
+    let [gx, gy] = [hash[0], hash[1]].map(|component| component as f32 / u32::MAX as f32 * 2.0 - 1.0);
+    gx * offset[0] + gy * offset[1]
 }
 
 #[cfg(test)]
@@ -214,6 +245,25 @@ mod tests {
 
         // Without a period the next cell along is another value
         assert_ne!(tiled_gradient([0.5, 0.5], None, 5), tiled_gradient([1.5, 0.5], None, 5));
+    }
+
+    #[test]
+    fn turned_gradient_repeats_every_period_yet_its_cells_are_finer() {
+        for (turn, period) in [([2, 1], 1), ([1, -2], 3), ([2, -1], 8), ([1, 2], 24)] {
+            for i in 0..400 {
+                let p = [(i as f32 * 0.137).fract() * period as f32, (i as f32 * 0.071).fract() * period as f32];
+                let here = turned_gradient(p, turn, Some(period), 5);
+                let across = turned_gradient([p[0] + period as f32, p[1]], turn, Some(period), 5);
+                let down = turned_gradient([p[0], p[1] - period as f32], turn, Some(period), 5);
+
+                assert!((here - across).abs() < 1e-4 && (here - down).abs() < 1e-4, "{turn:?} period {period} at {p:?}: {here} {across} {down}");
+                assert!((0.0..=1.0).contains(&here));
+            }
+        }
+
+        // Without a period the next cell along is another value, and a point a fifth of a cell along already is a corner of a (2, 1) cell
+        assert_ne!(turned_gradient([0.5, 0.5], [2, 1], None, 5), turned_gradient([1.5, 0.5], [2, 1], None, 5));
+        assert_eq!(turned_gradient([0.4, 0.2], [2, 1], Some(4), 5), 0.5);
     }
 
     #[test]

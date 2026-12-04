@@ -3,7 +3,7 @@
 // The cloud stack's opcode and its family words (CLOUDS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_CLOUDS: u32 = 81u;
 const CLOUDS_BASE_FREQUENCY: u32 = 1u;
-const CLOUDS_OCTAVES: u32 = 2u;
+const CLOUDS_LAYERS: u32 = 2u;
 const CLOUDS_PERSISTENCE: u32 = 3u;
 const CLOUDS_GAMMA: u32 = 4u;
 const CLOUDS_RAISED_MEAN: u32 = 5u;
@@ -11,6 +11,11 @@ const CLOUDS_RAISED_SPREAD: u32 = 6u;
 const CLOUDS_MEAN: u32 = 7u;
 const CLOUDS_SPREAD: u32 = 8u;
 const CLOUDS_REACH: u32 = 9u;
+const CLOUDS_LAYERS_PER_DOUBLING: u32 = 10u;
+
+// Each cloud layer's lattice turn and shift (CloudOctaves::TURNS and OFFSETS)
+const CLOUDS_TURNS = array<vec2<i32>, 4>(vec2(2, 1), vec2(1, -2), vec2(2, -1), vec2(1, 2));
+const CLOUDS_OFFSETS = array<vec2<f32>, 4>(vec2(0.375, 0.6875), vec2(0.75, 0.375), vec2(0.125, 0.0625), vec2(0.5, 0.75));
 
 // The cells' opcode and family words (CELLS_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_CELLS: u32 = 82u;
@@ -545,6 +550,9 @@ const LOOK_UNREACHED: f32 = 1e30;
 // The farthest point (in repeats) a look is drawn at, as pattern_look::FARTHEST
 const LOOK_FARTHEST: f32 = 1048576.0;
 
+// Turned cells per period past which turned_gradient never repeats (noise::turned_gradient's LONGEST_PERIOD)
+const TURNED_LONGEST_PERIOD: u32 = 0x0FFFFFFFu;
+
 // Disorder's two waves, one per axis (the salts of pattern_look::disordered)
 const DISORDER_ACROSS_SALT: u32 = 0x6A09E667u;
 const DISORDER_DOWN_SALT: u32 = 0xBB67AE85u;
@@ -613,6 +621,41 @@ fn tiled_gradient_by_axis(p: vec2<f32>, periods: vec2<u32>, seed: u32) -> f32 {
     return clamp(lerp(top, bottom, s.y) / 0.7 * 0.5 + 0.5, 0.0, 1.0);
 }
 
+// tiled_gradient on a lattice turned by `turn`, still repeating every `period` unturned cells (0: never), as noise::turned_gradient
+fn turned_gradient(p: vec2<f32>, turn: vec2<i32>, period: u32, seed: u32) -> f32 {
+    let t = vec2<f32>(turn);
+    let q = vec2(t.x * p.x + t.y * p.y, -t.y * p.x + t.x * p.y);
+    let base = floor(q);
+    let f = q - base;
+    let s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+    // A corner is brought into one cell of the periods' lattice, spanned by period * (a, -b) and period * (b, a)
+    let squared = u32(turn.x * turn.x + turn.y * turn.y);
+    let tiles = period > 0u && period <= TURNED_LONGEST_PERIOD / max(squared, 1u);
+    let first = vec2<i32>(base);
+    var corners = array<vec2<i32>, 4>(first, first + vec2(1, 0), first + vec2(0, 1), first + 1);
+    if tiles {
+        let whole = i32(period);
+        let length = i32(period * squared);
+        for (var k = 0u; k < 4u; k++) {
+            let c = ((corners[k] % length) + length) % length;
+            let along = floor_div(turn.x * c.x - turn.y * c.y, length);
+            let across = floor_div(turn.y * c.x + turn.x * c.y, length);
+            corners[k] = c - whole * vec2(along * turn.x + across * turn.y, across * turn.x - along * turn.y);
+        }
+    }
+
+    let top = lerp(tiled_gradient_corner(corners[0], seed, f), tiled_gradient_corner(corners[1], seed, f - vec2(1.0, 0.0)), s.x);
+    let bottom = lerp(tiled_gradient_corner(corners[2], seed, f - vec2(0.0, 1.0)), tiled_gradient_corner(corners[3], seed, f - 1.0), s.x);
+    return clamp(lerp(top, bottom, s.y) / 0.7 * 0.5 + 0.5, 0.0, 1.0);
+}
+
+// `value` divided by a positive `length`, rounded down (i32::div_euclid)
+fn floor_div(value: i32, length: i32) -> i32 {
+    let quotient = value / length;
+    return select(quotient, quotient - 1, value % length < 0);
+}
+
 // The cloud stack (CloudOctaves::value after pattern_look::disordered): the Clouds family and Fine noise
 fn look_clouds(layer: Operation, p: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
@@ -625,16 +668,21 @@ fn look_clouds(layer: Operation, p: vec2<f32>) -> f32 {
     }
 
     let persistence = look_float(layer, CLOUDS_PERSISTENCE);
+    let per_doubling = max(look_word(layer, CLOUDS_LAYERS_PER_DOUBLING), 1u);
     var sum = 0.0;
     var amplitude = 1.0;
     var total = 0.0;
     var frequency = look_word(layer, CLOUDS_BASE_FREQUENCY);
-    for (var octave = 0u; octave < look_word(layer, CLOUDS_OCTAVES); octave++) {
-        // Each octave gets its own seed so their lattices don't line up
-        sum += amplitude * tiled_gradient(point * f32(frequency), look_lattice_period(period, frequency), seed + octave * 31u);
+    for (var index = 0u; index < look_word(layer, CLOUDS_LAYERS); index++) {
+        if index > 0u && index % per_doubling == 0u {
+            amplitude *= persistence;
+            frequency = select(0xffffffffu, frequency * 2u, frequency <= 0x7fffffffu);
+        }
+
+        // Each layer gets its own seed so their lattices don't line up
+        let at = point * f32(frequency) + CLOUDS_OFFSETS[index % 4u];
+        sum += amplitude * turned_gradient(at, CLOUDS_TURNS[index % 4u], look_lattice_period(period, frequency), seed + index * 31u);
         total += amplitude;
-        amplitude *= persistence;
-        frequency = select(0xffffffffu, frequency * 2u, frequency <= 0x7fffffffu);
     }
 
     let average = sum / total;

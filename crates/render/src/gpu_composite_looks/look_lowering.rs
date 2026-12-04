@@ -25,7 +25,7 @@ impl LookLowering {
             PatternLook::Clouds { .. } | PatternLook::Noise { .. } => {
                 let (octaves, reach) = cloud_octaves(kind, look)?;
                 let tone = [octaves.persistence, octaves.gamma, octaves.raised_mean, octaves.raised_spread, octaves.mean, octaves.spread, reach];
-                let words = [octaves.base_frequency, octaves.octaves].into_iter().chain(tone.map(f32::to_bits)).collect();
+                let words = [octaves.base_frequency, octaves.layers].into_iter().chain(tone.map(f32::to_bits)).chain([octaves.layers_per_doubling]).collect();
                 Some(LookLowering { opcode: CLOUDS_OPCODE, words })
             }
             // The style, then its control

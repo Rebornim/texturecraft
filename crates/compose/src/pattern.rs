@@ -1535,6 +1535,18 @@ mod tests {
     }
 
     #[test]
+    fn fine_noise_specks_rise_further_above_its_ground_than_its_dips_fall() {
+        const SIZE: usize = 256;
+        let mut values = tile_values(&Procedural::with_look(ProceduralKind::Noise), &Projection::default(), SIZE);
+        values.sort_by(f32::total_cmp);
+        let at = |share: f32| values[(share * (values.len() - 1) as f32) as usize];
+
+        // Bright specks on a darker ground: the brightest grains stand further above the middle tone than the darkest dips lie below it
+        let (rise, fall) = (at(0.99) - at(0.5), at(0.5) - at(0.01));
+        assert!(rise > 1.15 * fall, "rise {rise}, fall {fall}");
+    }
+
+    #[test]
     fn hammered_dents_go_as_deep_as_their_depth() {
         const SIZE: usize = 256;
         let pattern = Procedural::with_look(ProceduralKind::Hammered);

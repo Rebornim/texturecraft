@@ -47,6 +47,8 @@ const STAR_TIP_RADIUS: f32 = 0.96;
 const FIVE_POINT_VALLEY: f32 = 0.42;
 /// How far an odd star is lifted so it sits centred on its bounding box
 const ODD_STAR_LIFT: f32 = 0.06;
+/// The largest radius a valley may sit at below the star's centre, so the valley an odd star points down stays inside the stamp
+const STAR_VALLEY_LIMIT: f32 = 0.95;
 
 /// A star with `Points` rays; a faceted star is two flat faces per ray, each a triangle from the tip and the inner corner up to one sharp point at the centre
 fn star(params: &LibraryAlphaParams, faceted: bool) -> Gen {
@@ -58,11 +60,11 @@ fn star(params: &LibraryAlphaParams, faceted: bool) -> Gen {
         _ => 0.5,
     };
     let outer = STAR_TIP_RADIUS;
-    // The valleys stay just inside the tips however thick the star
-    let inner = (depth * THICKNESS.value(params)).min(0.95);
+    let lift = if points as u32 % 2 == 1 { ODD_STAR_LIFT } else { 0.0 };
+    // The valleys stay just inside the tips however thick the star; an odd star's are moved by its lift, so they stop that much sooner
+    let inner = (depth * THICKNESS.value(params)).min(STAR_VALLEY_LIMIT - lift);
     let half = PI / points;
     let valley = [inner * half.sin(), inner * half.cos()];
-    let lift = if points as u32 % 2 == 1 { ODD_STAR_LIFT } else { 0.0 };
     // The face's plane is 1 at the centre and 0 along the edge from the tip to the valley; a height from the distance to the edge would round into a cone at each inner corner
     let slope = [(1.0 - valley[1] / outer) / valley[0].max(1e-6), 1.0 / outer];
 
@@ -137,10 +139,13 @@ fn double_arrow(x: f32, y: f32, thickness: f32) -> f32 {
     head(x, y, [-0.97, 0.0], -0.55, 0.36).min(head(-x, y, [-0.97, 0.0], -0.55, 0.36)).min(box_distance(x, y, 0.6, 0.081 * thickness))
 }
 
+/// How far past its quarter turn a bent arrow's shaft runs on: its square end stops just inside the stamp, where the arrow is placed
+const BENT_ARROW_SHAFT_RUN: f32 = 0.09;
+
 /// A quarter-circle shaft bending into the head
 fn bent_arrow(x: f32, y: f32, thickness: f32) -> f32 {
     let (cx, cy, radius) = (-0.12, -0.78, 0.82);
-    let shaft = ((len(x - cx, y - cy) - radius).abs() - 0.1125 * thickness).max(cx - x).max(-(y - cy + 0.15));
+    let shaft = ((len(x - cx, y - cy) - radius).abs() - 0.1125 * thickness).max(cx - x).max(-(y - cy + BENT_ARROW_SHAFT_RUN));
     shaft.min(head(x, y, [-0.9, cy + radius], cx + 0.02, 0.42))
 }
 
@@ -273,16 +278,31 @@ mod tests {
         assert!(at("arrow_chevron", 0.0, -0.3) < 0.5, "a chevron is open below its point");
     }
 
+    const SIDE: usize = 128;
+
+    /// How many pixels of the stamp's outermost ring `id` covers with these controls: a shape that reaches them is cut off there
+    fn cut_at_the_edge(id: &str, controls: &[(AlphaControl, f32)]) -> usize {
+        let image = find(id).unwrap_or_else(|| panic!("{id}")).render_configured(SIDE, 1, &controls.iter().copied().collect());
+        let on_edge = |i: usize| [i % SIDE, i / SIDE].iter().any(|&along| along == 0 || along == SIDE - 1);
+        assert!(image.iter().any(|&coverage| coverage > 0.5), "{id} {controls:?}: the shape is drawn");
+        (0..image.len()).filter(|&i| on_edge(i) && image[i] > 0.0).count()
+    }
+
     #[test]
-    fn a_rounded_arrow_stays_inside_the_stamp_at_every_thickness() {
-        const SIDE: usize = 128;
-        let arrow = find("arrow_rounded").unwrap_or_else(|| panic!("arrow_rounded"));
-        for thickness in [0.25, 1.0, 2.0] {
-            let image = arrow.render_configured(SIDE, 1, &[(AlphaControl::Thickness, thickness)].into_iter().collect());
-            let on_edge = |i: usize| [i % SIDE, i / SIDE].iter().any(|&along| along == 0 || along == SIDE - 1);
-            let cut = (0..image.len()).filter(|&i| on_edge(i) && image[i] > 0.0).count();
-            assert!(cut == 0, "Thickness {thickness}: {cut} edge pixels are covered");
-            assert!(image[SIDE * SIDE / 2 + SIDE / 2] > 0.5, "Thickness {thickness}: the shaft is drawn");
+    fn rounded_and_bent_arrows_stay_inside_the_stamp_at_every_thickness() {
+        for id in ["arrow_rounded", "arrow_bent"] {
+            for thickness in [0.25, 1.0, 2.0] {
+                let cut = cut_at_the_edge(id, &[(AlphaControl::Thickness, thickness)]);
+                assert!(cut == 0, "{id} at Thickness {thickness}: {cut} edge pixels are covered");
+            }
+        }
+    }
+
+    #[test]
+    fn the_thickest_star_stays_inside_the_stamp_for_every_number_of_rays() {
+        for points in 3..=12 {
+            let cut = cut_at_the_edge("star_pointed", &[(AlphaControl::Count, points as f32), (AlphaControl::Thickness, 2.0)]);
+            assert!(cut == 0, "{points} rays: {cut} edge pixels are covered");
         }
     }
 

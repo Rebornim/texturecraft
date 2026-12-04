@@ -502,6 +502,23 @@ mod tests {
     }
 
     #[test]
+    fn the_hairline_crack_web_has_faint_cracks_and_strong_ones() {
+        // The brightest pixel across each crack, in the middle where none thins out: the faint tenth sits well below the strong tenth
+        const FINE: usize = 512;
+        let image = pixels_at(FINE, "hairline_crack_web", &[]);
+        let c = |k: usize| (k as f32 + 0.5) / FINE as f32 * 2.0 - 1.0;
+        let crest = |x: usize, y: usize| {
+            let v = image[y * FINE + x];
+            v > 0.05 && c(x).hypot(c(y)) < 0.5 && (0..9).all(|k| image[(y + k / 3 - 1) * FINE + x + k % 3 - 1] <= v)
+        };
+        let mut crests: Vec<f32> =
+            (1..FINE - 1).flat_map(|y| (1..FINE - 1).map(move |x| (x, y))).filter(|&(x, y)| crest(x, y)).map(|(x, y)| image[y * FINE + x]).collect();
+        crests.sort_by(f32::total_cmp);
+        let (faint, strong) = (crests[crests.len() / 10], crests[crests.len() * 9 / 10]);
+        assert!(crests.len() > 100 && faint < 0.55 * strong, "{} crests, faint {faint}, strong {strong}", crests.len());
+    }
+
+    #[test]
     fn a_splash_body_dries_evenly_inside_its_rim() {
         // Means of 8-pixel blocks deep inside the body (the block and its neighbours fully covered) stay close: no darker band
         const FINE: usize = 256;
@@ -518,6 +535,35 @@ mod tests {
                 .collect();
             let (low, high) = means.iter().fold((1.0f32, 0.0f32), |(l, h), m| (l.min(*m), h.max(*m)));
             assert!(means.len() > 5 && high - low < 0.12, "{id}: {} blocks from {low} to {high}", means.len());
+        }
+    }
+
+    #[test]
+    fn a_splash_body_carries_flow_lines_running_out_from_its_middle() {
+        // Deep inside the body, a step across the line from the middle changes the value more than a step along it
+        const FINE: usize = 512;
+        for id in ["round_splash", "heavy_blob"] {
+            let image = &pixels_at(FINE, id, &[]);
+            let covered = |x: usize, y: usize| (0..81).all(|k| image[(y + k / 9 - 4) * FINE + x + k % 9 - 4] > 0.3);
+            let deep: Vec<(usize, usize)> = (4..FINE - 4).flat_map(|y| (4..FINE - 4).map(move |x| (x, y))).filter(|&(x, y)| covered(x, y)).collect();
+            let middle = [mean(deep.iter().map(|p| p.0 as f32)), mean(deep.iter().map(|p| p.1 as f32))];
+            let step = |x: usize, y: usize, d: [f32; 2]| {
+                let (sx, sy) = ((x as f32 + d[0]).round() as usize, (y as f32 + d[1]).round() as usize);
+                (image[sy * FINE + sx] - image[y * FINE + x]).abs()
+            };
+            let (mut across, mut along) = (0.0f32, 0.0f32);
+            for &(x, y) in &deep {
+                let (dx, dy) = (x as f32 - middle[0], y as f32 - middle[1]);
+                let r = dx.hypot(dy);
+                if r < 0.025 * FINE as f32 {
+                    continue;
+                }
+
+                let (ux, uy) = (dx / r * 2.0, dy / r * 2.0);
+                across += step(x, y, [-uy, ux]);
+                along += step(x, y, [ux, uy]);
+            }
+            assert!(deep.len() > 1000 && across > 1.12 * along, "{id}: across {across}, along {along}");
         }
     }
 

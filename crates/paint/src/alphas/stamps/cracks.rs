@@ -39,6 +39,8 @@ struct Network {
     facets: bool,
     /// Exponent of the groove profile: lower is a harder, brighter core
     profile: f32,
+    /// Each crack its own strength, most faint and a few strong, fading in and out along its length
+    varied: bool,
 }
 
 const PLATES: Network = Network {
@@ -53,6 +55,7 @@ const PLATES: Network = Network {
     reach: [0.55, 1.0],
     facets: false,
     profile: 0.6,
+    varied: false,
 };
 
 const SHARDS: Network = Network {
@@ -67,6 +70,7 @@ const SHARDS: Network = Network {
     reach: [0.55, 0.75],
     facets: true,
     profile: 0.6,
+    varied: false,
 };
 
 const WEB: Network = Network {
@@ -81,6 +85,7 @@ const WEB: Network = Network {
     reach: [0.62, 0.98],
     facets: false,
     profile: 0.35,
+    varied: true,
 };
 
 /// A few big plates parted by wide soft grooves that thin out towards the border (dried mud, old plaster)
@@ -93,15 +98,15 @@ fn shattered_facets(params: &LibraryAlphaParams) -> Gen {
     crack_network(params, SHARDS)
 }
 
-/// A fine web of thin hard cracks with dead ends, every crack alike, the light only on the cracks
+/// A fine web of thin hard cracks with dead ends, faint ones and strong ones that fade in and out, the light only on the cracks
 fn hairline_crack_web(params: &LibraryAlphaParams) -> Gen {
     crack_network(params, WEB)
 }
 
 /// The nearest cell border of a jittered lattice at `p`
-struct Border {
+pub(super) struct Border {
     /// Distance to the border, in cells
-    distance: f32,
+    pub(super) distance: f32,
     /// The pixel's cell and its site's offset from the pixel
     cell: [i32; 2],
     to_site: [f32; 2],
@@ -116,7 +121,7 @@ fn site(cell: [i32; 2], seed: u32) -> [f32; 2] {
 }
 
 /// The nearest site over the 3x3 cells round `p`, then the nearest bisector to it over the 5x5 cells round that site
-fn nearest_border(px: f32, py: f32, seed: u32) -> Border {
+pub(super) fn nearest_border(px: f32, py: f32, seed: u32) -> Border {
     let (ix, iy) = (px.floor() as i32, py.floor() as i32);
     let (fx, fy) = (px - ix as f32, py - iy as f32);
     let (mut best, mut cell, mut to_site) = (9.0f32, [ix, iy], [0.0f32, 0.0f32]);
@@ -152,7 +157,7 @@ fn nearest_border(px: f32, py: f32, seed: u32) -> Border {
 }
 
 /// A hash both cells of a border share
-fn border_hash(b: &Border, k: i32, seed: u32) -> f32 {
+pub(super) fn border_hash(b: &Border, k: i32, seed: u32) -> f32 {
     let (m, n) = (b.cell, b.neighbour);
     let pair = (m[0] - n[0]) * 3 + (m[1] - n[1]) * 5;
     noise::cell_hash(m[0] + n[0], m[1] + n[1], 100 + k + pair * pair, seed)
@@ -175,10 +180,19 @@ fn crack_network(params: &LibraryAlphaParams, net: Network) -> Gen {
         let r = len(x, y) * (1.0 + 0.25 * (fbm(x * 1.7, y * 1.7, 9.0, 2, seed) - 0.5));
         // Borders thin out towards the stamp edge
         let taper = 1.0 - smoothstep(r0, r1, r);
-        let w = net.width * thickness * (1.0 - net.width_spread * 0.5 + net.width_spread * shade) * (0.25 + 0.75 * taper);
-        let tone = (net.tone[0] + (net.tone[1] - net.tone[0]) * tone) * (0.35 + 0.65 * taper);
+        let (strength, tone, profile) = if net.varied {
+            // Stronger cracks are a little wider, brighter and harder; the strongest hardly fade
+            let s = tone.powf(0.7);
+            let fade = 0.3 + 0.7 * smoothstep(0.3, 0.7, fbm(x * 3.5, y * 3.5, 13.0, 2, seed));
+            let k = s * (fade + (1.0 - fade) * s.powi(3));
+            (0.6 + 0.5 * k, (0.3 + k).min(1.0), net.profile - 0.2 * k)
+        } else {
+            (1.0, net.tone[0] + (net.tone[1] - net.tone[0]) * tone, net.profile)
+        };
+        let w = net.width * thickness * strength * (1.0 - net.width_spread * 0.5 + net.width_spread * shade) * (0.25 + 0.75 * taper);
+        let tone = tone * (0.35 + 0.65 * taper);
         let alive = shade > net.dropped * (0.5 + 0.5 * breakup) && r < r1;
-        let line = if alive { groove(d, w).powf(net.profile) * tone } else { 0.0 };
+        let line = if alive { groove(d, w).powf(profile) * tone } else { 0.0 };
         let mut out = line;
         if net.facets {
             // Each fragment a flat facet with its own level and tilt; fragments past the blob keep only an outline

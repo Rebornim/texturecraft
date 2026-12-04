@@ -1,14 +1,16 @@
 //! Splash stamps, one per job: a round splash, flicked droplets, a splash that ran and a heavy blob. Each is a signed-distance
 //! shape (body, spikes or legs, drops, smooth-joined like liquid) filled with a dried-liquid interior: a bright rim hugging the
-//! outline, an even grainy middle and a few tiny pits. One generator reads a table of fixed settings per look
+//! outline with a thinner trough inside it, flow lines running out from the impact, creases where the thick middle dried and
+//! a few bubbles. One generator reads a table of fixed settings per look
 
 use std::f32::consts::{PI, TAU};
 
 use texturecraft_texel::noise;
 
 use super::super::{
-    AlphaControl, AlphaOption, BREAKUP, GRUNGE, Gen, LibraryAlphaParams, SEED_OPTION, ShapeDef, THICKNESS, fbm, fill, len, random_seed, rnd, seg,
+    AlphaControl, AlphaOption, BREAKUP, GRUNGE, Gen, LibraryAlphaParams, SEED_OPTION, ShapeDef, THICKNESS, fbm, fill, len, random_seed, rnd, seg, smoothstep,
 };
+use super::cracks::{border_hash, nearest_border};
 use super::{border, bounds, inside, smooth_min, value, value_fbm};
 
 const fn drops(default: f32) -> AlphaOption {
@@ -285,7 +287,7 @@ fn splash(params: &LibraryAlphaParams, look: Look) -> Gen {
             return 0.0;
         }
 
-        cover * liquid(x, y, sd, seed) * border(x0, y0)
+        cover * liquid(x, y, sd, cen, r0, seed) * border(x0, y0)
     })
 }
 
@@ -309,30 +311,42 @@ fn mist(x: f32, y: f32, cen: [f32; 2], r0: f32, look: Look, thickness: f32, seed
     sd
 }
 
-/// The dried-liquid interior from the shape's signed distance alone: a bright rim, an even grainy middle and a few tiny pits
-fn liquid(x: f32, y: f32, sd: f32, seed: u32) -> f32 {
+/// The dried-liquid interior: a bright rim with a thinner trough inside it, flow lines running out from the impact, creases on the thick middle and a few bubbles
+fn liquid(x: f32, y: f32, sd: f32, cen: [f32; 2], r0: f32, seed: u32) -> f32 {
     let depth_in = (-sd).max(0.0);
     let rim = (-depth_in / 0.009).exp();
-    let middle = 0.88 + 0.05 * (fbm(x * 6.0, y * 6.0, 11.0, 2, seed) - 0.5) * 2.0;
-    let grain = (value(x * 260.0, y * 260.0, 12.0, seed) - 0.5) * 0.11
-        + (value(x * 120.0, y * 120.0, 17.0, seed) - 0.5) * 0.07
-        + (value(x * 55.0, y * 55.0, 13.0, seed) - 0.5) * 0.07;
-    let mut v = middle + grain;
-    if depth_in > 0.02 {
-        // Tiny pits: one candidate per lattice cell, a few kept, each a dark ring round a slightly dark middle
-        const CELL: f32 = 0.06;
+    let mut v = 0.8 - 0.12 * (-((depth_in - 0.022) / 0.011).powi(2)).exp() + 0.08 * smoothstep(0.03, 0.14, depth_in);
+    let (dx, dy) = (x - cen[0], y - cen[1]);
+    let (r, a) = (len(dx, dy), dy.atan2(dx) / PI);
+    let flow = smoothstep(0.25, 0.8, r / r0.max(0.08));
+    let streaks = (value(a * 38.0, r * 4.0, 30.0, seed) - 0.5) * 1.2 + (value(a * 90.0, r * 7.0, 31.0, seed) - 0.5) * 0.8;
+    v += 0.11 * streaks * flow;
+    if depth_in > 0.05 {
+        let cells = seed.wrapping_add(7);
+        let wx = (fbm(x * 9.0, y * 9.0, 32.0, 2, seed) - 0.5) * 0.05;
+        let wy = (fbm(x * 9.0, y * 9.0, 33.0, 2, seed) - 0.5) * 0.05;
+        let b = nearest_border((x + wx) * 15.0 + 3.3, (y + wy) * 15.0 + 1.1, cells);
+        if border_hash(&b, 0, cells) > 0.35 {
+            let patch = smoothstep(0.45, 0.65, fbm(x * 3.0, y * 3.0, 34.0, 2, seed));
+            v -= 0.08 * (1.0 - smoothstep(0.0, 0.05, b.distance)) * patch * smoothstep(0.05, 0.12, depth_in);
+        }
+    }
+    v += (value(x * 260.0, y * 260.0, 12.0, seed) - 0.5) * 0.05;
+    if depth_in > 0.025 {
+        // One bubble candidate per lattice cell, a few kept
+        const CELL: f32 = 0.07;
         let (ix0, iy0) = ((x / CELL).floor() as i32, (y / CELL).floor() as i32);
         for iy in iy0 - 1..=iy0 + 1 {
             for ix in ix0 - 1..=ix0 + 1 {
                 let h = |k: i32| noise::cell_hash(ix, iy, k, seed);
-                if h(23) >= 0.08 {
+                if h(23) >= 0.1 {
                     continue;
                 }
 
                 let (hx, hy) = ((ix as f32 + h(20)) * CELL, (iy as f32 + h(21)) * CELL);
-                let rp = 0.004 + 0.007 * h(22);
+                let rp = 0.004 + 0.008 * h(22);
                 let d = len(x - hx, y - hy);
-                v -= 0.15 * (-((d - rp) / 0.0025).powi(2)).exp() + if d < rp { 0.07 } else { 0.0 };
+                v += 0.14 * (-((d - rp) / 0.002).powi(2)).exp() - if d < rp * 0.85 { 0.12 } else { 0.0 };
             }
         }
     }

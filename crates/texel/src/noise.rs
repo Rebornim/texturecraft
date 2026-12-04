@@ -190,21 +190,22 @@ pub fn tiled_gradient_by_axis(p: [f32; 2], periods: [Option<u32>; 2], seed: u32)
     (v / OUTPUT_SPREAD * 0.5 + 0.5).clamp(0.0, 1.0)
 }
 
-/// [`tiled_gradient`] on a lattice turned by the whole-number vector `turn` (each component -2..=2), its cells `|turn|` times smaller, so no row or column of features lines up with the axes. It still repeats every `period` cells of the unturned plane along both axes (None: never): a corner is brought into one cell of the turned lattice of periods before it is hashed
+/// [`tiled_gradient`] on a lattice turned by the whole-number vector `turn` (each component brought into -2..=2; no turn at all draws one flat tone), its cells `|turn|` times smaller, so no row or column of features lines up with the axes. It still repeats every `period` cells of the unturned plane along both axes (None: never): a corner is brought into one cell of the turned lattice of periods before it is hashed
 pub fn turned_gradient(p: [f32; 2], turn: [i32; 2], period: Option<u32>, seed: u32) -> f32 {
     // A random gradient of up to √2 reaches about ±0.7 at a cell's middle
     const OUTPUT_SPREAD: f32 = 0.7;
     // Turned cells per period past which the bringing-in below would leave i32: the noise then never repeats, as on the GPU
     const LONGEST_PERIOD: u32 = 0x0FFF_FFFF;
 
-    let [a, b] = turn;
+    let [a, b] = turn.map(|component| component.clamp(-2, 2));
     let (ix, fx) = cell(a as f32 * p[0] + b as f32 * p[1]);
     let (iy, fy) = cell(-(b as f32) * p[0] + a as f32 * p[1]);
     let (sx, sy) = (smooth(fx), smooth(fy));
 
     // The periods' lattice is spanned by period·(a, −b) and period·(b, a): (i, j) in its cells' coordinates, floored, is how many of each to take away. Bringing i and j into 0..period·(a² + b²) first (a whole number of each) keeps that inside i32
     let squared = a.unsigned_abs().pow(2) + b.unsigned_abs().pow(2);
-    let periods = period.filter(|period| *period > 0 && *period <= LONGEST_PERIOD / squared.max(1)).map(|period| (period as i32, (period * squared) as i32));
+    let periods =
+        period.filter(|period| *period > 0 && squared > 0 && *period <= LONGEST_PERIOD / squared).map(|period| (period as i32, (period * squared) as i32));
     let bring_in = |i: i32, j: i32| -> [i32; 2] {
         let Some((period, length)) = periods else { return [i, j] };
         let (i, j) = (i.rem_euclid(length), j.rem_euclid(length));
@@ -264,6 +265,16 @@ mod tests {
         // Without a period the next cell along is another value, and a point a fifth of a cell along already is a corner of a (2, 1) cell
         assert_ne!(turned_gradient([0.5, 0.5], [2, 1], None, 5), turned_gradient([1.5, 0.5], [2, 1], None, 5));
         assert_eq!(turned_gradient([0.4, 0.2], [2, 1], Some(4), 5), 0.5);
+    }
+
+    #[test]
+    fn turned_gradient_takes_any_turn_without_a_crash() {
+        for period in [None, Some(1), Some(24)] {
+            let tones = [[0.3, 0.7], [5.5, -2.25]].map(|p| turned_gradient(p, [0, 0], period, 5));
+
+            assert_eq!(tones[0], tones[1], "no turn draws one flat tone, period {period:?}");
+            assert!((0.0..=1.0).contains(&turned_gradient([0.3, 0.7], [40_000, -i32::MAX], period, 5)), "a far turn, period {period:?}");
+        }
     }
 
     #[test]

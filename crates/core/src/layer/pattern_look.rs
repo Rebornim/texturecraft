@@ -13,9 +13,9 @@ pub enum PatternLook {
         #[serde(default)]
         disorder: f32,
     },
-    /// Fine noise: soft round blots of tone
+    /// Fine noise: round grains with brighter specks on a darker ground
     Noise {
-        /// How far a broad wave pushes the blots around, 0 (none) to 1
+        /// How far a broad wave pushes the grains around, 0 (none) to 1
         #[serde(default)]
         disorder: f32,
     },
@@ -454,7 +454,7 @@ impl PatternLook {
     /// The scales of the weaves: whole repeats
     const WEAVE_SCALES: RangeInclusive<u32> = 1..=16;
 
-    /// The scales of Crumpled foil: whole repeats of its facets; its finest grain is 768 facets per repeat, so past 4 it would be finer than a texel
+    /// The scales of Crumpled foil: whole repeats of its facets; its finest grain is 768 facets per repeat, so past 4 its finest facets would be about a texel or smaller even at 4096²
     const CRUMPLED_FOIL_SCALES: RangeInclusive<u32> = 1..=4;
 
     /// The scales of Smooth noise: one noise cell per repeat, so the scale is the count across

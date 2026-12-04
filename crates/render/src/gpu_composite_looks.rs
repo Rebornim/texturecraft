@@ -32,10 +32,10 @@ const FIRST_FAMILY_WORD: usize = 1;
 /// The largest record offset `high[3]` holds exactly
 const MAX_RECORD_OFFSET: u32 = 1 << 24;
 
-/// The cloud stack (`look_clouds` in WGSL): the Clouds family and Fine noise, octaves of tiling gradient noise raised and toned
+/// The cloud stack (`look_clouds` in WGSL): the Clouds family and Fine noise, layers of tiling gradient noise on turned lattices, raised and toned
 const CLOUDS_OPCODE: u32 = 81;
 
-/// The cells (`look_cells` in WGSL): Cells, Cell outlines, Faint cells and Cell patches around the nearest point of a jittered lattice
+/// The cells (`look_cells` in WGSL): Cells, Cell outlines, Faint cells and Cell patches around the nearest of points scattered about a lattice
 const CELLS_OPCODE: u32 = 82;
 
 /// Crumpled foil (`look_crumpled_foil` in WGSL): crushed tilted facets at seven sizes; no family words

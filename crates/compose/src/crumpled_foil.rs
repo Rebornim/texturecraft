@@ -1,11 +1,10 @@
-//! Crumpled foil: crushed flat facets at seven sizes, from a few large plates down to a grain of a few texels, each a tilted plane
-//! that meets its neighbours in a sharp crease, the finest grain stronger in some patches than in others
+//! Crumpled foil: crushed flat facets at seven sizes, each a tilted plane meeting its neighbours in a sharp crease, the finest grain stronger in some patches
 
 use texturecraft_geom::glam::Vec2;
 use texturecraft_texel::noise;
 
+use crate::crumpled_foil_facet::CrumpledFoilFacet;
 use crate::organic::smoothstep;
-use crate::pattern_look::{lattice_cell, lattice_feature};
 
 /// The facet sizes: cells per repeat, weight, how steeply a facet tilts, and how deep a dark line runs along its creases
 const LAYERS: [(u32, f32, f32, f32); 7] =
@@ -50,8 +49,8 @@ pub(crate) fn value(point: Vec2, seed: u32, period: Option<u32>) -> f32 {
     let mut sum = 0.0;
     let mut weights = 0.0;
     for (index, (cells, weight, tilt, crease)) in LAYERS.into_iter().enumerate() {
-        let facet = Facet::nearest(bent, cells, seed ^ LAYER_SALTS[index], period);
-        let slope = Vec2::new(fraction(facet.random * TILT_ACROSS), fraction(facet.random * TILT_DOWN)) * 2.0 - 1.0;
+        let facet = CrumpledFoilFacet::nearest(bent, cells, seed ^ LAYER_SALTS[index], period);
+        let slope = Vec2::new((facet.random * TILT_ACROSS).fract(), (facet.random * TILT_DOWN).fract()) * 2.0 - 1.0;
         let mut height = facet.random + tilt * slope.dot(facet.offset);
         if crease > 0.0 {
             height -= crease * (-(facet.second - facet.first) / CREASE_WIDTH).exp();
@@ -60,44 +59,6 @@ pub(crate) fn value(point: Vec2, seed: u32, period: Option<u32>) -> f32 {
         weights += weight;
     }
     tone(sum / weights)
-}
-
-/// The facet point nearest a point: its distance, the second nearest point's distance, its random value and the offset to it (cells)
-struct Facet {
-    first: f32,
-    second: f32,
-    random: f32,
-    offset: Vec2,
-}
-
-impl Facet {
-    /// The nearest of the jittered points of `cells` per repeat to `point` (in repeats)
-    fn nearest(point: Vec2, cells: u32, seed: u32, period: Option<u32>) -> Facet {
-        let lattice_period = period.map(|repeats| repeats.saturating_mul(cells));
-        let (column, across_cell) = lattice_cell(point.x * cells as f32);
-        let (row, down_cell) = lattice_cell(point.y * cells as f32);
-        let (mut first, mut second) = (f32::MAX, f32::MAX);
-        let (mut random, mut offset) = (0.0, Vec2::ZERO);
-        for down in -1..=1 {
-            for across in -1..=1 {
-                let [x, y, id] = lattice_feature([column.wrapping_add(across), row.wrapping_add(down)], seed, [lattice_period, lattice_period], 0);
-                let to = Vec2::new(across as f32 + 0.5 + (x - 0.5) - across_cell, down as f32 + 0.5 + (y - 0.5) - down_cell);
-                let squared = to.x * to.x + to.y * to.y;
-                if squared < first {
-                    second = first;
-                    (first, random, offset) = (squared, id, to);
-                } else {
-                    second = second.min(squared);
-                }
-            }
-        }
-        Facet { first: first.max(0.0).sqrt(), second: second.max(0.0).sqrt(), random, offset }
-    }
-}
-
-/// `value` less its floor
-fn fraction(value: f32) -> f32 {
-    value - value.floor()
 }
 
 /// The facet sum drawn through the tone knots

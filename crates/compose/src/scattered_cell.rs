@@ -8,7 +8,7 @@ use crate::pattern_look::{lattice_cell, wrapped_feature, wrapped_run};
 /// How far a point spreads about its lattice cell's middle (in cells): up to 0.6 cells outside its own cell
 const JITTER: f32 = 2.2;
 
-/// The lattice cells searched either side of the point being drawn: a point scattered this wide is always found within them
+/// The lattice cells searched either side of the point being drawn: a nearer point scattered in from outside them is rare (about one point in a million)
 const REACH: i32 = 2;
 const SPAN: usize = 2 * REACH as usize + 1;
 
@@ -56,15 +56,15 @@ impl ScatteredCell {
     /// The nearest edge of this cell to the point being drawn, where its point and another's are equally near
     pub(crate) fn edge(&self) -> CellEdge {
         let mut nearest = CellEdge { distance: f32::MAX, cells: [self.cell; 2] };
-        for (index, (offset, cell)) in self.points.into_iter().enumerate() {
+        for (index, (offset, cell)) in self.points.iter().enumerate() {
             if index == self.index {
                 continue;
             }
 
-            if let Some(direction) = (offset - self.offset).try_normalize() {
-                let distance = (0.5 * (self.offset + offset)).dot(direction);
+            if let Some(direction) = (*offset - self.offset).try_normalize() {
+                let distance = (0.5 * (self.offset + *offset)).dot(direction);
                 if distance < nearest.distance {
-                    nearest = CellEdge { distance, cells: [self.cell, cell] };
+                    nearest = CellEdge { distance, cells: [self.cell, *cell] };
                 }
             }
         }

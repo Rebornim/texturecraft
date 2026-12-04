@@ -826,7 +826,7 @@ its kind's controls:
 | Clouds, Soft clouds, Dark clouds | 1..8 (1) | `disorder` 0..1 (0) |
 | Fine noise | 1..16 (7), one grain cell per repeat | `disorder` 0..1 (0) |
 | Hammered | 1..32 (2), 55 dents across per repeat | `depth` 0..1 (0.5): how deep the dents go; `roundness` 0..1 (0.8): cone-like facets to round dishes; `variation` 0..1 (0.2): how much the dents' depth differs |
-| Crumpled foil | 1..16 (1), 4 folds across per repeat, with finer folds of 7 and 15 | none beyond the shared controls |
+| Crumpled foil | 1..4 (1), seven sizes of tilted facets, from 12 to 768 across per repeat | none beyond the shared controls |
 | Cells, Cell patches | 1..256 (32), one cell per repeat | none beyond the shared controls |
 | Cell outlines | 1..256 (32) | `width` 0..4 (2): outlines from a hairline to wide |
 | Faint cells | 1..256 (32) | `darkness` 0..1 (0.5): lines from light grey to black |

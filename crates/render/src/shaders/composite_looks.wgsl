@@ -29,6 +29,8 @@ const CELLS_FAINT: u32 = 2u;
 const CELLS_FALLOFF: f32 = 0.42;
 const SCATTER_JITTER: f32 = 2.2;
 const SCATTER_REACH: i32 = 2;
+// The points searched, (2 * SCATTER_REACH + 1)² (scattered_cell's SPAN * SPAN)
+const SCATTER_POINTS: i32 = 25;
 const OUTLINE_HALF_WIDTH: f32 = 0.0142;
 const OUTLINE_HALF_WIDTH_PER_STEP: f32 = 0.061;
 const OUTLINE_SOFTNESS: f32 = 0.008;
@@ -42,11 +44,14 @@ const EDGE_PAIR_STRIDE: i32 = 0x01F3;
 
 // Crumpled foil's opcode and drawing values (CRUMPLED_FOIL_OPCODE; the constants of crumpled_foil.rs)
 const LOOK_CRUMPLED_FOIL: u32 = 83u;
-const FOIL_LAYER_CELLS = array<u32, 7>(12u, 24u, 48u, 96u, 192u, 384u, 768u);
-const FOIL_LAYER_WEIGHTS = array<f32, 7>(0.15, 0.6, 1.0, 1.0, 0.9, 1.0, 2.2);
-const FOIL_LAYER_TILTS = array<f32, 7>(0.5, 0.7, 0.8, 0.8, 0.5, 0.4, 0.3);
-const FOIL_LAYER_CREASES = array<f32, 7>(0.0, 0.3, 0.3, 0.0, 0.0, 0.0, 0.0);
-const FOIL_LAYER_SALTS = array<u32, 7>(0x68E31DA4u, 0xB5297A4Du, 0x1B56C4E9u, 0x7FEB352Du, 0x846CA68Bu, 0xE6546B64u, 0x2C1B3C6Du);
+// The facet sizes and the tone knots (crumpled_foil's LAYERS, RAW_KNOTS and TONE_KNOTS)
+const FOIL_LAYER_COUNT: u32 = 7u;
+const FOIL_KNOT_COUNT: u32 = 17u;
+const FOIL_LAYER_CELLS = array<u32, FOIL_LAYER_COUNT>(12u, 24u, 48u, 96u, 192u, 384u, 768u);
+const FOIL_LAYER_WEIGHTS = array<f32, FOIL_LAYER_COUNT>(0.15, 0.6, 1.0, 1.0, 0.9, 1.0, 2.2);
+const FOIL_LAYER_TILTS = array<f32, FOIL_LAYER_COUNT>(0.5, 0.7, 0.8, 0.8, 0.5, 0.4, 0.3);
+const FOIL_LAYER_CREASES = array<f32, FOIL_LAYER_COUNT>(0.0, 0.3, 0.3, 0.0, 0.0, 0.0, 0.0);
+const FOIL_LAYER_SALTS = array<u32, FOIL_LAYER_COUNT>(0x68E31DA4u, 0xB5297A4Du, 0x1B56C4E9u, 0x7FEB352Du, 0x846CA68Bu, 0xE6546B64u, 0x2C1B3C6Du);
 const FOIL_GRAIN_FROM: u32 = 4u;
 const FOIL_GRAIN_CELLS: u32 = 10u;
 const FOIL_GRAIN_FLOOR: f32 = 0.25;
@@ -60,8 +65,8 @@ const FOIL_FINE_WARP: f32 = 0.004;
 const FOIL_WARP_SALTS = array<u32, 4>(0x3C6EF372u, 0xA54FF53Au, 0x510E527Fu, 0x9B05688Cu);
 const FOIL_TILT_ACROSS: f32 = 97.0;
 const FOIL_TILT_DOWN: f32 = 61.0;
-const FOIL_RAW_KNOTS = array<f32, 17>(-0.08478, 0.22121, 0.27575, 0.30413, 0.34657, 0.39661, 0.4321, 0.46214, 0.49022, 0.51813, 0.54812, 0.5834, 0.63309, 0.67526, 0.70326, 0.75746, 1.03737);
-const FOIL_TONE_KNOTS = array<f32, 17>(0.0, 0.0941, 0.1765, 0.2275, 0.3059, 0.4118, 0.4902, 0.5608, 0.6275, 0.698, 0.7725, 0.8431, 0.898, 0.9255, 0.9412, 0.9725, 1.0);
+const FOIL_RAW_KNOTS = array<f32, FOIL_KNOT_COUNT>(-0.08478, 0.22121, 0.27575, 0.30413, 0.34657, 0.39661, 0.4321, 0.46214, 0.49022, 0.51813, 0.54812, 0.5834, 0.63309, 0.67526, 0.70326, 0.75746, 1.03737);
+const FOIL_TONE_KNOTS = array<f32, FOIL_KNOT_COUNT>(0.0, 0.0941, 0.1765, 0.2275, 0.3059, 0.4118, 0.4902, 0.5608, 0.6275, 0.698, 0.7725, 0.8431, 0.898, 0.9255, 0.9412, 0.9725, 1.0);
 
 // The weaves' opcode and family words (WEAVE_OPCODE in gpu_composite_looks.rs, LookLowering::of in gpu_composite_looks/look_lowering.rs)
 const LOOK_WEAVE: u32 = 84u;
@@ -612,8 +617,9 @@ fn tiled_gradient_by_axis(p: vec2<f32>, periods: vec2<u32>, seed: u32) -> f32 {
     return clamp(lerp(top, bottom, s.y) / 0.7 * 0.5 + 0.5, 0.0, 1.0);
 }
 
-// tiled_gradient on a lattice turned by `turn`, still repeating every `period` unturned cells (0: never), as noise::turned_gradient
-fn turned_gradient(p: vec2<f32>, turn: vec2<i32>, period: u32, seed: u32) -> f32 {
+// tiled_gradient on a lattice turned by `asked_turn` brought into -2..=2, still repeating every `period` unturned cells (0: never), as noise::turned_gradient
+fn turned_gradient(p: vec2<f32>, asked_turn: vec2<i32>, period: u32, seed: u32) -> f32 {
+    let turn = clamp(asked_turn, vec2(-2), vec2(2));
     let t = vec2<f32>(turn);
     let q = vec2(t.x * p.x + t.y * p.y, -t.y * p.x + t.x * p.y);
     let base = floor(q);
@@ -622,7 +628,7 @@ fn turned_gradient(p: vec2<f32>, turn: vec2<i32>, period: u32, seed: u32) -> f32
 
     // A corner is brought into one cell of the periods' lattice, spanned by period * (a, -b) and period * (b, a)
     let squared = u32(turn.x * turn.x + turn.y * turn.y);
-    let tiles = period > 0u && period <= TURNED_LONGEST_PERIOD / max(squared, 1u);
+    let tiles = period > 0u && squared > 0u && period <= TURNED_LONGEST_PERIOD / squared;
     let first = vec2<i32>(base);
     var corners = array<vec2<i32>, 4>(first, first + vec2(1, 0), first + vec2(0, 1), first + 1);
     if tiles {
@@ -722,8 +728,7 @@ fn look_edge_random(first: vec2<i32>, second: vec2<i32>, seed: u32) -> f32 {
     return look_cell_hash(low.x * EDGE_PAIR_STRIDE + high.x, low.y * EDGE_PAIR_STRIDE + high.y, EDGE_SALT, seed);
 }
 
-// The scattered cell nearest a point (ScatteredCell): the offset to its point, its wrapped lattice position, its own random value,
-// and every point searched (offsets and wrapped cells) with the nearest one's place among them
+// The scattered cell nearest a point (ScatteredCell): the offset to its point, its wrapped lattice position, its own random value and its place among the searched points
 struct LookScatteredCell {
     offset: vec2<f32>,
     cell: vec2<i32>,
@@ -732,7 +737,7 @@ struct LookScatteredCell {
 }
 
 // The cell nearest `point` among points scattered wider than their lattice cells, as ScatteredCell::find; fills `offsets` and `cells`
-fn look_scattered_cell(point: vec2<f32>, seed: u32, period: u32, offsets: ptr<function, array<vec2<f32>, 25>>, cells: ptr<function, array<vec2<i32>, 25>>) -> LookScatteredCell {
+fn look_scattered_cell(point: vec2<f32>, seed: u32, period: u32, offsets: ptr<function, array<vec2<f32>, SCATTER_POINTS>>, cells: ptr<function, array<vec2<i32>, SCATTER_POINTS>>) -> LookScatteredCell {
     let base = floor(point);
     let inside = point - base;
     let lattice = vec2<i32>(base);
@@ -760,10 +765,10 @@ fn look_scattered_cell(point: vec2<f32>, seed: u32, period: u32, offsets: ptr<fu
 }
 
 // The nearest edge of `nearest`'s cell among the points it was chosen from, as ScatteredCell::edge
-fn look_scattered_edge(nearest: LookScatteredCell, offsets: ptr<function, array<vec2<f32>, 25>>, cells: ptr<function, array<vec2<i32>, 25>>) -> LookCellEdge {
+fn look_scattered_edge(nearest: LookScatteredCell, offsets: ptr<function, array<vec2<f32>, SCATTER_POINTS>>, cells: ptr<function, array<vec2<i32>, SCATTER_POINTS>>) -> LookCellEdge {
     var distance = LOOK_UNREACHED;
     var other = nearest.cell;
-    for (var index = 0; index < 25; index++) {
+    for (var index = 0; index < SCATTER_POINTS; index++) {
         if index == nearest.index {
             continue;
         }
@@ -786,8 +791,8 @@ fn look_scattered_edge(nearest: LookScatteredCell, offsets: ptr<function, array<
 fn look_cells(layer: Operation, point: vec2<f32>) -> f32 {
     let seed = layer.ids.z;
     let period = look_period(layer);
-    var offsets: array<vec2<f32>, 25>;
-    var cells: array<vec2<i32>, 25>;
+    var offsets: array<vec2<f32>, SCATTER_POINTS>;
+    var cells: array<vec2<i32>, SCATTER_POINTS>;
     let nearest = look_scattered_cell(point, seed, period, &offsets, &cells);
     let style = look_word(layer, CELLS_STYLE);
     if style == CELLS_ROUND {
@@ -815,7 +820,7 @@ fn foil_wave(point: vec2<f32>, cells: u32, seed: u32, period: u32) -> f32 {
     return tiled_gradient(point * f32(cells), look_lattice_period(period, cells), seed);
 }
 
-// The facet point nearest a point (crumpled_foil::Facet): its distance, the second nearest's, its random value and the offset to it
+// The facet point nearest a point (CrumpledFoilFacet): its distance, the second nearest's, its random value and the offset to it
 struct FoilFacet {
     first: f32,
     second: f32,
@@ -823,7 +828,7 @@ struct FoilFacet {
     offset: vec2<f32>,
 }
 
-// The nearest of the jittered points of `cells` per repeat to `point` (in repeats), as Facet::nearest
+// The nearest of the jittered points of `cells` per repeat to `point` (in repeats), as CrumpledFoilFacet::nearest
 fn foil_facet(point: vec2<f32>, cells: u32, seed: u32, period: u32) -> FoilFacet {
     let lattice_period = look_lattice_period(period, cells);
     let scaled = point * f32(cells);
@@ -865,7 +870,7 @@ fn look_crumpled_foil(layer: Operation, point: vec2<f32>) -> f32 {
 
     var sum = 0.0;
     var weights = 0.0;
-    for (var index = 0u; index < 7u; index++) {
+    for (var index = 0u; index < FOIL_LAYER_COUNT; index++) {
         let facet = foil_facet(bent, FOIL_LAYER_CELLS[index], seed ^ FOIL_LAYER_SALTS[index], period);
         let slope = vec2(fract(facet.random * FOIL_TILT_ACROSS), fract(facet.random * FOIL_TILT_DOWN)) * 2.0 - 1.0;
         var height = facet.random + FOIL_LAYER_TILTS[index] * dot(slope, facet.offset);
@@ -878,7 +883,7 @@ fn look_crumpled_foil(layer: Operation, point: vec2<f32>) -> f32 {
 
     let raw = sum / weights;
     var tone = FOIL_TONE_KNOTS[0];
-    for (var knot = 0u; knot < 16u; knot++) {
+    for (var knot = 0u; knot < FOIL_KNOT_COUNT - 1u; knot++) {
         tone += clamp((raw - FOIL_RAW_KNOTS[knot]) / (FOIL_RAW_KNOTS[knot + 1u] - FOIL_RAW_KNOTS[knot]), 0.0, 1.0) * (FOIL_TONE_KNOTS[knot + 1u] - FOIL_TONE_KNOTS[knot]);
     }
     return clamp(tone, 0.0, 1.0);

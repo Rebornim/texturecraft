@@ -309,6 +309,26 @@ fn mist(x: f32, y: f32, centre: [f32; 2], body_radius: f32, look: SplashLook, th
     sd
 }
 
+/// Value noise round the middle, `cells` lattice cells to a half turn and one to a unit of `along`, the same on both sides of the ray where `half_turns` wraps from 1 to -1
+fn turn_value(half_turns: f32, cells: i32, along: f32, slot: i32, seed: u32) -> f32 {
+    let across = half_turns * cells as f32;
+    let (ix, iy) = (across.floor(), along.floor());
+    // The same easing as value noise, so the lattice shows no creases
+    let ease = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    let (tx, ty) = (ease(across - ix), ease(along - iy));
+    // A full turn is twice `cells` cells, counted from -cells
+    let hash = |dx: i32, dy: i32| noise::cell_hash((ix as i32 + dx + cells).rem_euclid(2 * cells) - cells, iy as i32 + dy, slot, seed);
+    let (near, far) = (hash(0, 0) + (hash(1, 0) - hash(0, 0)) * tx, hash(0, 1) + (hash(1, 1) - hash(0, 1)) * tx);
+    near + (far - near) * ty
+}
+
+/// The faint streaks' swing at `half_turns` round the middle and `reach` out from it: 38 and 90 lines to a half turn, kept in 12 broken stretches
+fn streaks(half_turns: f32, reach: f32, seed: u32) -> f32 {
+    let lines = (turn_value(half_turns, 38, reach * 4.0, 30, seed) - 0.5) * 1.2 + (turn_value(half_turns, 90, reach * 7.0, 31, seed) - 0.5) * 0.8;
+    let broken = 0.5 + 0.5 * smoothstep(0.45, 0.75, turn_value(half_turns, 12, reach * 6.0, 36, seed));
+    lines * broken
+}
+
 /// The dried-liquid interior: a bright rim with a thinner trough inside it, soft swells, faint broken streaks from the impact, creases on the thick middle and a few bubbles
 fn liquid(x: f32, y: f32, sd: f32, centre: [f32; 2], body_radius: f32, seed: u32) -> f32 {
     let depth_in = (-sd).max(0.0);
@@ -324,9 +344,7 @@ fn liquid(x: f32, y: f32, sd: f32, centre: [f32; 2], body_radius: f32, seed: u32
 
     // Faint streaks from the impact, from a quarter of the body radius out, broken along their length so only some stretches show
     let flow = smoothstep(0.25, 0.8, reach / body_radius.max(0.08));
-    let streaks = (value(half_turns * 38.0, reach * 4.0, 30.0, seed) - 0.5) * 1.2 + (value(half_turns * 90.0, reach * 7.0, 31.0, seed) - 0.5) * 0.8;
-    let broken = 0.5 + 0.5 * smoothstep(0.45, 0.75, value(half_turns * 12.0, reach * 6.0, 36.0, seed));
-    film += 0.028 * streaks * flow * broken;
+    film += 0.028 * flow * streaks(half_turns, reach, seed);
 
     // Creases in patches where the thick middle dried, 0.05 in and deeper: 15 cells per unit, under half their borders kept, 0.05 deep
     if depth_in > 0.05 {
@@ -361,4 +379,25 @@ fn liquid(x: f32, y: f32, sd: f32, centre: [f32; 2], body_radius: f32, seed: u32
         }
     }
     (film + (1.0 - film) * rim).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::streaks;
+
+    #[test]
+    fn splash_streaks_join_up_where_the_angle_wraps() {
+        // Just either side of the ray where the angle jumps from a half turn to minus a half turn the streaks are the same
+        const NEAR_THE_WRAP: f32 = 1.0 - 1e-4;
+        const REACHES: usize = 200;
+        for seed in [1, 7] {
+            let widest_step = (0..REACHES)
+                .map(|i| {
+                    let reach = i as f32 / REACHES as f32;
+                    (streaks(NEAR_THE_WRAP, reach, seed) - streaks(-NEAR_THE_WRAP, reach, seed)).abs()
+                })
+                .fold(0.0f32, f32::max);
+            assert!(widest_step < 0.01, "seed {seed}: the streaks step by {widest_step} across the wrap");
+        }
+    }
 }

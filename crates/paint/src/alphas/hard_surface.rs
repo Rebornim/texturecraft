@@ -107,7 +107,7 @@ fn screw(params: &LibraryAlphaParams, hex: bool, drive: fn(f32, f32, f32) -> f32
         }
 
         // The step down from the crest to the face is 0.02 wide
-        let rim = RIM_HEIGHT * round_bevel(edge, RIM_CHAMFER) - CREST_DROP + CREST_DROP * (1.0 - smoothstep(-0.02, 0.0, face));
+        let rim = RIM_HEIGHT * round_bevel(edge, RIM_CHAMFER) - CREST_DROP * (1.0 - smoothstep(-0.02, 0.0, face));
         let dome = if !hex && face < 0.0 { DOME_HEIGHT * (1.0 - (len(x, y) / ROUND_FACE_RADIUS).powi(2)).max(0.0) } else { 0.0 };
         (rim.max(0.0) + dome - DRIVE_DEPTH * bevel(drive(x, y, size), DRIVE_WALL)).clamp(0.0, 1.0)
     })
@@ -236,6 +236,14 @@ mod tests {
         }
         let on_shelf = |id: &str| shelf().any(|alpha| alpha.id == id);
         assert!(["rivet", "bolt_head", "screw_slot", "screw_cross"].iter().all(|id| !on_shelf(id) && find(id).is_some()));
+    }
+
+    #[test]
+    fn a_head_s_rim_crest_stands_above_the_face_beside_it() {
+        // Up the y axis a hex head's crest runs from its face radius to the top of its chamfer, and a round head's likewise
+        for (id, crest, face) in [("screw_hex", 0.73, 0.6), ("screw_round", 0.82, 0.7)] {
+            assert!(at(id, 0.0, crest) > at(id, 0.0, face) + 0.05, "{id}: crest {}, face {}", at(id, 0.0, crest), at(id, 0.0, face));
+        }
     }
 
     #[test]

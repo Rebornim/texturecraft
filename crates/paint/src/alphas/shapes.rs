@@ -117,10 +117,20 @@ fn flat_arrow(x: f32, y: f32, thickness: f32) -> f32 {
     head(x, y, [-0.95, 0.0], -0.35, 0.42).min(box_distance(x - 0.3, y, 0.66, 0.09 * thickness))
 }
 
-/// Drawn with a round pen
+/// How far a rounded arrow's lines reach from the middle to its tip and to its shaft's end
+const ROUNDED_ARROW_REACH: f32 = 0.8;
+/// The round pen's radius at Thickness 1
+const ROUNDED_ARROW_PEN: f32 = 0.12;
+/// The room a rounded arrow keeps to the stamp's edge
+const ROUNDED_ARROW_MARGIN: f32 = 0.03;
+
+/// Drawn with a round pen; a pen too wide for the stamp draws shorter lines, so the round ends stay inside it
 fn rounded_arrow(x: f32, y: f32, thickness: f32) -> f32 {
-    let tip = [-0.8, 0.0];
-    [[0.8, 0.0], [-0.32, 0.48], [-0.32, -0.48]].iter().map(|&end| seg(x, y, tip, end).0).fold(f32::MAX, f32::min) - 0.12 * thickness
+    let pen = ROUNDED_ARROW_PEN * thickness;
+    let scale = ((1.0 - ROUNDED_ARROW_MARGIN - pen) / ROUNDED_ARROW_REACH).min(1.0);
+    let tip = [-ROUNDED_ARROW_REACH * scale, 0.0];
+    [[ROUNDED_ARROW_REACH, 0.0], [-0.32, 0.48], [-0.32, -0.48]].iter().map(|&end| seg(x, y, tip, [end[0] * scale, end[1] * scale]).0).fold(f32::MAX, f32::min)
+        - pen
 }
 
 fn double_arrow(x: f32, y: f32, thickness: f32) -> f32 {
@@ -261,6 +271,19 @@ mod tests {
         }
         assert!(at("arrow_double", 0.0, -0.85) > 0.5, "a double arrow points both ways");
         assert!(at("arrow_chevron", 0.0, -0.3) < 0.5, "a chevron is open below its point");
+    }
+
+    #[test]
+    fn a_rounded_arrow_stays_inside_the_stamp_at_every_thickness() {
+        const SIDE: usize = 128;
+        let arrow = find("arrow_rounded").unwrap_or_else(|| panic!("arrow_rounded"));
+        for thickness in [0.25, 1.0, 2.0] {
+            let image = arrow.render_configured(SIDE, 1, &[(AlphaControl::Thickness, thickness)].into_iter().collect());
+            let on_edge = |i: usize| [i % SIDE, i / SIDE].iter().any(|&along| along == 0 || along == SIDE - 1);
+            let cut = (0..image.len()).filter(|&i| on_edge(i) && image[i] > 0.0).count();
+            assert!(cut == 0, "Thickness {thickness}: {cut} edge pixels are covered");
+            assert!(image[SIDE * SIDE / 2 + SIDE / 2] > 0.5, "Thickness {thickness}: the shaft is drawn");
+        }
     }
 
     #[test]

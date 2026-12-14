@@ -365,6 +365,7 @@ fn gaps() {
             delta: egui::vec2(0.0, -200.0),
             modifiers: Modifiers::NONE,
             phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
         });
         h.run_steps(2);
     }

@@ -141,6 +141,16 @@ fn layer_named(h: &H<'_>, name: &str) -> Option<LayerId> {
     h.state().session.doc.project.layers.values().find(|layer| layer.name == name).map(|layer| layer.id)
 }
 
+fn pick_row(h: &mut H<'_>, name: &str, modifiers: Modifiers) {
+    let at = row(h, name).unwrap().right_center() - vec2(120.0, 0.0);
+    h.event(Event::PointerMoved(at));
+    h.event(Event::ModifiersChanged(modifiers));
+    h.run_steps(1);
+    click_at(h, at, PointerButton::Primary, modifiers);
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
+    h.run_steps(2);
+}
+
 /// Copy and cut with two layers really selected, the tab's right-click menu, and a drag held at the list's bottom edge
 #[test]
 #[ignore]
@@ -149,9 +159,9 @@ fn second_tries() {
     for cut in [false, true] {
         let mut h = harness();
         let h = &mut h;
-        h.get_by_role_and_label(Role::ListItem, "Plain paint").click();
+        pick_row(h, "Plain paint", Modifiers::NONE);
         h.run_steps(4);
-        h.get_by_role_and_label(Role::ListItem, "Child").click_modifiers(Modifiers::COMMAND);
+        pick_row(h, "Child", Modifiers::COMMAND);
         h.run_steps(4);
         let before = layers(h);
         let selected = h.state().session.selected_layers().len();

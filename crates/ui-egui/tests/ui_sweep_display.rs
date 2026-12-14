@@ -21,6 +21,9 @@ fn dump(h: &H<'_>, dir: &Path, name: &str) {
         if label.is_none() && value.is_none() {
             continue;
         }
+        if a.bounding_box().is_none() {
+            continue;
+        }
         let r = n.rect();
         out.push_str(&format!(
             "{:?}\t{}\t{}\t{}\t{:.0},{:.0} {:.0}x{:.0}\n",
@@ -69,7 +72,7 @@ fn click_at(h: &mut H<'_>, pos: Pos2, button: PointerButton, modifiers: Modifier
 }
 
 fn find(h: &H<'_>, role: Role, label: &str) -> Option<Rect> {
-    h.query_all(by().role(role).label(label)).map(|n| n.rect()).next()
+    h.query_all(by().role(role).label(label)).filter(|n| n.accesskit_node().bounding_box().is_some()).map(|n| n.rect()).next()
 }
 
 fn click(h: &mut H<'_>, role: Role, label: &str) -> bool {
@@ -127,7 +130,7 @@ fn display() -> H<'static> {
 
 /// The panel's section `title`: the widest match is the heading or jump button in the panel
 fn section(h: &mut H<'_>, dir: &Path, title: &str) {
-    let rect = h.query_all(by().label(title)).map(|n| n.rect()).max_by(|a, b| a.width().total_cmp(&b.width()));
+    let rect = h.query_all(by().label(title)).filter(|n| n.accesskit_node().bounding_box().is_some()).map(|n| n.rect()).max_by(|a, b| a.width().total_cmp(&b.width()));
     let Some(rect) = rect else {
         fact(dir, &format!("MISS section {title}"));
         return;

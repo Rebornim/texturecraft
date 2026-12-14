@@ -275,3 +275,112 @@ fn shortcuts() {
     }
     std::fs::write(dir.join("shortcuts.tsv"), out).unwrap();
 }
+
+fn press(h: &mut H<'_>, pos: Pos2, button: PointerButton, pressed: bool) {
+    h.event(Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+}
+
+fn key(h: &mut H<'_>, key: egui::Key, pressed: bool) {
+    h.event(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+}
+
+/// States the first run did not reach
+#[test]
+#[ignore]
+fn gaps() {
+    let Some(dir) = out_dir() else { return };
+    let size = egui::vec2(1920.0, 1400.0);
+    let ball = pos2(680.0, 600.0);
+
+    // Material picker: pick once, then see which tool is active
+    let mut h = harness(size, "paint", false);
+    h.key_press(egui::Key::P);
+    h.run_steps(5);
+    save(&mut h, &dir, "s01-picker-on");
+    click_at(&mut h, ball, PointerButton::Primary, Modifiers::NONE);
+    save(&mut h, &dir, "s02-picker-after-pick");
+
+    // Fill layer selected
+    let mut h = harness(size, "paint", false);
+    h.state_mut().run("layer.add.fill", json!({}));
+    save(&mut h, &dir, "s03-fill-layer");
+
+    // Stencil in use: plain, tab, while S is held, and dragged
+    let mut h = harness(size, "paint", false);
+    let file = dir.join("sweep-stencil.png");
+    image::RgbaImage::from_fn(128, 128, |x, y| if (x / 16 + y / 16) % 2 == 0 { image::Rgba([255; 4]) } else { image::Rgba([0, 0, 0, 255]) })
+        .save(&file)
+        .unwrap();
+    let imported = h.state_mut().run("resource.import", json!({"path": file}));
+    eprintln!("imported {imported:?}");
+    let name = h.state().session.images.keys().find(|name| name.contains("sweep")).cloned();
+    eprintln!("stencil {name:?}");
+    h.state_mut().run("tool.stencil", json!({"image": name}));
+    save(&mut h, &dir, "s04-stencil-loaded");
+    click(&mut h, Role::Tab, "Stencil");
+    h.run_steps(60);
+    save(&mut h, &dir, "s05-stencil-tab");
+    h.event(Event::PointerMoved(ball));
+    key(&mut h, egui::Key::S, true);
+    save(&mut h, &dir, "s06-stencil-s-held");
+    press(&mut h, ball, PointerButton::Primary, true);
+    h.event(Event::PointerMoved(ball + egui::vec2(120.0, 60.0)));
+    h.run_steps(4);
+    save(&mut h, &dir, "s07-stencil-rotated");
+    press(&mut h, ball + egui::vec2(120.0, 60.0), PointerButton::Primary, false);
+    key(&mut h, egui::Key::S, false);
+
+    // Polygon fill: Blending opened
+    let mut h = harness(size, "polygonFill", false);
+    if let Some(r) = h.query_all(by().label("Blending")).map(|n| n.rect()).next() {
+        click_at(&mut h, r.center(), PointerButton::Primary, Modifiers::NONE);
+    }
+    h.run_steps(30);
+    save(&mut h, &dir, "s08-polygon-fill-blending");
+
+    // Path: hovering past the last point, with Shift, with symmetry on, a double click on a point
+    let mut h = harness(size, "path", false);
+    click(&mut h, Role::Button, "Symmetry");
+    for p in [pos2(680.0, 560.0), pos2(740.0, 500.0), pos2(800.0, 640.0)] {
+        click_at(&mut h, p, PointerButton::Primary, Modifiers::NONE);
+    }
+    h.event(Event::PointerMoved(pos2(740.0, 760.0)));
+    save(&mut h, &dir, "s09-path-symmetry-hover");
+    for _ in 0..2 {
+        press(&mut h, pos2(740.0, 500.0), PointerButton::Primary, true);
+        press(&mut h, pos2(740.0, 500.0), PointerButton::Primary, false);
+    }
+    save(&mut h, &dir, "s10-path-double-click");
+
+    // Brush menu, scrolled to its end
+    let mut h = harness(size, "paint", false);
+    click(&mut h, Role::Button, "Brush presets");
+    h.run_steps(5);
+    h.event(Event::PointerMoved(pos2(1720.0, 1250.0)));
+    for _ in 0..30 {
+        h.event(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -200.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+        });
+        h.run_steps(2);
+    }
+    save(&mut h, &dir, "s11-brush-menu-end");
+
+    // Paint with a stroke while the previews are dragged
+    for (x, name) in [(1640.0, "s12-stroke-preview-drag"), (1790.0, "s13-ball-preview-drag")] {
+        let mut h = harness(size, "paint", false);
+        let from = pos2(x, 775.0);
+        h.event(Event::PointerMoved(from));
+        press(&mut h, from, PointerButton::Primary, true);
+        for step in 1..8 {
+            h.event(Event::PointerMoved(from + egui::vec2(step as f32 * 6.0, step as f32 * 4.0)));
+            h.run_steps(2);
+        }
+        press(&mut h, from + egui::vec2(42.0, 28.0), PointerButton::Primary, false);
+        save(&mut h, &dir, name);
+    }
+}

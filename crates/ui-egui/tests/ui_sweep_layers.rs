@@ -272,7 +272,13 @@ fn blend_mode_stepping_and_eye_drag() {
     fact(&dir, &format!("blend after arrow down {:?}", mode(h)));
     h.event(Event::PointerMoved(at));
     h.run_steps(2);
-    h.event(Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: vec2(0.0, -1.0), phase: egui::TouchPhase::Move, modifiers: Modifiers::NONE });
+    h.event(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: vec2(0.0, -1.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    });
     h.run_steps(8);
     fact(&dir, &format!("blend after wheel {:?}", mode(h)));
     click_at(h, at, PointerButton::Secondary, Modifiers::NONE);

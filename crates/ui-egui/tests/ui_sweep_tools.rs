@@ -334,7 +334,8 @@ fn gaps() {
 
     // Polygon fill: Blending opened
     let mut h = harness(size, "polygonFill", false);
-    if let Some(r) = h.query_all(by().label("Blending")).map(|n| n.rect()).next() {
+    let blending = h.query_all(by().label("Blending")).map(|n| n.rect()).next();
+    if let Some(r) = blending {
         click_at(&mut h, r.center(), PointerButton::Primary, Modifiers::NONE);
     }
     h.run_steps(30);
@@ -370,6 +371,19 @@ fn gaps() {
         h.run_steps(2);
     }
     save(&mut h, &dir, "s11-brush-menu-end");
+
+    // A material clicked in Assets becomes the brush's material
+    let mut h = harness(size, "paint", false);
+    click(&mut h, Role::Button, "Brick Red");
+    click(&mut h, Role::Tab, "Material");
+    h.run_steps(60);
+    press(&mut h, pos2(600.0, 560.0), PointerButton::Primary, true);
+    for step in 1..10 {
+        h.event(Event::PointerMoved(pos2(600.0 + step as f32 * 16.0, 560.0)));
+        h.run_steps(2);
+    }
+    press(&mut h, pos2(744.0, 560.0), PointerButton::Primary, false);
+    save(&mut h, &dir, "s14-brush-with-material");
 
     // Paint with a stroke while the previews are dragged
     for (x, name) in [(1640.0, "s12-stroke-preview-drag"), (1790.0, "s13-ball-preview-drag")] {

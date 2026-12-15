@@ -605,6 +605,7 @@ pub fn status_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                     });
                     ui.separator();
                 }
+                crate::status_notice::show(app, ui);
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(progress) = app.save_progress() {
                     ui.add(
@@ -642,7 +643,8 @@ pub fn status_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                 } else if app.gpu.as_ref().is_some_and(|gpu| gpu.gpu_composite_pending()) {
                     ui.add(egui::Spinner::new().size(10.0));
                     ui.label(RichText::new(tr("GPU compositing")).size(11.0));
-                } else if let Some(msg) = app.session.log.last() {
+                } else if let Some(msg) = app.session.log.last().filter(|msg| msg.level == texturecraft_engine::LogLevel::Info) {
+                    // A warning or error is already the kept notice
                     ui.label(RichText::new(&msg.message).size(11.0).color(tk.text_dim));
                 }
 

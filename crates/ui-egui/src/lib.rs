@@ -331,6 +331,7 @@ pub struct Toast {
 }
 
 mod paint_release;
+pub mod status_notice;
 pub mod unsaved_details;
 
 pub struct TextureCraftApp {
@@ -840,7 +841,9 @@ impl TextureCraftApp {
                     self.session.camera = before;
                 }
 
-                self.toast(error.to_string(), true);
+                let message = error.to_string();
+                status_notice::log_failure(&mut self.session, id, &message);
+                self.toast(message, true);
                 None
             }
         }

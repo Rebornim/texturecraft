@@ -54,6 +54,7 @@ mod generator_three_d_distance;
 mod generator_wear;
 mod gradient_map;
 mod high_poly_missed;
+mod history_names;
 mod instances;
 mod ior_specular;
 mod layer_multi_select;

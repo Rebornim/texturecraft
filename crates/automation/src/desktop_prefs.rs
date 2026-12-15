@@ -43,6 +43,8 @@ pub struct DesktopPrefs {
     /// Settings › Preview options › Local cache directory: an absolute folder holds the large
     /// temporary files in its `work` folder (else they stay in the system's temporary folder)
     pub local_cache_directory: String,
+    /// Settings › Baking options › Save preprocessed scene files: keep prepared high polys in the cache's `prepared` folder
+    pub save_preprocessed_scene_files: bool,
     /// Settings › Libraries: the locations added after the data folder's `library` folder
     pub libraries: Vec<LibraryLocation>,
 }
@@ -60,6 +62,7 @@ impl Default for DesktopPrefs {
             cache_budget_mib: None,
             background: texturecraft_render::DEFAULT_BACKGROUND,
             local_cache_directory: String::new(),
+            save_preprocessed_scene_files: true,
             libraries: Vec::new(),
         }
     }
@@ -133,6 +136,8 @@ impl DesktopPrefs {
         if cache.is_absolute() {
             texturecraft_engine::work_folder::set_work_folder(cache.join("work"));
         }
+        let cache_root = if cache.is_absolute() { cache.to_path_buf() } else { std::env::temp_dir().join(APP_NAME.to_lowercase()) };
+        texturecraft_engine::bake::set_prepared_cache(self.save_preprocessed_scene_files.then(|| cache_root.join("prepared")));
     }
 
     /// Size the shared worker pool to `work_threads` (0 keeps one thread per logical CPU). Only

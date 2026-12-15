@@ -231,6 +231,7 @@ mod tile_edits;
 mod tile_picture;
 pub mod titlebar;
 pub mod toast_action;
+mod tool_key_actions;
 pub mod toolbar;
 pub mod ui_state_store;
 pub mod unavailable;
@@ -1694,6 +1695,7 @@ impl eframe::App for TextureCraftApp {
             menus::forwarded_shortcuts(self, ctx, events, egui::Modifiers::NONE);
         }
         screen_pick::sync(self, ctx);
+        tool_key_actions::apply_brush_eyedropper(self, ctx);
         move_on_model::end_when_gone(self, ctx);
 
         // The Path tool's curve repaints (a preview while placed) as its points, brush or material change

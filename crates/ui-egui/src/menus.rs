@@ -318,6 +318,8 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
         crate::screenshot_save::ACTION => crate::screenshot_save::save(app),
         #[cfg(target_arch = "wasm32")]
         crate::screenshot_save::ACTION => crate::screenshot_save::download(app, ctx),
+        crate::tool_key_actions::PATH_OPEN_CLOSE => crate::tool_key_actions::toggle_path_closed(app),
+        crate::tool_key_actions::BRUSH_EYEDROPPER => crate::tool_key_actions::toggle_brush_eyedropper(app),
         "ui.layout.split" => app.ui.layout = ViewLayout::Split,
         "ui.layout.3d" => app.ui.layout = ViewLayout::Only3D,
         "ui.layout.2d" => app.ui.layout = ViewLayout::Only2D,

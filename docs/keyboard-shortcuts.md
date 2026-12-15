@@ -29,6 +29,9 @@ have a disabled pencil beside related actions.
 ## Default coverage
 
 Actions without a documented key start unbound. Existing user assignments still apply.
+Among them: **Screenshot of the viewport** saves the shown view as a PNG, **Open or close the path**
+closes the Path tool's curve or opens it again, and **Pick the brush colour** arms the eyedropper
+for the brush's base colour (a click on the model, or outside the app, sets it).
 The checklist uses [Adobe’s painting application shortcuts](https://experienceleague.adobe.com/en/docs/substance-3d-painter/using/interface/settings/shortcuts).
 **Mod** means Ctrl on Windows and Linux or Command on Mac. **Alt** means Option
 on Mac. Use Fn if the keyboard sends media keys instead of function keys.

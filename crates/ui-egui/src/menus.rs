@@ -9,7 +9,6 @@ use texturecraft_engine::Tool;
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
 use crate::state::{Mode, ViewLayout};
-use crate::theme::Tokens;
 use crate::toolbar::{MAX_BRUSH_SIZE, MIN_BRUSH_SIZE};
 
 #[cfg(any(target_os = "macos", test))]
@@ -356,9 +355,30 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
     }
 }
 
-/// The menus, then the mode label at the right of `ui` (the strip `titlebar::show` lays out).
+/// The menus, as wide as they were last frame, so the title strip `titlebar::show` lays out keeps the rest of the row
 pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
-    let tk = Tokens::get(ui.ctx());
+    // MenuBar fills the row, so it gets last frame's menus width and the title the rest
+    let width_id = egui::Id::unique("menu_bar_width");
+    let start = ui.cursor().left();
+    let width = ui.ctx().data(|data| data.get_temp::<f32>(width_id)).unwrap_or_else(|| {
+        ui.ctx().request_repaint();
+        ui.available_width()
+    });
+
+    // In the title bar's measuring pass the menus only take their width, so their buttons register their ids once a frame
+    if ui.is_sizing_pass() {
+        let taken = width.min(ui.available_width());
+        ui.allocate_space(egui::vec2(if taken.is_finite() { taken } else { 0.0 }, ui.spacing().interact_size.y));
+        return;
+    }
+
+    let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width.min(ui.available_width()), ui.available_height()));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+        menu_bar_inner(app, ui, width_id, start)
+    });
+}
+
+fn menu_bar_inner(app: &mut TextureCraftApp, ui: &mut egui::Ui, width_id: egui::Id, start: f32) {
     egui::MenuBar::new().ui(ui, |ui| {
         let ctx = ui.ctx().clone();
         let menus = TOP.as_slice();
@@ -405,15 +425,19 @@ pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                 }
             });
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let mode = match app.ui.mode {
-                Mode::Painting => tr("Painting"),
-                Mode::Baking => tr("Baking"),
-                Mode::Rendering => tr("Rendering"),
-            };
-            ui.label(egui::RichText::new(mode).size(11.0).color(tk.text_dim));
-        });
+        let used = ui.cursor().left() - start;
+        ui.ctx().data_mut(|data| data.insert_temp(width_id, used));
     });
+}
+
+/// The current mode's name, at the strip's end
+pub fn mode_label(app: &TextureCraftApp) -> String {
+    match app.ui.mode {
+        Mode::Painting => tr("Painting"),
+        Mode::Baking => tr("Baking"),
+        Mode::Rendering => tr("Rendering"),
+    }
+    .to_owned()
 }
 
 /// The check mark an item shows: view items, toolbars and Hide UI (None: not checkable)

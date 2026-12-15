@@ -30,9 +30,11 @@ fn assign(set: &mut TextureSet, index: usize, mesh: &Mesh, material: Option<usiz
     if let Some(material) = material {
         set.material = material;
         set.unused_material = None;
+        set.set_aside = false;
     } else {
         if set.unused_material.is_none() {
             set.unused_material = Some(material_name(mesh, set.material).to_owned());
+            set.set_aside = true;
         }
         set.material = mesh.materials.len().max(1) + index;
     }
@@ -76,6 +78,7 @@ pub(crate) fn match_materials(project: &mut Project, old: &Mesh, new: &Mesh, log
     for (index, set) in project.texture_sets.iter_mut().enumerate() {
         // A material that disappeared on an earlier import may have returned
         if let Some(name) = set.unused_material.as_deref()
+            && !set.set_aside
             && !name.trim().is_empty()
             && let Some(&Some(material)) = new_names.get(name)
             && !taken[material]
@@ -134,9 +137,9 @@ pub(crate) fn reassign(session: &mut Session, params: &Value) -> Result<Value> {
         }
     }
 
-    if deleted.is_empty() && session.doc.project.texture_sets.iter().enumerate().all(|(index, set)| {
-        assignments[index] == set.unused_material.is_none().then_some(set.material)
-    }) {
+    if deleted.is_empty()
+        && session.doc.project.texture_sets.iter().enumerate().all(|(index, set)| assignments[index] == set.unused_material.is_none().then_some(set.material))
+    {
         return Ok(crate::inspect::texture_sets(session));
     }
 
@@ -164,8 +167,17 @@ pub(crate) fn reassign(session: &mut Session, params: &Value) -> Result<Value> {
         }
 
         if !deleted.is_empty() {
+            for source in doc.project.resource_sources.values_mut() {
+                if let Some(mut slot) = source.mesh_map {
+                    source.mesh_map = old_to_new.get(&slot.texture_set).map(|&index| {
+                        slot.texture_set = index;
+                        slot
+                    });
+                }
+            }
             doc.baked = std::mem::take(&mut doc.baked).into_iter().filter_map(|(i, maps)| Some((*old_to_new.get(&i)?, maps))).collect();
-            doc.bake_paint = std::mem::take(&mut doc.bake_paint).into_iter().filter_map(|((i, kind), paint)| Some(((*old_to_new.get(&i)?, kind), paint))).collect();
+            doc.bake_paint =
+                std::mem::take(&mut doc.bake_paint).into_iter().filter_map(|((i, kind), paint)| Some(((*old_to_new.get(&i)?, kind), paint))).collect();
             doc.painted_regions = std::mem::take(&mut doc.painted_regions).into_iter().filter_map(|(i, region)| Some((*old_to_new.get(&i)?, region))).collect();
         }
         Ok(())
@@ -193,7 +205,7 @@ impl Session {
             self.quick_mask.masks = std::mem::take(&mut self.quick_mask.masks).into_iter().filter_map(|(i, mask)| Some((destination(i)?, mask))).collect();
             self.quick_mask.revision = self.quick_mask.revision.wrapping_add(1);
             self.multi.clear();
-            self.solo = None;
+            self.solo = self.solo.filter(|solo| self.doc.project.layers.contains_key(&solo.layer));
         }
 
         if sets.get(self.active_set).is_none_or(|set| set.unused_material.is_some()) {

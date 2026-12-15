@@ -327,6 +327,11 @@ impl ResizeOutput {
     pub fn matches_session(&self, session: &Session) -> bool {
         self.project_id == session.project_id && self.from == (session.revision, session.mesh_id) && !session.stroke_active()
     }
+
+    /// An edit can be replayed on updated pixels, but a different mesh may reuse the set index
+    pub fn same_target(&self, session: &Session) -> bool {
+        self.project_id == session.project_id && self.from.1 == session.mesh_id
+    }
 }
 
 impl Session {
@@ -357,8 +362,8 @@ impl Session {
     /// Apply a finished resize to its original project as one undo step. Edits made while the
     /// resize ran are preserved by recomputing from the current document.
     pub fn apply_resize(&mut self, mut out: ResizeOutput) -> Result<Value> {
-        if out.project_id != self.project_id {
-            return Err(bad("textureSet.resolution", "the project changed while the texture set was resizing"));
+        if !out.same_target(self) {
+            return Err(bad("textureSet.resolution", "the project or mesh changed while the texture set was resizing"));
         }
 
         if out.from != (self.revision, self.mesh_id) || self.stroke_active() {

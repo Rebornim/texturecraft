@@ -559,7 +559,8 @@ The reply lists newly unused sets in `unassigned`. They keep their layers in the
 `textureSet.list` gives each set's index, material index (null when unused) and original name.
 `textureSet.reassign {"sets":[1,0],"delete":[2]}` puts set 1 on material 0 and set 0 on
 material 1, then removes unused set 2. Supply one distinct set per material. Omitted sets
-stay unused unless listed in `delete`. The entire assignment is one undo step.
+stay unused unless listed in `delete`. A set put aside by hand stays unused on reimport.
+A set that lost its material automatically follows it when it returns. The entire assignment is one undo step.
 
 | Tool | Params | Notes |
 |---|---|---|

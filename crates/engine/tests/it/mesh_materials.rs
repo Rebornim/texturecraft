@@ -1,6 +1,7 @@
 //! Material order, set names and layer ownership across mesh replacements.
 
 use serde_json::json;
+use texturecraft_engine::core::{BakedMap, Channel, MeshMapSlot, ResourceSource};
 use texturecraft_engine::{Session, execute};
 use texturecraft_formats::MeshFile;
 
@@ -33,6 +34,8 @@ fn reordered_materials_keep_their_layers_and_stroke_source_after_a_set_rename() 
     assert_eq!(session.texture_set_of_material(0), Some(1));
     assert_eq!(session.doc.project.texture_sets[0].stack, red);
     assert_eq!(session.doc.project.texture_sets[0].name, "Custom");
+    let paint = session.doc.pixels.layer(red[0], Channel::BaseColor).unwrap();
+    assert!(paint.get(32, 96)[3] > 0);
     assert!(result["preserved"].as_u64().unwrap() > 0, "the old material is still found on the surface");
 }
 
@@ -83,6 +86,49 @@ fn renamed_material_can_reuse_the_old_set_and_delete_the_placeholder() {
     assert_eq!(session.texture_set_of_material(1), Some(2));
     session.redo().unwrap();
     assert_eq!(session.texture_set_of_material(1), Some(1));
+}
+
+#[test]
+fn deleting_a_set_moves_mesh_map_sources_with_the_surviving_layers() {
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Blue"])), false).unwrap();
+    for (texture_set, name) in ["red.png", "blue.png"].into_iter().enumerate() {
+        let mesh_map = Some(MeshMapSlot { texture_set, map: BakedMap::Normal, tile: 1001 });
+        session.doc.project.resource_sources.insert(name.into(), ResourceSource { path: name.into(), modified_ms: 0, mesh_map });
+    }
+
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1], "delete": [0]})).unwrap();
+
+    let sources = &session.doc.project.resource_sources;
+    assert!(sources["red.png"].mesh_map.is_none());
+    assert_eq!(sources["blue.png"].mesh_map.unwrap().texture_set, 0);
+    session.undo().unwrap();
+    assert_eq!(session.doc.project.resource_sources["blue.png"].mesh_map.unwrap().texture_set, 1);
+}
+
+#[test]
+fn pending_resize_cannot_target_a_different_set_after_deletion() {
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Blue", "Green"])), false).unwrap();
+    let pending = session.resize_task(1, 256).unwrap();
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1, 2], "delete": [0]})).unwrap();
+
+    let output = pending.run(&texturecraft_engine::bake::Progress::new()).unwrap();
+
+    assert!(session.apply_resize(output).is_err());
+    assert_eq!(session.doc.project.texture_sets[1].resolution, 128);
+}
+
+#[test]
+fn a_returning_material_does_not_take_a_set_the_user_put_aside() {
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1]})).unwrap();
+    session.reimport_mesh(Some(mesh(&["Green"])), false).unwrap();
+
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+
+    assert_eq!(session.texture_set_of_material(0), Some(1));
 }
 
 #[test]

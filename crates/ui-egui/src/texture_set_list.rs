@@ -14,8 +14,8 @@ use crate::theme::{Tokens, semibold};
 use crate::widgets::elided;
 
 mod description_mode;
-mod material_assignments;
 mod list_state;
+mod material_assignments;
 mod row_action;
 mod row_edit;
 mod set_row;

@@ -1299,6 +1299,7 @@ impl TextureCraftApp {
         };
         self.resize = None;
         if let Ok(output) = &result
+            && output.same_target(&self.session)
             && !output.matches_session(&self.session)
         {
             let (ts, width, height) = output.target();

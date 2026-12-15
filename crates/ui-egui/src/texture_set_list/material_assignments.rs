@@ -29,14 +29,7 @@ impl MaterialAssignments {
     pub(super) fn open(app: &TextureCraftApp, ctx: &Context, opener: Id) {
         let session = &app.session;
         let sets = (0..session.mesh.materials.len().max(1)).map(|material| session.texture_set_of_material(material)).collect();
-        let dialog = Self {
-            mesh: session.mesh_id,
-            opener,
-            draft: (sets, BTreeSet::new()),
-            selected: None,
-            undo: VecDeque::new(),
-            redo: Vec::new(),
-        };
+        let dialog = Self { mesh: session.mesh_id, opener, draft: (sets, BTreeSet::new()), selected: None, undo: VecDeque::new(), redo: Vec::new() };
         ctx.data_mut(|data| data.insert_temp(Self::id(), Some(dialog)));
     }
 
@@ -94,7 +87,8 @@ impl MaterialAssignments {
                 let complete = dialog.draft.0.iter().all(Option::is_some);
                 let apply = ui.add_enabled(complete, Button::new(tr("Apply")));
                 (apply.clicked(), cancel.clicked())
-            }).inner
+            })
+            .inner
         });
 
         let (apply, cancel) = modal.inner;

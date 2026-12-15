@@ -450,7 +450,9 @@ pub(crate) fn bake_bar(app: &mut TextureCraftApp, ctx: &egui::Context, viewport:
                         .texture_sets
                         .iter()
                         .enumerate()
-                        .filter(|(_, texture_set)| texture_set.unused_material.is_none() && texture_set.bake.common.is_enabled && texture_set.has_enabled_bake_tiles())
+                        .filter(|(_, texture_set)| {
+                            texture_set.unused_material.is_none() && texture_set.bake.common.is_enabled && texture_set.has_enabled_bake_tiles()
+                        })
                         .map(|(index, _)| index)
                         .collect();
                     let maps = maps_to_bake(app, &texture_sets);

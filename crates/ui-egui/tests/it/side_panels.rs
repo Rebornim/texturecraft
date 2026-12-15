@@ -98,6 +98,45 @@ fn undock_floats_the_panel_dock_returns_it_to_the_rail_and_the_float_persists() 
 }
 
 #[test]
+fn texture_set_assignments_can_be_undone_before_applying() {
+    let mut harness = app();
+    let first = harness.state().session.doc.project.texture_sets[0].name.clone();
+    let second = harness.state().session.doc.project.texture_sets[1].name.clone();
+    harness.get_by_role_and_label(Role::Button, "Texture set list settings").click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Reassign Texture Sets").click();
+    harness.run_steps(SETTLE_FRAMES);
+
+    harness.query_all_by_label("Set aside").next().unwrap().click();
+    harness.run_steps(SETTLE_FRAMES);
+    assert!(harness.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
+    harness.get_by_role_and_label(Role::Button, &format!("{first} (unused)")).click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Unassigned").click();
+    harness.run_steps(SETTLE_FRAMES);
+    assert!(!harness.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled());
+
+    let from = harness.get_by_role_and_label(Role::Button, &first).rect().center();
+    let to = harness.get_by_role_and_label(Role::Button, &second).rect().center();
+    harness.drag_at(from);
+    harness.run_steps(2);
+    harness.hover_at(to);
+    harness.run_steps(2);
+    harness.drop_at(to);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert_eq!(harness.state().session.texture_set_of_material(0), Some(0));
+    harness.get_by_role_and_label(Role::Button, "Undo").click();
+    harness.run_steps(SETTLE_FRAMES);
+    assert!(harness.get_by_role_and_label(Role::Button, &first).rect().top() < harness.get_by_role_and_label(Role::Button, &second).rect().top());
+    harness.get_by_role_and_label(Role::Button, "Redo").click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Apply").click();
+    harness.run_steps(SETTLE_FRAMES);
+    assert_eq!(harness.state().session.texture_set_of_material(0), Some(1));
+}
+
+#[test]
 fn the_export_panel_leads_to_export_textures_and_the_mesh_options() {
     let mut harness = app();
     click_rail(&mut harness, "Export");
@@ -380,36 +419,6 @@ fn keyboard_toggles_ior_reflectance_only_in_metallic_roughness() {
     let checkbox = harness.get_by_role_and_label(Role::CheckBox, label);
     assert!(checkbox.accesskit_node().is_disabled());
     assert!(is_on(&checkbox), "the current preference is retained");
-}
-
-#[test]
-fn texture_set_assignments_can_be_undone_before_applying() {
-    let mut harness = app();
-    let first = harness.state().session.doc.project.texture_sets[0].name.clone();
-    let second = harness.state().session.doc.project.texture_sets[1].name.clone();
-    harness.get_by_role_and_label(Role::Button, "Texture set list settings").click();
-    harness.run_steps(SETTLE_FRAMES);
-    harness.get_by_role_and_label(Role::Button, "Reassign Texture Sets").click();
-    harness.run_steps(SETTLE_FRAMES);
-
-    let from = harness.get_by_role_and_label(Role::Button, &first).rect().center();
-    let to = harness.get_by_role_and_label(Role::Button, &second).rect().center();
-    harness.drag_at(from);
-    harness.run_steps(2);
-    harness.hover_at(to);
-    harness.run_steps(2);
-    harness.drop_at(to);
-    harness.run_steps(SETTLE_FRAMES);
-
-    assert_eq!(harness.state().session.texture_set_of_material(0), Some(0));
-    harness.get_by_role_and_label(Role::Button, "Undo").click();
-    harness.run_steps(SETTLE_FRAMES);
-    assert!(harness.get_by_role_and_label(Role::Button, &first).rect().top() < harness.get_by_role_and_label(Role::Button, &second).rect().top());
-    harness.get_by_role_and_label(Role::Button, "Redo").click();
-    harness.run_steps(SETTLE_FRAMES);
-    harness.get_by_role_and_label(Role::Button, "Apply").click();
-    harness.run_steps(SETTLE_FRAMES);
-    assert_eq!(harness.state().session.texture_set_of_material(0), Some(1));
 }
 
 #[test]

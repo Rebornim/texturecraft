@@ -21,9 +21,7 @@ const REACH: f32 = 0.05;
 /// UV layout and topology are unchanged (same triangles, materials and UVs): the pixels already
 /// sit where they belong, however far the mesh moved.
 pub(crate) fn preserve_strokes(old: &Session, next: &mut Session) -> usize {
-    if same_layout(&old.mesh, &next.mesh)
-        && old.doc.project.texture_sets.iter().zip(&next.doc.project.texture_sets).all(|(a, b)| a.material == b.material)
-    {
+    if same_layout(&old.mesh, &next.mesh) && old.doc.project.texture_sets.iter().zip(&next.doc.project.texture_sets).all(|(a, b)| a.material == b.material) {
         return 0;
     }
 

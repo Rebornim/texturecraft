@@ -65,9 +65,10 @@ on Mac. Use Fn if the keyboard sends media keys instead of function keys.
   on Windows and Linux or Command+Shift+left on Mac.
 - Pan with Mod+Alt+left. Middle drag zooms on Mac. On Windows and Linux,
   Alt+middle pans and Alt+right zooms. The wheel zooms on all platforms.
-  Shift+right rotates the environment. Mod+Alt+right picks a texture set under the
-  cursor. Ctrl+middle click sets focus distance on Windows and Linux. On Mac
-  the focus shortcut starts unassigned. Right click opens tool properties.
+  Shift+right rotates the environment. A Mod+Alt+right click picks the texture set
+  under the cursor; a Mod+Alt+right drag leaves the camera alone. Ctrl+middle
+  click sets focus distance on Windows and Linux. On Mac the focus shortcut
+  starts unassigned. Right click opens tool properties.
 - Drag Mod+right for size and hardness, Mod+left for flow and angle. V+click picks
   a clone source. With a stencil active, hold S and drag left to rotate, Shift+S to
   snap rotation or right to scale. On Windows and Linux, S+middle moves the stencil.
@@ -75,6 +76,9 @@ on Mac. Use Fn if the keyboard sends media keys instead of function keys.
   starting a brush stroke to bypass its stencil for that stroke. Projection still
   requires its source image.
 - In the layer stack, Alt+click a mask to view it and Shift+click to toggle it.
+- While Ctrl, Shift or Alt is held over the 3D or 2D view, the keyboard helper card at the
+  view's bottom left lists these pointer bindings for the held keys and the current tool
+  (Settings › General › Show keyboard helper).
 
 ## Features without a matching action
 

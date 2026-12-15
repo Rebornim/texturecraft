@@ -963,7 +963,8 @@ fn view_3d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
         } else {
             orbit(app, delta);
         }
-    } else if response.dragged_by(PointerButton::Secondary) {
+    } else if response.dragged_by(PointerButton::Secondary) && !texture_set {
+        // The texture set chord's click picks a set; its drag leaves the camera alone
         app.camera_glide = None;
         if zoom && !mac {
             app.session.camera.zoom(app.ui.prefs.drag_zoom_in(delta) * DRAG_ZOOM_PER_POINT);
@@ -1385,6 +1386,7 @@ fn view_3d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
     if app.ui.prefs.show_world_axes {
         axis_gizmo(ui, rect, app, None);
     }
+    crate::keyboard_helper::show(app, ui, rect, crate::nav_view::NavView::Scene);
 
     crate::nav_buttons::show(app, ui, rect, crate::nav_buttons::NavView::Scene);
 }
@@ -2074,7 +2076,7 @@ fn finish_unavailable_tool_gestures(app: &mut TextureCraftApp, pending_2d_endpoi
 }
 
 /// Tools that paint with the brush (and show its cursor).
-fn brush_tool(t: Tool) -> bool {
+pub(crate) fn brush_tool(t: Tool) -> bool {
     matches!(t, Tool::Paint | Tool::Eraser | Tool::Projection | Tool::Smudge | Tool::Clone | Tool::Path)
 }
 
@@ -2706,6 +2708,7 @@ fn view_2d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
     view_header(app, ui, rect, "v2d");
     mask_view_badge(app, ui, rect);
     axis_gizmo(ui, rect, app, Some(app.ui.uv_rotation));
+    crate::keyboard_helper::show(app, ui, rect, crate::nav_view::NavView::Uv);
     crate::nav_buttons::show(app, ui, rect, crate::nav_buttons::NavView::Uv);
     if let Some(label) = hover_label(&app.session, app.ui.uv_tile_info, view_map, response.hover_pos()) {
         let label_position = rect.left_bottom() + vec2(SET_NAME_INSET.x, -SET_NAME_INSET.y);

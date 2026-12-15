@@ -366,6 +366,20 @@ fn resolved(keymap: &Keymap, platform: Platform) -> craft_keymap::Keymap {
     craft_keymap::Keymap::new(commands, Scopes::new(), platform).with_overrides(overrides).with_delete_keys(craft_keymap::DeleteKeys::Apart)
 }
 
+/// Whether a gesture with `mods` uses every modifier in `held`
+fn uses_held(held: Mods, mods: Mods) -> bool {
+    (!held.cmd || mods.cmd) && (!held.ctrl || mods.ctrl) && (!held.alt || mods.alt) && (!held.shift || mods.shift)
+}
+
+/// A brush gesture the keyboard helper lists beside the mouse bindings
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BrushExtra {
+    /// The wheel with Ctrl (Cmd on macOS) or Shift sizes the brush
+    Wheel,
+    /// Shift with the size drag changes size and hardness in fine steps
+    FineSize,
+}
+
 /// The resolved keymap and the dispatcher that runs it against each frame's keys.
 pub struct Bindings {
     stored: Keymap,
@@ -437,6 +451,50 @@ impl Bindings {
             return active == action;
         }
         self.mouse[action as usize].iter().any(|button| button.key.is_none() && button.mods == mods && button.button == action.spec(platform).2)
+    }
+
+    /// The pointer gestures that use every held modifier and no other key, each with its chord as shown, in [`Mouse::ALL`] order (the keyboard helper)
+    pub(crate) fn gestures_with(&self, held: egui::Modifiers) -> Vec<(Mouse, String)> {
+        let platform = self.map.platform();
+        let held = Mods::from_egui(&held, platform);
+        if held.is_none() {
+            return Vec::new();
+        }
+
+        Mouse::ALL
+            .into_iter()
+            .filter(|action| !matches!(action, Mouse::Tool | Mouse::Context) && !action.stencil())
+            .flat_map(|action| {
+                self.mouse[action as usize]
+                    .iter()
+                    .filter(|button| button.key.is_none() && uses_held(held, button.mods))
+                    .map(move |button| (action, button.text(Some(platform))))
+            })
+            .collect()
+    }
+
+    /// The brush gestures outside the mouse bindings that use every held modifier, each with its chord as shown (the keyboard helper)
+    pub(crate) fn brush_extras_with(&self, held: egui::Modifiers) -> Vec<(BrushExtra, String)> {
+        let platform = self.map.platform();
+        let held = Mods::from_egui(&held, platform);
+        if held.is_none() {
+            return Vec::new();
+        }
+
+        let wheel = |mods: Mods| [mods.spoken(platform), vec![tr("Wheel")]].concat().join(" + ");
+        let mut extras: Vec<_> =
+            [Mods::CMD, Mods::SHIFT].into_iter().filter(|mods| uses_held(held, *mods)).map(|mods| (BrushExtra::Wheel, wheel(mods))).collect();
+
+        // Shift on the size drag gives fine steps
+        extras.extend(
+            self.mouse[Mouse::Size as usize]
+                .iter()
+                .filter(|button| button.key.is_none() && !button.mods.shift)
+                .map(|button| button::Button { mods: Mods { shift: true, ..button.mods }, ..*button })
+                .filter(|button| uses_held(held, button.mods))
+                .map(|button| (BrushExtra::FineSize, button.text(Some(platform)))),
+        );
+        extras
     }
 
     /// A drag keeps its delivered button across a tool-to-camera handoff. When a popup

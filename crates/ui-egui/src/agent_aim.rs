@@ -27,6 +27,13 @@ pub(crate) fn point(app: &TextureCraftApp, ctx: &Context) {
         }
 
         ctx.data_mut(|data| data.remove_temp::<Vec3>(anchor));
+        // A command on a layer goes to its row in the Layers panel after its own button, if it has one.
+        if !command.starts_with("layer.add") && !command.starts_with("tool.") {
+            let id = params.get("layer").and_then(Value::as_u64).map(texturecraft_engine::core::LayerId).or_else(|| app.session.selected_layer_id());
+            if let Some(layer) = id.and_then(|id| app.session.doc.project.layer(id).ok()) {
+                work.stops = vec![Stop::Control(String::new()), Stop::Control(layer.name.clone())];
+            }
+        }
         if matches!(command, "tool.stroke" | "tool.click") {
             let path = stroke_points(app, params);
             if let Some(hit) = path.iter().rev().find_map(|point| app.session.pick(*point, app.session.viewport)) {

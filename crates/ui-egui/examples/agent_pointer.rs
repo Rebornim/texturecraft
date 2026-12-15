@@ -59,6 +59,18 @@ fn main() {
         }
     }
     play(&mut h, &out, "wrong", vec![("layer.remove", json!({"layer": 999_999}))]);
+    // Commands that only change data: the pointer goes to the layer's row
+    play(
+        &mut h,
+        &out,
+        "data",
+        vec![
+            ("layer.blend", json!({"mode": "multiply"})),
+            ("layer.visible", json!({"visible": false})),
+            ("layer.visible", json!({"visible": true})),
+            ("batch", json!({"steps": [{"id": "layer.add.fill", "params": {"color": [0.2, 0.6, 0.3]}}, {"id": "layer.blend", "params": {"mode": "normal"}}]})),
+        ],
+    );
     // As many requests at once as the link takes connections.
     let layers = |h: &mut Harness<'_, TextureCraftApp>| {
         let ctx = h.ctx.clone();
@@ -73,7 +85,7 @@ fn main() {
     println!("LAYERS {layers_before} -> {}", layers(&mut h));
     let log = pointer::played(&h.ctx);
     println!("QUEUE 16 at once: {failed} failed, acted out {}, {:.1} s of pointer", log.len() - before, steps as f32 * rig::DT);
-    for play in &log[..before] {
+    for play in &log[..before.min(log.len())] {
         println!("PLAYED {:28} label={:28} buttons={} places={} {:.2}s", play.command, play.label, play.buttons.len(), play.places, play.seconds);
     }
 }

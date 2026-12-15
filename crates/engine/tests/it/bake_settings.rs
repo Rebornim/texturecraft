@@ -110,3 +110,75 @@ fn settings_patch_can_reset_one_section_without_replacing_other_settings() {
 
     assert_eq!(session.doc.project, expected);
 }
+
+/// A session on a material ball scaled so its longest side is `longest_side` scene units, cage in scene units
+fn session_with_longest_side(longest_side: f32) -> Session {
+    let mut mesh = primitives::material_ball();
+    let (bounds_min, bounds_max) = mesh.bounds();
+    let scale = longest_side / (bounds_max - bounds_min).max_element();
+    for position in &mut mesh.positions {
+        *position *= scale;
+    }
+
+    let mut session = Session::new_project("Large mesh", mesh, "builtin:material_ball", None, 128).unwrap();
+    execute(&mut session, "bake.settings", &json!({"ts": "all", "patch": {"cage": {"relative_to_bounding_box": false}}})).unwrap();
+    session
+}
+
+fn cage(session: &Session) -> texturecraft_engine::core::CageSettings {
+    session.doc.project.texture_sets[0].bake.cage
+}
+
+#[test]
+fn mesh_sized_cage_distance_is_kept_in_scene_units() {
+    let mut session = session_with_longest_side(180.0);
+
+    execute(&mut session, "bake.settings", &json!({"ts": 0, "maxFrontal": 5.0})).unwrap();
+    execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": {"cage": {"max_rear": 5.0}}})).unwrap();
+
+    assert_eq!((cage(&session).max_frontal, cage(&session).max_rear), (5.0, 5.0));
+    let too_far = execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": {"cage": {"max_rear": 50.0}}}));
+    assert!(too_far.is_err(), "the limit still grows only with the mesh");
+}
+
+#[test]
+fn mesh_sized_occluder_and_sampling_limits_in_scene_units() {
+    let mut session = session_with_longest_side(180.0);
+    let patch = json!({"maps": {
+        "ao": {"parameters": {"rays": {"relative_to_bounding_box": false, "max_distance": 50.0}}},
+        "curvature": {"parameters": {"mesh": {"relative_to_bounding_box": false, "sampling_radius": 5.0}}},
+    }});
+
+    execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": patch})).unwrap();
+
+    let maps = &session.doc.project.texture_sets[0].bake.maps;
+    assert_eq!((maps.ao.parameters.rays.max_distance, maps.curvature.parameters.mesh.sampling_radius), (50.0, 5.0));
+}
+
+#[test]
+fn small_mesh_keeps_the_scene_unit_limits() {
+    let mut session = session_with_longest_side(1.0);
+
+    execute(&mut session, "bake.settings", &json!({"ts": 0, "maxFrontal": 5.0})).unwrap();
+
+    assert!(cage(&session).max_frontal <= 1.0, "the short form keeps its cut");
+    let too_far = execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": {"cage": {"max_rear": 0.06}}}));
+    assert!(too_far.is_err());
+}
+
+#[test]
+fn switching_relative_to_bounding_box_converts_the_cage_distances() {
+    let mut session = session_with_longest_side(180.0);
+    execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": {"cage": {"relative_to_bounding_box": true, "max_frontal": 0.02, "max_rear": 0.01}}}))
+        .unwrap();
+    let history_steps = session.history_labels().len();
+
+    execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": {"cage": {"relative_to_bounding_box": false}}})).unwrap();
+
+    let scene_units = cage(&session);
+    assert!((scene_units.max_frontal - 0.02 * 180.0).abs() < 1e-3, "the cage stays where it was: {}", scene_units.max_frontal);
+    assert!(scene_units.max_frontal > scene_units.max_rear);
+    assert_eq!(session.history_labels().len(), history_steps + 1, "the switch and its conversion are one undo step");
+    execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": {"cage": {"relative_to_bounding_box": true}}})).unwrap();
+    assert!((cage(&session).max_frontal - 0.02).abs() < 1e-6);
+}

@@ -39,15 +39,33 @@ pub(crate) fn point(app: &TextureCraftApp, ctx: &Context) {
         let drags = sliders(ctx, command, params);
         if drags.is_empty() {
             if let Some(rect) = part(app, ctx, command, params).filter(|_| !command.starts_with("layer.add") && !command.starts_with("tool.")) {
-                stops.push(Stop::Click(rect.center()));
+                // What is removed is shown first, then the button that removes it
+                if command.ends_with(".remove") || command.ends_with(".delete") || command.ends_with(".cut") {
+                    stops.insert(0, Stop::Click(rect.center()));
+                } else {
+                    stops.push(Stop::Click(rect.center()));
+                }
             }
         } else {
             stops.extend(drags.into_iter().map(Stop::Drag));
         }
-        if command == "textureSet.select"
-            && let Some(set) = params.get("ts").and_then(Value::as_u64).and_then(|ts| app.session.doc.project.texture_sets.get(ts as usize))
-        {
+        // The brush's colour, and the swatches taken from it, are its swatch in Properties
+        if command == "tool.material" || command.starts_with("swatch.") {
+            let channel = params.get("channel").and_then(Value::as_str).unwrap_or("baseColor");
+            if let Some(rect) = spot(ctx, &format!("tool_{channel}")) {
+                stops.push(Stop::Click(rect.center()));
+            }
+        }
+        // A command that also names a texture set goes there too
+        if let Some(set) = params.get("ts").and_then(Value::as_u64).and_then(|ts| app.session.doc.project.texture_sets.get(ts as usize)) {
             stops.push(Stop::Control(set.name.clone()));
+        }
+        // Commands on the view work in it: a spot it names, or its middle
+        if command.starts_with("camera.") || command.starts_with("viewport.") {
+            let named = (params.get("x").is_some() && params.get("y").is_some()).then(|| stroke_points(app, params)).and_then(|points| points.first().copied());
+            if command != "camera.orbit" {
+                stops.push(Stop::Click(named.map_or(view.center(), |point| screen(view, point))));
+            }
         }
         if command == "camera.orbit" {
             // A turn of the view is a drag across it: two pixels a degree, at most a third of the view
@@ -79,6 +97,7 @@ fn button(command: &str) -> Option<&'static str> {
         ("mask.add" | "mask.smart", _) => "Add mask",
         (_, "layer.add.group") => "Add folder",
         (_, "material.apply") => "Add smart material",
+        (_, "layer.remove") => "Remove layer",
         _ => return None,
     })
 }
@@ -99,11 +118,29 @@ pub(crate) fn drawn(ui: &egui::Ui, id: LayerId, part: Part, rect: Rect) {
     let key = part_key(id, part);
     ui.ctx().data_mut(|data| {
         if shown.is_positive() && shown.height() > rect.height() * 0.5 {
-            data.insert_temp(key, shown);
+            data.insert_temp(key, (shown, ui.ctx().cumulative_pass_nr()));
         } else {
-            data.remove::<Rect>(key);
+            data.remove::<(Rect, u64)>(key);
         }
     });
+}
+
+/// Notes where a control the window drew by its own id is, such as the tool's colour swatch `tool_baseColor`
+pub(crate) fn drawn_spot(ui: &egui::Ui, id: &str, rect: Rect) {
+    let shown = rect.intersect(ui.clip_rect());
+    if shown.is_positive() {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.ctx().data_mut(|data| data.insert_temp(Id::new(("agent pointer spot", id)), (shown, pass)));
+    }
+}
+
+fn spot(ctx: &Context, id: &str) -> Option<Rect> {
+    fresh(ctx, ctx.data(|data| data.get_temp::<(Rect, u64)>(Id::new(("agent pointer spot", id)))))
+}
+
+/// A place the window drew on this pass or the one before: a row of a folded layer is gone, whatever it was before
+fn fresh(ctx: &Context, drawn: Option<(Rect, u64)>) -> Option<Rect> {
+    drawn.filter(|(_, pass)| ctx.cumulative_pass_nr().saturating_sub(*pass) <= 2).map(|(rect, _)| rect)
 }
 
 fn part_key(id: LayerId, part: Part) -> Id {
@@ -111,7 +148,7 @@ fn part_key(id: LayerId, part: Part) -> Id {
 }
 
 fn row_part(ctx: &Context, id: LayerId, part: Part) -> Option<Rect> {
-    ctx.data(|data| data.get_temp::<Rect>(part_key(id, part)))
+    fresh(ctx, ctx.data(|data| data.get_temp::<(Rect, u64)>(part_key(id, part))))
 }
 
 /// The control a command changes in the Layers panel: the eye, the name, the blend mode or opacity of the row it names

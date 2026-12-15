@@ -554,6 +554,7 @@ pub fn color_swatch(ui: &mut Ui, id: &str, linear: &mut [f32; 3], width: f32) ->
     let srgb = linear.map(|v| (texturecraft_engine::texel::linear_to_srgb(v) * 255.0 + 0.5) as u8);
     let mut c = Color32::from_rgb(srgb[0], srgb[1], srgb[2]);
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 18.0), Sense::click());
+    crate::agent_aim::drawn_spot(ui, id, rect);
     ui.painter().rect(rect, 4.0, c, Stroke::new(1.0, tk.field_border), egui::StrokeKind::Inside);
     let popup = ui.make_persistent_id(id);
     if resp.clicked() {

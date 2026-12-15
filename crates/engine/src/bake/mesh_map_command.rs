@@ -127,6 +127,11 @@ pub(super) fn parse_mesh(file_name: &str, bytes: Vec<u8>) -> Result<BakeMesh> {
 }
 
 impl Session {
+    /// Upper limits of the bake distances for the low poly, measured once per loaded mesh (a UV layout change keeps its positions)
+    pub fn bake_distance_limits(&self) -> BakeDistanceLimits {
+        *self.bake_distance_limits.get_or_init(|| BakeDistanceLimits::of(&self.source))
+    }
+
     /// The bake of texture set `texture_set`'s checked maps
     pub fn bake_task(&self, texture_set: usize) -> Result<BakeTask> {
         self.bake_task_of(texture_set, None)
@@ -951,7 +956,7 @@ fn updated_settings(session: &Session, params: &Value, command: &str, exact_targ
 
 fn set_settings(session: &mut Session, params: &Value, command: &str) -> Result<Vec<usize>> {
     let exact_targets = boolp(params, "exactTargets") == Some(true);
-    let limits = BakeDistanceLimits::of(&session.mesh);
+    let limits = session.bake_distance_limits();
     let targets = updated_settings(session, params, command, exact_targets, limits)?;
     let sets = targets.iter().map(|(index, _)| *index).collect();
     let next = if exact_targets { targets } else { with_sync_partners(&session.doc.project, targets, params, command, limits)? };
@@ -1066,7 +1071,7 @@ fn bake_run(session: &mut Session, params: &Value) -> Result<Value> {
 }
 
 fn bake_sets(session: &mut Session, params: &Value) -> Result<Value> {
-    let limits = BakeDistanceLimits::of(&session.mesh);
+    let limits = session.bake_distance_limits();
     let next: Vec<_> = updated_settings(session, params, "bake.run", false, limits)?
         .into_iter()
         .filter(|(index, _)| session.doc.project.texture_sets.get(*index).is_some_and(|texture_set| texture_set.has_enabled_bake_tiles()))

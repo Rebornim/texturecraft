@@ -156,6 +156,20 @@ fn mesh_sized_occluder_and_sampling_limits_in_scene_units() {
 }
 
 #[test]
+fn a_reimported_larger_mesh_raises_the_distance_limits() {
+    let mut session = session_with_longest_side(1.0);
+    let too_far = json!({"ts": 0, "patch": {"cage": {"max_rear": 5.0}}});
+    assert!(execute(&mut session, "bake.settings", &too_far).is_err());
+    let larger = session_with_longest_side(180.0);
+    let bytes = texturecraft_engine::formats::mesh_export::obj_bytes(&larger.mesh, "larger").unwrap();
+
+    session.reimport_mesh(Some(texturecraft_engine::formats::MeshFile { name: "larger.obj".into(), bytes, warnings: Vec::new() }), false).unwrap();
+
+    execute(&mut session, "bake.settings", &too_far).unwrap();
+    assert!(session.bake_distance_limits().cage(false) > 5.0, "the limits are the new mesh's");
+}
+
+#[test]
 fn small_mesh_keeps_the_scene_unit_limits() {
     let mut session = session_with_longest_side(1.0);
 

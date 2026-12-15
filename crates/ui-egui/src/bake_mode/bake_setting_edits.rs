@@ -16,12 +16,9 @@ pub(super) struct BakeSettingEdits {
     pub(super) output_size_linked: Option<bool>,
 }
 
-/// Key of the bake distance limits kept for the current mesh
-const DISTANCE_LIMITS_KEY: &str = "bake_distance_limits";
-
 impl BakeSettingEdits {
-    pub(super) fn new(ctx: &egui::Context, session: &Session) -> Self {
-        Self { distance_limits: distance_limits(ctx, session), others: Vec::new(), patch: Map::new(), position_one_axis: None, output_size_linked: None }
+    pub(super) fn new(session: &Session) -> Self {
+        Self { distance_limits: session.bake_distance_limits(), others: Vec::new(), patch: Map::new(), position_one_axis: None, output_size_linked: None }
     }
 
     /// Capture only the settings that the panel will compare
@@ -50,20 +47,6 @@ impl BakeSettingEdits {
             merge_fields(fields, self.patch);
         }
     }
-}
-
-/// The session mesh's bake distance limits, measured once per mesh rather than on every frame
-fn distance_limits(ctx: &egui::Context, session: &Session) -> BakeDistanceLimits {
-    let id = egui::Id::unique(DISTANCE_LIMITS_KEY);
-    if let Some((mesh_id, limits)) = ctx.data(|data| data.get_temp::<(u64, BakeDistanceLimits)>(id))
-        && mesh_id == session.mesh_id
-    {
-        return limits;
-    }
-
-    let limits = BakeDistanceLimits::of(&session.mesh);
-    ctx.data_mut(|data| data.insert_temp(id, (session.mesh_id, limits)));
-    limits
 }
 
 fn merge_fields(base: &mut Map<String, Value>, patch: Map<String, Value>) {

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use texturecraft_engine::Tool;
 
 use crate::TextureCraftApp;
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::state::{Mode, ViewLayout};
 use crate::theme::Tokens;
 use crate::toolbar::{MAX_BRUSH_SIZE, MIN_BRUSH_SIZE};
@@ -134,14 +134,18 @@ fn ui_needs_project(id: &str) -> bool {
 /// hint "Not available yet", never run, and not listed as implemented
 pub const UNAVAILABLE: [&str; 4] = ["ui.saveReduced", "ui.view.pythonConsole", "ui.view.onlineAssets", "ui.toolbar.plugins"];
 
-/// The text of a menu item: the Properties view names the tool, as "Properties - Paint", while a
-/// project is open
+/// A menu item's text: with a project open, Properties names the tool and Undo/Redo their step
 fn item_label(app: &TextureCraftApp, item: &Item) -> String {
     if item.id == "ui.view.properties" && app.session.project_open {
         return format!("{} - {}", tr(item.label), tr(app.session.tool.tool.label()));
     }
 
-    tr(item.label).to_string()
+    let named = match item.id {
+        "edit.undo" => app.session.undo_label().map(|step| trf("Undo {step}", &[("step", &crate::i18n::tr_history(step))])),
+        "edit.redo" => app.session.redo_label().map(|step| trf("Redo {step}", &[("step", &crate::i18n::tr_history(step))])),
+        _ => None,
+    };
+    named.unwrap_or_else(|| tr(item.label).to_string())
 }
 
 fn submenu_enabled(app: &TextureCraftApp, name: &str) -> bool {

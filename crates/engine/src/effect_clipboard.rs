@@ -31,6 +31,12 @@ pub fn clipboard_effect(s: &Session) -> Option<LayerId> {
     s.clipboard.as_ref().and_then(|(doc, id)| doc.project.effect(*id).map(|_| *id))
 }
 
+/// The content thumbnail requests content explicitly, so every effect must be compatible.
+pub fn can_paste_on_content(s: &Session) -> bool {
+    let Some((doc, first)) = &s.clipboard else { return false };
+    std::iter::once(first).chain(&s.clipboard_rest).all(|id| doc.project.effect(*id).is_some_and(|(_, effect)| effect.kind.content_only() != Some(false)))
+}
+
 fn can_paste(s: &Session) -> std::result::Result<(), String> {
     match clipboard_effect(s) {
         Some(_) if s.selected_layer().is_some() => Ok(()),
@@ -58,7 +64,8 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
 fn paste(session: &mut Session, params: &Value) -> Result<Value> {
     const CMD: &str = "effect.paste";
     let (copied, first) = session.clipboard.clone().ok_or_else(|| bad(CMD, "the clipboard holds no effect"))?;
-    let effects = std::iter::once(first).chain(session.clipboard_rest.iter().copied())
+    let effects = std::iter::once(first)
+        .chain(session.clipboard_rest.iter().copied())
         .map(|id| copied.project.effect(id).map(|(_, effect)| effect).ok_or_else(|| bad(CMD, "the clipboard holds no effect")))
         .collect::<Result<Vec<_>>>()?;
     let layer = layer_param(session, CMD, params)?;

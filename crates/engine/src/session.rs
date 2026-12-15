@@ -624,7 +624,7 @@ pub struct Session {
     /// Counts only while the selected layer is the one they were picked with (see [`Session::selected_layers`]).
     pub(crate) multi: BTreeMap<usize, crate::layer_selection::MultiSelection>,
     pub target: StackTarget,
-    pub(crate) selected_effect_group: Option<crate::effect_selection::Selection>,
+    pub(crate) selected_effect_group: Option<crate::effect_selection::EffectSelection>,
     pub camera: OrbitCamera,
     pub(crate) selected_camera_name: Option<String>,
     pub view: ViewMode,
@@ -640,7 +640,7 @@ pub struct Session {
     pub viewport: Vec2,
     pub(crate) stroke: Option<ActiveStroke>,
     pub(crate) display_stroke_end: Option<DisplayStrokeEnd>,
-    /// Layer clipboard: a document snapshot and the copied layer (or effect).
+    /// Snapshot and first copied layer or effect. Further rows follow in stack order.
     pub clipboard: Option<(Document, LayerId)>,
     /// Additional rows in the same snapshot, in paste order.
     pub(crate) clipboard_rest: Vec<LayerId>,

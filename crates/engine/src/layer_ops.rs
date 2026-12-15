@@ -15,8 +15,8 @@ use texturecraft_texel::{TILE, TileImage, from_u16, from_u16_signed, linear_to_s
 use crate::commands::{CommandSpec, boolp, has_layer, layer_param};
 use crate::flatten_device::DeviceError;
 use crate::flatten_plan::FlattenPlan;
-use crate::session::{Document, StackTarget};
 use crate::layer_selection::{batch_param, ids_json};
+use crate::session::{Document, StackTarget};
 use crate::{EngineError, Result, Session, cmd};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -194,6 +194,52 @@ fn cut(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "cut": first.0, "layers": ids_json(&ids) }))
 }
 
+/// Reconnect references inside the pasted trees, including links across sibling folders.
+/// References to sources outside the clipboard still point to the existing originals.
+fn relink_pasted_layers(src: &Project, dst: &mut Project, mut pending: Vec<(LayerId, LayerId)>) -> Result<()> {
+    let mut ids = BTreeMap::new();
+    let mut layers = Vec::new();
+    while let Some((old, new)) = pending.pop() {
+        let original = src.layer(old)?;
+        let copy = dst.layer(new)?;
+        ids.insert(old, new);
+        layers.push(new);
+        pending.extend(original.children().iter().copied().zip(copy.children().iter().copied()));
+        let original_effects = original.content_effects.iter().chain(original.mask.iter().flat_map(|m| &m.effects));
+        let copied_effects = copy.content_effects.iter().chain(copy.mask.iter().flat_map(|m| &m.effects));
+        ids.extend(original_effects.zip(copied_effects).map(|(a, b)| (a.id, b.id)));
+    }
+    let relink = |source: &mut Source| {
+        if let Source::Anchor { anchor, .. } = source
+            && let Some(&new) = ids.get(anchor)
+        {
+            *anchor = new;
+        }
+    };
+    for id in layers {
+        let layer = dst.layer_mut(id)?;
+        match &mut layer.kind {
+            LayerKind::Instance { source } => {
+                if let Some(&new) = ids.get(source) {
+                    *source = new;
+                }
+            }
+            LayerKind::Fill(fill) => fill.sources.values_mut().for_each(relink),
+            _ => {}
+        }
+        for effect in layer.content_effects.iter_mut().chain(layer.mask.iter_mut().flat_map(|m| &mut m.effects)) {
+            effect.inputs.values_mut().for_each(relink);
+            match &mut effect.kind {
+                EffectKind::Fill { source, .. } => relink(source),
+                EffectKind::Material(fill) => fill.sources.values_mut().for_each(relink),
+                EffectKind::Generator(generator) => generator.sources_mut().for_each(relink),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 fn paste(s: &mut Session, _: &Value) -> Result<Value> {
     let (src, first) = s.clipboard.clone().ok_or_else(|| EngineError::Other("the layer clipboard is empty".into()))?;
     let ts = s.ts();
@@ -213,6 +259,8 @@ fn paste(s: &mut Session, _: &Value) -> Result<Value> {
             inside = false;
         }
         copies.reverse();
+        let pairs = std::iter::once(first).chain(s.clipboard_rest.iter().copied()).zip(copies.iter().copied()).collect();
+        relink_pasted_layers(&src.project, &mut s.doc.project, pairs)?;
         Ok(copies)
     })?;
     let active = copies.first().copied().ok_or_else(|| EngineError::Other("no layer pasted".into()))?;

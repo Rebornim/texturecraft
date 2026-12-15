@@ -1075,8 +1075,8 @@ fn effect_row(
     {
         // Count only rows remaining below the destination after lifting the dragged block.
         let group = dragging_selection(dragged.0);
-        let remaining = stack.iter().take_while(|e| e.id != effect_id)
-            .filter(|e| if group { !app.session.is_effect_selected(e.id) } else { e.id.0 != dragged.0 }).count();
+        let remaining =
+            stack.iter().take_while(|e| e.id != effect_id).filter(|e| if group { !app.session.is_effect_selected(e.id) } else { e.id.0 != dragged.0 }).count();
         let index = remaining + usize::from(!below);
         app.run("effect.move", if group { json!({"index":index}) } else { json!({"effect":dragged.0,"index":index}) });
     }
@@ -1410,8 +1410,7 @@ fn layer_context_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, con
     run(app, ui, tr("Paste layer(s)"), "layer.paste", json!({}), paste_layer);
     let has_content_stack = app.session.doc.project.content_layer(layer.id).is_some_and(|owner| !owner.is_group());
     let (params, paste_effect) = if content_thumbnail {
-        let compatible =
-            app.session.clipboard.as_ref().and_then(|(doc, id)| doc.project.effect(*id)).is_some_and(|(_, effect)| effect.kind.content_only() != Some(false));
+        let compatible = texturecraft_engine::effect_clipboard::can_paste_on_content(&app.session);
         (json!({"layer": layer_id, "target": "content"}), has_content_stack && compatible)
     } else {
         (json!({}), texturecraft_engine::effect_clipboard::clipboard_effect(&app.session).is_some())

@@ -234,6 +234,8 @@ pub(crate) fn batch_param(s: &Session, cmd: &str, p: &Value, outermost: bool) ->
         ids_param(s, cmd, p)?.1
     } else if u64p(p, "layer").is_some() {
         vec![crate::commands::layer_param(s, cmd, p)?]
+    } else if p.get("layer").is_some_and(|layer| !layer.is_null()) {
+        return Err(bad(cmd, "`layer` must be a layer id"));
     } else {
         s.selected_layers()
     };

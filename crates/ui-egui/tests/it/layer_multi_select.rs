@@ -225,17 +225,17 @@ fn selected_layer_menu_copy_and_shortcut_cut_use_the_whole_selection() {
     click(&mut h, "Row C", Modifiers::NONE);
     click(&mut h, "Row A", Modifiers::COMMAND);
     let depth = h.state().session.history_labels().len();
-    row_menu(&mut h,"Row C","Copy layer(s)");
+    row_menu(&mut h, "Row C", "Copy layer(s)");
     h.event(Event::Paste("Layer".into()));
     h.run_steps(3);
     let s = &h.state().session;
     let copies = s.selected_layers().to_vec();
-    assert_eq!(copies.iter().map(|id| s.doc.project.layers[id].name.as_str()).collect::<Vec<_>>(), ["Row C","Row A"]);
-    assert_eq!(s.history_labels().len(),depth+1);
+    assert_eq!(copies.iter().map(|id| s.doc.project.layers[id].name.as_str()).collect::<Vec<_>>(), ["Row C", "Row A"]);
+    assert_eq!(s.history_labels().len(), depth + 1);
     h.event(Event::Cut);
     h.run_steps(3);
     let s = &h.state().session;
     assert!(copies.iter().all(|id| s.doc.project.layer(*id).is_err()));
     assert!(s.doc.project.layer(a).is_ok() && s.doc.project.layer(c).is_ok());
-    assert_eq!(s.history_labels().len(),depth+2);
+    assert_eq!(s.history_labels().len(), depth + 2);
 }

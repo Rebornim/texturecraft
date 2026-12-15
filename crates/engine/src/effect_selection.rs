@@ -1,15 +1,15 @@
 //! Selection belongs to one content or mask stack. The active row still drives Properties.
 
-use serde_json::{Value,json};
+use serde_json::{Value, json};
 use texturecraft_core::{Effect, LayerId, Project};
 
 use crate::commands::bad;
 use crate::layer_selection::ids_json;
 use crate::mask_cmds::effect_id;
-use crate::{Session, StackTarget, Result};
+use crate::{Result, Session, StackTarget};
 
 #[derive(Clone, Debug)]
-pub(crate) struct Selection {
+pub(crate) struct EffectSelection {
     active: LayerId,
     anchor: LayerId,
     ids: Vec<LayerId>,
@@ -26,7 +26,7 @@ fn stack(project: &Project, id: LayerId) -> Option<(&[Effect], StackTarget)> {
 }
 
 impl Session {
-    fn effect_group(&self) -> Option<&Selection> {
+    fn effect_group(&self) -> Option<&EffectSelection> {
         self.selected_effect_group.as_ref().filter(|group| self.target == StackTarget::Effect(group.active))
     }
 
@@ -43,7 +43,7 @@ impl Session {
 
     pub(crate) fn pick_effects(&mut self, active: LayerId, anchor: LayerId, ids: Vec<LayerId>) {
         self.target = StackTarget::Effect(active);
-        self.selected_effect_group = (ids.len() > 1).then_some(Selection { active, anchor, ids });
+        self.selected_effect_group = (ids.len() > 1).then_some(EffectSelection { active, anchor, ids });
     }
 }
 

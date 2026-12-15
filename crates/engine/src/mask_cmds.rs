@@ -118,7 +118,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_layer,
             duplicate_effect
         ),
-        cmd!("effect.move", "Move effect", [], None, "{effect?: one effect, otherwise the selected effects, index: bottom of the block after moving, 0 = bottom (applied first)}", has_layer, move_effect),
+        cmd!(
+            "effect.move",
+            "Move effect",
+            [],
+            None,
+            "{effect?: one effect, otherwise the selected effects, index: bottom of the block after moving, 0 = bottom (applied first)}",
+            has_layer,
+            move_effect
+        ),
         cmd!(
             "effect.moveUp",
             "Move effect up",
@@ -1390,8 +1398,8 @@ fn duplicate_effect(s: &mut Session, p: &Value) -> Result<Value> {
         let copies: Vec<_> = ids.iter().map(|_| s.doc.project.alloc_id()).collect();
         let (list, _) = stack_of(&mut s.doc.project, first).ok_or_else(|| bad(CMD, "no such effect"))?;
         let above = list.iter().rposition(|e| ids.contains(&e.id)).ok_or_else(|| bad(CMD, "no such effect"))? + 1;
-        let block: Vec<_> = list.iter().filter(|e| ids.contains(&e.id)).zip(&copies)
-            .map(|(e, &id)| Effect { id, name: format!("{} copy", e.name), ..e.clone() }).collect();
+        let block: Vec<_> =
+            list.iter().filter(|e| ids.contains(&e.id)).zip(&copies).map(|(e, &id)| Effect { id, name: format!("{} copy", e.name), ..e.clone() }).collect();
         list.splice(above..above, block);
         let px = &mut s.doc.pixels;
         for (&eid, &new) in ids.iter().zip(&copies) {
@@ -1437,28 +1445,23 @@ fn step_effect(s: &mut Session, p: &Value, step: EffectStep) -> Result<Value> {
 
     let ids = crate::effect_selection::batch(s, p, cmd)?;
     let first = *ids.first().ok_or_else(|| bad(cmd, "no effect selected"))?;
-    let (list, _) = stack_of(&mut s.doc.project, first).ok_or_else(|| bad(cmd, "no such effect"))?;
-    if !list.windows(2).any(|pair| match step {
-        EffectStep::Up => ids.contains(&pair[0].id) && !ids.contains(&pair[1].id),
-        EffectStep::Down => ids.contains(&pair[1].id) && !ids.contains(&pair[0].id),
-    }) {
-        return Ok(json!({"moved":false}));
-    }
-    s.edit("Move effect", |s| {
+    let moved = s.edit_if_changed("Move effect", false, |s| {
         let (list, _) = stack_of(&mut s.doc.project, first).ok_or_else(|| bad(cmd, "no such effect"))?;
         let count = list.len();
+        let mut moved = false;
         let mut swap = |from: usize, to: usize| {
             if ids.contains(&list[from].id) && !ids.contains(&list[to].id) {
                 list.swap(from, to);
+                moved = true;
             }
         };
         match step {
             EffectStep::Up => (1..count).rev().for_each(|i| swap(i - 1, i)),
             EffectStep::Down => (1..count).for_each(|i| swap(i, i - 1)),
         }
-        Ok(())
+        Ok((moved, moved))
     })?;
-    Ok(json!({ "moved": true }))
+    Ok(json!({ "moved": moved }))
 }
 
 fn remove_effect(s: &mut Session, p: &Value) -> Result<Value> {

@@ -68,7 +68,7 @@ fn instance(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn can_paste_instance(s: &Session) -> std::result::Result<(), String> {
     match &s.clipboard {
-        Some((_, id)) if s.doc.project.locate(*id).is_some() => Ok(()),
+        Some((_, id)) if std::iter::once(id).chain(&s.clipboard_rest).all(|id| s.doc.project.locate(*id).is_some()) => Ok(()),
         Some((doc, id)) if doc.project.effect(*id).is_some() => Err("the clipboard holds an effect (effect.paste)".into()),
         Some(_) => Err("the copied layer is no longer in the project (paste it instead)".into()),
         None => Err("the layer clipboard is empty".into()),
@@ -78,8 +78,14 @@ fn can_paste_instance(s: &Session) -> std::result::Result<(), String> {
 fn paste_instance(s: &mut Session, _: &Value) -> Result<Value> {
     let id = s.clipboard.as_ref().map(|(_, id)| *id).ok_or_else(|| EngineError::Other("the layer clipboard is empty".into()))?;
     let ts = s.ts();
-    let new = s.edit("Paste layer as instance", |s| make_instance(s, id, ts))?;
-    Ok(json!({ "layer": new.0 }))
+    let mut sources = s.clipboard_rest.clone();
+    sources.reverse();
+    sources.push(id);
+    let mut copies = s.edit("Paste layer as instance", |s| sources.into_iter().map(|source| make_instance(s, source, ts)).collect::<Result<Vec<_>>>())?;
+    copies.reverse();
+    let active = copies[0];
+    s.select_several(ts, active, active, copies);
+    Ok(json!({ "layer": active.0 }))
 }
 
 /// Replace instance `inst` with an independent copy of its source taken from `src` (its name,

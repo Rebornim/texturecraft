@@ -116,9 +116,11 @@ pub(crate) enum Part {
 pub(crate) fn drawn(ui: &egui::Ui, id: LayerId, part: Part, rect: Rect) {
     let shown = rect.intersect(ui.clip_rect());
     let key = part_key(id, part);
+    // Read before the data is locked: the context cannot be asked again inside it
+    let pass = ui.ctx().cumulative_pass_nr();
     ui.ctx().data_mut(|data| {
         if shown.is_positive() && shown.height() > rect.height() * 0.5 {
-            data.insert_temp(key, (shown, ui.ctx().cumulative_pass_nr()));
+            data.insert_temp(key, (shown, pass));
         } else {
             data.remove::<(Rect, u64)>(key);
         }

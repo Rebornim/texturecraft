@@ -381,6 +381,8 @@ fn workspace(roots: &RootArgs) -> Result<Filesystem, CliError> {
 /// and with `--headless`, headless in the roots; `--bridge` (deprecated) an app started with
 /// `texturecraft --control`.
 fn mcp(args: &McpArgs, prefs: &DesktopPrefs, window: bool, err: &mut dyn Write) -> Result<(), CliError> {
+    // Agent sessions write only inside their roots, so they keep no prepared high polys
+    texturecraft_engine::bake::set_prepared_cache(None);
     let server = match args.bridge {
         Some(port) => {
             outln!(

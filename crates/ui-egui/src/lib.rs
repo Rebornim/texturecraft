@@ -1878,6 +1878,14 @@ pub fn work_cache_folder(pref: &str) -> std::path::PathBuf {
     cache.join("work")
 }
 
+/// Where Save preprocessed scene files keeps prepared high polys: `prepared` in the local cache directory or the default cache folder
+#[cfg(not(target_arch = "wasm32"))]
+pub fn prepared_cache_folder(pref: &str) -> std::path::PathBuf {
+    let chosen = std::path::Path::new(pref.trim());
+    let cache = if chosen.is_absolute() { chosen.to_path_buf() } else { default_cache_folder() };
+    cache.join("prepared")
+}
+
 /// Where compiled GPU pipelines are kept between runs (Vulkan), one file per GPU, driver and app version.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn shader_cache_folder() -> std::path::PathBuf {

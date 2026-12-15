@@ -961,6 +961,8 @@ changes, at their defaults); setting what the fill already holds adds no undo st
 with `material.apply` instead. The command rejects linked MaterialCraft fills. The fill remembers the material (`Fill.material`, saved only when set;
 `project.inspect` shows it as `material`) until a channel's source is set on its own with
 `layer.fill.set`. A plain material added from the shelf names its fill the same way.
+`material.apply` takes an optional `tiling` (a number above 0, default 1) that multiplies the UV tiling of
+the fill layers it adds; the app passes Settings › General › Default UV scale for materials.
 
 ## Folders, effect blending and masks
 

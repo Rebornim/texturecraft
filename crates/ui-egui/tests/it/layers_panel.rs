@@ -1122,3 +1122,24 @@ fn the_row_menu_flattens_all_instances_of_the_clicked_layer() {
     assert!(matches!(project.layers[&instance].kind, LayerKind::Paint), "the instance is flattened");
     assert!(matches!(project.layers[&source].kind, LayerKind::Fill(_)), "the clicked layer stays");
 }
+
+#[test]
+fn simplified_thumbnails_render_no_pictures_until_turned_off() {
+    let (mut h, layer) = harness();
+    let content = ThumbTarget::Content { layer, channel: Channel::BaseColor };
+    h.state_mut().ui.prefs.simplified_thumbnails = true;
+    for _ in 0..40 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let service = h.state().layer_panel.service();
+    assert!(service.cached() == 0 && !service.busy(), "no layer picture is asked for while simplified thumbnails are on");
+
+    h.state_mut().ui.prefs.simplified_thumbnails = false;
+    let started = std::time::Instant::now();
+    while !h.state().layer_panel.service().is_fresh(content) {
+        assert!(started.elapsed().as_secs() < 60, "turning it off brings the pictures back");
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}

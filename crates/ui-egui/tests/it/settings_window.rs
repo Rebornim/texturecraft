@@ -132,9 +132,8 @@ fn the_general_page_starts_at_the_reference_defaults() {
         assert!(toggled(&h, label), "{label} is ticked");
         assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label} can be changed");
     }
-    for label in ["Use simplified thumbnails (improves performance)", "Hardware support acceleration"] {
-        assert!(toggled(&h, label), "{label} is ticked");
-    }
+    let simplified = "Use simplified thumbnails (improves performance)";
+    assert!(!toggled(&h, simplified) && !h.get_by_label(simplified).accesskit_node().is_disabled(), "the Layers panel draws its pictures by default");
     let only_selected = "Only display the selected material when painting";
     assert!(!toggled(&h, only_selected) && !h.get_by_label(only_selected).accesskit_node().is_disabled());
     assert!(h.query_all_by_label("Inverse direction").all(|node| node.accesskit_node().toggled() == Some(egui::accesskit::Toggled::False)));
@@ -227,7 +226,7 @@ fn the_general_page_keeps_the_reference_sections_and_moves_data_folder_and_recen
 
     let top = |h: &Harness<'_, TextureCraftApp>, label: &str| h.get_by_label(label).rect().top();
     let data_folder = h.get_by_role_and_label(Role::TextInput, "Data folder").rect().top();
-    assert!(top(&h, "FILES") < data_folder && data_folder < top(&h, "SPARSE VIRTUAL TEXTURE"), "Data folder is in Files");
+    assert!(top(&h, "FILES") < data_folder && data_folder < top(&h, "RESOURCES"), "Data folder is in Files");
     let recent = h.get_by_role_and_label(Role::SpinButton, "Recent projects limit").rect().top();
     assert!(top(&h, "RESOURCES") < recent && recent < top(&h, "AUTOSAVE"), "Recent projects limit is in Resources");
     assert!(top(&h, "INTERFACE OPTIONS") < top(&h, "RESOURCES"));
@@ -322,22 +321,23 @@ fn the_local_cache_directory_takes_a_folder_and_r_goes_back_to_the_default() {
 }
 
 #[test]
-fn a_control_the_app_lacks_is_disabled_and_says_so_on_hover() {
+fn the_general_page_shows_no_control_the_app_lacks() {
     let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
     h.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
     open_settings(&mut h);
-    let away = h.get_by_role_and_label(Role::Tab, "Libraries").rect().center();
-    for label in ["Use simplified thumbnails (improves performance)", "Hardware support acceleration"] {
-        h.hover_at(away);
+    for gone in ["Cache directory", "Material preview shader", "SPARSE VIRTUAL TEXTURE", "Hardware support acceleration"] {
+        assert!(h.query_by_label(gone).is_none(), "{gone} is not on the page");
+    }
+    assert!(h.query_by_label_contains("keyboard helper and selected-material").is_none(), "no note says a working row is only stored");
+
+    for (role, label) in [(Role::CheckBox, "Use simplified thumbnails (improves performance)"), (Role::Slider, "Default UV scale for materials")] {
+        h.get_by_role_and_label(role, label).scroll_to_me();
         h.run_steps(3);
-        assert!(h.query_by_label(NOT_AVAILABLE).is_none(), "no hint before hovering {label}");
-        h.get_by_label(label).scroll_to_me();
-        h.run_steps(3);
-        let node = h.get_by_label(label);
-        assert!(node.accesskit_node().is_disabled(), "{label} is disabled");
+        let node = h.get_by_role_and_label(role, label);
+        assert!(!node.accesskit_node().is_disabled(), "{label} can be changed");
         node.hover();
         h.run_steps(6);
-        assert!(h.query_by_label(NOT_AVAILABLE).is_some(), "hovering {label} says it is not available yet");
+        assert!(h.query_by_label(NOT_AVAILABLE).is_none(), "{label} does not say it is not available");
     }
     for step in ["−, Smaller cache budget", "+, Larger cache budget"] {
         assert!(h.query_all_by_label(step).any(|node| !node.accesskit_node().is_disabled()), "the cache budget's {step} can be used");
@@ -822,4 +822,29 @@ fn the_mouse_recorder_waits_for_a_button_and_rejects_a_fourth_input() {
         }
     }
     assert_eq!(draft_keymap(&h)["mouse.stencil.snap"], "Shift+K+MMB");
+}
+
+#[test]
+fn default_uv_scale_multiplies_the_tiling_of_an_added_material() {
+    use texturecraft_engine::core::{LayerKind, Projection};
+
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    let added_tiling = |h: &mut Harness<'_, TextureCraftApp>, scale: f32| {
+        h.state_mut().ui.prefs.default_uv_scale = scale;
+        texturecraft_ui_egui::shelf::apply_material(h.state_mut(), serde_json::json!({"material": "copper"}));
+        let session = &h.state().session;
+        let layer = session.selected_layer().expect("the added material is selected");
+        match &session.doc.project.layers[&layer].kind {
+            LayerKind::Fill(fill) => match fill.projection {
+                Projection::Uv { scale, .. } => scale,
+                ref other => panic!("copper is UV projected, not {other:?}"),
+            },
+            _ => panic!("a plain material is one fill layer"),
+        }
+    };
+
+    let plain = added_tiling(&mut h, 1.0);
+    let scaled = added_tiling(&mut h, 4.0);
+
+    assert!(scaled[0] > plain[0] && scaled[1] > plain[1], "{scaled:?} tiles more than {plain:?}");
 }

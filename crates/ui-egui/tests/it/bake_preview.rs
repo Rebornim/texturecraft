@@ -1,5 +1,6 @@
 //! Bake mode: while a bake runs the 3D view shows the maps landing on the model, the previous view
-//! mode comes back when the bake ends, is cancelled or Bake mode is left, and painting is paused.
+//! mode comes back when the bake ends, is cancelled or Bake mode is left, and painting is paused. With live
+//! preview off the view is left alone.
 
 use egui_kittest::Harness;
 use texturecraft_engine::ViewMode;
@@ -69,6 +70,22 @@ fn the_view_shows_each_map_as_it_lands_and_the_previous_mode_comes_back() {
     assert_eq!(harness.state().session.view, ViewMode::UvChecker, "the mode in use before the bake is back");
     assert!(!harness.state().session.bake_preview_active());
     assert!(MAPS.iter().all(|map| harness.state().session.doc.baked[&0].maps.contains_key(map)));
+}
+
+#[test]
+fn bake_leaves_the_view_alone_with_live_preview_off() {
+    let mut harness = harness();
+    harness.state_mut().ui.prefs.live_preview_baking = false;
+
+    harness.state_mut().start_bake(vec![0]);
+
+    assert!(harness.state().session.bake_preview_active(), "the bake still pauses painting");
+    assert!(harness.state().session.painting_blocked().is_some());
+    let seen = run_to_the_end(&mut harness);
+
+    assert!(seen.iter().all(|view| *view == ViewMode::UvChecker), "no frame showed a bake map: {seen:?}");
+    assert_eq!(harness.state().session.view, ViewMode::UvChecker);
+    assert!(MAPS.iter().all(|map| harness.state().session.doc.baked[&0].maps.contains_key(map)), "the bake still applies");
 }
 
 #[test]

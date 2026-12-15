@@ -127,6 +127,7 @@ fn is_ui(id: &str) -> bool {
 /// Shell items that act on the open project: greyed while none is open
 fn ui_needs_project(id: &str) -> bool {
     matches!(id, "ui.export" | "ui.projectConfig" | "ui.uvChecker" | "ui.mode.bake" | "ui.mode.paint" | "ui.mode.render" | "ui.saveAsTemplate")
+        || id == crate::screenshot_save::ACTION
 }
 
 /// Menu items the reference has and TextureCraft has no function for yet: shown greyed with the
@@ -313,6 +314,10 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
         "ui.uvChecker" => {
             app.run("viewport.view", json!({"mode": "uvChecker"}));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::screenshot_save::ACTION => crate::screenshot_save::save(app),
+        #[cfg(target_arch = "wasm32")]
+        crate::screenshot_save::ACTION => crate::screenshot_save::download(app, ctx),
         "ui.layout.split" => app.ui.layout = ViewLayout::Split,
         "ui.layout.3d" => app.ui.layout = ViewLayout::Only3D,
         "ui.layout.2d" => app.ui.layout = ViewLayout::Only2D,

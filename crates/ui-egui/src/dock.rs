@@ -406,7 +406,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
     let row_height = layer_row_height(preferred_size);
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height));
     let row = ui.interact(rect, ui.scope_id().with(("layer_row", layer.id.0)), Sense::click_and_drag());
-    crate::agent_aim::drawn_row(ui, layer.id, rect);
+    crate::agent_aim::drawn(ui, layer.id, crate::agent_aim::Part::Row, rect);
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, highlighted, &layer.name));
 
     // Add bitmap mask's texture picker, opened from the empty mask slot or the context menus
@@ -458,6 +458,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
 
     let content_left = rect.left() + ROW_LEFT_PADDING + indent;
     let eye = Rect::from_center_size(pos2(content_left + EYE_SIZE * 0.5, rect.center().y), vec2(LAYER_EYE_SIZE, LAYER_EYE_SIZE));
+    crate::agent_aim::drawn(ui, layer.id, crate::agent_aim::Part::Eye, eye);
     let eye_response = ui.interact(eye, ui.scope_id().with(("eye", layer.id.0)), Sense::click()).on_hover_ui(|ui| {
         ui.label(tr("Show or hide the layer"));
         ui.label(tr("Alt+click: show only this layer. Alt+Shift+click: without its mask."));
@@ -624,6 +625,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
 
     // Name (or rename editor) with the quieter subtitle under it
     let (name_rect, show_blend) = layer_name_layout(rect, x);
+    crate::agent_aim::drawn(ui, layer.id, crate::agent_aim::Part::Name, name_rect);
     let show_name = name_rect.width() >= MIN_NAME_WIDTH;
     if !show_name {
         row.clone().on_hover_text(&layer.name);
@@ -688,6 +690,8 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         Rect::from_min_size(pos2(rect.right() - RIGHT_COLUMN - ROW_CONTROL_GAP, rect.center().y + ROW_STACK_GAP), vec2(RIGHT_COLUMN, ROW_CONTROL_HEIGHT));
     if let Some(channel_blend) = blend.filter(|_| show_blend) {
         let id = ui.scope_id().with(("blend", layer.id.0));
+        crate::agent_aim::drawn(ui, layer.id, crate::agent_aim::Part::Mode, mode_rect);
+        crate::agent_aim::drawn(ui, layer.id, crate::agent_aim::Part::Opacity, opacity_rect);
         let (mode, opacity) = blend_controls(
             ui,
             id,
@@ -963,7 +967,7 @@ fn effect_row(
     let preview_size = effect_preview_size(layer_preview);
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), effect_row_height(layer_preview)));
     let row = ui.interact(rect, ui.scope_id().with(("effect_row", effect_id.0)), Sense::click_and_drag());
-    crate::agent_aim::drawn_row(ui, effect_id, rect);
+    crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Row, rect);
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, &effect.name));
 
     let painter = ui.painter().clone();
@@ -986,6 +990,7 @@ fn effect_row(
     // Hidden effects preview the result that bypasses them
     let content_left = rect.left() + ROW_LEFT_PADDING + indent;
     let eye = Rect::from_center_size(pos2(content_left + EYE_SIZE * 0.5, rect.center().y), vec2(EYE_SIZE, EYE_SIZE));
+    crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Eye, eye);
     let eye_response = ui.interact(eye, ui.scope_id().with(("eff_eye", effect_id.0)), Sense::click()).on_hover_text(tr("Enable or disable the effect"));
     let eye_glyph = if visible { ic::EYE } else { ic::EYE_SLASH };
     painter.text(eye.center(), egui::Align2::CENTER_CENTER, eye_glyph, egui::FontId::proportional(EYE_FONT_SIZE), tokens.text_dim);
@@ -1037,6 +1042,8 @@ fn effect_row(
         let opacity_center = pos2(mode_rect.right() + ROW_CONTROL_GAP + EFFECT_OPACITY_WIDTH * 0.5, rect.center().y);
         let opacity_rect = Rect::from_center_size(opacity_center, vec2(EFFECT_OPACITY_WIDTH, ROW_CONTROL_HEIGHT));
         let id = ui.scope_id().with(("eff_blend", effect_id.0));
+        crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Mode, mode_rect);
+        crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Opacity, opacity_rect);
         let shown = effect.blend_of(row_channel);
         let tip = if row_channel.is_some() { tr("Blending mode of the displayed channel") } else { tr("Blending mode of the effect") };
         let (mode, opacity) = blend_controls(ui, id, (mode_rect, opacity_rect), (shown.mode, shown.opacity), (tip, &effect.name));

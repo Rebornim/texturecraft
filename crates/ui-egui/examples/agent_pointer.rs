@@ -66,6 +66,10 @@ fn main() {
         "data",
         vec![
             ("layer.blend", json!({"mode": "multiply"})),
+            // Numbers drag their sliders; a turn of the view is a drag across it
+            ("tool.brush", json!({"size": 70})),
+            ("layer.blend", json!({"opacity": 0.4})),
+            ("camera.orbit", json!({"dx": 40})),
             ("layer.visible", json!({"visible": false})),
             ("layer.visible", json!({"visible": true})),
             // A run of the same command: the pointer clicks the button once, then goes to each new layer's row

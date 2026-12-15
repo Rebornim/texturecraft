@@ -20,10 +20,10 @@ pub(crate) fn point(app: &TextureCraftApp, ctx: &Context) {
             Work { label: label(command), accent: Some(crate::theme::Tokens::get(ctx).viewport_accent), canvas: Some(view), ..Work::default() };
         let anchor = Id::unique("agent pointer anchor");
         if ran {
-            // What the command changed in the layer stack lights up, and the pointer goes to it: a new layer or effect
-            // is the selected one
-            if !command.starts_with("tool.") && command != "layer.remove" {
-                work.changed = target_row(app, ctx, params).into_iter().collect();
+            // What the command changed lights up and the pointer goes to it; a new layer or effect is the selected one.
+            // After a slider drag the pointer stays on the slider.
+            if !command.starts_with("tool.") && command != "layer.remove" && sliders(ctx, command, params).is_empty() {
+                work.changed = part(app, ctx, command, params).into_iter().collect();
             }
             // The pointer rests on the paint it left: it follows the model as the view turns
             let place = ctx.data(|data| data.get_temp::<Vec3>(anchor));
@@ -34,53 +34,172 @@ pub(crate) fn point(app: &TextureCraftApp, ctx: &Context) {
         }
 
         ctx.data_mut(|data| data.remove_temp::<Vec3>(anchor));
-        // A command on a layer or effect goes to its row after its own button, if it has one
-        if !command.starts_with("layer.add") && !command.starts_with("tool.")
-            && let Some(row) = target_row(app, ctx, params)
+        // The button that starts the command, then the control it changes: a slider is dragged to the new value
+        let mut stops = vec![Stop::Control(button(command).unwrap_or_default().to_owned())];
+        let drags = sliders(ctx, command, params);
+        if drags.is_empty() {
+            if let Some(rect) = part(app, ctx, command, params).filter(|_| !command.starts_with("layer.add") && !command.starts_with("tool.")) {
+                stops.push(Stop::Click(rect.center()));
+            }
+        } else {
+            stops.extend(drags.into_iter().map(Stop::Drag));
+        }
+        if command == "textureSet.select"
+            && let Some(set) = params.get("ts").and_then(Value::as_u64).and_then(|ts| app.session.doc.project.texture_sets.get(ts as usize))
         {
-            work.stops = vec![Stop::Control(String::new()), Stop::Click(row.center())];
+            stops.push(Stop::Control(set.name.clone()));
+        }
+        if command == "camera.orbit" {
+            // A turn of the view is a drag across it: two pixels a degree, at most a third of the view
+            let turn = |key: &str| params.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let (wide, high) = (view.width() / 3.0, view.height() / 3.0);
+            let reach = egui::vec2((turn("dx") * 2.0).clamp(-wide, wide), (turn("dy") * 2.0).clamp(-high, high));
+            let from = view.center() - reach * 0.5;
+            stops.push(Stop::Drag(vec![from, from + reach]));
         }
         if matches!(command, "tool.stroke" | "tool.click") {
             let path = stroke_points(app, params);
             if let Some(hit) = path.iter().rev().find_map(|point| app.session.pick(*point, app.session.viewport)) {
                 ctx.data_mut(|data| data.insert_temp(anchor, hit.pos));
             }
-            work.stops.push(Stop::Trace(path.into_iter().map(|point| screen(view, point)).collect()));
+            stops.push(Stop::Trace(path.into_iter().map(|point| screen(view, point)).collect()));
+        }
+        if stops.len() > 1 {
+            work.stops = stops;
         }
         Some(work)
     });
 }
 
-/// Notes where the Layers panel drew the row of a layer or effect, while it shows
-pub(crate) fn drawn_row(ui: &egui::Ui, id: LayerId, rect: Rect) {
+/// The toolbar button that starts a command whose own name differs from it
+fn button(command: &str) -> Option<&'static str> {
+    let group = command.rsplit_once('.').map_or(command, |(group, _)| group);
+    Some(match (group, command) {
+        ("effect.add", _) => "Add effect",
+        ("mask.add" | "mask.smart", _) => "Add mask",
+        (_, "layer.add.group") => "Add folder",
+        (_, "material.apply") => "Add smart material",
+        _ => return None,
+    })
+}
+
+/// A part of a row in the Layers panel
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Part {
+    Row,
+    Eye,
+    Name,
+    Mode,
+    Opacity,
+}
+
+/// Notes where the Layers panel drew a part of the row of a layer or effect, while it shows
+pub(crate) fn drawn(ui: &egui::Ui, id: LayerId, part: Part, rect: Rect) {
     let shown = rect.intersect(ui.clip_rect());
+    let key = part_key(id, part);
     ui.ctx().data_mut(|data| {
-        if shown.height() > rect.height() * 0.5 {
-            data.insert_temp(row_key(id), shown);
+        if shown.is_positive() && shown.height() > rect.height() * 0.5 {
+            data.insert_temp(key, shown);
         } else {
-            data.remove::<Rect>(row_key(id));
+            data.remove::<Rect>(key);
         }
     });
 }
 
-fn row_key(id: LayerId) -> Id {
-    Id::new(("agent pointer row", id.0))
+fn part_key(id: LayerId, part: Part) -> Id {
+    Id::new(("agent pointer row", id.0, part as u8))
 }
 
-fn row(ctx: &Context, id: LayerId) -> Option<Rect> {
-    ctx.data(|data| data.get_temp::<Rect>(row_key(id)))
+fn row_part(ctx: &Context, id: LayerId, part: Part) -> Option<Rect> {
+    ctx.data(|data| data.get_temp::<Rect>(part_key(id, part)))
 }
 
-/// The row a command names: its effect, its layer, or else what is selected
-fn target_row(app: &TextureCraftApp, ctx: &Context, params: &Value) -> Option<Rect> {
+/// The control a command changes in the Layers panel: the eye, the name, the blend mode or opacity of the row it names
+/// (its effect, its layer, or else what is selected), or the row itself
+fn part(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
+    let has = |key: &str| params.get(key).is_some();
+    let which = match command {
+        "layer.visible" => Part::Eye,
+        "layer.rename" => Part::Name,
+        "layer.blend" | "effect.set" if has("opacity") => Part::Opacity,
+        "layer.blend" | "effect.set" if has("mode") || has("blend") => Part::Mode,
+        "effect.set" if has("visible") => Part::Eye,
+        "effect.set" if has("name") => Part::Name,
+        _ => Part::Row,
+    };
     let id = |key: &str| params.get(key).and_then(Value::as_u64).map(LayerId);
     let selected_effect = match app.session.target {
         StackTarget::Effect(effect) => Some(effect),
         _ => None,
     };
-    id("effect").and_then(|effect| row(ctx, effect)).or_else(|| id("layer").and_then(|layer| row(ctx, layer))).or_else(|| {
-        selected_effect.and_then(|effect| row(ctx, effect)).or_else(|| app.session.selected_layer_id().and_then(|layer| row(ctx, layer)))
-    })
+    let rows = [id("effect"), id("layer"), selected_effect.filter(|_| command.starts_with("effect.")), app.session.selected_layer_id()];
+    rows.into_iter().flatten().find_map(|row| row_part(ctx, row, which).or_else(|| row_part(ctx, row, Part::Row)))
+}
+
+/// A slider as the window drew it: its track from left to right at a height, its range and value, and the pass
+#[derive(Clone, Debug)]
+struct Slider {
+    track: std::ops::RangeInclusive<f32>,
+    y: f32,
+    range: std::ops::RangeInclusive<f32>,
+    value: f32,
+    pass: u64,
+}
+
+/// Notes a slider the window draws, by its label
+pub(crate) fn drawn_slider(ui: &egui::Ui, label: &str, track: std::ops::RangeInclusive<f32>, y: f32, range: std::ops::RangeInclusive<f32>, value: f32) {
+    let shown = ui.clip_rect();
+    if !(shown.x_range().contains(*track.start()) && shown.y_range().contains(y)) {
+        return;
+    }
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|data| data.insert_temp(slider_key(label), Slider { track, y, range, value, pass }));
+}
+
+fn slider_key(label: &str) -> Id {
+    Id::new(("agent pointer slider", plain(label)))
+}
+
+/// `Noise scale:` or `noiseScale` as `noise scale`
+fn plain(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().trim_end_matches([':', '…', '.']).chars() {
+        if c.is_ascii_uppercase() && !out.is_empty() && !out.ends_with(' ') {
+            out.push(' ');
+        }
+        out.extend(if c == '_' { ' ' } else { c }.to_lowercase());
+    }
+    out
+}
+
+/// The drags across the sliders that show a command's numbers, from each slider's value to the new one
+fn sliders(ctx: &Context, command: &str, params: &Value) -> Vec<Vec<Pos2>> {
+    const NOT_SLIDERS: [&str; 8] = ["layer", "effect", "ts", "x", "y", "index", "tag", "dx"];
+    if command.starts_with("camera.") || command.starts_with("viewport.") {
+        return Vec::new();
+    }
+    let Some(object) = params.as_object() else { return Vec::new() };
+    let now = ctx.cumulative_pass_nr();
+    object
+        .iter()
+        .filter(|(key, _)| !NOT_SLIDERS.contains(&key.as_str()))
+        .filter_map(|(key, value)| {
+            let target = value.as_f64()? as f32;
+            let slider = ctx.data(|data| data.get_temp::<Slider>(slider_key(key)))?;
+            if now.saturating_sub(slider.pass) > 2 {
+                return None;
+            }
+            let (lo, hi) = (*slider.range.start(), *slider.range.end());
+            // A share given as 0..1 where the slider counts in percent
+            let target = if key.contains("opacity") && hi > 1.5 && target <= 1.0 { target * 100.0 } else { target };
+            let at = |v: f32| {
+                let t = if hi > lo { ((v - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
+                pos2(slider.track.start() + (slider.track.end() - slider.track.start()) * t, slider.y)
+            };
+            Some(vec![at(slider.value), at(target)])
+        })
+        .take(3)
+        .collect()
 }
 
 /// The command's name as the menus have it

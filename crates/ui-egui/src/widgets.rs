@@ -165,6 +165,7 @@ fn slider_inner(ui: &mut Ui, label: &str, value: &mut f32, range: std::ops::Rang
 
     let fraction = if maximum > minimum { ((*value - minimum) / (maximum - minimum)).clamp(0.0, 1.0) } else { 0.0 };
     let track_ends = rect.left() + SLIDER_TRACK_INSET..=rect.right() - SLIDER_TRACK_INSET;
+    crate::agent_aim::drawn_slider(ui, label, track_ends.clone(), rect.center().y, minimum..=maximum, *value);
     track(ui, &response, track_ends, rect.center().y, fraction, SLIDER_RAIL_WIDTH, SLIDER_KNOB_RADIUS);
     (response, edit)
 }
@@ -189,6 +190,7 @@ pub fn bar_slider(ui: &mut Ui, label: &str, value: &mut f32, range: std::ops::Ra
     p.text(rect.left_top() + vec2(2.0, 2.0), egui::Align2::LEFT_TOP, label, font.clone(), tk.text);
     p.text(rect.right_top() + vec2(-2.0, 2.0), egui::Align2::RIGHT_TOP, format!("{:.0}", value), font, tk.text_strong);
     let t = if hi > lo { ((*value - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
+    crate::agent_aim::drawn_slider(ui, label, rect.left() + 4.0..=rect.right() - 4.0, rect.bottom() - 7.0, lo..=hi, *value);
     track(ui, &resp, rect.left() + 4.0..=rect.right() - 4.0, rect.bottom() - 7.0, t, 1.5, 4.0);
     resp
 }

@@ -8,6 +8,11 @@ use egui_kittest::Harness;
 use serde_json::json;
 use texturecraft_ui_egui::{TextureCraftApp, agents::Agents};
 
+/// Signs in as an agent's client does.
+fn connect(addr: std::net::SocketAddr, token: &str) -> automation::client::ControlClient {
+    automation::client::ControlClient::connect_challenged(addr, token).expect("signed in")
+}
+
 fn main() {
     let out = std::path::PathBuf::from(std::env::args().nth(1).expect("output folder"));
     std::fs::create_dir_all(&out).unwrap();

@@ -80,7 +80,8 @@ that closes it back onto the bar; the float is saved with the UI state.
   mode), *Properties - Paint* while a project is open (other tools read "Properties - <tool>",
   not measured), and *Python Console* and *Online assets* greyed with "Not available yet" (the
   reference's online assets panel is named neutrally). Toolbars has *Docks* (the right bar),
-  *Plugins* (greyed, unchecked, there is no plugin bar) and *Tools* (the tool shelf). *Save UI
+  *Plugins* (greyed, unchecked, there is no plugin bar), *Tools* (the tool shelf) and *On the Other Side* (the tool
+  shelf on the right, the right bar on the left). *Save UI
   Layout* has *Painting mode*, *Rendering mode* and *Baking mode*; each writes a JSON layout file
   with that mode's panels (Rendering uses the painting dock). *Load UI Layout* asks "Select a UI
   layout file." with TextureCraft's own filter name "UI layout". *Hide UI* shows its check mark.

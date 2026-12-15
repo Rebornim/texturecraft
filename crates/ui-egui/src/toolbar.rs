@@ -467,10 +467,13 @@ const SHELF_PADDING: egui::Margin = egui::Margin::symmetric(3, 6);
 
 pub fn tool_shelf(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
     let tokens = Tokens::get(ui.ctx());
-    egui::Panel::left("tool_shelf").resizable(false).exact_size(SHELF_WIDTH).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+    // Window ▸ Toolbars ▸ On the Other Side swaps the tool bar and the right bar; each side has its own panel id, so egui keeps no stale width
+    let other_side = app.ui.toolbars_other_side;
+    let panel = if other_side { egui::Panel::right("tool_shelf_other_side") } else { egui::Panel::left("tool_shelf") };
+    panel.resizable(false).exact_size(SHELF_WIDTH).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
         // The tools start level with the panels' contents, below their tab strips
         let top = GUTTER + crate::docking::TAB_HEIGHT as i8;
-        card(ui, &tokens, egui::Margin { left: GUTTER, right: 0, top, bottom: GUTTER }, SHELF_PADDING, |ui| {
+        card(ui, &tokens, outer_margin(!other_side, top), SHELF_PADDING, |ui| {
             ui.spacing_mut().item_spacing.y = SHELF_BUTTON_SPACING;
 
             // Rendering has nothing to paint, so its shelf keeps only the buttons below the tools
@@ -559,15 +562,31 @@ const RAIL_ICON_GAP: f32 = 4.0;
 /// Padding inside the rail's card around its icons, as the tool shelf's
 const RAIL_CARD_PADDING: egui::Margin = SHELF_PADDING;
 
+/// The dock panels the rail offers to reopen once they are closed, with their Window ▸ Views ids
+const CLOSED_PANELS: [(crate::docking::Panel, &str, &str); 4] = [
+    (crate::docking::Panel::Assets, ic::SQUARES_FOUR, "ui.view.assets"),
+    (crate::docking::Panel::TextureSetList, ic::LIST_BULLETS, "ui.view.textureSetList"),
+    (crate::docking::Panel::Layers, ic::STACK_SIMPLE, "ui.view.layers"),
+    (crate::docking::Panel::Properties, ic::SLIDERS, "ui.view.properties"),
+];
+
+/// A bar's card margin: the gutter on the window-edge side and none toward the dock
+fn outer_margin(at_left_edge: bool, top: i8) -> egui::Margin {
+    if at_left_edge { egui::Margin { left: GUTTER, right: 0, top, bottom: GUTTER } } else { egui::Margin { left: 0, right: GUTTER, top, bottom: GUTTER } }
+}
+
 /// The icon rail: the rail panels that are not in the dock (Export first), each opening its popup
 pub fn rail(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
     let tokens = Tokens::get(ui.ctx());
-    egui::Panel::right("rail").resizable(false).exact_size(RAIL_WIDTH).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
-        card(ui, &tokens, egui::Margin { left: 0, right: GUTTER, top: GUTTER, bottom: GUTTER }, RAIL_CARD_PADDING, |ui| {
+    let other_side = app.ui.toolbars_other_side;
+    let panel = if other_side { egui::Panel::left("rail_other_side") } else { egui::Panel::right("rail") };
+    panel.resizable(false).exact_size(RAIL_WIDTH).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
+        card(ui, &tokens, outer_margin(other_side, GUTTER), RAIL_CARD_PADDING, |ui| {
             ui.spacing_mut().item_spacing.y = RAIL_ICON_GAP;
             crate::rail_popup::begin_rail(ui.ctx(), ui.max_rect());
 
             // A panel in the dock, docked or floating, leaves the rail until it is closed there
+            let mut drawn = false;
             for (panel, icon, id) in crate::rail_popup::RAIL_PANELS {
                 if app.ui.dock.is_open(panel) {
                     continue;
@@ -577,6 +596,19 @@ pub fn rail(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                 crate::rail_popup::remember_icon(ui.ctx(), panel, response.rect);
                 if response.clicked() {
                     crate::rail_popup::toggle(app, panel);
+                }
+                drawn = true;
+            }
+
+            // The dock's own panels, once closed, come back from here instead of only from Window ▸ Views
+            let closed: Vec<_> = CLOSED_PANELS.into_iter().filter(|(panel, _, _)| panel.available_in(app.ui.mode) && !app.ui.dock.is_open(*panel)).collect();
+            if drawn && !closed.is_empty() {
+                ui.separator();
+            }
+            for (panel, icon, id) in closed {
+                let name = crate::i18n::trf("Open {panel}", &[("panel", &tr(panel.name()))]);
+                if icon_button(ui, icon, &app.bindings.tip(&name, id), false, RAIL_ICON_SIZE).clicked() {
+                    app.ui.dock.focus(panel);
                 }
             }
         });

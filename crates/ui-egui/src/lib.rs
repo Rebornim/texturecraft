@@ -186,6 +186,7 @@ mod sample_project;
 pub mod saved_search;
 mod screen_color_pick;
 pub mod screen_pick;
+pub mod screenshot_save;
 mod section_page;
 #[cfg(not(target_arch = "wasm32"))]
 mod session_log_file;

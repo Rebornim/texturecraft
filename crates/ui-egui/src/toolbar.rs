@@ -90,6 +90,8 @@ fn view_buttons(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
 
     // Only the layout works without a project: the others act on it
     let project_open = app.session.project_open;
+    #[cfg(target_arch = "wasm32")]
+    crate::screenshot_save::show_download_error(app, ui.ctx());
 
     // Right-to-left: the UV checker is added first and sits rightmost
     ui.add_enabled_ui(project_open, |ui| {
@@ -98,8 +100,9 @@ fn view_buttons(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
             let mode = if checker { "material" } else { "uvChecker" };
             app.run("viewport.view", json!({"mode": mode}));
         }
-        if icon_button(ui, ic::CAMERA, tr("Screenshot of the viewport"), false, button_size).clicked() {
-            app.toast(tr("Use the control channel or `texturecraft-cli render` for screenshots"), false);
+        let screenshot = crate::screenshot_save::ACTION;
+        if icon_button(ui, ic::CAMERA, &app.bindings.tip(tr("Screenshot of the viewport"), screenshot), false, button_size).clicked() {
+            crate::menus::invoke(app, ui.ctx(), screenshot);
         }
     });
     ui.add(egui::Separator::default().spacing(BAR_SEPARATOR_WIDTH));

@@ -652,6 +652,9 @@ pub struct UiState {
     /// Window ▸ Toolbars ▸ Tools: the tool buttons on the left
     #[serde(default = "default_true")]
     pub toolbar_tools: bool,
+    /// Window ▸ Toolbars ▸ On the Other Side: the tool bar on the right and the right bar on the left, in every mode
+    #[serde(default)]
+    pub toolbars_other_side: bool,
     /// The bake layout version the bake dock was saved with; 0 before versions existed.
     #[serde(default)]
     pub(crate) bake_layout_version: u32,
@@ -914,6 +917,7 @@ impl Default for UiState {
             dock_is_rendering: false,
             toolbar_docks: true,
             toolbar_tools: true,
+            toolbars_other_side: false,
             bake_layout_version: BAKE_LAYOUT_VERSION,
             selected_baked_map: None,
             hide_ui: false,

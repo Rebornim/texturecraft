@@ -182,3 +182,18 @@ fn switching_relative_to_bounding_box_converts_the_cage_distances() {
     execute(&mut session, "bake.settings", &json!({"ts": 0, "patch": {"cage": {"relative_to_bounding_box": true}}})).unwrap();
     assert!((cage(&session).max_frontal - 0.02).abs() < 1e-6);
 }
+
+#[test]
+fn invert_enabled_flips_each_set_in_one_undo_step() {
+    let mut session = session();
+    let enabled = |session: &Session| session.doc.project.texture_sets.iter().map(|set| set.bake.common.is_enabled).collect::<Vec<_>>();
+    let before = enabled(&session);
+    let history_steps = session.history_labels().len();
+
+    execute(&mut session, "bake.settings", &json!({"ts": "all", "invertEnabled": true})).unwrap();
+
+    let after = enabled(&session);
+    assert!(before.iter().zip(&after).all(|(was, now)| was != now), "{before:?} -> {after:?}");
+    assert_eq!(session.history_labels().len(), history_steps + 1);
+    assert!(execute(&mut session, "bake.settings", &json!({"ts": "all", "invertEnabled": "yes"})).is_err());
+}

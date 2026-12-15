@@ -502,9 +502,9 @@ pub(super) fn sets_param(session: &Session, command: &str, params: &Value) -> Re
     };
 
     match params.get("ts") {
-        Some(Value::String(selection)) if selection == "all" => Ok((0..set_count).collect()),
+        Some(Value::String(selection)) if selection == "all" => Ok((0..set_count).filter(|&index| session.doc.project.texture_sets[index].unused_material.is_none()).collect()),
         Some(Value::String(selection)) if selection == "selected" => {
-            Ok(session.doc.project.texture_sets.iter().enumerate().filter_map(|(index, set)| set.bake.common.is_enabled.then_some(index)).collect())
+            Ok(session.doc.project.texture_sets.iter().enumerate().filter_map(|(index, set)| (set.unused_material.is_none() && set.bake.common.is_enabled).then_some(index)).collect())
         }
         Some(Value::Array(indices)) => indices.iter().map(parse_index).collect(),
         Some(value) => Ok(vec![parse_index(value)?]),

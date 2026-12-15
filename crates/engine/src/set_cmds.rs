@@ -18,6 +18,15 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("textureSet.select", "Select texture set", [], None, "{ts}", always, select),
         cmd!("textureSet.list", "List texture sets", [], None, "{}", always, |s, _| Ok(crate::inspect::texture_sets(s))),
         cmd!(
+            "textureSet.reassign",
+            "Reassign texture sets",
+            [],
+            None,
+            "{sets: [texture set index per mesh material, in material order], delete?: [unused set indexes]} → textureSet.list",
+            always,
+            crate::set_mapping::reassign
+        ),
+        cmd!(
             "textureSet.inspect",
             "Inspect texture set",
             [],
@@ -116,6 +125,10 @@ fn select(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// Make texture set `ts` the active one, on its content stack
 pub(crate) fn select_set(s: &mut Session, ts: usize) -> Result<()> {
+    if s.doc.project.texture_set(ts)?.unused_material.is_some() {
+        return Err(bad("textureSet.select", "assign this texture set to a material first"));
+    }
+
     s.cancel_stroke();
 
     // Paths paint into the active set
@@ -539,7 +552,7 @@ impl Session {
     /// The name set `ts` had when the mesh loaded: its material's name in the mesh
     pub fn original_set_name(&self, ts: usize) -> Option<&str> {
         let set = self.doc.project.texture_sets.get(ts)?;
-        self.mesh.materials.get(set.material).map(String::as_str).filter(|name| !name.trim().is_empty())
+        set.unused_material.as_deref().or_else(|| self.mesh.materials.get(set.material).map(String::as_str)).filter(|name| !name.trim().is_empty())
     }
 }
 

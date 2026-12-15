@@ -72,6 +72,9 @@ pub fn texture_sets(app: &mut TextureCraftApp, ui: &mut Ui) {
 
         for set_index in 0..count {
             let Some(texture_set) = app.session.doc.project.texture_sets.get(set_index) else { continue };
+            if texture_set.unused_material.is_some() {
+                continue;
+            }
 
             let name = texture_set.name.clone();
             let (resolution, height) = (texture_set.resolution, texture_set.height());
@@ -447,7 +450,7 @@ pub(crate) fn bake_bar(app: &mut TextureCraftApp, ctx: &egui::Context, viewport:
                         .texture_sets
                         .iter()
                         .enumerate()
-                        .filter(|(_, texture_set)| texture_set.bake.common.is_enabled && texture_set.has_enabled_bake_tiles())
+                        .filter(|(_, texture_set)| texture_set.unused_material.is_none() && texture_set.bake.common.is_enabled && texture_set.has_enabled_bake_tiles())
                         .map(|(index, _)| index)
                         .collect();
                     let maps = maps_to_bake(app, &texture_sets);

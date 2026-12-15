@@ -83,7 +83,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reimport mesh",
             ["Edit"],
             None,
-            "{path?, preserveStrokes?: bool (painted pixels follow the surface when the UVs changed; default false)} → {preserved?: texels re-projected}",
+            "{path?, preserveStrokes?: bool (painted pixels follow the surface when the UVs changed; default false)} → {preserved?: texels re-projected, unassigned?: set names}",
             always,
             reimport
         ),
@@ -92,7 +92,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change mesh",
             [],
             None,
-            "{path: the new mesh file, preserveStrokes?: bool (painted pixels follow the surface where the UVs differ; default true)} → {preserved?: texels re-projected}. Keeps layers, texture sets and settings; texture sets map to the new mesh by material index",
+            "{path: the new mesh file, preserveStrokes?: bool (painted pixels follow the surface where the UVs differ; default true)} → {preserved?: texels re-projected, unassigned?: set names}. Match by material name, using position for blank or duplicate names",
             always,
             change_mesh
         ),
@@ -591,8 +591,13 @@ impl Session {
 }
 
 fn check_materials(p: &texturecraft_core::Project, mesh: &Mesh) -> Result<()> {
-    for t in &p.texture_sets {
-        if t.material >= mesh.materials.len().max(1) {
+    let count = mesh.materials.len().max(1);
+    for (index, t) in p.texture_sets.iter().enumerate() {
+        if t.unused_material.is_some() && t.material == count + index {
+            continue;
+        }
+
+        if t.material >= count || t.unused_material.is_some() {
             return Err(EngineError::Other(format!("texture set \"{}\" refers to a material the mesh doesn't have", t.name)));
         }
     }
@@ -945,8 +950,9 @@ impl Session {
             },
         };
 
-        check_materials(&self.doc.project, &mesh)?;
         let mut doc = self.doc.clone();
+        let mut log = crate::SessionLog::new();
+        let unassigned = crate::set_mapping::match_materials(&mut doc.project, &self.mesh, &mesh, &mut log)?;
         let extension = replacement_source.as_ref().map(|(extension, _)| extension).or_else(|| self.mesh_source.as_ref().map(|(extension, _)| extension));
         if let Some(ext) = extension {
             doc.project.mesh = format!("mesh.{ext}");
@@ -955,6 +961,7 @@ impl Session {
         }
 
         let mut next = Session::new_for_project(doc, mesh, replacement_source, self.project_id)?;
+        next.log.prepend(log);
         next.log.warnings("Importer", warnings);
         next.path = self.path.clone();
         next.sync_images();
@@ -989,7 +996,11 @@ impl Session {
 
         self.switch_to(next);
 
-        Ok(preserved.map_or(Value::Null, |n| json!({ "preserved": n })))
+        let mut reply = preserved.map_or(Value::Null, |n| json!({ "preserved": n }));
+        if !unassigned.is_empty() {
+            reply["unassigned"] = json!(unassigned);
+        }
+        Ok(reply)
     }
 }
 

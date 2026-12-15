@@ -788,6 +788,13 @@ impl TextureCraftApp {
 
         match texturecraft_engine::execute(&mut self.session, id, &params) {
             Ok(value) => {
+                if matches!(id, "file.changeMesh" | "file.reimportMesh")
+                    && let Some(names) = value.get("unassigned").and_then(Value::as_array)
+                {
+                    let sets = names.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+                    self.toast(crate::i18n::trf("Texture sets without a matching material: {sets}", &[("sets", &sets)]), true);
+                }
+
                 if matches!(id, "brush.preset.store" | "brush.preset.rename" | "brush.preset.delete") {
                     self.thumbs.forget_saved_files();
                 }

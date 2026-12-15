@@ -553,6 +553,14 @@ The default keeps a complete authored layout and unwraps meshes that need UVs, i
 With `rebuildUvs: true`, the project file saves the generated layout. Reopening or calling
 `file.reimportMesh` without a path reuses it. Reimporting from a mesh file on disk rebuilds its UVs.
 
+On mesh replacement, texture sets follow unique material names even after a set is renamed.
+Blank or duplicate names use position when available. New materials start with empty stacks.
+The reply lists newly unused sets in `unassigned`. They keep their layers in the project.
+`textureSet.list` gives each set's index, material index (null when unused) and original name.
+`textureSet.reassign {"sets":[1,0],"delete":[2]}` puts set 1 on material 0 and set 0 on
+material 1, then removes unused set 2. Supply one distinct set per material. Omitted sets
+stay unused unless listed in `delete`. The entire assignment is one undo step.
+
 | Tool | Params | Notes |
 |---|---|---|
 | `session_inspect` | | The whole session as JSON |

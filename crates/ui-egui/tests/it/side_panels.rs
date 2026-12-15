@@ -383,6 +383,36 @@ fn keyboard_toggles_ior_reflectance_only_in_metallic_roughness() {
 }
 
 #[test]
+fn texture_set_assignments_can_be_undone_before_applying() {
+    let mut harness = app();
+    let first = harness.state().session.doc.project.texture_sets[0].name.clone();
+    let second = harness.state().session.doc.project.texture_sets[1].name.clone();
+    harness.get_by_role_and_label(Role::Button, "Texture set list settings").click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Reassign Texture Sets").click();
+    harness.run_steps(SETTLE_FRAMES);
+
+    let from = harness.get_by_role_and_label(Role::Button, &first).rect().center();
+    let to = harness.get_by_role_and_label(Role::Button, &second).rect().center();
+    harness.drag_at(from);
+    harness.run_steps(2);
+    harness.hover_at(to);
+    harness.run_steps(2);
+    harness.drop_at(to);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert_eq!(harness.state().session.texture_set_of_material(0), Some(0));
+    harness.get_by_role_and_label(Role::Button, "Undo").click();
+    harness.run_steps(SETTLE_FRAMES);
+    assert!(harness.get_by_role_and_label(Role::Button, &first).rect().top() < harness.get_by_role_and_label(Role::Button, &second).rect().top());
+    harness.get_by_role_and_label(Role::Button, "Redo").click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Apply").click();
+    harness.run_steps(SETTLE_FRAMES);
+    assert_eq!(harness.state().session.texture_set_of_material(0), Some(1));
+}
+
+#[test]
 fn a_shader_edit_marks_the_project_modified() {
     let mut harness = app();
     harness.state_mut().session.modified = false;

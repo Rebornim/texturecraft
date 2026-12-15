@@ -720,6 +720,7 @@ impl Session {
         let caches = doc.project.texture_sets.iter().map(|texture_set| SetCache::new(&mesh, texture_set)).collect::<Result<_>>()?;
         let selected = doc.project.texture_sets.iter().enumerate().filter_map(|(index, texture_set)| texture_set.stack.last().map(|id| (index, *id))).collect();
 
+        let active_set = doc.project.texture_sets.iter().position(|set| set.unused_material.is_none()).unwrap_or_default();
         Ok(Session {
             orm_export_device: None,
             brush_device: None,
@@ -742,8 +743,8 @@ impl Session {
             steps_added: 0,
             merge_edits: false,
             tool: ToolState::default(),
-            active_set: 0,
-            cache_active: 0,
+            active_set,
+            cache_active: active_set,
             cache_previous: None,
             selected,
             multi: BTreeMap::new(),
@@ -1163,6 +1164,9 @@ impl Session {
         }
 
         if new_layout {
+            if before.texture_sets.iter().map(|set| set.material).ne(self.doc.project.texture_sets.iter().map(|set| set.material)) {
+                self.follow_assignments(before);
+            }
             self.mesh = mesh;
             self.mesh_id = next_mesh_id();
             self.stroke_visibility = None;

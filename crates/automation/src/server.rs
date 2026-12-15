@@ -554,7 +554,7 @@ impl TexturecraftMcp {
     }
 
     #[tool(description = "Reimport the project's mesh from a file (path relative to the read root) or, without a path, from \
-        the project's own copy. Texture sets map by material index; `preserveStrokes` re-projects painted pixels where the UVs \
+        the project's own copy. Texture sets follow unique material names; `preserveStrokes` re-projects painted pixels where the UVs \
         changed. Returns {preserved?}.")]
     async fn mesh_reimport(&self, Parameters(p): Parameters<ReimportParams>) -> Result<CallToolResult, McpError> {
         to_result(self.call("mesh.reimport", params(&p)).await)

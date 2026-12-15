@@ -85,6 +85,9 @@ pub struct TextureSet {
     pub description: String,
     /// Material index in the mesh this set paints.
     pub material: usize,
+    /// Previous material name for a set held aside. Its index lies beyond the mesh's materials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unused_material: Option<String>,
     /// Texels across: a power of two, 128..=8192 (the side of a square set)
     pub resolution: u32,
     /// Texels down when they differ from `resolution` (a power of two, 128..=8192); sets with per-tile resolutions stay square
@@ -216,6 +219,7 @@ impl TextureSet {
             name: name.into(),
             description: String::new(),
             material,
+            unused_material: None,
             resolution,
             resolution_height: None,
             channels: Channel::DEFAULT_SET.iter().map(|c| (*c, ChannelFormat::default_for(*c))).collect(),

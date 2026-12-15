@@ -860,3 +860,25 @@ fn default_uv_scale_multiplies_the_tiling_of_an_added_material() {
 
     assert!(scaled[0] > plain[0] && scaled[1] > plain[1], "{scaled:?} tiles more than {plain:?}");
 }
+
+#[test]
+fn only_the_selected_material_shows_while_painting() {
+    use texturecraft_ui_egui::state::Mode;
+
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    assert!(h.state().session.set_count() > 1, "the sample has more than one texture set");
+    let shown = |h: &Harness<'_, TextureCraftApp>| (0..h.state().session.set_count()).map(|index| h.state().session.set_shown(index)).collect::<Vec<_>>();
+    let selected = h.state().session.ts();
+    let every_set = shown(&h);
+
+    h.state_mut().ui.prefs.only_selected_material_when_painting = true;
+    h.run_steps(2);
+    let painting = shown(&h);
+    h.state_mut().ui.mode = Mode::Baking;
+    h.run_steps(2);
+    let baking = shown(&h);
+
+    assert!(every_set.iter().all(|&shown| shown));
+    assert!(painting.iter().enumerate().all(|(index, &shown)| shown == (index == selected)), "{painting:?}: only set {selected} while painting");
+    assert_eq!(baking, every_set, "Baking mode shows every set");
+}

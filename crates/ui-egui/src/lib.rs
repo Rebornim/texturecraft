@@ -1743,6 +1743,11 @@ impl eframe::App for TextureCraftApp {
         }
 
         titlebar::sync_window_title(self, &ctx);
+
+        // Settings > General > Only display the selected material when painting: the views and the brush keep to the selected set
+        let only_selected = self.ui.prefs.only_selected_material_when_painting && self.ui.mode == state::Mode::Painting;
+        self.session.only_set_shown = only_selected.then(|| self.session.ts());
+
         let background_enabled = held_dialogs::HeldDialogs::input_layer(&ctx, &self.ui.windows).is_none();
         // Keep the dialog host interactive while background controls wait
         ui.add_enabled_ui(background_enabled, |ui| {

@@ -224,8 +224,7 @@ pub struct Prefs {
     pub default_uv_scale: f32,
     /// Settings > General > Use simplified thumbnails: the Layers panel draws each layer's kind instead of rendering its pictures
     pub simplified_thumbnails: bool,
-    /// Settings > General > Only display the selected material when painting. Stored only: the
-    /// views always show every texture set.
+    /// Settings > General > Only display the selected material when painting: in Painting mode only the selected set shows
     pub only_selected_material_when_painting: bool,
     /// Settings > Baking options > Save preprocessed scene files. Stored only: bakes keep no
     /// preprocessed scene files.

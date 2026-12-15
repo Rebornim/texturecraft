@@ -19,8 +19,8 @@ const NAMES_SHOWN: usize = 3;
 /// The warnings' gap above the bake bar
 const WARNINGS_GAP: f32 = 8.0;
 
-/// The warnings above bake mode's bake bar in the 3D view `viewport`, until a bake starts
-pub(crate) fn bake_warnings(app: &TextureCraftApp, ctx: &egui::Context, viewport: egui::Rect) {
+/// The warnings above `below` (bake mode's bake bar, or what sits on it) in the 3D view `viewport`, until a bake starts
+pub(crate) fn bake_warnings(app: &TextureCraftApp, ctx: &egui::Context, viewport: egui::Rect, below: egui::Rect) {
     if app.bake_progress().is_some() {
         return;
     }
@@ -31,7 +31,7 @@ pub(crate) fn bake_warnings(app: &TextureCraftApp, ctx: &egui::Context, viewport
     }
 
     let tokens = Tokens::get(ctx);
-    let above_bar = super::BAKE_BAR_MARGIN + ctx.global_style().spacing.interact_size.y + WARNINGS_GAP;
+    let above_bar = (viewport.bottom() - below.top()).max(0.0) + WARNINGS_GAP;
     egui::Area::new(egui::Id::unique("bake_warnings")).constrain_to(viewport).anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -above_bar)).show(
         ctx,
         |ui| {

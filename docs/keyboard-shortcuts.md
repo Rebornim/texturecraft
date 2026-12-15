@@ -77,6 +77,7 @@ on Mac. Use Fn if the keyboard sends media keys instead of function keys.
 
 - Vertex grid editing (Shift+V), a computation pause (Shift+Escape), animation
   playback (Space) and temporarily hiding excluded geometry (Alt+H) are unavailable.
+  Their rows are greyed and hold no key: Shift+Escape and Space can be given to any action.
   Transform modes and sizes apply to selected warp projections.
 - There are no particle variants of the paint, eraser or projection tools. Mod+1,
   Mod+2 and Mod+3 stay unbound.

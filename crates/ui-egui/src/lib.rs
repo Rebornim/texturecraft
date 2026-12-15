@@ -1574,6 +1574,7 @@ impl eframe::App for TextureCraftApp {
         // Previews and thumbnails start only once the user has stopped painting, dragging and typing
         let busy = self.session.stroke_active() || self.paint_release.pending() || self.camera_glide.is_some();
         let user_active = self.activity_clock.frame(ctx, busy, &self.activity);
+        self.layer_panel.set_simplified(self.ui.prefs.simplified_thumbnails);
         self.layer_panel.set_user_active(user_active);
 
         let style = (self.ui.prefs.brightness, self.ui.prefs.accent);

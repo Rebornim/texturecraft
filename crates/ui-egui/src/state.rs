@@ -220,6 +220,10 @@ pub struct Prefs {
     pub show_world_axes: bool,
     /// Settings > General > Show keyboard helper. Stored only: TextureCraft has no keyboard helper yet.
     pub show_keyboard_helper: bool,
+    /// Settings > General > Default UV scale for materials: a built-in material added to the stack multiplies its UV tiling by this
+    pub default_uv_scale: f32,
+    /// Settings > General > Use simplified thumbnails: the Layers panel draws each layer's kind instead of rendering its pictures
+    pub simplified_thumbnails: bool,
     /// Settings > General > Only display the selected material when painting. Stored only: the
     /// views always show every texture set.
     pub only_selected_material_when_painting: bool,
@@ -238,6 +242,8 @@ pub struct Prefs {
 pub const DEFAULT_ROTATION_SPEED: f32 = 2.0;
 /// The range of the camera speed sliders.
 pub const CAMERA_SPEED_RANGE: std::ops::RangeInclusive<f32> = 0.1..=10.0;
+/// The range of Settings > General > Default UV scale for materials
+pub const UV_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.01..=10.0;
 
 impl Default for Prefs {
     fn default() -> Self {
@@ -271,6 +277,8 @@ impl Default for Prefs {
             background: texturecraft_render::DEFAULT_BACKGROUND,
             show_world_axes: true,
             show_keyboard_helper: true,
+            default_uv_scale: 1.0,
+            simplified_thumbnails: false,
             only_selected_material_when_painting: false,
             save_preprocessed_scene_files: true,
             live_preview_baking: true,

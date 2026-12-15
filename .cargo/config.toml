@@ -100,3 +100,60 @@ opt-level = 0
 
 [profile.test.package.xcap]
 opt-level = 0
+
+# Trial only: the agent pointer branch of the shared libraries
+[patch."https://github.com/storytold/craft-libs"]
+craft-appkit = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-atomic = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-automation = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-behavior = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-cloud-ui = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-cms = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-codepage = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-control = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-control-protocol = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-dds = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-dialogs = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-docpath = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-flags = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-font-catalog = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-fonts-build = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-geom = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-host = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-i18n = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-image-codecs = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-jpeg = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-keymap = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-materialx = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-mcmat = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-menu = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-mesh = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-metadata = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-nightly = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-pathops = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-pdf = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-platform = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-psd = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-quit = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-settings = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-svg = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-tablet = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-tcraft = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-theme = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-tiff = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-tracked = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui-canvas = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui-contract = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui-macros = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui-panels = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui-patterns = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui-shell = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-ui-widgets = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-update = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-usd = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-wayland = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-win32 = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-window = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-xml = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }
+craft-zip = { git = "https://github.com/Rebornim/craft-libs", branch = "trial/agent-pointer-tc" }

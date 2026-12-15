@@ -39,6 +39,8 @@ mod color_picker;
 mod color_selection_editor;
 mod compare_properties;
 mod compare_settings;
+#[cfg(not(target_arch = "wasm32"))]
+mod agent_aim;
 pub mod control;
 mod decal_drop;
 mod dialog_layer;

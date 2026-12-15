@@ -541,6 +541,7 @@ fn agents_state(_: &TextureCraftApp) -> Value {
 /// This frame's requests from the agent link (the ArtCraft Launcher's switch).
 #[cfg(not(target_arch = "wasm32"))]
 fn agent_requests(app: &mut TextureCraftApp, ctx: &egui::Context) -> Vec<ControlRequest> {
+    crate::agent_aim::point(app, ctx);
     app.agents.as_mut().map(|agents| agents.sync(ctx)).unwrap_or_default()
 }
 

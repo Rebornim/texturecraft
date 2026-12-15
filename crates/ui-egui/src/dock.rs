@@ -406,6 +406,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
     let row_height = layer_row_height(preferred_size);
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height));
     let row = ui.interact(rect, ui.scope_id().with(("layer_row", layer.id.0)), Sense::click_and_drag());
+    crate::agent_aim::drawn_row(ui, layer.id, rect);
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, highlighted, &layer.name));
 
     // Add bitmap mask's texture picker, opened from the empty mask slot or the context menus
@@ -962,6 +963,7 @@ fn effect_row(
     let preview_size = effect_preview_size(layer_preview);
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), effect_row_height(layer_preview)));
     let row = ui.interact(rect, ui.scope_id().with(("effect_row", effect_id.0)), Sense::click_and_drag());
+    crate::agent_aim::drawn_row(ui, effect_id, rect);
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, &effect.name));
 
     let painter = ui.painter().clone();

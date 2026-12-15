@@ -68,7 +68,11 @@ fn main() {
             ("layer.blend", json!({"mode": "multiply"})),
             ("layer.visible", json!({"visible": false})),
             ("layer.visible", json!({"visible": true})),
-            ("batch", json!({"steps": [{"id": "layer.add.fill", "params": {"color": [0.2, 0.6, 0.3]}}, {"id": "layer.blend", "params": {"mode": "normal"}}]})),
+            // A run of the same command: the pointer clicks the button once, then goes to each new layer's row
+            ("layer.add.fill", json!({})),
+            ("layer.add.fill", json!({})),
+            ("layer.add.fill", json!({})),
+            ("layer.add.fill", json!({})),
         ],
     );
     // As many requests at once as the link takes connections.
@@ -86,7 +90,7 @@ fn main() {
     let log = pointer::played(&h.ctx);
     println!("QUEUE 16 at once: {failed} failed, acted out {}, {:.1} s of pointer", log.len() - before, steps as f32 * rig::DT);
     for play in &log[..before.min(log.len())] {
-        println!("PLAYED {:28} label={:28} buttons={} places={} {:.2}s", play.command, play.label, play.buttons.len(), play.places, play.seconds);
+        println!("PLAYED {:28} label={:28} buttons={} places={} {:.2}s #{}", play.command, play.label, play.buttons.len(), play.places, play.seconds, play.count);
     }
 }
 
@@ -105,6 +109,8 @@ fn play(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str,
         |reply| {
             if let Some((command, reply)) = reply {
                 println!("REPLY f{frame:04} {command}: {}", reply.map_or_else(|e| format!("ERROR {e}"), |_| "ok".into()));
+                let (at, changed) = pointer::now_at(&h.borrow().ctx);
+                println!("   pointer {at:?} last changed {changed:?}");
             }
             if frame % 2 == 0 {
                 shot(&mut h.borrow_mut(), out, &format!("{name}-{frame:04}"));

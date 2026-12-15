@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use texturecraft_core::BakePaintTarget;
 
-use super::{BakeCageInputs, HighPolyLoad, MergedHigh};
+use super::{BakeCageInputs, BakeDistanceLimits, HighPolyLoad, MergedHigh};
 use crate::{BakeMesh, BakeTask, StreamedBake};
 use serde_json::{Value, json};
 use texturecraft_bake::tracing::Tracer;
@@ -548,12 +548,12 @@ pub fn settings_params(settings: &BakeSettings) -> Value {
 }
 
 /// Apply only the bake parameters supplied by the caller
-fn apply_settings(settings: &mut BakeSettings, params: &Value, command: &str, exact_targets: bool) -> Result<()> {
+fn apply_settings(settings: &mut BakeSettings, params: &Value, command: &str, exact_targets: bool, limits: BakeDistanceLimits) -> Result<()> {
     const MAX_SUFFIX_CHARS: usize = 64;
 
     if let Some(model) = params.get("model") {
         let replacement: BakeSettings = serde_json::from_value(model.clone()).map_err(|error| bad(command, error.to_string()))?;
-        validate_model_settings(&replacement, command, boolp(params, "preset") == Some(true), None)?;
+        validate_model_settings(&replacement, command, boolp(params, "preset") == Some(true), None, limits)?;
         let (is_enabled, sync) = (settings.common.is_enabled, std::mem::take(&mut settings.sync));
 
         // Sync membership is not a setting: only `bake.sync` changes it
@@ -573,9 +573,10 @@ fn apply_settings(settings: &mut BakeSettings, params: &Value, command: &str, ex
         model_patch::apply_patch(&mut model, patch, command)?;
         let mut updated: BakeSettings = serde_json::from_value(model).map_err(|error| bad(command, error.to_string()))?;
         if exact_targets {
-            constrain_distances_after_mode_change(settings, &mut updated, patch);
+            constrain_distances_after_mode_change(settings, &mut updated, patch, limits);
         }
-        validate_model_settings(&updated, command, false, Some(settings))?;
+        convert_cage_distances_after_mode_change(settings, &mut updated, patch, limits);
+        validate_model_settings(&updated, command, false, Some(settings), limits)?;
         *settings = updated;
     }
 
@@ -610,7 +611,7 @@ fn apply_settings(settings: &mut BakeSettings, params: &Value, command: &str, ex
 
     // Per-map values override the shared ray settings
     for ray_settings in [&mut settings.maps.ao.parameters.rays, &mut settings.maps.thickness.parameters.rays, &mut settings.maps.bent_normal.parameters.rays] {
-        apply_rays(ray_settings, params, command)?;
+        apply_rays(ray_settings, params, command, limits)?;
     }
 
     for (key, ray_settings) in [
@@ -619,7 +620,7 @@ fn apply_settings(settings: &mut BakeSettings, params: &Value, command: &str, ex
         ("bentNormal", &mut settings.maps.bent_normal.parameters.rays),
     ] {
         if let Some(map_params) = params.get(key) {
-            apply_rays(ray_settings, map_params, command)?;
+            apply_rays(ray_settings, map_params, command, limits)?;
         }
     }
 
@@ -670,11 +671,10 @@ fn apply_settings(settings: &mut BakeSettings, params: &Value, command: &str, ex
         };
     }
 
-    for (key, setting, minimum, maximum) in
-        [("maxFrontal", &mut settings.cage.max_frontal, 0.0, MAX_FLAT_CAGE_DISTANCE), ("maxRear", &mut settings.cage.max_rear, 0.0, MAX_FLAT_CAGE_DISTANCE)]
-    {
+    let max_flat_cage_distance = MAX_FLAT_CAGE_DISTANCE.max(limits.cage(settings.cage.relative_to_bounding_box));
+    for (key, setting) in [("maxFrontal", &mut settings.cage.max_frontal), ("maxRear", &mut settings.cage.max_rear)] {
         if let Some(value) = f32p(params, key).filter(|value| value.is_finite()) {
-            *setting = value.clamp(minimum, maximum);
+            *setting = value.clamp(0.0, max_flat_cage_distance);
         }
     }
 
@@ -714,21 +714,18 @@ fn apply_settings(settings: &mut BakeSettings, params: &Value, command: &str, ex
 const MAX_DILATION_PIXELS: u32 = 256;
 const MAX_MODEL_DILATION_PIXELS: u32 = 128;
 const MAX_MODEL_SECONDARY_RAYS: u32 = 256;
-const MAX_MODEL_CAGE_DISTANCE: f32 = 0.05;
-const MAX_MODEL_RELATIVE_RAY_DISTANCE: f32 = 1.0;
-const MAX_ABSOLUTE_CURVATURE_RADIUS: f32 = 1.0;
 const MAX_FLAT_CAGE_DISTANCE: f32 = 1.0;
 const MAX_FLAT_RAY_DISTANCE: f32 = 10.0;
 
 /// A batch mode change retains each set's distance wherever it fits the newly selected units
-fn constrain_distances_after_mode_change(before: &BakeSettings, after: &mut BakeSettings, patch: &Value) {
+fn constrain_distances_after_mode_change(before: &BakeSettings, after: &mut BakeSettings, patch: &Value, limits: BakeDistanceLimits) {
     for (name, previous, rays) in [
         ("ao", before.maps.ao.parameters.rays, &mut after.maps.ao.parameters.rays),
         ("thickness", before.maps.thickness.parameters.rays, &mut after.maps.thickness.parameters.rays),
         ("bent_normal", before.maps.bent_normal.parameters.rays, &mut after.maps.bent_normal.parameters.rays),
     ] {
         if rays.relative_to_bounding_box && !previous.relative_to_bounding_box && patch["maps"][name]["parameters"]["rays"].get("max_distance").is_none() {
-            rays.max_distance = rays.max_distance.min(MAX_MODEL_RELATIVE_RAY_DISTANCE);
+            rays.max_distance = rays.max_distance.min(limits.occluder(true));
         }
     }
 
@@ -737,11 +734,31 @@ fn constrain_distances_after_mode_change(before: &BakeSettings, after: &mut Bake
         && before.maps.curvature.parameters.mesh.relative_to_bounding_box
         && patch["maps"]["curvature"]["parameters"]["mesh"].get("sampling_radius").is_none()
     {
-        mesh.sampling_radius = mesh.sampling_radius.min(MAX_ABSOLUTE_CURVATURE_RADIUS);
+        mesh.sampling_radius = mesh.sampling_radius.min(limits.sampling_radius(false));
     }
 }
 
-fn validate_model_settings(settings: &BakeSettings, command: &str, from_preset: bool, previous: Option<&BakeSettings>) -> Result<()> {
+/// Switching the cage's Relative to Bounding Box converts each distance the patch leaves out, so the cage stays in place
+fn convert_cage_distances_after_mode_change(before: &BakeSettings, after: &mut BakeSettings, patch: &Value, limits: BakeDistanceLimits) {
+    let relative = after.cage.relative_to_bounding_box;
+    if relative == before.cage.relative_to_bounding_box {
+        return;
+    }
+
+    for (key, distance) in [("max_frontal", &mut after.cage.max_frontal), ("max_rear", &mut after.cage.max_rear)] {
+        if patch["cage"].get(key).is_none() {
+            *distance = limits.convert(*distance, relative).min(limits.cage(relative));
+        }
+    }
+}
+
+fn validate_model_settings(
+    settings: &BakeSettings,
+    command: &str,
+    from_preset: bool,
+    previous: Option<&BakeSettings>,
+    limits: BakeDistanceLimits,
+) -> Result<()> {
     let range = |name: &str, value: f32, minimum: f32, maximum: f32| {
         if value.is_finite() && (minimum..=maximum).contains(&value) { Ok(()) } else { Err(bad(command, format!("{name} must be in {minimum}..={maximum}"))) }
     };
@@ -766,8 +783,13 @@ fn validate_model_settings(settings: &BakeSettings, command: &str, from_preset: 
 
         let keeps_distance = previous_rays
             .is_some_and(|previous| previous.max_distance == rays.max_distance && previous.relative_to_bounding_box == rays.relative_to_bounding_box);
-        let max_distance =
-            if from_preset || keeps_distance || !rays.relative_to_bounding_box { MAX_FLAT_RAY_DISTANCE } else { MAX_MODEL_RELATIVE_RAY_DISTANCE };
+        let max_distance = if keeps_distance {
+            f32::MAX
+        } else if from_preset {
+            MAX_FLAT_RAY_DISTANCE.max(limits.occluder(rays.relative_to_bounding_box))
+        } else {
+            limits.occluder(rays.relative_to_bounding_box)
+        };
         range("minimum occluder distance", rays.min_distance, 0.00001, 1.0)?;
         range("maximum occluder distance", rays.max_distance, 0.00001, max_distance)?;
         range("spread angle", rays.spread, 0.0, 180.0)?;
@@ -785,14 +807,21 @@ fn validate_model_settings(settings: &BakeSettings, command: &str, from_preset: 
         return Err(bad(command, "curvature minimum must be below maximum"));
     }
 
-    range(
-        "sampling radius",
-        curvature.mesh.sampling_radius,
-        0.00001,
-        if curvature.mesh.relative_to_bounding_box { 10.0 } else { MAX_ABSOLUTE_CURVATURE_RADIUS },
-    )?;
+    let keeps_radius = previous.is_some_and(|previous| previous.maps.curvature.parameters.mesh == curvature.mesh);
+    let max_radius = if keeps_radius { f32::MAX } else { limits.sampling_radius(curvature.mesh.relative_to_bounding_box) };
+    range("sampling radius", curvature.mesh.sampling_radius, 0.00001, max_radius)?;
 
-    let cage_limit = |unchanged: bool| if from_preset || unchanged { MAX_FLAT_CAGE_DISTANCE } else { MAX_MODEL_CAGE_DISTANCE };
+    // An unchanged distance stays valid after a reimport shrinks the mesh
+    let cage_limit = |unchanged: bool| {
+        let limit = limits.cage(settings.cage.relative_to_bounding_box);
+        if unchanged {
+            f32::MAX
+        } else if from_preset {
+            MAX_FLAT_CAGE_DISTANCE.max(limit)
+        } else {
+            limit
+        }
+    };
     let keeps_frontal = previous.is_some_and(|previous| previous.cage.max_frontal == settings.cage.max_frontal);
     let keeps_rear = previous.is_some_and(|previous| previous.cage.max_rear == settings.cage.max_rear);
     for (name, value, minimum, maximum) in [
@@ -827,13 +856,14 @@ fn rays_params(settings: &RaySettings) -> Value {
 }
 
 /// Apply only the ray parameters supplied by the caller
-fn apply_rays(settings: &mut RaySettings, params: &Value, command: &str) -> Result<()> {
+fn apply_rays(settings: &mut RaySettings, params: &Value, command: &str, limits: BakeDistanceLimits) -> Result<()> {
     if let Some(count) = u64p(params, "rays") {
         settings.rays = count.clamp(1, u64::from(MAX_RAYS)) as u32;
     }
 
+    let max_flat_distance = MAX_FLAT_RAY_DISTANCE.max(limits.occluder(settings.relative_to_bounding_box));
     for (key, setting, minimum, maximum) in
-        [("maxDistance", &mut settings.max_distance, 0.001, MAX_FLAT_RAY_DISTANCE), ("spread", &mut settings.spread, 0.0, 180.0)]
+        [("maxDistance", &mut settings.max_distance, 0.001, max_flat_distance), ("spread", &mut settings.spread, 0.0, 180.0)]
     {
         if let Some(value) = f32p(params, key).filter(|value| value.is_finite()) {
             *setting = value.clamp(minimum, maximum);
@@ -852,6 +882,8 @@ fn apply_rays(settings: &mut RaySettings, params: &Value, command: &str) -> Resu
 }
 
 fn updated_settings(session: &Session, params: &Value, command: &str, exact_targets: bool) -> Result<Vec<(usize, BakeSettings)>> {
+    let limits = BakeDistanceLimits::of(&session.mesh);
+
     // A malformed targeting flag must never silently widen a write to sync partners
     for flag in ["exactTargets", "outputSizeLinked", "positionOneAxis", "invertMaps"] {
         if params.get(flag).is_some_and(|value| !value.is_boolean()) {
@@ -863,7 +895,7 @@ fn updated_settings(session: &Session, params: &Value, command: &str, exact_targ
         .into_iter()
         .map(|index| {
             let mut settings = session.doc.project.texture_set(index)?.bake.clone();
-            apply_settings(&mut settings, params, command, exact_targets)?;
+            apply_settings(&mut settings, params, command, exact_targets, limits)?;
             Ok((index, settings))
         })
         .collect()
@@ -873,7 +905,8 @@ fn set_settings(session: &mut Session, params: &Value, command: &str) -> Result<
     let exact_targets = boolp(params, "exactTargets") == Some(true);
     let targets = updated_settings(session, params, command, exact_targets)?;
     let sets = targets.iter().map(|(index, _)| *index).collect();
-    let next = if exact_targets { targets } else { with_sync_partners(&session.doc.project, targets, params, command)? };
+    let limits = BakeDistanceLimits::of(&session.mesh);
+    let next = if exact_targets { targets } else { with_sync_partners(&session.doc.project, targets, params, command, limits)? };
 
     super::sync_command::store(session, "Bake Settings", next)?;
     Ok(sets)
@@ -885,6 +918,7 @@ fn with_sync_partners(
     targets: Vec<(usize, BakeSettings)>,
     params: &Value,
     command: &str,
+    limits: BakeDistanceLimits,
 ) -> Result<Vec<(usize, BakeSettings)>> {
     let targets: BTreeMap<usize, BakeSettings> = targets.into_iter().collect();
 
@@ -944,7 +978,7 @@ fn with_sync_partners(
 
     // A copied value can conflict with a partner's retained settings
     for settings in next.values() {
-        validate_model_settings(settings, command, false, Some(settings))?;
+        validate_model_settings(settings, command, false, Some(settings), limits)?;
     }
 
     next.extend(targets);
@@ -983,7 +1017,7 @@ fn bake_sets(session: &mut Session, params: &Value) -> Result<Value> {
         return Ok(json!({"baked": [], "tracer": []}));
     }
 
-    let next = with_sync_partners(&session.doc.project, next, params, "bake.run")?;
+    let next = with_sync_partners(&session.doc.project, next, params, "bake.run", BakeDistanceLimits::of(&session.mesh))?;
     let cpu = boolp(params, "cpu") == Some(true);
     let tracers = session.edit("Bake mesh maps", |session| {
         for (index, settings) in next {

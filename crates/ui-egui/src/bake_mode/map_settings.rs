@@ -98,14 +98,14 @@ fn rays(sheet: &mut PropertySheet<'_>, settings: &mut RaySettings, fields: &mut 
         "rays.max_distance",
         tr("Max Occluder Distance"),
         &mut settings.max_distance,
-        SHORTEST_DISTANCE..=if settings.relative_to_bounding_box { 1.0 } else { 10.0 },
+        SHORTEST_DISTANCE..=fields.distance_limits().occluder(settings.relative_to_bounding_box),
         5,
     );
     if fields.check(sheet, "rays.relative_to_bounding_box", tr("Relative to Bounding Box"), &mut settings.relative_to_bounding_box)
         && settings.relative_to_bounding_box
         && !fields.edits_range()
     {
-        settings.max_distance = settings.max_distance.min(1.0);
+        settings.max_distance = settings.max_distance.min(fields.distance_limits().occluder(true));
     }
     fields.number(sheet, "rays.spread", tr("Spread Angle"), &mut settings.spread, 0.0..=180.0, 0);
     fields.choice(
@@ -177,14 +177,14 @@ fn curvature(sheet: &mut PropertySheet<'_>, settings: &mut CurvatureSettings, fi
                 "mesh.sampling_radius",
                 tr("Sampling Radius"),
                 &mut mesh.sampling_radius,
-                SHORTEST_DISTANCE..=if mesh.relative_to_bounding_box { 10.0 } else { 1.0 },
+                SHORTEST_DISTANCE..=fields.distance_limits().sampling_radius(mesh.relative_to_bounding_box),
                 5,
             );
             if fields.check(sheet, "mesh.relative_to_bounding_box", tr("Relative to Bounding Box"), &mut mesh.relative_to_bounding_box)
                 && !mesh.relative_to_bounding_box
                 && !fields.edits_range()
             {
-                mesh.sampling_radius = mesh.sampling_radius.min(1.0);
+                mesh.sampling_radius = mesh.sampling_radius.min(fields.distance_limits().sampling_radius(false));
             }
             occlusion(sheet, tr("Self Intersection"), &mut mesh.self_intersection, fields, "mesh.self_intersection");
             fields.check(sheet, "mesh.auto_tonemapping", tr("Auto Tonemapping (per UV Tile)"), &mut mesh.auto_tonemapping);

@@ -555,3 +555,62 @@ fn an_effect_rows_menu_moves_its_effect_with_no_layer_selected() {
     assert_eq!(order, [upper, lower]);
     assert_eq!(s.selected_layer(), None, "the selection stays as it was");
 }
+
+#[test]
+fn clipboard_keeps_folder_children_once_and_pastes_the_block_in_order() {
+    let mut s = session();
+    let [a, b, c, d] = four(&mut s);
+    let folder = id(execute(&mut s, "layer.group", &json!({"layers":[b.0,c.0]})).unwrap(), "layer");
+    execute(&mut s, "layer.select", &json!({"layers":[a.0,b.0,folder.0],"layer":a.0})).unwrap();
+    let before = rows(&s);
+    let depth = s.history_labels().len();
+    execute(&mut s, "layer.copy", &Value::Null).unwrap();
+    execute(&mut s, "layer.select", &json!({"layer":d.0})).unwrap();
+    execute(&mut s, "layer.paste", &Value::Null).unwrap();
+    assert_eq!(selected(&s), ["Folder 1","A"]);
+    assert_eq!(rows(&s)[..5], ["Folder 1","C","B","A","D"]);
+    let children = s.doc.project.layer(s.selected_layers()[0]).unwrap().children();
+    assert_eq!(names(&s,children), ["B","C"]);
+    assert!(!children.contains(&b));
+    assert_eq!(s.history_labels().len(), depth + 1);
+    s.undo().unwrap();
+    assert_eq!(rows(&s), before);
+
+    execute(&mut s, "layer.cut", &json!({"layers":[a.0,b.0,folder.0]})).unwrap();
+    assert_eq!(rows(&s)[0],"D");
+    assert!(s.doc.project.layer(folder).is_err());
+    assert!(s.doc.project.layer(a).is_err());
+    assert_eq!(s.history_labels().len(), depth + 1);
+    s.undo().unwrap();
+    assert_eq!(rows(&s), before);
+}
+
+#[test]
+fn mask_effect_selection_steps_cuts_and_pastes_in_application_order() {
+    let mut s = session();
+    let layer = add(&mut s,"Paint");
+    execute(&mut s, "mask.add.white", &Value::Null).unwrap();
+    let mut add_filter = |name| id(execute(&mut s, "effect.add.filter", &json!({"target":"mask","filter":"invert","name":name})).unwrap(), "effect");
+    let (a,b,c) = (add_filter("A"),add_filter("B"),add_filter("C"));
+    let order = |s: &Session| s.doc.project.layers[&layer].mask.as_ref().unwrap().effects.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+    execute(&mut s,"layer.select",&json!({"layer":layer.0,"target":c.0})).unwrap();
+    execute(&mut s,"layer.select",&json!({"layer":layer.0,"target":a.0,"toggle":true})).unwrap();
+    let depth = s.history_labels().len();
+    execute(&mut s,"effect.moveUp",&Value::Null).unwrap();
+    assert_eq!(order(&s), ["B","A","C"]);
+    assert_eq!(execute(&mut s,"effect.moveUp",&Value::Null).unwrap()["moved"],false);
+    assert_eq!(s.history_labels().len(),depth+1);
+    assert!(execute(&mut s,"effect.remove",&json!({"effect":"bad"})).is_err());
+    execute(&mut s,"effect.cut",&Value::Null).unwrap();
+    assert_eq!(order(&s), ["B"]);
+    assert_eq!(s.history_labels().len(),depth+2);
+    execute(&mut s,"effect.paste",&Value::Null).unwrap();
+    assert_eq!(order(&s), ["B","A","C"]);
+    execute(&mut s,"effect.remove",&json!({"effect":b.0})).unwrap();
+    assert_eq!(order(&s), ["A","C"]);
+    execute(&mut s,"effect.remove",&Value::Null).unwrap();
+    assert!(order(&s).is_empty());
+    assert_eq!(s.history_labels().len(),depth+5);
+    s.undo().unwrap();
+    assert_eq!(order(&s), ["A","C"]);
+}

@@ -16,12 +16,13 @@ use crate::commands::{CommandSpec, boolp, has_layer, layer_param};
 use crate::flatten_device::DeviceError;
 use crate::flatten_plan::FlattenPlan;
 use crate::session::{Document, StackTarget};
+use crate::layer_selection::{batch_param, ids_json};
 use crate::{EngineError, Result, Session, cmd};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!("layer.copy", "Copy layer(s)", ["Layers"], Some("Ctrl+C"), "{layer?}", has_layer, copy),
-        cmd!("layer.cut", "Cut layer(s)", ["Layers"], Some("Ctrl+X"), "{layer?}", has_layer, cut),
+        cmd!("layer.copy", "Copy layer(s)", ["Layers"], Some("Ctrl+C"), "{layer? | layers?: [id]} — defaults to the selection", has_layer, copy),
+        cmd!("layer.cut", "Cut layer(s)", ["Layers"], Some("Ctrl+X"), "{layer? | layers?: [id]} — defaults to the selection", has_layer, cut),
         cmd!("layer.paste", "Paste layer(s)", ["Layers"], Some("Ctrl+V"), "{} — above the selection, in the active texture set", can_paste, paste),
         cmd!(
             "layer.flatten",
@@ -170,31 +171,54 @@ fn remap_seed_records(source: &texturecraft_core::Project, destination: &mut tex
     Ok(())
 }
 
+impl Session {
+    pub(crate) fn store_clipboard(&mut self, snapshot: Document, first: LayerId, rest: &[LayerId]) {
+        self.clipboard = Some((snapshot, first));
+        self.clipboard_rest = rest.to_vec();
+    }
+}
+
 fn copy(s: &mut Session, p: &Value) -> Result<Value> {
-    let id = layer_param(s, "layer.copy", p)?;
-    s.clipboard = Some((s.doc.clone(), id));
-    Ok(json!({ "copied": id.0 }))
+    let ids = batch_param(s, "layer.copy", p, true)?;
+    let Some((&first, rest)) = ids.split_first() else { return Err(EngineError::Other("no layer to copy".into())) };
+    s.store_clipboard(s.doc.clone(), first, rest);
+    Ok(json!({ "copied": first.0, "layers": ids_json(&ids) }))
 }
 
 fn cut(s: &mut Session, p: &Value) -> Result<Value> {
-    let id = layer_param(s, "layer.cut", p)?;
-    s.clipboard = Some((s.doc.clone(), id));
-    crate::execute(s, "layer.remove", &json!({ "layer": id.0 }))?;
-    Ok(json!({ "cut": id.0 }))
+    let ids = batch_param(s, "layer.cut", p, true)?;
+    let Some((&first, rest)) = ids.split_first() else { return Err(EngineError::Other("no layer to cut".into())) };
+    let snapshot = s.doc.clone();
+    crate::execute(s, "layer.remove", &json!({ "layers": ids_json(&ids) }))?;
+    s.store_clipboard(snapshot, first, rest);
+    Ok(json!({ "cut": first.0, "layers": ids_json(&ids) }))
 }
 
 fn paste(s: &mut Session, _: &Value) -> Result<Value> {
-    let (src, id) = s.clipboard.clone().ok_or_else(|| EngineError::Other("the layer clipboard is empty".into()))?;
-    let new = s.edit("Paste layer", |s| {
-        let ts = s.ts();
-        let sel = s.selected_layer();
-        let inside = sel.and_then(|l| s.doc.project.layer(l).ok()).is_some_and(|l| l.is_group());
-        let new = copy_tree(&src, id, &mut s.doc, ts, sel, inside, 0)?;
-        s.select_one(ts, new);
-        s.target = StackTarget::Content;
-        Ok(new)
+    let (src, first) = s.clipboard.clone().ok_or_else(|| EngineError::Other("the layer clipboard is empty".into()))?;
+    let ts = s.ts();
+    let copies = s.edit("Paste layer", |s| {
+        let mut above = s.selected_layer();
+        let mut inside = above.and_then(|l| s.doc.project.layer(l).ok()).is_some_and(|l| l.is_group());
+        if !s.clipboard_rest.is_empty() && s.selected_layers().len() > 1 {
+            above = s.selected_layers().first().copied();
+            inside = false;
+        }
+        let mut copies = Vec::new();
+        // Rows are copied top first. Build the new block from the bottom up.
+        for id in s.clipboard_rest.iter().rev().copied().chain([first]) {
+            let new = copy_tree(&src, id, &mut s.doc, ts, above, inside, 0)?;
+            copies.push(new);
+            above = Some(new);
+            inside = false;
+        }
+        copies.reverse();
+        Ok(copies)
     })?;
-    Ok(json!({ "layer": new.0 }))
+    let active = copies.first().copied().ok_or_else(|| EngineError::Other("no layer pasted".into()))?;
+    s.select_several(ts, active, active, copies.clone());
+    s.target = StackTarget::Content;
+    Ok(json!({ "layer": active.0, "layers": ids_json(&copies) }))
 }
 
 fn to_all_sets(s: &mut Session, p: &Value) -> Result<Value> {

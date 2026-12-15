@@ -239,6 +239,7 @@ impl PropertySheet<'_> {
         // A press's first change starts an undo step, its later changes continue it
         let edit = crate::widgets::press_edit(self.ui, response.id, moved);
 
+        crate::agent_aim::drawn_slider(&*self.ui, &label.to_string(), track.start..=track.end, track.center_y, minimum..=maximum, *value);
         let tokens = self.tokens;
         let at = |v: f32| track.start + ((v - minimum) / span).clamp(0.0, 1.0) * length;
         let knob_x = at(*value);

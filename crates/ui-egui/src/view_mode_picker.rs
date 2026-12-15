@@ -141,6 +141,8 @@ pub(crate) fn show(app: &mut TextureCraftApp, child: &mut Ui, id_salt: &str, wid
         })
         .inner;
 
+    crate::agent_aim::drawn_spot(child, id_salt, combo.response.rect);
+
     // The box shows only the mode's name: it is named for what it picks
     combo.response.widget_info(|| egui::WidgetInfo {
         current_text_value: Some(label.clone()),

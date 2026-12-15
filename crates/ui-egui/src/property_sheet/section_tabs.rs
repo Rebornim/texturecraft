@@ -94,6 +94,11 @@ pub(crate) fn room_past_end(ui: &Ui) -> f32 {
     (reach + ui.clip_rect().height() - ui.min_rect().bottom()).max(0.0)
 }
 
+/// Asks the docked panel to show section `title`, as a click on its tab does (the agent pointer's click on it)
+pub(crate) fn ask_jump(ctx: &egui::Context, title: &str) {
+    ctx.data_mut(|data| data.insert_temp(jump_id(SectionScope::Docked), title.to_owned()));
+}
+
 /// Whether a tab asked to show `title`: the caller scrolls to it once
 pub(super) fn take_jump(ui: &Ui, title: &str) -> bool {
     let jump = jump_id(current_scope(ui));
@@ -129,6 +134,9 @@ pub(crate) fn section_tabs(ui: &mut Ui, scope: SectionScope, top_corner: u8, tab
         let width = ui.painter().layout_no_wrap((*title).to_owned(), semibold(TAB_TEXT_SIZE), Color32::WHITE).size().x + TAB_PADDING;
         let tab = tab_rect(strip, x, x + width);
         let response = ui.interact(tab, ui.scope_id().with(("section_tab", index)), Sense::click());
+        if scope == SectionScope::Docked {
+            crate::agent_aim::drawn_spot(ui, &format!("section_tab_{title}"), tab);
+        }
         response.widget_info(|| WidgetInfo::selected(Role::Tab, true, on, *title));
         if response.clicked() {
             ui.data_mut(|data| data.insert_temp(jump_id(scope), (*title).to_owned()));

@@ -31,7 +31,8 @@ fn main() {
             app.ui.prefs.language = "en".into();
             let folder = link.join("files");
             std::fs::create_dir_all(&folder).unwrap();
-            let agents = Agents::new(Some(link), "TextureCraft trial".into(), AgentSwitch::fixed(true, true), AgentSettings::default(), true, Box::new(|_, _| Ok(())));
+            let agents =
+                Agents::new(Some(link), "TextureCraft trial".into(), AgentSwitch::fixed(true, true), AgentSettings::default(), true, Box::new(|_, _| Ok(())));
             app.agents = Some(agents.with_default_folder(Some(folder)));
             app
         });
@@ -79,6 +80,39 @@ fn main() {
             ("layer.add.fill", json!({})),
         ],
     );
+    // The cases the testers saw go wrong: effects, masks, filters, duplicates, moves, swatches, views, texture sets
+    let effect = {
+        let project = &h.state().session.doc.project;
+        project
+            .layers
+            .values()
+            .find_map(|layer| layer.content_effects.first().or(layer.mask.as_ref().and_then(|mask| mask.effects.first())).map(|effect| effect.id.0))
+    };
+    let mut more = vec![
+        ("layer.rename", json!({"name": "Agent renamed"})),
+        ("mask.add.black", json!({})),
+        ("effect.add.filter", json!({})),
+        ("layer.duplicate", json!({})),
+        ("layer.move", json!({"delta": -1})),
+        ("tool.paint", json!({})),
+        ("tool.material", json!({"channel": "baseColor", "color": "#e07a2f"})),
+        ("swatch.add", json!({"color": "#e07a2f"})),
+        ("swatch.remove", json!({"index": 0})),
+        ("viewport.view", json!({"mode": "roughness"})),
+        ("viewport.view", json!({"mode": "material"})),
+        ("camera.view.front", json!({})),
+        ("viewport.frame", json!({})),
+        ("textureSet.select", json!({"ts": 1})),
+        ("textureSet.select", json!({"ts": 0})),
+        ("layer.instance", json!({"ts": 1})),
+        ("layer.remove", json!({})),
+    ];
+    if let Some(effect) = effect {
+        more.push(("effect.set", json!({"effect": effect, "visible": false})));
+        more.push(("effect.set", json!({"effect": effect, "visible": true})));
+        more.push(("effect.set", json!({"effect": effect, "wearLevel": 0.3})));
+    }
+    play(&mut h, &out, "more", more);
     // As many requests at once as the link takes connections.
     let layers = |h: &mut Harness<'_, TextureCraftApp>| {
         let ctx = h.ctx.clone();
@@ -89,19 +123,35 @@ fn main() {
     let mut many = rig::start(&dir, "command.run", "id", (0..16).map(|_| ("layer.add.paint", json!({}))).collect(), true);
     let mut failed = 0;
     let mut steps = 0;
-    many.run(|| { h.step(); steps += 1 }, |reply| failed += usize::from(reply.is_some_and(|(_, r)| r.is_err())));
+    many.run(
+        || {
+            h.step();
+            steps += 1
+        },
+        |reply| failed += usize::from(reply.is_some_and(|(_, r)| r.is_err())),
+    );
     println!("LAYERS {layers_before} -> {}", layers(&mut h));
     let log = pointer::played(&h.ctx);
     println!("QUEUE 16 at once: {failed} failed, acted out {}, {:.1} s of pointer", log.len() - before, steps as f32 * rig::DT);
     for play in &log[..before.min(log.len())] {
-        println!("PLAYED {:28} label={:28} buttons={} places={} {:.2}s #{}", play.command, play.label, play.buttons.len(), play.places, play.seconds, play.count);
+        println!(
+            "PLAYED {:28} label={:28} buttons={} places={} {:.2}s #{}",
+            play.command,
+            play.label,
+            play.buttons.len(),
+            play.places,
+            play.seconds,
+            play.count
+        );
     }
 }
 
 fn shot(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str) {
-    h.render().unwrap().save(out.join(format!("{name}.jpg"))).or_else(|_| {
-        image::DynamicImage::ImageRgba8(h.render().unwrap()).to_rgb8().save(out.join(format!("{name}.jpg")))
-    }).unwrap();
+    h.render()
+        .unwrap()
+        .save(out.join(format!("{name}.jpg")))
+        .or_else(|_| image::DynamicImage::ImageRgba8(h.render().unwrap()).to_rgb8().save(out.join(format!("{name}.jpg"))))
+        .unwrap();
 }
 
 fn play(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str, calls: Vec<(&'static str, serde_json::Value)>) {
@@ -114,7 +164,8 @@ fn play(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str,
             if let Some((command, reply)) = reply {
                 println!("REPLY f{frame:04} {command}: {}", reply.map_or_else(|e| format!("ERROR {e}"), |_| "ok".into()));
                 let (at, changed) = pointer::now_at(&h.borrow().ctx);
-                println!("   pointer {at:?} last changed {changed:?}");
+                let label = pointer::played(&h.borrow().ctx).last().map(|play| play.label.clone()).unwrap_or_default();
+                println!("   pointer {at:?} label {label:?} last changed {changed:?}");
             }
             if frame % 2 == 0 {
                 shot(&mut h.borrow_mut(), out, &format!("{name}-{frame:04}"));

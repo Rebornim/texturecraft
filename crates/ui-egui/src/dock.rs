@@ -515,6 +515,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
 
     let content_label = tr("Select the layer content");
     let content_response = ui.interact(thumbnail, ui.scope_id().with(("content", layer.id.0)), Sense::click()).on_hover_text(content_label);
+    crate::agent_aim::drawn(ui, layer.id, crate::agent_aim::Part::Thumb, thumbnail);
     painter.rect_stroke(thumbnail, THUMBNAIL_ROUNDING, target_stroke(&tokens, content_target), egui::StrokeKind::Outside);
     let content_stack = (!layer.content_effects.is_empty()).then_some((layer.id, false));
     if content_response.clicked() {
@@ -621,6 +622,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         egui::Popup::menu(&slot).show(|ui| crate::layer_toolbar::mask_slot_menu(app, ui, layer, picker));
     }
 
+    crate::agent_aim::drawn(ui, layer.id, crate::agent_aim::Part::Mask, mask_rect);
     x = mask_rect.right() + THUMBNAIL_GAP;
 
     // Name (or rename editor) with the quieter subtitle under it

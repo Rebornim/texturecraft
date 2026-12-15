@@ -245,6 +245,7 @@ fn set_row(app: &mut TextureCraftApp, ui: &mut Ui, state: &mut ListState, index:
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, ui.is_enabled(), &row.name));
     ui.ctx().accesskit_node_builder(response.id, |node| node.set_selected(selected));
     let rect = Rect::from_min_size(full.min, vec2(full.width(), ROW_HEIGHT));
+    crate::agent_aim::drawn_spot(ui, &format!("texture_set_{index}"), rect);
 
     let painter = ui.painter();
     if selected {

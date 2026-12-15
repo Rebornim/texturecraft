@@ -49,6 +49,7 @@ mod generator_input;
 pub mod generator_pick;
 pub mod gpu_failure;
 pub mod history_limit;
+pub mod history_names;
 pub mod id_mask_view;
 pub mod inspect;
 pub mod instance_cmds;

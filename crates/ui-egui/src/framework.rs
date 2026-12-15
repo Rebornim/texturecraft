@@ -164,7 +164,10 @@ impl TextureCraftApp {
             // Eframe returns Close on the next frame while egui still remembers the dismissed prompt
             let dismissed_quit_prompt = confirmed_quit
                 && self.ui.windows.unsaved.is_none()
-                && top_modal == Some(crate::held_dialogs::HeldDialogs::layer(crate::windows::UNSAVED_DIALOG_ID));
+                && self.ui.windows.bake_running.is_none()
+                && [crate::windows::UNSAVED_DIALOG_ID, crate::bake_running::DIALOG_ID]
+                    .into_iter()
+                    .any(|id| top_modal == Some(crate::held_dialogs::HeldDialogs::layer(id)));
             if (top_modal.is_some() && !dismissed_quit_prompt) || crate::windows::close_requested(self) { CloseDecision::Hold } else { CloseDecision::Close }
         });
     }

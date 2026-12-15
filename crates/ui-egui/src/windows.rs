@@ -31,6 +31,7 @@ pub fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     #[cfg(target_arch = "wasm32")]
     export_mesh(app, ctx);
     crate::pbr_import::window(app, ctx);
+    crate::bake_running::show(app, ctx);
     unsaved(app, ctx);
     reset_ui(app, ctx);
     crate::named_layouts::show(app, ctx);
@@ -97,6 +98,10 @@ fn discard_replaced_prompt(app: &mut TextureCraftApp) {
 /// the project has unsaved changes; false when it can go ahead now.
 pub(crate) fn ask_to_save(app: &mut TextureCraftApp, then: crate::state::Unsaved) -> bool {
     discard_replaced_prompt(app);
+    if crate::bake_running::ask_to_stop(app, &then) {
+        return true;
+    }
+
     if app.session.modified {
         app.ui.windows.unsaved = Some(then);
     }
@@ -228,6 +233,13 @@ fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
     }
 
     app.ui.windows.unsaved = None;
+    go_ahead(app, ctx, pending, discard_after_create);
+}
+
+/// Quit, open, create or close; `discard_after_create` re-marks the project modified if creating fails
+pub(crate) fn go_ahead(app: &mut TextureCraftApp, ctx: &egui::Context, pending: crate::state::Unsaved, discard_after_create: bool) {
+    use crate::state::Unsaved;
+
     match pending {
         Unsaved::Quit => app.close_after_quit_prompt(ctx),
         Unsaved::Command(id) => crate::menus::invoke(app, ctx, &id),

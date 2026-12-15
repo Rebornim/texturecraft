@@ -141,6 +141,9 @@ const AGENT_FILE_METHODS: [&str; 10] = [
     "textures.export",
 ];
 
+/// Every command that replaces or closes the open project, on any platform
+const REPLACING_IDS: [&str; 5] = ["file.open", "file.new", "file.close", "project.new", "project.sample"];
+
 /// Commands that replace or close the open project.
 #[cfg(not(target_arch = "wasm32"))]
 const REPLACES_PROJECT: [&str; 3] = ["file.close", "project.new", "project.sample"];
@@ -165,6 +168,12 @@ fn library_refusal(id: &str) -> Value {
 #[cfg(not(target_arch = "wasm32"))]
 const UNSAVED: &str = "the open project has unsaved changes, which this would discard: save it first (project_save), or ask the person to save or close it";
 
+/// Why the open project may not be replaced now: a running bake, else unsaved changes
+#[cfg(not(target_arch = "wasm32"))]
+fn replace_refusal(app: &TextureCraftApp) -> Option<&'static str> {
+    if app.bake.is_some() { Some(crate::bake_running::BAKE_RUNNING) } else { app.session.modified.then_some(UNSAVED) }
+}
+
 /// An agent's request: the agent folders' file tools, and the methods every caller has with what
 /// could reach files outside the agent folders refused. The person's own `--control` channel is
 /// [`handle`].
@@ -183,14 +192,14 @@ pub fn handle_agent(app: &mut TextureCraftApp, ctx: &egui::Context, method: &str
                 return library_refusal(id);
             }
 
-            if REPLACES_PROJECT.contains(&id) && app.session.modified {
-                return err(UNSAVED);
+            if let Some(refusal) = REPLACES_PROJECT.contains(&id).then(|| replace_refusal(app)).flatten() {
+                return err(refusal);
             }
 
             handle(app, ctx, method, params)
         }
         "ui.menu.invoke" if WRITES_LIBRARY.contains(&id) => library_refusal(id),
-        "ui.menu.invoke" if REPLACES_PROJECT.contains(&id) && app.session.modified => err(UNSAVED),
+        "ui.menu.invoke" if REPLACES_PROJECT.contains(&id) && replace_refusal(app).is_some() => err(replace_refusal(app).unwrap_or_default()),
         "ui.menu.invoke" if WRITES_OWN_FILE.contains(&id) => {
             err(format!("`{id}` writes the project's own file, which may be outside the agent folders: use project_save (agent_folders names the folders)"))
         }
@@ -212,8 +221,8 @@ pub fn handle_agent(app: &mut TextureCraftApp, ctx: &egui::Context, method: &str
 #[cfg(not(target_arch = "wasm32"))]
 fn agent_files(app: &mut TextureCraftApp, method: &str, params: &Value, scope: &crate::agents::AgentScope) -> Result<Value, String> {
     let replaces = matches!(method, "project.open" | "mesh.import");
-    if replaces && app.session.modified {
-        return Err(UNSAVED.into());
+    if let Some(refusal) = replaces.then(|| replace_refusal(app)).flatten() {
+        return Err(refusal.into());
     }
 
     if app.save_job.is_some() && method == "project.save" {
@@ -360,6 +369,10 @@ pub fn handle(app: &mut TextureCraftApp, ctx: &egui::Context, method: &str, para
                 return err("A manual project save is already running");
             }
 
+            if app.bake.is_some() && REPLACING_IDS.contains(&id) {
+                return err(crate::bake_running::BAKE_RUNNING);
+            }
+
             let command_params = params.get("params").unwrap_or(&Value::Null);
             let before = app.session.camera;
             match texturecraft_engine::execute(&mut app.session, id, command_params) {
@@ -369,7 +382,7 @@ pub fn handle(app: &mut TextureCraftApp, ctx: &egui::Context, method: &str, para
                     }
 
                     // Work from the old project must not reach its replacement
-                    if matches!(id, "file.open" | "file.new" | "file.close" | "project.new" | "project.sample") {
+                    if REPLACING_IDS.contains(&id) {
                         project_replaced(app);
                     }
 

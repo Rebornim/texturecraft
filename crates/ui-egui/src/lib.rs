@@ -28,6 +28,7 @@ pub mod bake_mode;
 mod bake_preset;
 pub mod bake_presets;
 mod bake_report;
+mod bake_running;
 mod bake_scene;
 pub mod baking_log;
 mod brush_pictures;

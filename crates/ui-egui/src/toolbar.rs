@@ -605,6 +605,7 @@ pub fn status_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                     });
                     ui.separator();
                 }
+                crate::status_notice::show(app, ui);
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(progress) = app.save_progress() {
                     ui.add(

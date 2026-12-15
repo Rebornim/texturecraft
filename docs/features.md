@@ -326,7 +326,8 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   beside it; *Undock* makes one a floating window, and its *Dock* button puts it back on the bar.
 - **Window menu** as in the reference: Views (with *Renderer Settings*, a small panel for Rendering
   mode, and *Properties - Paint*, which names the tool), Toolbars (*Docks*, the right bar, and *Tools*, the
-  tool shelf, switch off and on; *Plugins* is greyed), *Save UI Layout* for the Painting, Rendering or
+  tool shelf, switch off and on; *On the Other Side* swaps the two bars' sides and is kept between sessions;
+  *Plugins* is greyed), *Save UI Layout* for the Painting, Rendering or
   Baking mode, *Load UI Layout* ("Select a UI layout file.") and *Hide UI* with its check mark. Views
   are greyed per mode as measured: Rendering keeps Display Settings, Log, Renderer Settings, Shader
   Settings and Texture Sets; Baking greys Assets, Export, Layers, Properties, Renderer Settings, Shader

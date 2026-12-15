@@ -85,6 +85,7 @@ pub const CATALOG: &[Item] = &[
     sub("Window", "Views", "Texture Set Settings", "ui.view.textureSetSettings", None),
     sub("Window", "Toolbars", "Docks", "ui.toolbar.docks", None),
     sub("Window", "Toolbars", "Tools", "ui.toolbar.tools", None),
+    sub("Window", "Toolbars", "On the Other Side", "ui.toolbar.otherSide", None),
     sep("Window"),
     sub("Window", "Save UI Layout", "Painting Mode", "ui.layout.save.painting", None),
     sub("Window", "Save UI Layout", "Rendering Mode", "ui.layout.save.rendering", None),
@@ -312,6 +313,7 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
         "ui.layout.load" => crate::windows::load_layout(app),
         "ui.toolbar.docks" => app.ui.toolbar_docks = !app.ui.toolbar_docks,
         "ui.toolbar.tools" => app.ui.toolbar_tools = !app.ui.toolbar_tools,
+        "ui.toolbar.otherSide" => app.ui.toolbars_other_side = !app.ui.toolbars_other_side,
         "ui.layout.saveAs" => app.ui.layout_dialog = Some(crate::named_layouts::LayoutDialog::Save(String::new())),
         "ui.layout.manage" => app.ui.layout_dialog = Some(crate::named_layouts::LayoutDialog::Manage { renaming: None, deleting: None }),
         "ui.uvChecker" => {
@@ -448,6 +450,7 @@ pub fn checked(app: &TextureCraftApp, id: &str) -> Option<bool> {
         "ui.hideUi" => Some(app.ui.hide_ui),
         "ui.toolbar.docks" => Some(app.ui.toolbar_docks),
         "ui.toolbar.tools" => Some(app.ui.toolbar_tools),
+        "ui.toolbar.otherSide" => Some(app.ui.toolbars_other_side),
         "camera.perspective" => Some(!app.session.camera.ortho),
         "camera.orthographic" => Some(app.session.camera.ortho),
         id => crate::docking::view_panel(id).map(|p| app.ui.dock.is_open(p)),

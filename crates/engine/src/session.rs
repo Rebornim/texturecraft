@@ -610,6 +610,12 @@ pub struct Session {
     pub(crate) redo: Vec<(String, Document)>,
     /// New undo steps so far: it moves even when a full history keeps its length
     steps_added: u64,
+    /// Steps the step limit dropped from the front of `undo`
+    pub(crate) history_base: u64,
+    /// The history's position at the last save, counting the steps the limit dropped
+    pub(crate) saved_at: u64,
+    /// Steps undone past the last save that a new step replaced, oldest first
+    pub(crate) saved_lost: Vec<String>,
     /// Set by [`crate::execute`] from a command's `merge` param: its edits continue the previous
     /// undo step with the same label (a slider drag is one step however many values it applies).
     pub(crate) merge_edits: bool,
@@ -740,6 +746,9 @@ impl Session {
             undo: VecDeque::new(),
             redo: Vec::new(),
             steps_added: 0,
+            history_base: 0,
+            saved_at: 0,
+            saved_lost: Vec::new(),
             merge_edits: false,
             tool: ToolState::default(),
             active_set: 0,
@@ -1021,18 +1030,22 @@ impl Session {
         }
 
         self.mark_modified();
-        if !(merge && self.undo.back().is_some_and(|(l, _)| l == label)) {
+        // A save between two parts of a drag splits it, so undo goes back to the saved document
+        if !(merge && !self.at_saved_point() && self.undo.back().is_some_and(|(l, _)| l == label)) {
             self.add_step(label.to_string(), before);
         }
 
+        self.leave_saved_branch();
         self.redo.clear();
     }
 
     /// Append an undo step, dropping the oldest ones from a full history
     pub(crate) fn add_step(&mut self, label: String, before: Document) {
+        self.leave_saved_branch();
         self.undo.push_back((label, before));
         let over = crate::history_limit::excess_steps(self.undo.len());
         self.undo.drain(..over);
+        self.history_base += over as u64;
 
         // A repaint of paths runs strokes on a temporary history, none of which is a step
         if !self.painting_paths {

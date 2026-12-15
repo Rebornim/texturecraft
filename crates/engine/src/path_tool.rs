@@ -788,6 +788,7 @@ impl Session {
         match placed {
             Ok((at, painted)) => {
                 // Placing a path is a new action: what was undone before can't be redone over it
+                self.leave_saved_branch();
                 self.redo.clear();
                 self.tool.path.editing = Some(at);
                 self.changed_without_history(&base);

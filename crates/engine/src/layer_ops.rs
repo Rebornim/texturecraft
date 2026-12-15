@@ -240,25 +240,31 @@ fn relink_pasted_layers(src: &Project, dst: &mut Project, mut pending: Vec<(Laye
     Ok(())
 }
 
+/// Place each copied root above the previous one. Only the bottom root can enter a selected folder.
+pub(crate) fn paste_block(
+    s: &mut Session,
+    first: LayerId,
+    mut insert: impl FnMut(&mut Document, LayerId, Option<LayerId>, bool) -> Result<LayerId>,
+) -> Result<Vec<LayerId>> {
+    let selected = s.selected_layers();
+    let mut above = selected.first().copied();
+    let mut inside = selected.len() == 1 && above.and_then(|id| s.doc.project.layer(id).ok()).is_some_and(Layer::is_group);
+    let mut copies = Vec::new();
+    for id in s.clipboard_rest.iter().rev().copied().chain([first]) {
+        let new = insert(&mut s.doc, id, above, inside)?;
+        copies.push(new);
+        above = Some(new);
+        inside = false;
+    }
+    copies.reverse();
+    Ok(copies)
+}
+
 fn paste(s: &mut Session, _: &Value) -> Result<Value> {
     let (src, first) = s.clipboard.clone().ok_or_else(|| EngineError::Other("the layer clipboard is empty".into()))?;
     let ts = s.ts();
     let copies = s.edit("Paste layer", |s| {
-        let mut above = s.selected_layer();
-        let mut inside = above.and_then(|l| s.doc.project.layer(l).ok()).is_some_and(|l| l.is_group());
-        if !s.clipboard_rest.is_empty() && s.selected_layers().len() > 1 {
-            above = s.selected_layers().first().copied();
-            inside = false;
-        }
-        let mut copies = Vec::new();
-        // Rows are copied top first. Build the new block from the bottom up.
-        for id in s.clipboard_rest.iter().rev().copied().chain([first]) {
-            let new = copy_tree(&src, id, &mut s.doc, ts, above, inside, 0)?;
-            copies.push(new);
-            above = Some(new);
-            inside = false;
-        }
-        copies.reverse();
+        let copies = paste_block(s, first, |doc, id, above, inside| copy_tree(&src, id, doc, ts, above, inside, 0))?;
         let pairs = std::iter::once(first).chain(s.clipboard_rest.iter().copied()).zip(copies.iter().copied()).collect();
         relink_pasted_layers(&src.project, &mut s.doc.project, pairs)?;
         Ok(copies)

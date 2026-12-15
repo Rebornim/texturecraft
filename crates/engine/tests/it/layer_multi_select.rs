@@ -655,11 +655,12 @@ fn clipboard_validates_explicit_ids_and_works_without_a_selected_layer() {
 fn clipboard_pastes_each_selected_layer_as_an_instance_in_one_step() {
     let mut s = session();
     let [a, b, _, _] = four(&mut s);
-    execute(&mut s, "layer.select", &json!({"layers":[a.0,b.0]})).unwrap();
+    let folder = id(execute(&mut s, "layer.group", &json!({"layer":b.0})).unwrap(), "layer");
+    execute(&mut s, "layer.select", &json!({"layers":[a.0,folder.0],"layer":folder.0})).unwrap();
     execute(&mut s, "layer.copy", &Value::Null).unwrap();
     let depth = s.history_labels().len();
     execute(&mut s, "layer.pasteInstance", &Value::Null).unwrap();
     let sources = s.selected_layers().iter().map(|id| s.doc.project.layers[id].instance_source()).collect::<Vec<_>>();
-    assert_eq!(sources, [Some(b), Some(a)]);
+    assert_eq!(sources, [Some(folder), Some(a)]);
     assert_eq!(s.history_labels().len(), depth + 1);
 }

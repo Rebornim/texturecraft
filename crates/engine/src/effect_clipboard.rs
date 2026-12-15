@@ -12,8 +12,8 @@ use crate::{EngineError, Result, Session, cmd};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!("effect.copy", "Copy effect", [], None, "{effect?: one effect, otherwise the selected effects}", has_layer, copy),
-        cmd!("effect.cut", "Cut effect", [], None, "{effect?: one effect, otherwise the selected effects}", has_layer, cut),
+        cmd!("effect.copy", "Copy effect", [], None, "{effect?: one effect (default: selected effects)}", has_layer, copy),
+        cmd!("effect.cut", "Cut effect", [], None, "{effect?: one effect (default: selected effects)}", has_layer, cut),
         cmd!(
             "effect.paste",
             "Paste effect",

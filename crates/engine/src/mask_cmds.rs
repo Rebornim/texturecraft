@@ -108,13 +108,13 @@ pub fn specs() -> Vec<CommandSpec> {
             has_layer,
             set
         ),
-        cmd!("effect.remove", "Remove effect", [], None, "{effect?: one effect, otherwise the selected effects}", has_layer, remove_effect),
+        cmd!("effect.remove", "Remove effect", [], None, "{effect?: one effect (default: selected effects)}", has_layer, remove_effect),
         cmd!(
             "effect.duplicate",
             "Duplicate effect",
             [],
             None,
-            "{effect?: one effect, otherwise the selected effects} → {effect} (the copy, just above it, pixels included)",
+            "{effect?: one effect (default: selected effects)} → {effect} (the copy, just above it, pixels included)",
             has_layer,
             duplicate_effect
         ),
@@ -123,7 +123,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Move effect",
             [],
             None,
-            "{effect?: one effect, otherwise the selected effects, index: bottom of the block after moving, 0 = bottom (applied first)}",
+            "{effect?: one effect (default: selected effects), index: bottom of the block after moving, 0 = bottom (applied first)}",
             has_layer,
             move_effect
         ),
@@ -132,7 +132,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Move effect up",
             ["Layers"],
             None,
-            "{effect?: one effect, otherwise the selected effects} — one place up its stack (applied later)",
+            "{effect?: one effect (default: selected effects)} — one place up its stack (applied later)",
             has_layer,
             |s, p| step_effect(s, p, EffectStep::Up)
         ),
@@ -141,7 +141,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Move effect down",
             ["Layers"],
             None,
-            "{effect?: one effect, otherwise the selected effects} — one place down its stack (applied earlier)",
+            "{effect?: one effect (default: selected effects)} — one place down its stack (applied earlier)",
             has_layer,
             |s, p| step_effect(s, p, EffectStep::Down)
         ),
@@ -1445,7 +1445,7 @@ fn step_effect(s: &mut Session, p: &Value, step: EffectStep) -> Result<Value> {
 
     let ids = crate::effect_selection::batch(s, p, cmd)?;
     let first = *ids.first().ok_or_else(|| bad(cmd, "no effect selected"))?;
-    let moved = s.edit_if_changed("Move effect", false, |s| {
+    let moved = s.edit_if_changed("Move effect", s.merge_edits, |s| {
         let (list, _) = stack_of(&mut s.doc.project, first).ok_or_else(|| bad(cmd, "no such effect"))?;
         let count = list.len();
         let mut moved = false;

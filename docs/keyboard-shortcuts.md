@@ -75,6 +75,9 @@ on Mac. Use Fn if the keyboard sends media keys instead of function keys.
   starting a brush stroke to bypass its stencil for that stroke. Projection still
   requires its source image.
 - In the layer stack, Alt+click a mask to view it and Shift+click to toggle it.
+- While Ctrl, Shift or Alt is held over the 3D or 2D view, the keyboard helper card at the
+  view's bottom left lists these pointer bindings for the held keys and the current tool
+  (Settings › General › Show keyboard helper).
 
 ## Features without a matching action
 

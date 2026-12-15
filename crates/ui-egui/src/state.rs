@@ -218,7 +218,7 @@ pub struct Prefs {
     pub background: [[f32; 3]; 2],
     /// The 3D view draws the X, Y and Z axes in its corner.
     pub show_world_axes: bool,
-    /// Settings > General > Show keyboard helper. Stored only: TextureCraft has no keyboard helper yet.
+    /// Settings > General > Show keyboard helper: while Ctrl, Shift or Alt is held over a view, a card lists what the pointer does
     pub show_keyboard_helper: bool,
     /// Settings > General > Default UV scale for materials: a built-in material added to the stack multiplies its UV tiling by this
     pub default_uv_scale: f32,

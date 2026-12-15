@@ -63,6 +63,7 @@ mod i18n_build;
 mod import_resources;
 mod inactive_set_hint;
 mod instance_properties;
+mod keyboard_helper;
 mod layer_blending_options;
 mod layer_clipboard;
 mod layer_multi_select;

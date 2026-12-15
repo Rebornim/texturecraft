@@ -93,6 +93,7 @@ pub mod id_color_pick;
 mod import_resources;
 mod inactive_set_hint;
 mod instance_properties;
+mod keyboard_helper;
 pub mod keymap;
 pub mod layer_panel;
 pub mod layer_pick_list;
@@ -218,6 +219,7 @@ mod soft_box;
 mod source_choice;
 mod source_slot;
 pub mod state;
+pub mod status_notice;
 mod stencil_choice;
 mod stencil_sheet;
 mod surface_paint_point;
@@ -235,6 +237,7 @@ mod tool_key_actions;
 pub mod toolbar;
 pub mod ui_state_store;
 pub mod unavailable;
+pub mod unsaved_details;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod updates_ui;
 mod user_activity;
@@ -331,8 +334,6 @@ pub struct Toast {
 }
 
 mod paint_release;
-pub mod status_notice;
-pub mod unsaved_details;
 
 pub struct TextureCraftApp {
     paint_release: paint_release::PaintRelease,

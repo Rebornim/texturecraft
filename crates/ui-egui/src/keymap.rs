@@ -439,6 +439,27 @@ impl Bindings {
         self.mouse[action as usize].iter().any(|button| button.key.is_none() && button.mods == mods && button.button == action.spec(platform).2)
     }
 
+    /// The pointer gestures that use every held modifier and no other key, each with its chord as shown, in [`Mouse::ALL`] order (the keyboard helper)
+    pub(crate) fn gestures_with(&self, held: egui::Modifiers) -> Vec<(Mouse, String)> {
+        let platform = self.map.platform();
+        let held = Mods::from_egui(&held, platform);
+        if held.is_none() {
+            return Vec::new();
+        }
+
+        let uses_held = |mods: Mods| (!held.cmd || mods.cmd) && (!held.ctrl || mods.ctrl) && (!held.alt || mods.alt) && (!held.shift || mods.shift);
+        Mouse::ALL
+            .into_iter()
+            .filter(|action| !matches!(action, Mouse::Tool | Mouse::Context) && !action.stencil())
+            .flat_map(|action| {
+                self.mouse[action as usize]
+                    .iter()
+                    .filter(|button| button.key.is_none() && uses_held(button.mods))
+                    .map(move |button| (action, button.text(Some(platform))))
+            })
+            .collect()
+    }
+
     /// A drag keeps its delivered button across a tool-to-camera handoff. When a popup
     /// receives the press first, match the viewport's unmodified button identities instead
     pub(crate) fn pan_button(&self, held: egui::Modifiers) -> Option<egui::PointerButton> {

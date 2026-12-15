@@ -16,6 +16,7 @@ pub(super) struct MaterialAssignments {
     mesh: u64,
     opener: Id,
     draft: Mapping,
+    status: String,
     selected: Option<usize>,
     undo: VecDeque<Mapping>,
     redo: Vec<Mapping>,
@@ -29,7 +30,7 @@ impl MaterialAssignments {
     pub(super) fn open(app: &TextureCraftApp, ctx: &Context, opener: Id) {
         let session = &app.session;
         let sets = (0..session.mesh.materials.len().max(1)).map(|material| session.texture_set_of_material(material)).collect();
-        let dialog = Self { mesh: session.mesh_id, opener, draft: (sets, BTreeSet::new()), selected: None, undo: VecDeque::new(), redo: Vec::new() };
+        let dialog = Self { mesh: session.mesh_id, opener, draft: (sets, BTreeSet::new()), status: String::new(), selected: None, undo: VecDeque::new(), redo: Vec::new() };
         ctx.data_mut(|data| data.insert_temp(Self::id(), Some(dialog)));
     }
 
@@ -55,13 +56,17 @@ impl MaterialAssignments {
                 if ui.add_enabled(!dialog.undo.is_empty(), Button::new(tr("Undo"))).clicked()
                     && let Some(previous) = dialog.undo.pop_back()
                 {
-                    dialog.redo.push(std::mem::replace(&mut dialog.draft, previous));
+                    let current = std::mem::replace(&mut dialog.draft, previous);
+                    dialog.status = dialog.changes(&current, &app.session);
+                    dialog.redo.push(current);
                     dialog.selected = None;
                 }
                 if ui.add_enabled(!dialog.redo.is_empty(), Button::new(tr("Redo"))).clicked()
                     && let Some(next) = dialog.redo.pop()
                 {
-                    dialog.undo.push_back(std::mem::replace(&mut dialog.draft, next));
+                    let current = std::mem::replace(&mut dialog.draft, next);
+                    dialog.status = dialog.changes(&current, &app.session);
+                    dialog.undo.push_back(current);
                     dialog.selected = None;
                 }
             });
@@ -70,6 +75,7 @@ impl MaterialAssignments {
             let room = ctx.content_rect().size() * 0.7;
             egui::ScrollArea::both().max_width(room.x).max_height(room.y).show(ui, |ui| dialog.rows(ui, &app.session));
             if before != dialog.draft {
+                dialog.status = dialog.changes(&before, &app.session);
                 dialog.undo.push_back(before);
                 let limit = texturecraft_engine::history_limit::history_steps() as usize;
                 if limit > 0 && dialog.undo.len() > limit {
@@ -78,6 +84,9 @@ impl MaterialAssignments {
                 dialog.redo.clear();
                 dialog.selected = None;
             }
+
+            let status = ui.add(egui::Label::new(&dialog.status).truncate());
+            ui.ctx().accesskit_node_builder(status.id, |node| node.set_live(egui::accesskit::Live::Polite));
 
             ui.horizontal(|ui| {
                 let cancel = ui.button(tr("Cancel"));
@@ -101,6 +110,23 @@ impl MaterialAssignments {
         }
     }
 
+    fn changes(&self, before: &Mapping, session: &Session) -> String {
+        let sets = &session.doc.project.texture_sets;
+        let mut changes = Vec::new();
+        for (index, current) in self.draft.0.iter().enumerate() {
+            if *current != before.0[index] {
+                let material = session.mesh.materials.get(index).map_or("", String::as_str);
+                let set = current.map_or_else(|| tr("Unassigned"), |i| sets[i].name.as_str());
+                changes.push(trf("Material {number} {material}: {set}", &[("number", &(index + 1)), ("material", &material), ("set", &set)]));
+            }
+        }
+        for &index in self.draft.1.symmetric_difference(&before.1) {
+            let action = if self.draft.1.contains(&index) { tr("Delete on Apply") } else { tr("Keep") };
+            changes.push(trf("{set}: {action}", &[("set", &sets[index].name), ("action", &action)]));
+        }
+        changes.join(", ")
+    }
+
     fn rows(&mut self, ui: &mut Ui, session: &Session) {
         let sets = &session.doc.project.texture_sets;
         egui::Grid::new("assignments").striped(true).show(ui, |ui| {
@@ -117,6 +143,7 @@ impl MaterialAssignments {
                     source.dnd_set_drag_payload(index);
                     if ui.button(tr("Set aside")).clicked() {
                         self.draft.0[material] = None;
+                        destination.request_focus();
                     }
                 }
 

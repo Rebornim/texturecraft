@@ -62,6 +62,19 @@ pub(crate) fn match_materials(project: &mut Project, old: &Mesh, new: &Mesh, log
     }
 
     for (index, set) in project.texture_sets.iter().enumerate() {
+        // A material that disappeared on an earlier import may have returned
+        if let Some(name) = set.unused_material.as_deref()
+            && !set.set_aside
+            && !name.trim().is_empty()
+            && let Some(&Some(material)) = new_names.get(name)
+            && !taken[material]
+        {
+            matches[index] = Some(material);
+            taken[material] = true;
+        }
+    }
+
+    for (index, set) in project.texture_sets.iter().enumerate() {
         if set.unused_material.is_some() || matches[index].is_some() || set.material >= count || taken[set.material] {
             continue;
         }
@@ -76,16 +89,6 @@ pub(crate) fn match_materials(project: &mut Project, old: &Mesh, new: &Mesh, log
 
     let mut unassigned = Vec::new();
     for (index, set) in project.texture_sets.iter_mut().enumerate() {
-        // A material that disappeared on an earlier import may have returned
-        if let Some(name) = set.unused_material.as_deref()
-            && !set.set_aside
-            && !name.trim().is_empty()
-            && let Some(&Some(material)) = new_names.get(name)
-            && !taken[material]
-        {
-            matches[index] = Some(material);
-            taken[material] = true;
-        }
         if matches[index].is_none() && set.unused_material.is_none() {
             unassigned.push(set.name.clone());
             set.unused_material = Some(material_name(old, set.material).to_owned());
@@ -200,7 +203,12 @@ impl Session {
                 let (index, _) = candidates.next()?;
                 candidates.next().is_none().then_some(index)
             };
-            self.active_set = destination(self.active_set).unwrap_or_default();
+            if let Some(active) = destination(self.active_set) {
+                self.active_set = active;
+            } else {
+                self.active_set = 0;
+                self.target = crate::StackTarget::Content;
+            }
             self.selected = std::mem::take(&mut self.selected).into_iter().filter_map(|(i, layer)| Some((destination(i)?, layer))).collect();
             self.quick_mask.masks = std::mem::take(&mut self.quick_mask.masks).into_iter().filter_map(|(i, mask)| Some((destination(i)?, mask))).collect();
             self.quick_mask.revision = self.quick_mask.revision.wrapping_add(1);

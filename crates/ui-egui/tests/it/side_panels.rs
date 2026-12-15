@@ -98,6 +98,25 @@ fn undock_floats_the_panel_dock_returns_it_to_the_rail_and_the_float_persists() 
 }
 
 #[test]
+fn setting_aside_a_texture_set_keeps_focus_and_announces_the_change() {
+    let mut harness = app();
+    let material = harness.state().session.mesh.materials[0].clone();
+    harness.get_by_role_and_label(Role::Button, "Texture set list settings").click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Reassign Texture Sets").click();
+    harness.run_steps(SETTLE_FRAMES);
+
+    harness.query_all_by_label("Set aside").next().unwrap().focus();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.key_press(egui::Key::Space);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(harness.get_by_role_and_label(Role::Button, &format!("1  {material}")).is_focused());
+    let announcement = harness.get_by_label(&format!("Material 1 {material}: Unassigned"));
+    assert_eq!(announcement.accesskit_node().live(), egui::accesskit::Live::Polite);
+}
+
+#[test]
 fn texture_set_assignments_can_be_undone_before_applying() {
     let mut harness = app();
     let first = harness.state().session.doc.project.texture_sets[0].name.clone();

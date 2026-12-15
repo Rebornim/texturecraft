@@ -58,6 +58,32 @@ fn removed_material_keeps_its_layers_through_save_and_reopen() {
 }
 
 #[test]
+fn returning_material_takes_precedence_over_a_blank_positional_match() {
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Blue"])), false).unwrap();
+    std::sync::Arc::make_mut(&mut session.mesh).materials[0].clear();
+
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+
+    assert_eq!(session.texture_set_of_material(0), Some(0));
+    assert!(session.doc.project.texture_sets[1].unused_material.is_some());
+}
+
+#[test]
+fn deleting_the_active_set_clears_its_effect_target() {
+    use texturecraft_engine::StackTarget;
+
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+    execute(&mut session, "effect.add.filter", &json!({"target": "content", "filter": "hsl"})).unwrap();
+    assert!(matches!(session.target, StackTarget::Effect(_)));
+
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1], "delete": [0]})).unwrap();
+
+    assert_eq!(session.target, StackTarget::Content);
+}
+
+#[test]
 fn added_material_starts_with_an_empty_stack() {
     let mut session = project(&["Red"]);
     session.reimport_mesh(Some(mesh(&["Red", "Blue"])), false).unwrap();

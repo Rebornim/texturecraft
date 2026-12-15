@@ -793,6 +793,7 @@ impl TextureCraftApp {
                 {
                     let sets = names.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
                     self.toast(crate::i18n::trf("Texture sets without a matching material: {sets}", &[("sets", &sets)]), true);
+                    self.announce_latest_toast();
                 }
 
                 if matches!(id, "brush.preset.store" | "brush.preset.rename" | "brush.preset.delete") {

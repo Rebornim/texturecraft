@@ -113,7 +113,8 @@ pub fn texture_sets(app: &mut TextureCraftApp, ui: &mut Ui) {
                     ui.ctx().accesskit_node_builder(button.id, |node| node.set_selected(selected));
                     let tokens = crate::theme::Tokens::get(ui.ctx());
                     crate::property_sheet::paint_keyboard_focus(ui, &button, &tokens);
-                    buttons.push(button.id);
+                    let row = buttons.len();
+                    buttons.push((set_index, button.id));
                     if button.clicked() {
                         let extend = ui.input(|input| {
                             input
@@ -127,9 +128,9 @@ pub fn texture_sets(app: &mut TextureCraftApp, ui: &mut Ui) {
                                 })
                                 .unwrap_or(input.modifiers.shift)
                         });
-                        chosen = Some((set_index, extend));
+                        chosen = Some((row, extend));
                     } else if button.has_focus()
-                        && let Some(next) = texture_set_keyboard_target(ui, set_index, count)
+                        && let Some(next) = texture_set_keyboard_target(ui, row)
                     {
                         chosen = Some(next);
                     }
@@ -174,30 +175,30 @@ pub fn texture_sets(app: &mut TextureCraftApp, ui: &mut Ui) {
             });
         }
 
-        if let Some((index, extend)) = chosen {
+        if let Some((row, extend)) = chosen
+            && let Some(&(index, id)) = buttons.get(row).or_else(|| buttons.last())
+        {
             BakeSetSelection::select(app, ui.ctx(), index, extend);
-            if let Some(&id) = buttons.get(index) {
-                ui.memory_mut(|memory| {
-                    memory.request_focus_with_filter(id, EventFilter { vertical_arrows: true, ..Default::default() });
-                    memory.move_focus(FocusDirection::None);
-                });
-                if let Some(response) = ui.ctx().read_response(id) {
-                    response.scroll_to_me(None);
-                }
+            ui.memory_mut(|memory| {
+                memory.request_focus_with_filter(id, EventFilter { vertical_arrows: true, ..Default::default() });
+                memory.move_focus(FocusDirection::None);
+            });
+            if let Some(response) = ui.ctx().read_response(id) {
+                response.scroll_to_me(None);
             }
         }
     });
 }
 
 /// Up and Down move within the list. Shift keeps the anchor while moving its active end
-fn texture_set_keyboard_target(ui: &Ui, index: usize, count: usize) -> Option<(usize, bool)> {
+fn texture_set_keyboard_target(ui: &Ui, index: usize) -> Option<(usize, bool)> {
     ui.input_mut(|input| {
         [Modifiers::SHIFT, Modifiers::NONE].into_iter().find_map(|modifiers| {
             let extend = modifiers.shift;
             if input.consume_key(modifiers, Key::ArrowUp) {
                 Some((index.saturating_sub(1), extend))
             } else if input.consume_key(modifiers, Key::ArrowDown) {
-                Some(((index + 1).min(count.saturating_sub(1)), extend))
+                Some((index + 1, extend))
             } else {
                 None
             }

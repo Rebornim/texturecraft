@@ -426,6 +426,8 @@ const ANISOTROPY_BEND_GAIN: f32 = 5.0;
 const HORIZON_FADE_STRENGTH: f32 = 1.3;
 
 const UV_CHECKER_CELLS: f32 = 32.0;
+// The flat grey the 2D view shows for Bake mode's Neutral Material, under the UV edges
+const UV_NEUTRAL_GREY: f32 = 0.5;
 const UV_CHECKER_FINE_CELLS: f32 = 256.0;
 
 // Offset alpha dithering between accumulated frames
@@ -746,6 +748,10 @@ fn fs_uv(i: VOut) -> @location(0) vec4<f32> {
         var n_detail = clamp(textureSample(t_nrm, samp, i.uv).rgb, vec3<f32>(-1.0), vec3<f32>(1.0));
         n_detail.y *= g.mode.w;
         return raw_out(rnm(n_height, normalize(n_detail)) * 0.5 + 0.5);
+    }
+
+    if (mode == 5) {
+        return data_out(vec3<f32>(UV_NEUTRAL_GREY));
     }
 
     if (mode == 3) {

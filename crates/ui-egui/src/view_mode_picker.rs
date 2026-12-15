@@ -61,7 +61,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, child: &mut Ui, id_salt: &str, wid
 
     // Bake mode lights the project mesh with the neutral material unless the painted one is asked for
     let baking = app.ui.mode == crate::state::Mode::Baking;
-    let neutral = baking && app.session.view == ViewMode::Material && app.ui.bake_visualization.neutral_shown;
+    let neutral = crate::viewport::neutral_shown(app);
     let label = match app.session.view {
         _ if neutral => tr("Neutral Material").to_owned(),
         ViewMode::MeshMap(map) if baking => tr(crate::i18n::baked_map_label(map)).to_owned(),

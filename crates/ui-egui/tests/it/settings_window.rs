@@ -123,7 +123,7 @@ fn the_general_page_starts_at_the_reference_defaults() {
 
     assert_eq!(h.get_by_role_and_label(Role::ComboBox, "Language").value().as_deref(), Some("Default (System Language)"));
     let scaling = h.get_by_role_and_label(Role::ComboBox, "Viewport Scaling");
-    assert_eq!(scaling.value().as_deref(), Some("Auto"));
+    assert_eq!(scaling.value().as_deref(), Some("None"), "the views keep the screen's full resolution unless Auto is picked");
     assert!(!scaling.accesskit_node().is_disabled(), "Viewport Scaling can be opened");
     let cache_budget = h.get_by_role_and_label(Role::SpinButton, "Local cache budget (in MB)");
     assert_eq!(cache_budget.value().as_deref(), Some("Auto"), "the caches have no size of their own by default");

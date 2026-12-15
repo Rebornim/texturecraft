@@ -319,6 +319,7 @@ fn refresh_draft_preferences(draft: &mut Prefs, previous: &Prefs, current: &Pref
         background,
         show_world_axes,
         show_keyboard_helper,
+        viewport_scaling_auto,
         default_uv_scale,
         simplified_thumbnails,
         only_selected_material_when_painting,

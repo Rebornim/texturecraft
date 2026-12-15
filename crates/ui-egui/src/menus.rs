@@ -544,7 +544,7 @@ fn recovery_takes_escape(app: &TextureCraftApp, ctx: &egui::Context) -> bool {
     };
 }
 
-/// Runs the commands bound to the keys pressed this frame, with no widget but the viewport focused, outside key capture
+/// Runs the commands bound to the keys pressed this frame, with no widget but the viewport or a slider focused, outside key capture
 pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let modal = crate::held_dialogs::HeldDialogs::input_layer(ctx, &app.ui.windows);
     let settings_layer = crate::held_dialogs::HeldDialogs::layer(crate::settings_window::SETTINGS_WINDOW_ID);
@@ -557,11 +557,27 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
         return;
     }
 
+    // A focused slider keeps its own keys for when it draws, and the other keys run their shortcuts
+    let mut kept_for_control = Vec::new();
     if crate::framework::widget_has_keyboard(ctx) {
         app.bindings.focus_clicked_view(ctx);
-        return;
+        if !crate::framework::focused_leaves_other_keys(ctx) {
+            return;
+        }
+        ctx.input_mut(|input| {
+            let (kept, others) = std::mem::take(&mut input.events)
+                .into_iter()
+                .partition(|event| matches!(event, egui::Event::Key { key, .. } if crate::framework::control_keeps(*key)));
+            kept_for_control = kept;
+            input.events = others;
+        });
     }
+    shortcuts_without(app, ctx, modal);
+    ctx.input_mut(|input| input.events.extend(kept_for_control));
+}
 
+/// [`shortcuts`] once the keys of a focused control are set aside
+fn shortcuts_without(app: &mut TextureCraftApp, ctx: &egui::Context, modal: Option<egui::LayerId>) {
     // Route unhandled window actions back through the shortcuts and Path tool
     for (key, taken) in [(Key::Escape, crate::framework::take_window_cancel(ctx)), (Key::Enter, crate::framework::take_window_submit(ctx))] {
         if taken {

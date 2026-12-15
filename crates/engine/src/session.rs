@@ -909,6 +909,11 @@ impl Session {
 
     /// A conditional edit shares the usual rollback and history snapshot with layer reorders.
     pub(crate) fn edit_if_changed<T>(&mut self, label: &str, merge: bool, change: impl FnOnce(&mut Session) -> Result<(T, bool)>) -> Result<T> {
+        self.edit_named(merge, |s| change(s).map(|(value, changed)| (value, changed.then(|| label.to_owned()))))
+    }
+
+    /// An edit that names its undo step once made: `change` gives the label, or `None` when it changed nothing (no step)
+    pub(crate) fn edit_named<T>(&mut self, merge: bool, change: impl FnOnce(&mut Session) -> Result<(T, Option<String>)>) -> Result<T> {
         // A box fill under way becomes its own step first, so this edit isn't written over or folded into it
         self.end_polygon_fill_box();
 
@@ -923,17 +928,19 @@ impl Session {
                 std::panic::resume_unwind(panic);
             }
         };
-        let result = result.and_then(|(value, changed)| {
-            if changed && let Some(id) = self.doc.project.instance_cycle() {
+        let result = result.and_then(|(value, label)| {
+            if label.is_some()
+                && let Some(id) = self.doc.project.instance_cycle()
+            {
                 return Err(EngineError::Other(format!("instance layer {} would draw itself", id.0)));
             }
 
-            Ok((value, changed))
+            Ok((value, label))
         });
         match result {
-            Ok((value, changed)) => {
-                if changed {
-                    self.try_record(label, before, merge)?;
+            Ok((value, label)) => {
+                if let Some(label) = label {
+                    self.try_record(&label, before, merge)?;
                 }
 
                 Ok(value)
@@ -952,6 +959,11 @@ impl Session {
         let discarded = std::mem::replace(&mut self.doc, before);
         self.path_cache = None;
         self.invalidate_changed(&discarded);
+    }
+
+    /// The label of the newest undo step
+    pub(crate) fn last_step_label(&self) -> Option<&str> {
+        self.undo.back().map(|(label, _)| label.as_str())
     }
 
     pub(crate) fn push_history(&mut self, label: &str, before: Document) {

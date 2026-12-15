@@ -9,6 +9,7 @@ use texturecraft_geom::{Bvh, Mesh};
 use web_time::Instant;
 
 use crate::commands::{CommandSpec, always, bad, boolp, channel_param, f32p, normal_format_param, strp, u64p};
+use crate::history_names::{TEXTURE_SET_SETTINGS, edit_setting, view_of};
 use crate::session::{Document, SetCache, StackTarget, check_resolution};
 use crate::stroke_replay::ReplayScene;
 use crate::{Result, Session, cmd};
@@ -551,7 +552,9 @@ fn settings(s: &mut Session, p: &Value) -> Result<Value> {
     let height_to_normal =
         choice_param(p, "heightToNormal", "height to normal method", HeightToNormalMethod::parse, &HeightToNormalMethod::ALL.map(HeightToNormalMethod::id))?;
     let uv_padding = choice_param(p, "uvPadding", "UV padding", UvPaddingMode::parse, &UvPaddingMode::ALL.map(UvPaddingMode::id))?;
-    s.edit("Texture set settings", |s| {
+    let settings =
+        move |s: &mut Session| Ok(json!({ "normal_format": view_of(&s.doc.project.normal_format)?, "set": view_of(s.doc.project.texture_set(ts)?)? }));
+    edit_setting(s, TEXTURE_SET_SETTINGS, settings, |s| {
         if let Some(format) = normal_format {
             s.doc.project.normal_format = format;
         }

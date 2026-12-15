@@ -11,6 +11,7 @@ use texturecraft_paint::alphas::{self, LibraryAlpha};
 use crate::commands::{
     CommandSpec, always, bad, blend_param, boolp, channel_param, color_param, content_param, f32p, has_layer, layer_param, normal_format_param, strp, u64p,
 };
+use crate::history_names::{FILL_PROJECTION, LAYER_BLENDING, edit_setting, view_of};
 use crate::layer_selection::{batch_param, ids_json};
 use crate::{EngineError, Result, Session, cmd, session::StackTarget};
 
@@ -515,7 +516,7 @@ fn blend(s: &mut Session, p: &Value) -> Result<Value> {
     let opacity = f32p(p, "opacity").map(|o| o.clamp(0.0, 1.0));
     let enabled = boolp(p, "enabled");
     let ts_channels = channels_of(s);
-    s.edit("Layer blending", |s| {
+    edit_setting(s, LAYER_BLENDING, channel_blends(id), |s| {
         let l = s.doc.project.layer_mut(id)?;
         let targets: Vec<Channel> = match ch {
             Some(c) => vec![c],
@@ -559,7 +560,7 @@ fn blending_set(s: &mut Session, p: &Value) -> Result<Value> {
         let opacity = f32p(value, "opacity").map(|o| o.clamp(0.0, 1.0));
         edits.push((channel, mode, opacity));
     }
-    s.edit("Layer blending", |s| {
+    edit_setting(s, LAYER_BLENDING, channel_blends(id), |s| {
         let l = s.doc.project.layer_mut(id)?;
         for (channel, mode, opacity) in edits {
             if let Some(b) = l.channels.get_mut(&channel) {
@@ -574,6 +575,11 @@ fn blending_set(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(())
     })?;
     Ok(Value::Null)
+}
+
+/// The history's view of a layer's blending: its channels' modes and opacities
+fn channel_blends(id: LayerId) -> impl FnMut(&mut Session) -> Result<Value> {
+    move |s| view_of(&s.doc.project.layer(id)?.channels)
 }
 
 pub(crate) fn fill_target(s: &Session, p: &Value, cmd: &str) -> Result<FillTarget> {
@@ -1277,7 +1283,11 @@ fn fill_copy_channel(s: &mut Session, p: &Value) -> Result<Value> {
 fn fill_projection(s: &mut Session, p: &Value) -> Result<Value> {
     let target = fill_target(s, p, "layer.fill.projection")?;
     let mesh = s.mesh.clone();
-    s.edit("Fill projection", |s| {
+    let placement = |s: &mut Session| {
+        let (projection, sampling) = placement_mut(s, target)?;
+        Ok(json!({ "projection": view_of(projection)?, "sampling": view_of(sampling)? }))
+    };
+    edit_setting(s, FILL_PROJECTION, placement, |s| {
         let (projection, sampling) = placement_mut(s, target)?;
         *projection = projection_from(p, "layer.fill.projection", Some(projection), || crate::warp_cmds::fitted_frame(&mesh))?;
         *sampling = sampling_from(p, "layer.fill.projection", *sampling)?;

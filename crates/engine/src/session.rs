@@ -637,6 +637,8 @@ pub struct Session {
     pub view_image: Option<String>,
     /// The layer shown alone in the viewport (not saved, not in the history; see [`crate::solo`]).
     pub solo: Option<crate::Solo>,
+    /// The one texture set the views show and the brush reaches, whatever the others' visibility (not saved, not in the history); `None` shows each set as its own visibility says
+    pub only_set_shown: Option<usize>,
     /// The live bake preview while the app bakes (see [`crate::bake_preview`]).
     pub bake_preview: Option<crate::bake_preview::BakePreview>,
     /// The latest bake, map by map (the Baking Log)
@@ -776,6 +778,7 @@ impl Session {
             resource_checks: std::collections::HashMap::new(),
             quick_mask: Default::default(),
             painting_paths: false,
+            only_set_shown: None,
             path_hidden_materials: BTreeSet::new(),
             path_cache: None,
             path_tiles: Default::default(),
@@ -889,6 +892,11 @@ impl Session {
 
     pub fn project(&self) -> &Project {
         &self.doc.project
+    }
+
+    /// Whether the views show texture set `index` and the brush reaches it: its own visibility, unless [`Session::only_set_shown`] names another set
+    pub fn set_shown(&self, index: usize) -> bool {
+        self.doc.project.texture_sets.get(index).is_some_and(|set| set.visible) && self.only_set_shown.is_none_or(|only| only == index)
     }
 
     pub fn set_count(&self) -> usize {

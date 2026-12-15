@@ -1292,7 +1292,7 @@ fn view_3d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
         kind: ViewKind::Scene,
         camera: app.session.camera,
         shade: Shade { highlight: drop_highlight(app, ui, &response), set_hover, ..shade(app) },
-        visible: app.session.doc.project.texture_sets.iter().map(|texture_set| texture_set.visible).collect(),
+        visible: (0..app.session.set_count()).map(|index| app.session.set_shown(index)).collect(),
         overlay: crate::symmetry::scene_overlay(app, ui, rect),
     };
     add_callback(app, ui, rect, frame, sync);
@@ -2593,7 +2593,7 @@ fn view_2d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
         kind: ViewKind::Uv { ts: texture_set_index, zoom: app.ui.uv_zoom, pan: app.ui.uv_pan, rotation: app.ui.uv_rotation },
         camera: app.session.camera,
         shade: shade(app),
-        visible: app.session.doc.project.texture_sets.iter().map(|texture_set| texture_set.visible).collect(),
+        visible: (0..app.session.set_count()).map(|index| app.session.set_shown(index)).collect(),
         overlay: Vec::new(),
     };
     add_callback(app, ui, rect, frame, sync);

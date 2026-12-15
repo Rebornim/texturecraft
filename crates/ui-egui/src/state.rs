@@ -220,6 +220,8 @@ pub struct Prefs {
     pub show_world_axes: bool,
     /// Settings > General > Show keyboard helper: while Ctrl, Shift or Alt is held over a view, a card lists what the pointer does
     pub show_keyboard_helper: bool,
+    /// Settings > General > Viewport Scaling: Auto draws the 3D and 2D views at half resolution on a high-DPI screen
+    pub viewport_scaling_auto: bool,
     /// Settings > General > Default UV scale for materials: a built-in material added to the stack multiplies its UV tiling by this
     pub default_uv_scale: f32,
     /// Settings > General > Use simplified thumbnails: the Layers panel draws each layer's kind instead of rendering its pictures
@@ -239,7 +241,7 @@ pub struct Prefs {
 
 /// The orbit speed the built-in navigation runs at.
 pub const DEFAULT_ROTATION_SPEED: f32 = 2.0;
-/// The range of the camera speed sliders.
+/// The range of the camera speed sliders
 pub const CAMERA_SPEED_RANGE: std::ops::RangeInclusive<f32> = 0.1..=10.0;
 /// The range of Settings > General > Default UV scale for materials
 pub const UV_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.01..=10.0;
@@ -276,6 +278,7 @@ impl Default for Prefs {
             background: texturecraft_render::DEFAULT_BACKGROUND,
             show_world_axes: true,
             show_keyboard_helper: true,
+            viewport_scaling_auto: false,
             default_uv_scale: 1.0,
             simplified_thumbnails: false,
             only_selected_material_when_painting: false,

@@ -472,9 +472,11 @@ fn general(
     row(ui, tr("Viewport Scaling"), |ui, label| {
         egui::ComboBox::from_id_salt("settings_viewport_scaling")
             .width(CONTROL_WIDTH)
-            .selected_text(tr("Auto"))
+            .selected_text(if prefs.viewport_scaling_auto { tr("Auto") } else { tr("None") })
             .show_ui(ui, |ui| {
-                ui.add(egui::Button::selectable(true, tr("Auto")));
+                ui.selectable_value(&mut prefs.viewport_scaling_auto, false, tr("None")).on_hover_text(tr("The views draw at the screen's full resolution."));
+                ui.selectable_value(&mut prefs.viewport_scaling_auto, true, tr("Auto"))
+                    .on_hover_text(tr("On a high-DPI screen the views draw at half resolution: quicker, a little softer."));
             })
             .response
             .labelled_by(label);

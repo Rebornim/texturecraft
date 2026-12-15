@@ -2,20 +2,28 @@ use std::ops::RangeInclusive;
 
 use serde_json::{Map, Value};
 use texturecraft_engine::Session;
+use texturecraft_engine::bake::BakeDistanceLimits;
 use texturecraft_engine::core::BakeSettings;
 
 use super::bake_fields::BakeFields;
 
 /// Explicit edits in a range, including choices that already match the active texture set
-#[derive(Default)]
 pub(super) struct BakeSettingEdits {
+    pub(super) distance_limits: BakeDistanceLimits,
     pub(super) others: Vec<Value>,
     pub(super) patch: Map<String, Value>,
     pub(super) position_one_axis: Option<bool>,
     pub(super) output_size_linked: Option<bool>,
 }
 
+/// Key of the bake distance limits kept for the current mesh
+const DISTANCE_LIMITS_KEY: &str = "bake_distance_limits";
+
 impl BakeSettingEdits {
+    pub(super) fn new(ctx: &egui::Context, session: &Session) -> Self {
+        Self { distance_limits: distance_limits(ctx, session), others: Vec::new(), patch: Map::new(), position_one_axis: None, output_size_linked: None }
+    }
+
     /// Capture only the settings that the panel will compare
     pub(super) fn capture_other_sets(&mut self, session: &Session, range: Option<&RangeInclusive<usize>>, model: impl FnMut(&BakeSettings) -> Value) {
         let active = session.ts();
@@ -42,6 +50,20 @@ impl BakeSettingEdits {
             merge_fields(fields, self.patch);
         }
     }
+}
+
+/// The session mesh's bake distance limits, measured once per mesh rather than on every frame
+fn distance_limits(ctx: &egui::Context, session: &Session) -> BakeDistanceLimits {
+    let id = egui::Id::unique(DISTANCE_LIMITS_KEY);
+    if let Some((mesh_id, limits)) = ctx.data(|data| data.get_temp::<(u64, BakeDistanceLimits)>(id))
+        && mesh_id == session.mesh_id
+    {
+        return limits;
+    }
+
+    let limits = BakeDistanceLimits::of(&session.mesh);
+    ctx.data_mut(|data| data.insert_temp(id, (session.mesh_id, limits)));
+    limits
 }
 
 fn merge_fields(base: &mut Map<String, Value>, patch: Map<String, Value>) {

@@ -18,6 +18,9 @@ const BOUNDS_BYTES: u64 = 24;
 /// Bytes of one stored node: bounds, then `first` and `count` (two u32)
 const NODE_BYTES: u64 = BOUNDS_BYTES + 8;
 
+/// Bytes of one stored f32 or u32
+const WORD_BYTES: usize = 4;
+
 /// Bytes of one stored triangle index (u32)
 const TRIANGLE_BYTES: u64 = 4;
 
@@ -32,11 +35,7 @@ impl Bvh {
         out.write_all(&(self.nodes.len() as u64).to_le_bytes())?;
         out.write_all(&(self.order.len() as u64).to_le_bytes())?;
         for node in &self.nodes {
-            for value in node.lo.to_array().into_iter().chain(node.hi.to_array()) {
-                out.write_all(&value.to_le_bytes())?;
-            }
-            out.write_all(&node.first.to_le_bytes())?;
-            out.write_all(&node.count.to_le_bytes())?;
+            out.write_all(&node_bytes(node))?;
         }
         for triangle in &self.order {
             out.write_all(&triangle.to_le_bytes())?;
@@ -63,12 +62,7 @@ impl Bvh {
 
         let mut nodes = Vec::with_capacity(node_count as usize);
         for _ in 0..node_count {
-            let mut values = [0f32; 6];
-            for value in &mut values {
-                *value = f32::from_le_bytes(read_array(input)?);
-            }
-            let (first, count) = (u32::from_le_bytes(read_array(input)?), u32::from_le_bytes(read_array(input)?));
-            nodes.push(Node { lo: Vec3A::new(values[0], values[1], values[2]), hi: Vec3A::new(values[3], values[4], values[5]), first, count });
+            nodes.push(node_from(read_array(input)?));
         }
         let mut order = Vec::with_capacity(triangle_count as usize);
         for _ in 0..triangle_count {
@@ -97,7 +91,7 @@ fn check_tree(nodes: &[Node], tris: &[[Vec3; 3]]) -> io::Result<()> {
     let past_triangles = || invalid("a stored leaf points past the triangles");
     let contains = |node: &Node, lo: Vec3A, hi: Vec3A| node.lo.cmple(lo).all() && hi.cmple(node.hi).all();
     let mut reached = vec![false; nodes.len()];
-    let mut covered = 0usize;
+    let mut covered = vec![false; tris.len()];
     let mut stack = vec![0usize];
 
     while let Some(index) = stack.pop() {
@@ -121,35 +115,49 @@ fn check_tree(nodes: &[Node], tris: &[[Vec3; 3]]) -> io::Result<()> {
             continue;
         }
 
-        let end = (node.first as usize).checked_add(node.count as usize).ok_or_else(past_triangles)?;
-        let leaf = tris.get(node.first as usize..end).ok_or_else(past_triangles)?;
+        let range = node.first as usize..(node.first as usize).checked_add(node.count as usize).ok_or_else(past_triangles)?;
+        let leaf = tris.get(range.clone()).ok_or_else(past_triangles)?;
         for &corner in leaf.iter().flatten() {
             if !contains(node, corner.into(), corner.into()) {
                 return Err(invalid("a stored leaf's bounds miss its triangles"));
             }
         }
 
-        covered += leaf.len();
-    }
-
-    // Leaves are reached once each, so covering the count once means no gaps or overlaps
-    let mut starts: Vec<(u32, u32)> =
-        nodes.iter().zip(&reached).filter(|(node, reached)| **reached && node.count > 0).map(|(node, _)| (node.first, node.count)).collect();
-    starts.sort_unstable();
-    let mut next = 0u64;
-    for (first, count) in starts {
-        if u64::from(first) != next {
-            return Err(invalid("the stored leaves overlap or leave triangles out"));
+        for slot in covered.get_mut(range).ok_or_else(past_triangles)? {
+            if std::mem::replace(slot, true) {
+                return Err(invalid("the stored leaves overlap"));
+            }
         }
-
-        next += u64::from(count);
     }
 
-    if covered != tris.len() || next != tris.len() as u64 {
-        return Err(invalid("the stored leaves overlap or leave triangles out"));
+    if covered.contains(&false) {
+        return Err(invalid("the stored leaves leave triangles out"));
     }
 
     Ok(())
+}
+
+/// One stored node: its bounds, then `first` and `count` (little-endian)
+fn node_bytes(node: &Node) -> [u8; NODE_BYTES as usize] {
+    let floats = node.lo.to_array().into_iter().chain(node.hi.to_array()).map(f32::to_le_bytes);
+    let words = floats.chain([node.first.to_le_bytes(), node.count.to_le_bytes()]);
+    let mut bytes = [0; NODE_BYTES as usize];
+    for (slot, word) in bytes.chunks_exact_mut(WORD_BYTES).zip(words) {
+        slot.copy_from_slice(&word);
+    }
+    bytes
+}
+
+/// The node [`node_bytes`] stored
+fn node_from(bytes: [u8; NODE_BYTES as usize]) -> Node {
+    let word = |index: usize| std::array::from_fn(|offset| bytes[index * WORD_BYTES + offset]);
+    let float = |index: usize| f32::from_le_bytes(word(index));
+    Node {
+        lo: Vec3A::new(float(0), float(1), float(2)),
+        hi: Vec3A::new(float(3), float(4), float(5)),
+        first: u32::from_le_bytes(word(6)),
+        count: u32::from_le_bytes(word(7)),
+    }
 }
 
 fn read_array<const N: usize>(input: &mut impl Read) -> io::Result<[u8; N]> {
@@ -214,5 +222,20 @@ mod tests {
         let order_offset = bytes.len() - mesh.triangle_count() * triangle_bytes;
         repeated.copy_within(order_offset..order_offset + triangle_bytes, order_offset + triangle_bytes);
         assert!(read(&repeated, &mesh).is_err());
+    }
+
+    #[test]
+    fn a_tree_whose_leaves_leave_a_triangle_out_is_refused() {
+        let mesh = primitives::material_ball();
+        let mut bytes = stored(&Bvh::new(&mesh));
+        let node_count = u64::from_le_bytes(bytes[..8].try_into().unwrap()) as usize;
+        let count_offset = |node: usize| HEADER_BYTES as usize + node * NODE_BYTES as usize + NODE_BYTES as usize - WORD_BYTES;
+        let count = |bytes: &[u8], node: usize| u32::from_le_bytes(bytes[count_offset(node)..count_offset(node) + WORD_BYTES].try_into().unwrap());
+        let leaf = (0..node_count).find(|&node| count(&bytes, node) > 1).unwrap();
+
+        let shrunk = count(&bytes, leaf) - 1;
+        bytes[count_offset(leaf)..count_offset(leaf) + WORD_BYTES].copy_from_slice(&shrunk.to_le_bytes());
+
+        assert!(Bvh::read_for(&mesh, &mut bytes.as_slice(), bytes.len() as u64).is_err());
     }
 }

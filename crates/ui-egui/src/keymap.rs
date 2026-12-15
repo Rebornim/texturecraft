@@ -136,6 +136,8 @@ const LISTED_SHORTCUTS: &[ShortcutListEntry] = &[
     ShortcutListEntry::new("ui.navButtons", "Navigation buttons", None),
     ShortcutListEntry::new("ui.uvChecker", "UV checker", None),
     ShortcutListEntry::new(crate::screenshot_save::ACTION, "Screenshot of the viewport", None),
+    ShortcutListEntry::new(crate::tool_key_actions::PATH_OPEN_CLOSE, "Open or close the path", None),
+    ShortcutListEntry::new(crate::tool_key_actions::BRUSH_EYEDROPPER, "Pick the brush colour", None),
 ];
 
 /// The menu a command without a menu entry is listed under, from its id.

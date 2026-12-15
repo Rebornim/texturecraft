@@ -416,9 +416,14 @@ also `session.inspect`'s `bakePreview`:
 
 ```json
 {"active": true, "show": "follow", "shown": "ambientOcclusion", "newest": "ambientOcclusion",
- "restore": "Material", "stage": {"set": 0, "map": "curvature", "n": 3, "total": 4},
+ "restore": "Material", "keepsView": false, "stage": {"set": 0, "map": "curvature", "n": 3, "total": 4},
  "sets": [{"set": 0, "order": ["id", "ambientOcclusion", "curvature", "height"], "done": ["id", "ambientOcclusion"]}]}
 ```
+
+With Settings > General > "Enable live preview baking process" off, a bake (and an automatic
+rebake) leaves the view mode alone: `keepsView` is `true`, the view keeps showing the document's
+maps until each set is applied, setup overlays stay, painting is still paused, and setting `show`
+is an error.
 
 `{"active": false}` when no bake is shown; setting `show` then is an error. Drive a bake with
 `ui.bake.start` and poll `ui.inspect`'s `bakeStatus` / `bakePreview` (and `viewport.screenshot`)
@@ -503,7 +508,8 @@ or `"horizontal"`, for the 3D view's zoom drag and the Zoom navigation button in
 `gpu_raytracing` (false keeps bake rays on the CPU), `show_world_axes` (the 3D view's X, Y and Z
 corner, default true) and `libraries`
 (the folders the shelf scans for saved smart materials and masks). `live_preview_baking` enables
-the automatic Bake mode map preview when the panel's Map Preview switch is also on.
+the automatic Bake mode map preview when the panel's Map Preview switch is also on, and lets a
+bake or automatic rebake show each map in the 3D view as it finishes (off leaves the view alone).
 `show_keyboard_helper`, `only_selected_material_when_painting` and `save_preprocessed_scene_files`
 are stored preferences for future use. Cooked material maps and packages for MaterialCraft go to
 the `work` folder of `local_cache_directory`; an empty or relative path selects the app's per-user

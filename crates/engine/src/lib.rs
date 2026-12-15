@@ -121,6 +121,7 @@ pub mod set_cmds;
 pub mod shader_parameters;
 pub mod smart_masks;
 mod solo;
+pub mod steps_since_save;
 mod stylized_lighting_params;
 pub mod swatch_cmds;
 pub mod template_cmds;

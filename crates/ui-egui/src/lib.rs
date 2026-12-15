@@ -331,6 +331,7 @@ pub struct Toast {
 }
 
 mod paint_release;
+pub mod unsaved_details;
 
 pub struct TextureCraftApp {
     paint_release: paint_release::PaintRelease,

@@ -57,6 +57,7 @@ pub fn paint_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                 mode_buttons(app, ui);
 
                 if app.ui.mode != Mode::Painting {
+                    other_mode_bar(app, ui);
                     return;
                 }
 
@@ -76,6 +77,19 @@ pub fn paint_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
             });
         });
     });
+}
+
+/// Baking's and Rendering's bar beside the mode buttons (right to left): the view dropdowns, the layout greyed in Rendering
+fn other_mode_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
+    if !app.session.project_open {
+        return;
+    }
+
+    ui.add(egui::Separator::default().spacing(BAR_SEPARATOR_WIDTH));
+    rotation_dropdown(app, ui);
+    projection_dropdown(app, ui);
+    let baking = app.ui.mode == Mode::Baking;
+    ui.add_enabled_ui(baking, |ui| layout_dropdown(app, ui));
 }
 
 /// Width of `view_buttons`, so the bar knows when to move them into the scrolling strip

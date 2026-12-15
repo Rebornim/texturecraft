@@ -44,11 +44,7 @@ pub struct Binding {
     pub default: Option<&'static str>,
 }
 
-/// Rows the reference lists whose function TextureCraft does not have yet, as (listed before the
-/// row of this id, action, shortcut). Settings > Shortcuts shows them disabled.
-///
-/// They are not in [`bindings`], so no key runs them, but another item given their key is reported
-/// as sharing it.
+/// Greyed rows for functions TextureCraft lacks, as (shown before this id's row, row): no key runs or is held by them
 pub static NOT_AVAILABLE_ACTIONS: [(&str, Binding); 2] = [
     ("file.reimportMesh", Binding { id: "ui.pauseEngine", group: "Commands", label: "Pause Engine Computation", default: Some("Shift+Esc") }),
     ("viewport.frame", Binding { id: "ui.toggleAnimation", group: "Viewport", label: "Toggle animation", default: Some("Space") }),
@@ -563,18 +559,9 @@ impl Bindings {
         self.conflicts().get(binding.id).copied()
     }
 
-    fn find_conflict(&self, b: &Binding) -> Option<&'static Binding> {
-        let clash = self.map.conflicts_with(&CommandRef::new(b.id)).into_iter().find(|c| c.kind == ConflictKind::Clash);
-        if let Some(clash) = clash {
-            return bindings().iter().find(|x| x.id == clash.b.0.id);
-        }
-
-        // Keep the existing reserved shortcuts for paused computation and animation
-        let keys = self.map.bindings(&CommandRef::new(b.id));
-        NOT_AVAILABLE_ACTIONS
-            .iter()
-            .map(|(_, row)| row)
-            .find(|row| row.default.and_then(parse).is_some_and(|reserved| keys.iter().any(|key| key.trigger.chord == reserved)))
+    fn find_conflict(&self, binding: &Binding) -> Option<&'static Binding> {
+        let clash = self.map.conflicts_with(&CommandRef::new(binding.id)).into_iter().find(|conflict| conflict.kind == ConflictKind::Clash);
+        clash.and_then(|clash| bindings().iter().find(|other| other.id == clash.b.0.id))
     }
 }
 

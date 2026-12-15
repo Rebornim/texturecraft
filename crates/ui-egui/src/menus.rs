@@ -317,6 +317,7 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
         "ui.layout.3d" => app.ui.layout = ViewLayout::Only3D,
         "ui.layout.2d" => app.ui.layout = ViewLayout::Only2D,
         "ui.layout.swap" => app.ui.swap_views = !app.ui.swap_views,
+        "ui.bake.highPolyCage" => app.ui.bake_visualization.toggle_hiding(),
         "ui.help.shortcuts" => {
             app.ui.windows.shortcuts = false;
             app.ui.windows.settings = true;

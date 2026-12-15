@@ -58,7 +58,7 @@ pub(crate) fn drawn_row(ui: &egui::Ui, id: LayerId, rect: Rect) {
         if shown.height() > rect.height() * 0.5 {
             data.insert_temp(row_key(id), shown);
         } else {
-            data.remove_temp::<Rect>(row_key(id));
+            data.remove::<Rect>(row_key(id));
         }
     });
 }

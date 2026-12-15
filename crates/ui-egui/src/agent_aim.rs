@@ -118,6 +118,9 @@ fn row_part(ctx: &Context, id: LayerId, part: Part) -> Option<Rect> {
 /// (its effect, its layer, or else what is selected), or the row itself
 fn part(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
     let has = |key: &str| params.get(key).is_some();
+    if !["layer.", "effect.", "mask."].iter().any(|group| command.starts_with(group)) {
+        return None;
+    }
     let which = match command {
         "layer.visible" => Part::Eye,
         "layer.rename" => Part::Name,
@@ -175,7 +178,8 @@ fn plain(name: &str) -> String {
 /// The drags across the sliders that show a command's numbers, from each slider's value to the new one
 fn sliders(ctx: &Context, command: &str, params: &Value) -> Vec<Vec<Pos2>> {
     const NOT_SLIDERS: [&str; 8] = ["layer", "effect", "ts", "x", "y", "index", "tag", "dx"];
-    if command.starts_with("camera.") || command.starts_with("viewport.") {
+    // A layer's blending has its own field in the row, which other sliders share names with
+    if command.starts_with("camera.") || command.starts_with("viewport.") || command == "layer.blend" {
         return Vec::new();
     }
     let Some(object) = params.as_object() else { return Vec::new() };

@@ -193,9 +193,9 @@ fn count_images(text: &str) -> usize {
         .count()
 }
 
-/// The SVG text with only top-level element `element` and the shared ones (`defs`, `style`); none when the file has no such element or its class changed
+/// The SVG text with only top-level element `element` and the shared ones (`defs`, `style`); none when the file has no such element or its class, when given, changed
 fn only_element(text: &str, parts: &[craft_svg::tree::TopLevelPart<'_>], element: &SvgElement) -> Option<String> {
-    let chosen = parts.get(element.index).filter(|part| !part.shared && part.class == element.class.as_deref())?;
+    let chosen = parts.get(element.index).filter(|part| !part.shared && element.class.as_deref().is_none_or(|class| part.class == Some(class)))?;
     let (first, last) = (parts.first()?, parts.last()?);
     let mut alone = String::with_capacity(text.len());
     alone.push_str(text.get(..first.span.start)?);
@@ -254,8 +254,12 @@ fn settings_param(command: &str, p: &Value, mut settings: SvgSettings) -> Result
         Some(Value::Null) => settings.element = None,
         Some(value) => {
             let index = value.get("index").and_then(Value::as_u64).and_then(|index| usize::try_from(index).ok());
-            let class = value.get("class").and_then(Value::as_str).map(str::to_string);
-            let Some(index) = index else {
+            let class = match value.get("class") {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(class)) => Ok(Some(class.clone())),
+                Some(_) => Err(()),
+            };
+            let (Some(index), Ok(class)) = (index, class) else {
                 return Err(bad(command, "`element` is {index, class?}"));
             };
 

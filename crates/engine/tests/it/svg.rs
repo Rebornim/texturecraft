@@ -195,3 +195,16 @@ fn svg_file_and_settings_kept_through_save_rename_and_restore() {
     assert_eq!(std::fs::read_to_string(&exported).unwrap(), TWO_SQUARES, "export writes the SVG file as imported");
     std::fs::remove_file(&exported).unwrap();
 }
+
+#[test]
+fn an_element_given_by_index_alone_draws_alone() {
+    let mut session = session();
+    let whole = import(&mut session, "index-only", TWO_SQUARES, json!({"resolution": 64})).unwrap()["name"].as_str().unwrap().to_owned();
+    let blue_index = part_index(&mut session, &whole, "b");
+
+    let result = import(&mut session, "index-only-element", TWO_SQUARES, json!({"resolution": 64, "element": {"index": blue_index}})).unwrap();
+
+    let name = result["name"].as_str().unwrap();
+    assert!(alpha_at(&session, name, 0.25, 0.5) < 0.1, "the red square is left out: {result}");
+    assert!(!result["warnings"].to_string().contains("whole drawing"), "{result}");
+}

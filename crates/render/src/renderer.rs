@@ -728,13 +728,14 @@ pub(crate) fn visibility_uniform(visibility: SurfaceVisibility) -> [f32; 4] {
     [u8::from(visibility.cutout) as f32, visibility.threshold.clamp(0.0, 1.0), visibility.softness.clamp(0.0, 1.0), u8::from(visibility.single_sided) as f32]
 }
 
+/// Mesh id, light direction, displacement, coverage and texture revision
+type ShadowKey = (u64, [u32; 3], [u32; 4], [u32; 4], u64);
+
 /// Key-light shadow map, shared by all views (1×1 until shadows are first used).
 struct ShadowMap {
     view: wgpu::TextureView,
     size: u32,
-    /// What the map was rendered for: mesh id, light direction bits, displacement
-    /// and coverage parameters, content revision for displacement or opacity, visible sets.
-    key: Option<(u64, [u32; 3], [[u32; 4]; 2], u64)>,
+    key: Option<ShadowKey>,
     visible: Vec<bool>,
     vp: Mat4,
     buf: wgpu::Buffer,
@@ -3776,7 +3777,7 @@ impl Renderer {
         }
         let displacing = disp[0] > 0.5;
         let revision = if displacing || visibility[0] > 0.5 || visibility[3] > 0.5 { self.content_rev } else { 0 };
-        let key = (id, l.to_array().map(f32::to_bits), [disp.map(f32::to_bits), visibility.map(f32::to_bits)], revision);
+        let key = (id, l.to_array().map(f32::to_bits), disp.map(f32::to_bits), visibility.map(f32::to_bits), revision);
         if self.shadow.key == Some(key) && self.shadow.visible == visible {
             return Some(self.shadow.vp);
         }

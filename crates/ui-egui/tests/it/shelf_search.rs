@@ -40,9 +40,12 @@ fn click_empty_list_reset(harness: &mut Harness<'_, TextureCraftApp>) {
     harness.run_steps(3);
 }
 
+/// A part of the query that can leave nothing listed: its name, and how it is set
+type Narrowing = (&'static str, fn(&mut TextureCraftApp));
+
 #[test]
 fn no_results_shows_reset_and_reset_clears_every_part() {
-    let narrowings: [(&str, fn(&mut TextureCraftApp)); 3] = [
+    let narrowings: [Narrowing; 3] = [
         ("search", |app| app.ui.shelf_filter = "zzqx no such asset".into()),
         ("folder", |app| app.ui.shelf_path = vec!["starter".into(), "Brushes".into()]),
         ("favorites", |app| app.ui.shelf_favorites_only = true),

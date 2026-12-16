@@ -22,15 +22,15 @@ pub(crate) fn paths<'a>(entries: impl IntoIterator<Item = &'a ShelfEntry>) -> Ve
 }
 
 /// `paths` and every library, even one with nothing in it (the picker always lists them all): the built-in ones and the `added` ones (path ids)
-pub(crate) fn with_every_library(mut paths: Vec<Vec<String>>, added: impl IntoIterator<Item = String>) -> Vec<Vec<String>> {
-    paths.extend(LIBRARIES.iter().map(|(id, _)| vec![id.to_string()]));
+pub(crate) fn with_every_library(mut paths: Vec<Vec<String>>, added: impl IntoIterator<Item = String>, hidden: &[String]) -> Vec<Vec<String>> {
+    paths.extend(LIBRARIES.iter().filter(|(id, _)| !hidden.iter().any(|hidden| hidden == id)).map(|(id, _)| vec![id.to_string()]));
     paths.extend(added.into_iter().map(|id| vec![id]));
     paths.sort();
     paths.dedup();
     paths
 }
 
-/// The folders right below `prefix` (built-in libraries in their usual order, then the added ones by name; folders by name)
+/// The folders right below `prefix` (built-in libraries in their usual order, font libraries included, then the added ones by name; folders by name)
 pub(crate) fn children(paths: &[Vec<String>], prefix: &[String]) -> Vec<String> {
     let mut children = Vec::new();
     for path in paths.iter().filter(|path| path.len() > prefix.len() && path.starts_with(prefix)) {
@@ -42,9 +42,17 @@ pub(crate) fn children(paths: &[Vec<String>], prefix: &[String]) -> Vec<String> 
     }
 
     if prefix.is_empty() {
-        children.sort_by_cached_key(|library| (LIBRARIES.iter().position(|(id, _)| id == library).unwrap_or(LIBRARIES.len()), library.to_lowercase()));
+        // The built-in libraries (fonts too), then the added ones
+        let rank = |library: &str| LIBRARIES.iter().position(|(id, _)| *id == library).unwrap_or(LIBRARIES.len());
+        children.sort_by_cached_key(|library| (rank(library), library.to_lowercase()));
     }
     children
+}
+
+/// Whether the library list needs a rule before `segment`: the first added library after the built-in ones
+pub(crate) fn rule_before(level: usize, previous: Option<&String>, segment: &str) -> bool {
+    let added = |library: &str| library.starts_with(crate::shelf_library::LIBRARY_PREFIX);
+    level == 0 && added(segment) && previous.is_some_and(|previous| !added(previous))
 }
 
 /// A folder's shown name: libraries by their name, folders (type and category names) translated; an added library and its folders as the user named them
@@ -94,7 +102,10 @@ pub(crate) fn breadcrumb(app: &mut TextureCraftApp, ui: &mut Ui, paths: &[Vec<St
                 if level == 0 && ui.selectable_label(current.is_none(), tr("All libraries")).clicked() {
                     picked = Some(Vec::new());
                 }
-                for option in &options {
+                for (index, option) in options.iter().enumerate() {
+                    if rule_before(level, index.checked_sub(1).and_then(|previous| options.get(previous)), option) {
+                        ui.separator();
+                    }
                     let response = ui.selectable_label(current == Some(option), label(&app.library_files, level, option));
                     if response.clicked() {
                         picked = Some(path[..level].iter().cloned().chain([option.clone()]).collect());
@@ -117,5 +128,21 @@ pub(crate) fn breadcrumb(app: &mut TextureCraftApp, ui: &mut Ui, paths: &[Vec<St
 
     if let Some(path) = picked {
         app.ui.shelf_path = path;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn added_libraries_follow_every_built_in_one() {
+        let added = format!("{}Scans", crate::shelf_library::LIBRARY_PREFIX);
+        let paths = with_every_library(Vec::new(), [added.clone()], &[]);
+        let roots = children(&paths, &[]);
+        let fonts = roots.iter().position(|root| root == crate::shelf_library::USER_FONTS);
+        let scans = roots.iter().position(|root| *root == added);
+        assert!(fonts.is_some() && fonts < scans, "the font libraries sit with the built-in ones, above the added library: {roots:?}");
+        assert!(rule_before(0, fonts.and_then(|index| roots.get(index)), &added), "a rule parts the added libraries from the built-in ones");
     }
 }

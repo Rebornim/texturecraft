@@ -1,13 +1,13 @@
 //! A library added in Settings > Libraries lists its pictures, environments and brushes from every subfolder under its own name, and a gone folder says so without losing what the project uses
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texturecraft_engine::execute;
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::state::LibraryLocation;
 
-/// The shelf's "every type" position, past its type table (crate-private)
+/// Every type picked: the shelf's no-type value, the type count before Fonts (crate-private)
 const ALL_TYPES: usize = 8;
 /// How long the folder reading (a thread) may take before a test gives up
 const READ_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -102,4 +102,66 @@ fn a_gone_library_folder_is_marked_and_the_project_keeps_its_images() {
     harness.run_steps(3);
     assert!(harness.query_by_label(&name).is_some(), "the project's copy of its picture is still listed");
     assert!(harness.state().session.doc.resources.contains_key(&name), "and still there for the fill that uses it");
+}
+
+/// A plain app showing every type
+fn plain_harness() -> Harness<'static, TextureCraftApp> {
+    let session = texturecraft_engine::sample_session(256, 64).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1920.0, 1032.0))
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    harness.state_mut().ui.shelf_tab = ALL_TYPES;
+    harness.run_steps(4);
+    harness
+}
+
+/// Whether the Assets list shows a tile whose name starts with `start` (tiles are buttons; the Layers panel's rows are list items)
+fn tile_starting(harness: &Harness<'_, TextureCraftApp>, start: &str) -> bool {
+    harness.get_all_by_role(egui::Role::Button).any(|tile| tile.accesskit_node().label().is_some_and(|label| label.starts_with(start)))
+}
+
+#[test]
+fn the_fonts_type_lists_the_installed_fonts_as_tiles() {
+    let faces = texturecraft_engine::formats::fonts::system_fonts();
+    let Some(face) = faces.first() else {
+        panic!("this computer has no installed fonts to list");
+    };
+
+    let mut harness = plain_harness();
+    harness.state_mut().ui.shelf_filter = format!("\"{}\"", face.family);
+
+    let start = std::time::Instant::now();
+    while start.elapsed() < READ_WAIT && !tile_starting(&harness, &face.family) {
+        harness.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(tile_starting(&harness, &face.family), "{} is listed once the fonts are read", face.family);
+
+    harness.get_by_role_and_label(egui::Role::Button, "Fonts").click();
+    harness.run_steps(3);
+    harness.state_mut().ui.shelf_filter.clear();
+    harness.run_steps(3);
+    assert!(tile_starting(&harness, &face.family), "the Fonts type lists it");
+    let first_material = texturecraft_engine::materials::MATERIALS[0].label;
+    assert!(!tile_starting(&harness, first_material), "the Fonts type lists fonts alone");
+}
+
+#[test]
+fn hidden_starter_assets_leave_the_assets_panel_until_shown_again() {
+    let material = texturecraft_engine::materials::MATERIALS[0].label;
+    let mut harness = plain_harness();
+    harness.state_mut().ui.shelf_panes.filter_by_path = true;
+    harness.run_steps(3);
+    assert!(harness.query_all_by_role_and_label(egui::Role::Button, material).next().is_some(), "{material} is a starter asset");
+    assert!(harness.query_by_label("Starter assets").is_some(), "Filter by path lists the starter assets");
+
+    harness.state_mut().ui.prefs.hidden_libraries = vec!["starter".into()];
+    harness.run_steps(3);
+    assert!(harness.query_all_by_role_and_label(egui::Role::Button, material).next().is_none(), "hidden starter assets are not listed");
+    assert!(harness.query_by_label("Starter assets").is_none(), "nor is their library in Filter by path");
+
+    harness.state_mut().ui.prefs.hidden_libraries.clear();
+    harness.run_steps(3);
+    assert!(harness.query_all_by_role_and_label(egui::Role::Button, material).next().is_some(), "shown again");
 }

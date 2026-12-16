@@ -20,6 +20,7 @@ use crate::windows::MATERIALX_EXT;
 use texturecraft_engine::formats::mcmat::MCMAT_EXT;
 use texturecraft_engine::material_lib::SMART_MATERIAL_EXT;
 use texturecraft_engine::smart_masks::SMART_MASK_EXT;
+use texturecraft_engine::text_cmds::FONT_EXTENSIONS;
 
 type PrefixEditors = egui::cache::FramePublisher<egui::Id, TextEditState>;
 
@@ -156,9 +157,15 @@ fn is_library_extension(extension: &str) -> bool {
     [SMART_MATERIAL_EXT, MCMAT_EXT, SMART_MASK_EXT].iter().any(|library_extension| extension.eq_ignore_ascii_case(library_extension))
 }
 
-/// Whether the file is a material (a smart material or a MaterialX document, so it has no usage or prefix)
+/// Whether a file of `extension` is a font file, which Import resources copies into the user's fonts
+fn is_font_extension(extension: &str) -> bool {
+    FONT_EXTENSIONS.iter().any(|font_extension| extension.eq_ignore_ascii_case(font_extension))
+}
+
+/// Whether the file is a material (a smart material or a MaterialX document) or a font, so it has no usage or prefix and is not read as a picture
 fn is_material(row: &ImportRow) -> bool {
-    extension_of(row).is_some_and(|extension| extension.eq_ignore_ascii_case(MATERIALX_EXT) || is_smart_material_extension(extension))
+    extension_of(row)
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(MATERIALX_EXT) || is_smart_material_extension(extension) || is_font_extension(extension))
 }
 
 fn file_name(row: &ImportRow) -> String {
@@ -401,6 +408,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         let mut extensions: Vec<&str> = IMAGE_EXTS.to_vec();
         extensions.extend_from_slice(MATERIAL_EXTS);
         extensions.extend([SMART_MASK_EXT, MATERIALX_EXT]);
+        extensions.extend(FONT_EXTENSIONS);
         let opening_id = window.opening_id;
         app.ask_file(FileDialog::open_many().filter(tr("Resources"), &extensions), Bound::Project, move |app, paths| {
             let Some(stored) = app.ui.windows.import_resources.as_mut().filter(|stored| stored.opening_id == opening_id) else { return };
@@ -438,15 +446,31 @@ fn import_row(app: &mut TextureCraftApp, row: &ImportRow) -> bool {
         }
 
         if is_library_extension(extension) {
-            let Some(result) = app.run("library.add", json!({ "path": path, "dir": crate::library_dir().display().to_string() })) else { return false };
+            let (dir, library) = crate::save_library(&app.ui.prefs);
+            let Some(result) = app.run("library.add", json!({ "path": path, "dir": dir.display().to_string() })) else { return false };
             app.library = None;
             let name = result["name"].as_str().unwrap_or_default();
-            app.toast(trf("Added {name} to Your assets", &[("name", &name)]), false);
+            app.toast(trf("Added {name} to {library}", &[("name", &name), ("library", &library)]), false);
             return true;
         }
 
         if is_smart_material_extension(extension) {
             return app.run("material.load", json!({ "path": path })).is_some();
+        }
+
+        // A font goes into the user's fonts, listed under User fonts and usable by text images
+        if is_font_extension(extension) {
+            let (_, user_folders) = texturecraft_engine::formats::fonts::font_folders();
+            let Some(dir) = user_folders.first() else {
+                app.toast(tr("This computer has no folder for your own fonts"), true);
+                return false;
+            };
+
+            let Some(result) = app.run("text.font.import", json!({ "path": path, "dir": dir.display().to_string() })) else { return false };
+            app.library_files.rescan();
+            let name = result["families"].get(0).and_then(serde_json::Value::as_str).unwrap_or_default();
+            app.toast(trf("Added {name} to User fonts", &[("name", &name)]), false);
+            return true;
         }
     }
 

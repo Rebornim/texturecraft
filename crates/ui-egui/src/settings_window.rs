@@ -30,6 +30,11 @@ pub use settings_page::SettingsPage;
 pub const PROJECT_OPEN_NOTE: &str = n_("Library locations can't be added/removed when a project is opened.");
 /// The hint of the default library's "-".
 pub const DEFAULT_LIBRARY_NOTE: &str = n_("Cannot remove the default library.");
+/// The built-in locations' names on the Libraries page: the user's assets and the starter assets
+const YOUR_ASSETS: &str = "your_assets";
+const STARTER_ASSETS: &str = "starter_assets";
+/// The width of the Libraries page's Default column, in points
+const DEFAULT_COLUMN_WIDTH: f32 = 76.0;
 /// The Baking options' note when there is no GPU to trace rays on.
 pub const GPU_RAYTRACING_UNAVAILABLE: &str = n_("GPU raytracing not available for your hardware.");
 /// The footer's text while two shortcuts share a key combination.
@@ -842,34 +847,78 @@ fn libraries(ui: &mut Ui, draft: &mut SettingsDraft, project_open: bool, #[cfg(n
     ui.add_space(6.0);
 
     let mut remove = None;
+    let mut hide = None;
     egui::Frame::new().fill(tk.field).inner_margin(6.0).corner_radius(3.0).show(ui, |ui| {
         ui.set_width(PAGE_WIDTH - 12.0);
         ui.label(tr("Locations:"));
         let font = egui::TextStyle::Body.resolve(ui.style());
         let built_in = built_in_locations();
         let added = draft.prefs.libraries.iter().map(|location| (location.name.clone(), location.path.clone()));
+        let default = if draft.prefs.default_library.trim().is_empty() { YOUR_ASSETS.to_owned() } else { draft.prefs.default_library.trim().to_owned() };
+        let mut new_default = None;
+
         for (i, (name, path)) in built_in.iter().cloned().chain(added).enumerate() {
             let is_built_in = i < built_in.len();
+
+            // The starter assets can be hidden from the Assets panel and brought back
+            let hideable = name == STARTER_ASSETS;
+            let hidden = hideable && draft.prefs.hidden_libraries.iter().any(|library| library == crate::shelf_entry::STARTER);
+            // An added folder that is gone lists nothing until it is back
+            let missing = !is_built_in && !std::path::Path::new(path.trim()).is_dir();
+            let writable = !cfg!(target_arch = "wasm32") && (name == YOUR_ASSETS || !is_built_in) && !missing;
             ui.horizontal(|ui| {
                 let left = egui::Layout::left_to_right(egui::Align::Center);
+                let text_color = if hidden { tk.text_dim } else { tk.text };
                 ui.allocate_ui_with_layout(vec2(120.0, 24.0), left, |ui| {
                     ui.set_min_width(120.0);
-                    ui.add(egui::Label::new(RichText::new(&name).strong()).truncate());
+                    ui.add(egui::Label::new(RichText::new(&name).strong().color(text_color)).truncate());
                 });
-                let shown = elide_start(ui, &path, &font, 260.0);
                 ui.allocate_ui_with_layout(vec2(270.0, 24.0), left, |ui| {
                     ui.set_min_width(270.0);
-                    ui.label(RichText::new(shown).italics()).on_hover_text(&path);
+                    if missing {
+                        let sign = ui.label(RichText::new(ic::WARNING).color(tk.warning));
+                        let shown = elide_start(ui, &path, &font, 260.0 - sign.rect.width() - ui.spacing().item_spacing.x);
+                        let hover = trf("Folder not found: {path}", &[("path", &path)]);
+                        let path_label = ui.label(RichText::new(shown).italics().color(tk.warning));
+                        sign.on_hover_text(&hover);
+                        path_label.on_hover_text(&hover);
+                    } else {
+                        let shown = elide_start(ui, &path, &font, 260.0);
+                        ui.label(RichText::new(shown).italics().color(text_color)).on_hover_text(&path);
+                    }
                 });
 
-                // New assets are saved to the user's assets; another default needs the asset model to choose
-                let is_default = i == 0 && !cfg!(target_arch = "wasm32");
-                let radio = ui.add_enabled(is_default, egui::RadioButton::new(is_default, tr("Default")));
-                not_available(radio);
+                // New assets are saved to the default library: the user's assets or a library added here
+                ui.allocate_ui_with_layout(vec2(DEFAULT_COLUMN_WIDTH, 24.0), left, |ui| {
+                    ui.set_min_width(DEFAULT_COLUMN_WIDTH);
+                    if hidden {
+                        ui.label(RichText::new(tr("Hidden")).italics().color(tk.text_dim));
+                        return;
+                    }
+                    let radio = ui.add_enabled(writable, egui::RadioButton::new(default == name, tr("Default")));
+                    if radio.clicked() {
+                        new_default = Some(name.clone());
+                    }
+                    if !writable {
+                        let reason = if missing { tr("Folder not found") } else { tr("New assets can't be saved to built-in libraries") };
+                        radio.on_disabled_hover_text(reason);
+                    }
+                });
+
+                if hideable {
+                    let (icon, label) =
+                        if hidden { (ic::PLUS, trf("Show {name} again", &[("name", &name)])) } else { (ic::MINUS, trf("Hide {name}", &[("name", &name)])) };
+                    if icon_button(ui, icon, &label, false, 20.0).clicked() {
+                        hide = Some(!hidden);
+                    }
+                    return;
+                }
+
                 let label = trf("Remove {name}", &[("name", &name)]);
-                let minus = ui.add_enabled_ui(can_change && !is_built_in, |ui| icon_button(ui, ic::MINUS, &label, false, 20.0)).inner;
+                let is_default = default == name;
+                let minus = ui.add_enabled_ui(can_change && !is_built_in && !is_default, |ui| icon_button(ui, ic::MINUS, &label, false, 20.0)).inner;
                 let minus = match (is_built_in, is_default) {
-                    (true, _) if i == 0 => minus.on_disabled_hover_text(tr(DEFAULT_LIBRARY_NOTE)),
+                    (_, true) => minus.on_disabled_hover_text(tr(DEFAULT_LIBRARY_NOTE)),
                     (true, _) => not_available(minus),
                     _ => minus,
                 };
@@ -878,7 +927,16 @@ fn libraries(ui: &mut Ui, draft: &mut SettingsDraft, project_open: bool, #[cfg(n
                 }
             });
         }
+        if let Some(name) = new_default {
+            draft.prefs.default_library = if name == YOUR_ASSETS { String::new() } else { name };
+        }
     });
+    if let Some(hidden) = hide {
+        draft.prefs.hidden_libraries.retain(|library| library != crate::shelf_entry::STARTER);
+        if hidden {
+            draft.prefs.hidden_libraries.push(crate::shelf_entry::STARTER.to_owned());
+        }
+    }
     if let Some(index) = remove
         && index < draft.prefs.libraries.len()
     {

@@ -38,12 +38,12 @@ impl SearchTerms {
     }
 
     /// Whether every wanted word is in one of `texts` and no unwanted word is in any of them
-    pub(crate) fn matches(&self, texts: &[&str]) -> bool {
+    pub(crate) fn matches<'a>(&self, texts: impl IntoIterator<Item = &'a str>) -> bool {
         if self.is_empty() {
             return true;
         }
 
-        let texts: Vec<String> = texts.iter().map(|text| text.to_lowercase()).collect();
+        let texts: Vec<String> = texts.into_iter().map(str::to_lowercase).collect();
         let found = |term: &String| texts.iter().any(|text| text.contains(term.as_str()));
         self.wanted.iter().all(found) && !self.unwanted.iter().any(found)
     }
@@ -54,7 +54,7 @@ mod tests {
     use super::*;
 
     fn finds(query: &str, texts: &[&str]) -> bool {
-        SearchTerms::parse(query).matches(texts)
+        SearchTerms::parse(query).matches(texts.iter().copied())
     }
 
     #[test]

@@ -1,6 +1,7 @@
-//! The files of the libraries added in Settings > Libraries (images, environments and brushes, in any subfolder) as Assets tiles, read off the UI thread
+//! The files of the libraries added in Settings > Libraries (images, environments and brushes, in any subfolder) and the installed fonts as Assets tiles, read off the UI thread
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::json;
 
@@ -24,6 +25,40 @@ pub(crate) const MAX_PREVIEW_FILE_BYTES: u64 = 512 * 1024 * 1024;
 /// A saved brush's file extension
 #[cfg(any(test, not(target_arch = "wasm32")))]
 const BRUSH_EXT: &str = "tcbrush";
+/// The font libraries' path ids (in [`crate::shelf_entry::LIBRARIES`]): the system's fonts and the user's own
+pub(crate) const SYSTEM_FONTS: &str = "system_fonts";
+pub(crate) const USER_FONTS: &str = "user_fonts";
+/// The most font faces listed
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_FONT_TILES: usize = 4000;
+/// What a font tile shows in the font's face
+#[cfg(not(target_arch = "wasm32"))]
+const FONT_SAMPLE: &str = "Ag";
+/// The font tile's sample height in the tile picture, as a share of its side
+#[cfg(not(target_arch = "wasm32"))]
+const FONT_SAMPLE_EM: f32 = 0.55;
+/// The font tile's card and ink, the same in every theme like a printed sample (sRGB)
+#[cfg(not(target_arch = "wasm32"))]
+const FONT_CARD: [u8; 3] = [236, 236, 236];
+#[cfg(not(target_arch = "wasm32"))]
+const FONT_INK: [u8; 3] = [30, 30, 30];
+/// The style names of a family's plain face, whose tile shows the family name alone
+#[cfg(not(target_arch = "wasm32"))]
+const REGULAR_STYLES: [&str; 5] = ["", "Regular", "Normal", "Book", "Roman"];
+
+/// One face of an installed font, listed under System fonts or User fonts
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FontTile {
+    /// [`SYSTEM_FONTS`] or [`USER_FONTS`]
+    pub(crate) library: &'static str,
+    pub(crate) file: PathBuf,
+    /// The face's index in a font collection, else 0
+    pub(crate) index: u32,
+    pub(crate) family: String,
+    pub(crate) style: String,
+    /// The family, then the style unless it is the plain face
+    pub(crate) label: String,
+}
 
 /// A picture, environment or brush in an added library
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,7 +83,9 @@ impl LibraryFile {
 /// One reading of the added libraries
 #[derive(Default)]
 struct Listing {
-    files: Vec<LibraryFile>,
+    // Shared with the Assets panel's entries, which are listed again each frame
+    files: Vec<Arc<LibraryFile>>,
+    fonts: Vec<Arc<FontTile>>,
     /// The path ids of the libraries whose folder can't be read
     missing: Vec<String>,
 }
@@ -65,8 +102,13 @@ pub(crate) struct LibraryFiles {
 
 impl LibraryFiles {
     /// The files listed so far
-    pub(crate) fn files(&self) -> &[LibraryFile] {
+    pub(crate) fn files(&self) -> &[Arc<LibraryFile>] {
         &self.listing.files
+    }
+
+    /// The installed fonts' faces listed so far
+    pub(crate) fn fonts(&self) -> &[Arc<FontTile>] {
+        &self.listing.fonts
     }
 
     /// Whether the library with path id `segment` was added but its folder can't be read
@@ -74,7 +116,7 @@ impl LibraryFiles {
         self.listing.missing.iter().any(|missing| missing == segment)
     }
 
-    /// Read every library again on the next frame
+    /// Read every library and the fonts again on the next frame
     pub(crate) fn rescan(&mut self) {
         self.read_for = None;
     }
@@ -103,19 +145,15 @@ pub(crate) fn refresh(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
     // A reading of other libraries is of no use any more
     files.pending = start(wanted.clone(), ctx.clone());
-    if wanted.is_empty() || files.pending.is_none() {
+    if files.pending.is_none() {
         files.listing = Listing::default();
     }
     files.read_for = Some(wanted);
 }
 
-/// Read `libraries` on a thread; None when there is nothing to read or no thread starts (the browser has no folders)
+/// Read `libraries` and the installed fonts on a thread; None when no thread starts (the browser has no folders)
 #[cfg(not(target_arch = "wasm32"))]
 fn start(libraries: Vec<(String, String)>, ctx: egui::Context) -> Option<std::sync::mpsc::Receiver<Listing>> {
-    if libraries.is_empty() {
-        return None;
-    }
-
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("tc-library-scan".into())
@@ -133,10 +171,10 @@ fn start(_: Vec<(String, String)>, _: egui::Context) -> Option<std::sync::mpsc::
     None
 }
 
-/// Every library's files, each library sorted by file; a library whose folder can't be read is missing
+/// Every library's files, each library sorted by file, and the installed fonts; a library whose folder can't be read is missing
 #[cfg(not(target_arch = "wasm32"))]
 fn read(libraries: &[(String, String)]) -> Listing {
-    let mut listing = Listing::default();
+    let mut listing = Listing { fonts: read_fonts(), ..Listing::default() };
     for (name, folder) in libraries {
         let root = PathBuf::from(folder);
         let id = library_id(name);
@@ -153,9 +191,26 @@ fn read(libraries: &[(String, String)]) -> Listing {
     listing
 }
 
+/// The installed fonts' faces, by family then style: those in the user's font folders under User fonts, the rest under System fonts
+#[cfg(not(target_arch = "wasm32"))]
+fn read_fonts() -> Vec<Arc<FontTile>> {
+    let (_, user_folders) = texturecraft_engine::formats::fonts::font_folders();
+    let mut faces = texturecraft_engine::formats::fonts::system_fonts();
+    faces.truncate(MAX_FONT_TILES);
+    faces
+        .into_iter()
+        .map(|face| {
+            let library = if user_folders.iter().any(|folder| face.path.starts_with(folder)) { USER_FONTS } else { SYSTEM_FONTS };
+            let regular = REGULAR_STYLES.iter().any(|style| face.style.eq_ignore_ascii_case(style));
+            let label = if regular { face.family.clone() } else { format!("{} {}", face.family, face.style) };
+            Arc::new(FontTile { library, file: face.path, index: face.index, family: face.family, style: face.style, label })
+        })
+        .collect()
+}
+
 /// The pictures, environments and brushes under `folder` (`folders` below the library's own), a few levels deep
 #[cfg(not(target_arch = "wasm32"))]
-fn collect(library: &str, folder: &Path, folders: &mut Vec<String>, files: &mut Vec<LibraryFile>) {
+fn collect(library: &str, folder: &Path, folders: &mut Vec<String>, files: &mut Vec<Arc<LibraryFile>>) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     for entry in entries.flatten() {
         if files.len() >= MAX_LIBRARY_FILES {
@@ -172,7 +227,7 @@ fn collect(library: &str, folder: &Path, folders: &mut Vec<String>, files: &mut 
             && let Some(tab) = tab_of(folders, &path)
         {
             let name = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-            files.push(LibraryFile { library: library.to_owned(), folders: folders.clone(), file: path, name, tab });
+            files.push(Arc::new(LibraryFile { library: library.to_owned(), folders: folders.clone(), file: path, name, tab }));
         }
     }
 }
@@ -232,7 +287,7 @@ fn imported(app: &TextureCraftApp, file: &Path) -> Option<String> {
 
 /// A library picture for its tile: read and decoded on the preview worker, None when it can't be read or is too big
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn decode(file: &Path) -> Option<std::sync::Arc<texturecraft_engine::compose::ImageRes>> {
+pub(crate) fn decode(file: &Path) -> Option<Arc<texturecraft_engine::compose::ImageRes>> {
     use std::io::Read as _;
 
     let mut bytes = Vec::new();
@@ -247,6 +302,48 @@ pub(crate) fn decode(file: &Path) -> Option<std::sync::Arc<texturecraft_engine::
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn decode(_: &Path) -> Option<std::sync::Arc<texturecraft_engine::compose::ImageRes>> {
+    None
+}
+
+/// What a click on a font's tile does: the font's name, drawn in that font, becomes a text image of the project (for the brush's alpha or a decal)
+pub(crate) fn activate_font(app: &mut TextureCraftApp, font: &FontTile) {
+    app.run("resource.text", json!({"text": font.label, "font": font.family, "style": font.style}));
+}
+
+/// A font tile's `size²` picture: [`FONT_SAMPLE`] in face `index` of `file`, dark on a light card; None when the file can't be read or drawn
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn font_sample(file: &Path, index: u32, size: usize) -> Option<egui::ColorImage> {
+    use std::io::Read as _;
+
+    let mut bytes = Vec::new();
+    std::fs::File::open(file).and_then(|opened| opened.take(texturecraft_engine::text_cmds::MAX_FONT_BYTES + 1).read_to_end(&mut bytes)).ok()?;
+    if bytes.len() as u64 > texturecraft_engine::text_cmds::MAX_FONT_BYTES {
+        return None;
+    }
+
+    let text = texturecraft_engine::paint::text::render_text(&bytes, index, FONT_SAMPLE, size as f32 * FONT_SAMPLE_EM).ok()?;
+    drop(bytes);
+
+    // The ink centred on the card, cut at its edges
+    let (width, height) = (text.width as usize, text.height as usize);
+    let (left, top) = (size.saturating_sub(width) / 2, size.saturating_sub(height) / 2);
+    let mut rgba = Vec::with_capacity(size * size * 4);
+    for y in 0..size {
+        for x in 0..size {
+            let ink = match (x.checked_sub(left), y.checked_sub(top)) {
+                (Some(column), Some(row)) if column < width && row < height => text.coverage.get(row * width + column).copied().unwrap_or(0),
+                _ => 0,
+            };
+            let mix = |card: u8, dark: u8| ((u16::from(card) * u16::from(255 - ink) + u16::from(dark) * u16::from(ink)) / 255) as u8;
+            rgba.extend([mix(FONT_CARD[0], FONT_INK[0]), mix(FONT_CARD[1], FONT_INK[1]), mix(FONT_CARD[2], FONT_INK[2]), 255]);
+        }
+    }
+
+    Some(egui::ColorImage::from_rgba_unmultiplied([size, size], &rgba))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn font_sample(_: &Path, _: u32, _: usize) -> Option<egui::ColorImage> {
     None
 }
 

@@ -379,6 +379,11 @@ impl Thumbs {
         self.worker_rendered(ctx, ShelfPreview::LibraryFile(path.to_path_buf()), IMAGE_PX, false)
     }
 
+    /// A font tile's picture, drawn on the worker; None until it returns it
+    pub(crate) fn font(&mut self, ctx: &egui::Context, path: &Path, index: u32) -> Option<TextureHandle> {
+        self.worker_rendered(ctx, ShelfPreview::Font(path.to_path_buf(), index), IMAGE_PX, false)
+    }
+
     /// Smart mask thumbnail; None until the worker returns it
     pub fn smart_mask(&mut self, ctx: &egui::Context, id: &'static str) -> Option<TextureHandle> {
         self.worker_rendered(ctx, ShelfPreview::SmartMask(id), SPHERE_PX, false)

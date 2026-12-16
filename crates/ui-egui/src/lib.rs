@@ -1927,6 +1927,20 @@ pub fn library_dir() -> std::path::PathBuf {
     user_dir("library")
 }
 
+/// The library new smart materials, smart masks and added saved assets go to, as its folder and its shown name: the
+/// default picked in Settings › Libraries when that folder is there, else the user's assets
+#[cfg(not(target_arch = "wasm32"))]
+pub fn save_library(prefs: &state::Prefs) -> (std::path::PathBuf, String) {
+    let default = prefs.default_library.trim();
+    prefs
+        .libraries
+        .iter()
+        .filter(|location| !default.is_empty() && location.name.trim() == default)
+        .map(|location| (std::path::PathBuf::from(location.path.trim()), location.name.trim().to_owned()))
+        .find(|(dir, _)| dir.is_dir())
+        .unwrap_or_else(|| (library_dir(), i18n::tr("Your assets").to_owned()))
+}
+
 /// Monotonic milliseconds for frame deadlines and elapsed times.
 pub fn now_ms() -> f64 {
     #[cfg(not(target_arch = "wasm32"))]

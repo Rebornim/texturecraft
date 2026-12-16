@@ -23,6 +23,15 @@ pub fn specs() -> Vec<CommandSpec> {
             always,
             add_text
         ),
+        cmd!(
+            "text.font.import",
+            "Import font",
+            [],
+            None,
+            "{path: a .ttf, .otf, .ttc or .otc file, dir: the fonts folder to copy it into} — copies the font under a free name and lists its families in text.fonts from now on; returns {path, families}",
+            always,
+            import_font
+        ),
     ]
 }
 
@@ -72,14 +81,70 @@ fn installed() -> &'static [texturecraft_formats::fonts::FontFace] {
     FONTS.get_or_init(texturecraft_formats::fonts::system_fonts)
 }
 
+/// The faces of the fonts imported since the installed ones were read (`text.font.import`)
+#[cfg(not(target_arch = "wasm32"))]
+static IMPORTED: std::sync::Mutex<Vec<texturecraft_formats::fonts::FontFace>> = std::sync::Mutex::new(Vec::new());
+
+/// The installed faces and the imported ones, sorted by family then style
+#[cfg(not(target_arch = "wasm32"))]
+fn faces() -> Vec<texturecraft_formats::fonts::FontFace> {
+    let mut faces = installed().to_vec();
+    if let Ok(imported) = IMPORTED.lock() {
+        faces.extend(imported.iter().cloned());
+    }
+    faces.sort();
+    faces.dedup_by(|a, b| a.family == b.family && a.style == b.style);
+    faces
+}
+
+/// The file extensions of the font files `text.font.import` takes
+#[cfg(not(target_arch = "wasm32"))]
+const FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
+
+#[cfg(not(target_arch = "wasm32"))]
+fn import_font(_: &mut Session, params: &Value) -> Result<Value> {
+    const CMD: &str = "text.font.import";
+    let source = std::path::PathBuf::from(strp(params, "path").ok_or_else(|| bad(CMD, "`path` (a font file) is required"))?);
+    let dir = std::path::PathBuf::from(strp(params, "dir").ok_or_else(|| bad(CMD, "`dir` (the fonts folder) is required"))?);
+    let extension = source.extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !FONT_EXTENSIONS.contains(&extension.as_str()) {
+        return Err(bad(CMD, format!("`{}` is not a font file ({})", source.display(), FONT_EXTENSIONS.join(", "))));
+    }
+    let size = std::fs::metadata(&source).map_err(|error| bad(CMD, format!("cannot read `{}`: {error}", source.display())))?.len();
+    if size > MAX_FONT_BYTES {
+        return Err(bad(CMD, format!("`{}` is too large", source.display())));
+    }
+    if texturecraft_formats::fonts::faces_of(&source).unwrap_or_default().is_empty() {
+        return Err(bad(CMD, format!("`{}` holds no font this app can read", source.display())));
+    }
+
+    std::fs::create_dir_all(&dir).map_err(|error| bad(CMD, format!("cannot create `{}`: {error}", dir.display())))?;
+    let stem = source.file_stem().and_then(|stem| stem.to_str()).unwrap_or("Font");
+    let target = crate::library_cmds::free_path(&dir, stem, &extension);
+    std::fs::copy(&source, &target).map_err(|error| bad(CMD, format!("cannot copy `{}`: {error}", source.display())))?;
+
+    let added = texturecraft_formats::fonts::faces_of(&target).unwrap_or_default();
+    let mut families: Vec<String> = added.iter().map(|face| face.family.clone()).collect();
+    families.dedup();
+    if let Ok(mut imported) = IMPORTED.lock() {
+        imported.extend(added);
+    }
+    Ok(json!({ "path": target.display().to_string(), "families": families }))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn import_font(_: &mut Session, _: &Value) -> Result<Value> {
+    Err(bad("text.font.import", "the browser has no fonts folder"))
+}
+
 fn fonts() -> Value {
     #[cfg(not(target_arch = "wasm32"))]
     let families = {
         let mut out: Vec<(String, Vec<String>)> = Vec::new();
-        for f in installed() {
+        for f in faces() {
             match out.last_mut() {
-                Some((family, styles)) if *family == f.family => styles.push(f.style.clone()),
-                _ => out.push((f.family.clone(), vec![f.style.clone()])),
+                Some((family, styles)) if *family == f.family => styles.push(f.style),
+                _ => out.push((f.family, vec![f.style])),
             }
         }
         out
@@ -103,7 +168,7 @@ fn font_bytes(family: Option<&str>, style: Option<&str>) -> Result<(std::borrow:
 
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let faces = installed();
+        let faces = faces();
         let pick = |family: &str| {
             let of: Vec<_> = faces.iter().filter(|f| is(&f.family, family)).collect();
             let regular = ["Regular", "Normal", "Book", "Roman"];

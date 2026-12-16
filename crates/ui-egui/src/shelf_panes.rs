@@ -26,8 +26,6 @@ const PANE_MIN_HEIGHT_POINTS: f32 = 40.0;
 const FAVORITES: &str = n_("Favorites");
 /// The reference's other built-in saved searches, shown greyed until they work
 const UNAVAILABLE_SEARCHES: [&str; 2] = [n_("3D Assets"), n_("Flattened layers")];
-/// The reference's font libraries after the asset libraries, shown greyed until they work
-const FONT_LIBRARIES: [&str; 2] = [n_("System fonts"), n_("User fonts")];
 /// The pane header's caption size in points
 const HEADER_FONT_SIZE_POINTS: f32 = 10.0;
 
@@ -168,13 +166,6 @@ fn filter_by_path(app: &mut TextureCraftApp, ui: &mut Ui, paths: &[Vec<String>],
             picked = Some(Vec::new());
         }
         folders(ui, &app.library_files, shown_paths, &[], &app.ui.shelf_path, &mut picked);
-
-        // Font libraries contain no matching assets while they are unavailable
-        if !hiding {
-            for library in FONT_LIBRARIES {
-                ui.add_enabled(false, egui::Button::selectable(false, tr(library))).on_disabled_hover_text(tr(NOT_AVAILABLE));
-            }
-        }
     });
 
     if let Some(path) = picked {

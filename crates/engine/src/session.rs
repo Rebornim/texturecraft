@@ -690,6 +690,8 @@ pub struct Session {
     pub export_presets: crate::preset_cmds::UserPresets,
     /// The user's brush presets (kept when another project opens).
     pub brush_presets: crate::brush_preset_cmds::UserBrushes,
+    /// The asset deleted last, until it is restored, forgotten or the project changes
+    pub asset_trash: Option<crate::asset_trash::TrashedAsset>,
     /// The user's project templates (kept when another project opens).
     pub templates: crate::template_cmds::UserTemplates,
     /// Backing files in the native template library, keyed by ASCII case-insensitive name.
@@ -784,6 +786,7 @@ impl Session {
             polygon_fill_drag: None,
             export_presets: Default::default(),
             brush_presets: Default::default(),
+            asset_trash: None,
             templates: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             template_files: Default::default(),

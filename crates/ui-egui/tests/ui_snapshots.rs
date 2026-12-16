@@ -759,7 +759,7 @@ const PROPERTIES_HEIGHT_SHARE: f32 = 0.75;
 const EDGE_DRAG_STEPS: usize = 4;
 const EDGE_DRAG_STEP: f32 = 15.0;
 
-/// Assets pass 2, every screen mid-interaction (menus, submenu, favorites, custom preview, drag ghost, refresh popup, second panel); `TC_UI_THEMES` adds dark and light
+/// Assets pass 2, every screen mid-interaction (menus, submenu, favorites, custom preview, drag ghost, refresh popup, search tab); `TC_UI_THEMES` adds dark and light
 #[test]
 #[ignore]
 fn assets_pass_two_snapshots() {
@@ -958,18 +958,18 @@ fn assets_pass_two_snapshots() {
         harness.state_mut().ui.shelf_panes.filter_by_path = false;
         harness.run_steps(3);
 
-        // 07: the folder button hovered, then the second panel searching "brick"
-        harness.get_by_label("New Assets panel").hover();
+        // 07: Open in a new tab hovered, then the new search tab searching "brick"
+        harness.get_by_label("Open in a new tab").hover();
         harness.run_steps(30);
-        shot(&mut harness, "07-folder-button");
-        harness.get_all_by_label("New Assets panel").next().unwrap().click();
+        shot(&mut harness, "07-open-in-new-tab");
+        harness.get_all_by_label("Open in a new tab").next().unwrap().click();
         harness.run_steps(3);
         let left_of_view = harness.state().viewport_rect.min.x;
-        harness.get_all_by_role(Role::TextInput).find(|field| field.rect().max.x < left_of_view).expect("the second panel's search").click();
+        harness.get_all_by_role(Role::TextInput).find(|field| field.rect().max.x < left_of_view).expect("the search tab's search").click();
         harness.run_steps(2);
         harness.event(Event::Text("brick".into()));
         settle_thumbnails(&mut harness);
-        shot(&mut harness, "07-second-panel");
+        shot(&mut harness, "07-search-tab");
     }
     std::fs::remove_dir_all(files).unwrap();
 }

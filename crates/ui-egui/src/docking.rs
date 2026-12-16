@@ -48,6 +48,8 @@ pub enum Panel {
     Export,
     /// The path tracer's settings (Window ▸ Views ▸ Renderer Settings, Rendering mode only)
     Renderer,
+    /// An Assets panel showing a search opened in a tab of its own (`UiState::shelf_search_tabs`, by number)
+    AssetsSearch(u32),
 }
 
 /// Window ▸ Views items and the panels they show or hide.
@@ -83,7 +85,9 @@ impl Panel {
         use crate::state::Mode;
         match self {
             Self::MeshMapSettings | Self::CommonSettings | Self::MeshMapBakers | Self::BakingLog => mode == Mode::Baking,
-            Self::Assets | Self::AssetsSecond | Self::Layers | Self::Properties | Self::TextureSetSettings | Self::Export => mode == Mode::Painting,
+            Self::Assets | Self::AssetsSecond | Self::AssetsSearch(_) | Self::Layers | Self::Properties | Self::TextureSetSettings | Self::Export => {
+                mode == Mode::Painting
+            }
             Self::History => mode != Mode::Rendering,
             Self::Shader => mode != Mode::Baking,
             Self::Renderer => mode == Mode::Rendering,
@@ -117,6 +121,8 @@ impl Panel {
             Panel::Assets => "Assets",
             // The second panel shows every type at first, so it's named for that, as the reference names it
             Panel::AssetsSecond => "All",
+            // A search tab is named by the user's search (`shelf_second::label`)
+            Panel::AssetsSearch(_) => "Assets",
             Panel::MeshMapSettings => "Mesh Map Settings",
             Panel::CommonSettings => "Common Settings",
             Panel::MeshMapBakers => "Mesh Map Bakers",
@@ -381,6 +387,28 @@ impl Dock {
         }
     }
 
+    /// Open `panel` as a tab in `anchor`'s group, or floating when `anchor` is closed
+    pub(crate) fn open_beside(&mut self, panel: Panel, anchor: Panel) {
+        if self.is_open(anchor) {
+            let mut hidden = self.workspace.hidden().to_vec();
+            hidden.retain(|(hidden_panel, _)| *hidden_panel != panel);
+            hidden.push((panel, Location::new(Some(anchor), DockPlacement::tab(None))));
+            self.workspace = Workspace::from_parts(self.workspace.layout().clone(), hidden, self.workspace.floated().to_vec());
+            self.focus(panel);
+        }
+        if !self.is_open(panel) {
+            self.float_at(panel, Rect::from_min_size(egui::pos2(960.0, 90.0), FLOATING_SIZE));
+        }
+    }
+
+    /// Drop the closed `panel`'s remembered place, so the layout keeps no trace of it
+    pub(crate) fn forget(&mut self, panel: Panel) {
+        if self.workspace.hidden().iter().any(|(hidden_panel, _)| *hidden_panel == panel) {
+            let hidden = self.workspace.hidden().iter().filter(|(hidden_panel, _)| *hidden_panel != panel).cloned().collect();
+            self.workspace = Workspace::from_parts(self.workspace.layout().clone(), hidden, self.workspace.floated().to_vec());
+        }
+    }
+
     /// Open the closed `panel` as a floating window at `rect`
     pub(crate) fn float_at(&mut self, panel: Panel, rect: Rect) {
         let mut hidden = self.workspace.hidden().to_vec();
@@ -436,15 +464,20 @@ impl LiveDock {
     }
 }
 
-/// What the dock reads of the panels: their tab names, in [`Panel::ALL`] order.
+/// What the dock reads of the panels: their tab names, in [`Panel::ALL`] order, then the search tabs' by number
 #[derive(Clone, Debug, Default, PartialEq, PlainData)]
 struct DockSpecs {
     labels: Vec<String>,
+    search_labels: Vec<(u32, String)>,
 }
 
 impl PanelSpecs<Panel> for DockSpecs {
     fn spec(&self, panel: &Panel) -> PanelSpec {
-        let label = Panel::ALL.iter().position(|p| p == panel).and_then(|index| self.labels.get(index)).cloned().unwrap_or_default();
+        let label = match panel {
+            Panel::AssetsSearch(id) => self.search_labels.iter().find(|(search, _)| search == id).map(|(_, label)| label.clone()),
+            _ => Panel::ALL.iter().position(|p| p == panel).and_then(|index| self.labels.get(index)).cloned(),
+        }
+        .unwrap_or_default();
         // Every panel body is TextureCraft's own egui code: the dock runs it with the window's style.
         let spec = PanelSpec::new(label).limits(SizeLimits::at_least(min_size(*panel))).float_size(FLOATING_SIZE.max(min_size(*panel))).host_body();
         if *panel == Panel::Viewport { spec.canvas() } else { spec }
@@ -459,6 +492,7 @@ impl PanelSpecs<Panel> for DockSpecs {
 fn label(app: &TextureCraftApp, panel: Panel) -> String {
     match panel {
         Panel::Properties => crate::dock::properties_title(app),
+        Panel::AssetsSearch(id) => crate::shelf_second::label(app, id),
         p => tr(p.name()).to_string(),
     }
 }
@@ -468,6 +502,10 @@ fn refresh_specs(app: &mut TextureCraftApp) {
     let labels: Vec<String> = Panel::ALL.iter().map(|panel| label(app, *panel)).collect();
     if app.docks.specs.labels != labels {
         app.docks.specs.labels = labels;
+    }
+    let search_labels: Vec<(u32, String)> = app.ui.shelf_search_tabs.iter().map(|tab| (tab.id, tab.name.clone())).collect();
+    if app.docks.specs.search_labels != search_labels {
+        app.docks.specs.search_labels = search_labels;
     }
 }
 
@@ -498,6 +536,7 @@ pub fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     let context = ui.ctx().clone();
+    crate::shelf_second::forget_closed(app);
     refresh_specs(app);
     let shown = app.docks.shown(&app.ui.dock.workspace);
 
@@ -613,8 +652,10 @@ fn min_size(panel: Panel) -> Vec2 {
 /// The body of every panel except the viewport, in the dock or on the rail
 pub(crate) fn panel_body(app: &mut TextureCraftApp, ui: &mut Ui, panel: Panel) {
     // No project open: the library and the log work, the other panels about a project stay empty
-    let works_empty =
-        matches!(panel, Panel::Assets | Panel::AssetsSecond | Panel::Log | Panel::Layers | Panel::TextureSetList | Panel::Properties | Panel::Export);
+    let works_empty = matches!(
+        panel,
+        Panel::Assets | Panel::AssetsSecond | Panel::AssetsSearch(_) | Panel::Log | Panel::Layers | Panel::TextureSetList | Panel::Properties | Panel::Export
+    );
     if !app.session.project_open && !works_empty {
         return;
     }
@@ -630,6 +671,7 @@ pub(crate) fn panel_body(app: &mut TextureCraftApp, ui: &mut Ui, panel: Panel) {
         Panel::MeshMapSettings => crate::bake_mode::mesh_map_settings_panel(app, ui),
         Panel::Assets => crate::shelf::body(app, ui),
         Panel::AssetsSecond => crate::shelf_second::body(app, ui),
+        Panel::AssetsSearch(id) => crate::shelf_second::search_body(app, ui, id),
         Panel::CommonSettings => crate::bake_mode::common_settings_panel(app, ui),
         Panel::MeshMapBakers => crate::bake_mode::mesh_map_bakers_panel(app, ui),
         Panel::TextureSetList if app.ui.mode == crate::state::Mode::Baking => crate::bake_mode::texture_sets(app, ui),

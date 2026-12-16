@@ -67,6 +67,25 @@ fn deletion_leaves_an_uncommitted_box_fill_on_its_original_set() {
 }
 
 #[test]
+fn a_box_fill_blocks_a_swap_even_when_the_painted_set_stays_put() {
+    use texturecraft_engine::geom::glam::Vec2;
+
+    let mut session = project(&["Red", "Blue", "Green"]);
+    let filled = session.drag_polygon_fill_box_uv(Vec2::ZERO, Vec2::ONE).unwrap();
+    assert!(filled > 0);
+    let request = json!({"sets": [0, 2, 1], "expectedLayout": inspected_layout(&mut session)});
+    assert!(execute(&mut session, "textureSet.reassign", &request).is_err());
+    assert_eq!(session.texture_set_of_material(1), Some(1));
+    assert_eq!(session.end_polygon_fill_box(), filled);
+
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [0, 2, 1]})).unwrap();
+    assert_eq!(session.texture_set_of_material(1), Some(2));
+    session.undo().unwrap();
+    assert_eq!(session.texture_set_of_material(1), Some(1));
+    assert!(session.doc.pixels.layer(session.selected_layer().unwrap(), Channel::BaseColor).is_some());
+}
+
+#[test]
 fn deleting_requires_a_current_layout_even_when_only_layers_changed() {
     let mut session = project(&["Red", "Blue"]);
     session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
@@ -256,6 +275,44 @@ fn deleting_a_set_moves_mesh_map_sources_with_the_surviving_layers() {
     assert_eq!(sources["blue.png"].mesh_map.unwrap().texture_set, 0);
     session.undo().unwrap();
     assert_eq!(session.doc.project.resource_sources["blue.png"].mesh_map.unwrap().texture_set, 1);
+}
+
+#[test]
+fn pending_resize_recomputes_for_the_original_stack_after_reimport() {
+    for replacement in [None, Some(mesh(&["Blue", "Red", "Green"]))] {
+        let mut session = project(&["Red", "Blue"]);
+        let pending = session.resize_task(1, 256).unwrap();
+        execute(&mut session, "textureSet.rename", &json!({"ts": 1, "name": "Custom"})).unwrap();
+        session.reimport_mesh(replacement, false).unwrap();
+        let expected = session.doc.project.texture_sets[1].clone();
+        let count = session.set_count();
+        let output = pending.run(&texturecraft_engine::bake::Progress::new()).unwrap();
+
+        assert!(output.same_target(&session));
+        assert!(!output.matches_session(&session));
+        session.apply_resize(output).unwrap();
+        assert_eq!(session.set_count(), count);
+        let resized = &session.doc.project.texture_sets[1];
+        assert_eq!(resized.material, expected.material);
+        assert_eq!(resized.name, expected.name);
+        assert_eq!(resized.resolution, 256);
+        session.undo().unwrap();
+        assert_eq!(session.doc.project.texture_sets[1].resolution, expected.resolution);
+    }
+}
+
+#[test]
+fn pending_resize_rejects_a_new_stack_with_the_deleted_name_and_index() {
+    let mut session = project(&["Red", "Blue"]);
+    let pending = session.resize_task(1, 256).unwrap();
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+    let layout = inspected_layout(&mut session);
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [0], "delete": [1], "expectedLayout": layout})).unwrap();
+    session.reimport_mesh(Some(mesh(&["Red", "Blue"])), false).unwrap();
+    let output = pending.run(&texturecraft_engine::bake::Progress::new()).unwrap();
+
+    assert!(session.apply_resize(output).is_err());
+    assert_eq!(session.doc.project.texture_sets[1].resolution, 128);
 }
 
 #[test]

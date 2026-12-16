@@ -580,6 +580,9 @@ sets stay unused. To also remove set 2, send `{"sets":[1,0],"delete":[2],"expect
 with the `layout` string from any row you inspected. This check is required for deletion
 and optional for reassignment alone. After an edit, undo, redo or reload, read the list
 again and review the intended mapping before retrying. The entire assignment is one undo step.
+Finish a polygon box fill before changing assignments. A pending resize is recomputed
+after mesh reimport if the original stack is still at the requested index. If a deletion
+changed the target, inspect the sets again before requesting another resize.
 
 | Tool | Params | Notes |
 |---|---|---|

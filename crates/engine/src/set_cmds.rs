@@ -331,10 +331,10 @@ impl ResizeOutput {
         self.project_id == session.project_id && self.from == (session.revision, session.mesh_id) && !session.stroke_active()
     }
 
-    /// UV edits rebuild the mesh but keep the same set indices. Deletion or mesh replacement
-    /// starts a new origin list, so an index may now name a different stack.
+    /// UV edits and mesh reimports can keep a stack at its original index. A deletion
+    /// can move a different stack into that slot, even one with the same name.
     pub fn same_target(&self, session: &Session) -> bool {
-        self.project_id == session.project_id && Arc::ptr_eq(&self.doc.set_origins, &session.doc.set_origins)
+        self.project_id == session.project_id && self.doc.set_origins.get(self.ts).is_some_and(|origin| session.doc.set_origins.get(self.ts) == Some(origin))
     }
 }
 
@@ -367,7 +367,7 @@ impl Session {
     /// resize ran are preserved by recomputing from the current document.
     pub fn apply_resize(&mut self, mut out: ResizeOutput) -> Result<Value> {
         if !out.same_target(self) {
-            return Err(bad("textureSet.resolution", "the project or mesh changed while the texture set was resizing"));
+            return Err(bad("textureSet.resolution", "the project or target texture set changed while resizing"));
         }
 
         if out.from != (self.revision, self.mesh_id) || self.stroke_active() {

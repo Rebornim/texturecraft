@@ -35,8 +35,8 @@ pub struct Document {
     /// Skew and cage paint bounds since each set's last Auto-rebake. Undo restores the bounds
     /// with their maps. The project file omits these bounds.
     pub(crate) painted_regions: BTreeMap<usize, crate::bake::PaintedRegion>,
-    /// Original set indices in this history, shared until a deletion compacts the list
-    pub(crate) set_origins: Arc<[usize]>,
+    /// Increasing stack identities shared across edits, including mesh reimports
+    pub(crate) set_origins: Arc<[u64]>,
 }
 
 mod display_stroke_end;
@@ -711,7 +711,12 @@ impl Session {
     pub(crate) fn new_for_project(mut doc: Document, mesh: Mesh, mesh_source: Option<(String, Vec<u8>)>, project_id: u64) -> Result<Session> {
         mesh.validate().map_err(|error| EngineError::Other(error.to_string()))?;
         doc.bake_meshes.project_id = project_id;
-        doc.set_origins = (0..doc.project.texture_sets.len()).collect();
+        // Reimport keeps existing stacks in order and appends any new ones. A deleted
+        // stack's index can be reused, but a pending resize must never follow it.
+        let count = doc.project.texture_sets.len();
+        if doc.set_origins.len() != count {
+            doc.set_origins = doc.set_origins.iter().copied().chain(std::iter::repeat_with(next_mesh_id)).take(count).collect();
+        }
 
         let source = Arc::new(mesh);
         let mesh = tiled_mesh(&source, &doc.project);

@@ -146,11 +146,6 @@ pub(crate) fn reassign(session: &mut Session, params: &Value) -> Result<Value> {
         }
     }
 
-    // A live box fill has already changed pixels, but its revision advances on release
-    if !deleted.is_empty() && session.polygon_fill_drag.is_some() {
-        return Err(bad(COMMAND, "finish the polygon fill before deleting texture sets"));
-    }
-
     if !deleted.is_empty() || params.get("expectedLayout").is_some() {
         let expected = params["expectedLayout"].as_str().ok_or_else(|| bad(COMMAND, "provide expectedLayout from textureSet.list before deleting sets"))?;
         if expected != session.assignment_layout() {
@@ -162,6 +157,11 @@ pub(crate) fn reassign(session: &mut Session, params: &Value) -> Result<Value> {
         && session.doc.project.texture_sets.iter().enumerate().all(|(index, set)| assignments[index] == set.unused_material.is_none().then_some(set.material))
     {
         return Ok(crate::inspect::texture_sets(session));
+    }
+
+    // The next drag preview can restore the entire document from before the fill.
+    if session.polygon_fill_drag.is_some() {
+        return Err(bad(COMMAND, "finish the polygon fill before reassigning texture sets"));
     }
 
     session.finish_path()?;

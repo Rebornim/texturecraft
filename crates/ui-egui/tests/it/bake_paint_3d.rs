@@ -136,7 +136,9 @@ fn a_gap_smaller_than_the_brush_does_not_get_a_connecting_dab() {
     let center = h.state().viewport_rect.center();
     let to = center + vec2(20.5, 0.0);
     pointer(&mut h, center - vec2(20.5, 0.0), Some(true));
+    let revision = h.state().session.document_revision();
     pointer(&mut h, to, None);
+    assert_eq!(h.state().session.document_revision(), revision.wrapping_add(1), "one pointer update edits the map once across both islands");
     pointer(&mut h, to, Some(false));
     let map = &h.state().session.doc.bake_paint[&(0, BakePaintTarget::Cage)];
     assert!(map.sample(Vec2::new(0.48, 0.5)) < 0.5);

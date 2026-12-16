@@ -13,13 +13,19 @@ use texturecraft_engine::paint::SurfaceHit;
 use crate::TextureCraftApp;
 use crate::state::Mode;
 
-pub(super) fn paint(app: &mut TextureCraftApp, points: &[[f32; 2]], merge: bool) -> bool {
+pub(super) fn paint(app: &mut TextureCraftApp, paths: &[Vec<[f32; 2]>], merge: bool) -> bool {
     let brush = app.ui.bake_paint_brush;
     let command = match brush.target {
         BakePaintTarget::Skew => "bake.skew.paint",
         BakePaintTarget::Cage => "bake.cage.paint",
     };
-    app.run(command, json!({"points": points, "radius": brush.radius, "value": brush.value, "hardness": brush.hardness, "continue": merge})).is_some()
+    let mut params = json!({"radius": brush.radius, "value": brush.value, "hardness": brush.hardness, "continue": merge});
+    if let [points] = paths {
+        params["points"] = json!(points);
+    } else {
+        params["paths"] = json!(paths);
+    }
+    app.run(command, params).is_some()
 }
 
 /// Keep the last screen point only until another edit, focus loss or a change of brush target.
@@ -56,6 +62,7 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
     if start != end || previous.is_none() {
         // Pick along the screen segment to detect gaps, but let the brush set its own dab spacing.
         let steps = start.distance(end).min(rect.size().length()).ceil() as usize;
+        let mut paths = Vec::new();
         let mut points = Vec::new();
         let mut last: Option<SurfaceHit> = None;
         let viewport = app.session.viewport;
@@ -86,14 +93,17 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
                 if let Some(uv) = crossing {
                     push_point(&mut points, uv);
                 } else if !points.is_empty() {
-                    if !paint(app, &points, painted) {
-                        return;
-                    }
-                    painted = true;
-                    points.clear();
+                    paths.push(std::mem::take(&mut points));
                 }
             }
             last = hit;
+        }
+        // A single map copy and history edit even when the pointer crosses many islands.
+        if !paths.is_empty() {
+            if !paint(app, &paths, painted) {
+                return;
+            }
+            painted = true;
         }
     }
     if response.dragged_by(primary) {

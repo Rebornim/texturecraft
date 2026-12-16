@@ -2827,7 +2827,7 @@ fn bake_paint_input(app: &mut TextureCraftApp, ui: &Ui, resp: &egui::Response, t
     let uv = to_uv(p);
     let previous: Option<[f32; 2]> = if started { None } else { ui.data(|d| d.get_temp(last)) };
     let points: Vec<[f32; 2]> = previous.into_iter().chain([[uv.x, uv.y]]).collect();
-    if bake_brush::paint(app, &points, !started) {
+    if bake_brush::paint(app, &[points], !started) {
         ui.data_mut(|d| d.insert_temp(last, [uv.x, uv.y]));
     }
 }

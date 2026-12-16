@@ -349,8 +349,14 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         let folder = s.doc.project.resource_folders.remove(&name);
         let svg = s.doc.project.svg_resources.remove(&name).zip(s.doc.svg_sources.remove(&name));
         let text = s.doc.project.text_resources.remove(&name).map(Box::new);
+        let tile = s
+            .doc
+            .project
+            .image_tile_sets
+            .iter()
+            .find_map(|(set, tiles)| tiles.iter().find(|(_, tile_name)| **tile_name == name).map(|(number, _)| (set.clone(), *number)));
         s.doc.project.forget_tile(&name);
-        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder, svg, text });
+        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder, svg, text, tile });
         Ok(())
     })?;
     s.asset_trash = trashed;

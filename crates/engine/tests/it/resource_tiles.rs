@@ -52,3 +52,15 @@ fn a_fill_reads_the_set_tile_by_tile_and_the_set_survives_save_and_rename() {
     let refused = execute(&mut reopened, "layer.fill.set", &json!({"layer": layer, "channel": "baseColor", "imageTiles": {"1001": "gone.png"}}));
     assert!(refused.is_err(), "a tile naming no image is refused");
 }
+
+#[test]
+fn a_restored_tile_returns_to_its_set() {
+    let mut session = texturecraft_engine::sample_session(128, 16).unwrap();
+    import_wood(&mut session, "restore");
+    let second = session.doc.project.image_tile_sets["wood"][&1002].clone();
+
+    execute(&mut session, "resource.remove", &json!({"name": second})).unwrap();
+    execute(&mut session, "resource.restore", &json!({})).unwrap();
+
+    assert_eq!(session.doc.project.image_tile_sets["wood"].get(&1002), Some(&second));
+}

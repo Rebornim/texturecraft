@@ -32,6 +32,7 @@ impl RecordedPaint {
     pub(super) fn valid(&self) -> bool {
         self.placement.valid()
             && self.settings.alpha_image.is_none()
+            && !self.settings.alpha_variation.varies()
             && !self.settings.symmetry.any()
             && *self.settings == self.settings.sanitized()
             && (0.0..=1.0).contains(&self.mask_value)

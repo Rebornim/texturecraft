@@ -42,3 +42,16 @@ this review environment.
 - [NWH Vehicle Physics camera controls](https://nwhcoding.com/VehiclePhysics/manual/InputSystemSceneInputProvider.html)
 - [Air Electronics U-See joystick settings](https://airelectronics.es/wp-content/uploads/2025/08/airelectronics_u_see_manual.pdf#page=114)
 - [Central Control camera controls](https://help.centralcontrol.io/modules/category/camera-control-ptz/panasonic-ue-ptz-control/)
+
+## Brush alpha resolution and variation
+
+The Alpha tab uses **Resolution** (mode **Auto**, **Texture Set** or **Custom**,
+with a **Size** for Custom) for the side a library alpha renders at, and
+**Variation** for a brush whose alpha changes along a stroke: **Along stroke**
+picks **Single**, **Random per stroke**, **Random per stamp**, **In order per
+stroke** or **In order per stamp**, and **Alphas** lists the alphas it takes.
+The labels describe the settings in independent wording.
+
+On 2026-12-16, the review checked these labels against Adobe's published
+trademark list and found none of them there. Trademark registry coverage
+remains open.

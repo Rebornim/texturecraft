@@ -426,6 +426,9 @@ pub struct ToolState {
     /// A picture or procedural a brush channel paints instead of its value (`tool.channel.source`)
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub channel_sources: BTreeMap<Channel, Source>,
+    /// Strokes started so far, which an alpha variation's per-stroke orders pick by (not saved)
+    #[serde(skip)]
+    pub strokes_started: u32,
 }
 
 pub(crate) fn default_smudge_strength() -> f32 {
@@ -481,6 +484,7 @@ impl Default for ToolState {
             clone_from: CloneFrom::Composite,
             path: Default::default(),
             channel_sources: BTreeMap::new(),
+            strokes_started: 0,
         };
         t.values.insert(Channel::BaseColor, [0.8, 0.8, 0.8]);
         t.values.insert(Channel::Roughness, [0.3; 3]);
@@ -510,6 +514,8 @@ pub(crate) struct ActiveStroke {
     pub stroke: Stroke,
     pub image_alpha: Option<Arc<texturecraft_compose::ImageRes>>,
     pub library_alpha: Option<Arc<texturecraft_paint::alphas::AlphaImage>>,
+    /// The alphas the stroke's stamps take in turn (None: the brush's own alpha)
+    pub(crate) varied: Option<crate::varied_alphas::VariedAlphas>,
     pub canvas: StrokeCanvas,
     /// Visible scene captured when a 3D stroke started. UV strokes use the full mesh.
     pub bvh: Arc<Bvh>,
@@ -1526,6 +1532,7 @@ impl Session {
         .into_iter()
         .flatten()
         .chain(self.tool.channel_sources.values_mut().flat_map(Source::images_mut))
+        .chain(self.tool.brush.alpha_variation.image_names_mut())
     }
 
     /// Points tool images at a resource's name on this side of an undone or redone rename

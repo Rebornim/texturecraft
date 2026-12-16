@@ -218,6 +218,14 @@ the stamp's size on the texture, `textureSet` uses the texture set's side, and
 `{custom: {factor}}` uses the texture set's side times 2^factor (factor -3..1). The side is capped
 at 4096 texels. Projects saved before this setting keep their earlier alpha side.
 
+`tool.brush {alphaVariation: {order, alphas, seed}}` lets the alpha change along a stroke. `alphas`
+lists up to 8 alphas (`{shape}` a built-in shape, `{library}` a library alpha at its default
+settings, `{image}` an image resource); `order` takes them `randomPerStroke`, `randomPerStamp`,
+`inOrderPerStroke` or `inOrderPerStamp` (`single`, the default, keeps the brush's own alpha), and
+`seed` changes the random orders. The brush's size, angle, hardness and alpha parameters apply to
+every listed alpha. Library alphas in the list render at one side, at most 2048 texels. While the
+alpha varies, strokes paint on the CPU and are not kept for repainting after a texture set resize.
+
 `tool.channel.source {channel, source}` makes the brush paint a picture (`{Image: {name}}`, an image
 resource) or a procedural (`{Procedural: {pattern, low, high}}`) on one channel instead of its
 value, mapped like a brush material: tri-planar, scaled with the brush size. `source: null`,

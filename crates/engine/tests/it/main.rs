@@ -13,6 +13,7 @@ mod bake_resolution;
 mod bake_settings;
 mod bake_tiles;
 mod brush_alpha_resolution;
+mod brush_alpha_variation;
 mod brush_material;
 mod closed_session;
 mod color_selection;

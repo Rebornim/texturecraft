@@ -11,6 +11,7 @@ pub use crate::stamp_blending::StampBlending;
 
 use crate::alpha_params::AlphaParams;
 use crate::alpha_resolution::AlphaResolution;
+use crate::alpha_variation::AlphaVariation;
 use crate::alphas::{self, AlphaImage, LibraryAlpha, LibraryAlphaParams};
 
 /// How the stamp plane is oriented.
@@ -329,6 +330,9 @@ pub struct BrushSettings {
     /// The side the library alpha renders at (settings saved before it existed keep their old sides)
     #[serde(default = "AlphaResolution::legacy")]
     pub alpha_resolution: AlphaResolution,
+    /// Alphas a stroke or its stamps take in turn instead of the alpha above
+    #[serde(default, skip_serializing_if = "AlphaVariation::is_single")]
+    pub alpha_variation: AlphaVariation,
     /// Only paint surfaces facing the camera.
     pub backface_culling: bool,
     /// Half-depth of the stamp volume relative to the radius (thinner = less bleed into folds).
@@ -364,6 +368,7 @@ impl Default for BrushSettings {
             alpha_library_params: LibraryAlphaParams::new(),
             alpha_params: AlphaParams::default(),
             alpha_resolution: AlphaResolution::Auto,
+            alpha_variation: AlphaVariation::default(),
             backface_culling: true,
             depth: 1.0,
             symmetry: Symmetry::default(),
@@ -419,6 +424,7 @@ impl BrushSettings {
             depth: clamp_finite(self.depth, 0.05, 4.0, 1.0),
             alpha_params: self.alpha_params.sanitized(),
             alpha_resolution: self.alpha_resolution.sanitized(),
+            alpha_variation: self.alpha_variation.sanitized(),
             alpha_library_params: self.library_alpha().map(|alpha| alpha.sanitized_parameters(&self.alpha_library_params)).unwrap_or_default(),
             symmetry: Symmetry {
                 radial: self.symmetry.radial.min(MAX_RADIAL_COPIES),

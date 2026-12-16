@@ -15,6 +15,7 @@ mod alpha_control;
 mod alpha_option;
 pub mod alpha_params;
 pub mod alpha_resolution;
+pub mod alpha_variation;
 pub mod alphas;
 pub mod brush;
 pub mod commit;

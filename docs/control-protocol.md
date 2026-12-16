@@ -91,7 +91,7 @@ indexes selects which sets to list. The desktop command, headless `textures.expo
 exported JSON object. The file limit is 1 MiB. The document must contain one built-in
 shader (`metallicRoughness` or `specularGlossiness`). Its parameters apply to every
 texture set in the open project. The listed set names are informational. The command
-validates AO intensity, IOR, scatter color and radius, displacement, parallax and the
+is disabled until the current paint stroke finishes recording. It validates AO intensity, IOR, scatter color and radius, displacement, parallax and the
 `iorSpecular` switch before applying them through `display.set`. Older exports without
 `iorSpecular` leave the current switch unchanged. Other display settings stay as they are.
 

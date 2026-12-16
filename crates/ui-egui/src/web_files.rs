@@ -530,6 +530,7 @@ mod tests {
 
         let session = texturecraft_engine::sample_session(128, 32).unwrap();
         let mut h = Harness::builder().with_context_setup(crate::framework::install_headless).build_eframe(|context| TextureCraftApp::new(context, session));
+        h.state_mut().ui.prefs.language = "en".into();
         h.run_steps(3);
         let id = h.state().session.project_id;
         for (project, bytes, message) in [

@@ -178,7 +178,7 @@ pub(crate) fn take_keys(ctx: &egui::Context, rename: bool, menu: bool) {
     }
 }
 
-/// Visibility menu and solo at the left, the descriptions menu at the right
+/// Visibility menu and solo at the left, list settings at the right
 fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, state: &mut ListState, rows: &[SetRow], active: usize, tokens: &Tokens) {
     let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_HEIGHT), Sense::hover());
     let visibility = Rect::from_min_size(pos2(bar.left() + BAR_PADDING, bar.center().y - MENU_BUTTON.y * 0.5), MENU_BUTTON);
@@ -227,13 +227,51 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, state: &mut ListState, rows: 
                 params: json!(index),
                 enabled: true,
             })
+            .chain([AddItem {
+                icon: ItemIcon::Glyph(ic::FOLDER_OPEN),
+                short: "Load shader settings",
+                long: "Load shader settings",
+                command: "shader.loadSettings",
+                params: json!(null),
+                enabled: true,
+            }])
             .collect()
     };
-    if let Some(Pick::Run { params, .. }) = menu_button(ui, menu, tr("Texture set list settings"), MenuIcon::Glyph(ic::LIST), tr("Descriptions"), items, tokens)
-        && let Some((mode, _)) = params.as_u64().and_then(|index| modes.get(usize::try_from(index).ok()?))
-    {
-        state.descriptions = *mode;
+    let label = tr("Texture set list settings");
+    if let Some(Pick::Run { command, params }) = menu_button(ui, menu, label, MenuIcon::Glyph(ic::LIST), label, items, tokens) {
+        if command == "shader.loadSettings" {
+            pick_shader_settings(app, ui.ctx());
+        } else if let Some((mode, _)) = params.as_u64().and_then(|index| modes.get(usize::try_from(index).ok()?)) {
+            state.descriptions = *mode;
+        }
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn pick_shader_settings(app: &mut TextureCraftApp, _ctx: &egui::Context) {
+    use crate::file_dialogs::{Bound, FileDialog};
+
+    app.ask_file(FileDialog::open().filter(tr("Shader Settings"), &["json"]), Bound::Project, |app, paths| {
+        let Some(path) = paths.first() else { return };
+        load_shader_settings(app, texturecraft_engine::shader_parameters::from_path(path));
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+fn pick_shader_settings(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    crate::web_files::import_shader_settings(app, ctx);
+}
+
+pub(crate) fn load_shader_settings(app: &mut TextureCraftApp, result: texturecraft_engine::Result<serde_json::Value>) {
+    match result {
+        Ok(settings) => {
+            if app.run("shader.loadSettings", json!({"settings": settings})).is_some() {
+                app.toast(tr("Loaded shader settings for all texture sets"), false);
+            }
+        }
+        Err(error) => app.toast(error.to_string(), true),
+    }
+    app.announce_latest_toast();
 }
 
 /// One texture set: eye, fold caret for UV tiles, name (or its field), size and shader dropdowns, description line

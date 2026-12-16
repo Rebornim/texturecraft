@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use egui::{ViewportCommand, ViewportEvent, ViewportId};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use texturecraft_engine::Session;
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::file_dialogs::{Answer, Request};
@@ -20,6 +20,7 @@ fn harness(modified: bool) -> Harness<'static, TextureCraftApp> {
         .with_size(egui::vec2(1600.0, 960.0))
         .with_context_setup(texturecraft_ui_egui::framework::install_headless)
         .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    h.state_mut().ui.prefs.language = "en".into();
     h.run_steps(4);
     h
 }
@@ -53,6 +54,24 @@ fn temp_file(test: &str, name: &str) -> PathBuf {
 fn project_named(name: &str, file: &PathBuf) {
     let session = Session::new_project(name, texturecraft_engine::geom::primitives::cube(1.0), "builtin:cube", None, 128).unwrap();
     std::fs::write(file, session.to_project_bytes().unwrap()).unwrap();
+}
+
+#[test]
+fn shader_settings_load_from_the_texture_set_list_menu() {
+    let dir = TempDir::new("shader-settings");
+    let file = dir.join("shader.json");
+    let mut h = harness(false);
+    let mut settings = texturecraft_engine::shader_parameters::shader_parameters(&h.state().session.doc.project, &[0]);
+    settings["shaders"][0]["parameters"]["ior"] = serde_json::json!(2.25);
+    std::fs::write(&file, settings.to_string()).unwrap();
+    answer(&mut h, move |_| Answer::Paths(vec![file.clone()]));
+    h.get_by_label("Texture set list settings").click();
+    h.run_steps(3);
+    h.get_by_label("Load shader settings").click();
+    h.run_steps(6);
+    assert_eq!(h.state().session.doc.project.display.ior, 2.25);
+    let status = h.get_by_label("Loaded shader settings for all texture sets");
+    assert_eq!(status.accesskit_node().live(), egui::accesskit::Live::Polite);
 }
 
 #[test]
@@ -112,6 +131,7 @@ fn a_dialog_that_cannot_show_is_reported() {
     invoke(&mut h, "file.open");
     h.run_steps(3);
     assert!(h.state().toasts.iter().any(|t| t.error && t.text.contains("no portal")));
+    assert_eq!(h.get_by_label("The file dialog couldn't be shown: no portal").accesskit_node().live(), egui::accesskit::Live::Polite);
 }
 
 #[test]
@@ -166,6 +186,8 @@ fn a_save_answer_for_a_replaced_project_saves_nothing() {
     h.run_steps(3);
     assert!(!file.exists(), "the answer belonged to the project that was open when it was asked");
     assert!(h.state().toasts.iter().any(|t| t.error));
+    let status = h.get_by_label("The project changed while the dialog was open, so nothing was done");
+    assert_eq!(status.accesskit_node().live(), egui::accesskit::Live::Polite);
     assert!(h.state().session.modified);
 }
 

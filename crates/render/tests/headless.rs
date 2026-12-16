@@ -1245,10 +1245,14 @@ fn subsurface_scattering_softens_the_terminator() {
 
 /// A base color checker (8-texel squares) on both sets, for detail to blur.
 fn checker(h: &mut Headless) {
+    checker_with_alpha(h, 255);
+}
+
+fn checker_with_alpha(h: &mut Headless, dark_alpha: u8) {
+    let bytes: Vec<u8> =
+        (0..64 * 64).flat_map(|i| if ((i % 64) / 8 + (i / 64) / 8) % 2 == 0 { [230, 230, 230, 255] } else { [20, 20, 20, dark_alpha] }).collect();
     for ts in 0..2 {
         for (tx, ty) in (0..16).map(|i| (i % 4, i / 4)) {
-            let bytes: Vec<u8> =
-                (0..64 * 64).flat_map(|i| if ((i % 64) / 8 + (i / 64) / 8) % 2 == 0 { [230, 230, 230, 255] } else { [20, 20, 20, 255] }).collect();
             h.renderer.upload_tile(&h.device, &h.queue, ts, DisplayKind::BaseColor, tx, ty, &bytes);
         }
     }
@@ -1281,6 +1285,22 @@ fn center_depth(frame: &Frame) -> f32 {
     let ray = cam.ray(texturecraft_geom::glam::Vec2::ZERO, frame.size[0] as f32 / frame.size[1] as f32);
     let hit = bvh.closest(ray.origin, ray.dir, f32::MAX).expect("the ball is in the middle");
     (ray.origin + ray.dir * hit.t - cam.eye()).dot(cam.forward())
+}
+
+#[test]
+fn depth_of_field_follows_parallax_cutout_edges_in_both_depth_passes() {
+    let Some((mut h, frame)) = setup() else { return };
+    checker_with_alpha(&mut h, 0);
+    upload_height(&mut h, |_, _| [0.8, 0.04, 0.04, 0.04]);
+    let dof = shaded(&frame, |s| {
+        s.visibility.cutout = true;
+        s.parallax = true;
+        s.dof = Some([center_depth(&frame) * 10.0, 0.3]);
+    });
+    let depth_only = render(&mut h, &dof, "cutout_depth");
+    let with_scatter = shaded(&dof, |s| s.sss_blur = Some([0.06, 0.024, 0.015]));
+    let shaded_depth = render(&mut h, &with_scatter, "cutout_shaded_depth");
+    assert_same(&depth_only, &shaded_depth, "with no scattering weight the cutouts should blur alike");
 }
 
 #[test]

@@ -271,6 +271,19 @@ fn display_settings_show_the_reference_rows() {
 }
 
 #[test]
+fn surface_visibility_flags_can_change_with_an_invalid_stored_threshold() {
+    let mut harness = app();
+    harness.state_mut().session.doc.project.display.visibility.threshold = 2.0;
+    harness.state_mut().ui.dock.focus(Panel::Shader);
+    harness.run_steps(STARTUP_FRAMES);
+    for label in ["Single sided", "Opacity cutout"] {
+        harness.get_by_role_and_label(Role::CheckBox, label).click();
+        harness.run_steps(SETTLE_FRAMES);
+        assert!(is_on(&harness.get_by_role_and_label(Role::CheckBox, label)));
+    }
+}
+
+#[test]
 fn surface_visibility_is_keyboard_operable_and_reveals_edge_controls() {
     let mut harness = app();
     harness.state_mut().ui.dock.focus(Panel::Shader);
@@ -285,6 +298,8 @@ fn surface_visibility_is_keyboard_operable_and_reveals_edge_controls() {
     }
     for label in ["Opacity threshold", "Edge softness"] {
         assert!(harness.query_all_by_label(label).next().is_some(), "{label}");
+        assert!(harness.query_by_role_and_label(Role::TextInput, label).is_some(), "{label}");
+        assert!(harness.query_by_role_and_label(Role::Slider, label).is_some(), "{label}");
     }
 }
 

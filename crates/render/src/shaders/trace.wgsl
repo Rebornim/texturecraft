@@ -221,7 +221,7 @@ fn occluded(o: vec3<f32>, d: vec3<f32>) -> bool {
         }
         origin = s.pos - s.geo * P.forward.w;
     }
-    return true;
+    return traverse(origin, d, BIG, true).idx != NONE;
 }
 
 // ---- Materials ----

@@ -401,7 +401,7 @@ fn fs_gbuf(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
         if (i.hover == HOVERED_SET_INSTANCE) {
             z = -z;
         }
-    } else if (surface_hidden(textureSample(t_base, samp, i.uv).a, front, hash12(i.clip.xy), g.visibility)) {
+    } else if (mesh_surface(i, front).hidden) {
         discard;
     }
 
@@ -450,7 +450,18 @@ fn height_slope(uv: vec2<f32>, ts: vec2<f32>) -> vec2<f32> {
     return select(sharp, sobel, g.uv_rotation.w > 0.5);
 }
 
-fn shade_mesh(i: VOut, front: bool) -> Shaded {
+struct MeshSurface {
+    n_geo: vec3<f32>,
+    t: vec3<f32>,
+    b: vec3<f32>,
+    v: vec3<f32>,
+    uv: vec2<f32>,
+    base: vec4<f32>,
+    hidden: bool,
+}
+
+// Depth and color need the same shifted alpha and frame dither at cutout edges
+fn mesh_surface(i: VOut, front: bool) -> MeshSurface {
     var n_geo = normalize(i.nrm);
     if (!front) {
         n_geo = -n_geo;
@@ -464,9 +475,22 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
         uv = parallax_uv(uv, vec3<f32>(dot(v, t), dot(v, b), dot(v, n_geo)));
     }
 
+    let base = textureSample(t_base, samp, uv);
+    let hidden = surface_hidden(base.a, front, hash12(i.clip.xy + g.material.z * DITHER_FRAME_STEP), g.visibility);
+    return MeshSurface(n_geo, t, b, v, uv, base, hidden);
+}
+
+fn shade_mesh(i: VOut, front: bool) -> Shaded {
+    let surface = mesh_surface(i, front);
+    let n_geo = surface.n_geo;
+    let t = surface.t;
+    let b = surface.b;
+    let v = surface.v;
+    let uv = surface.uv;
+
     // A lit single-channel view puts the channel on a plain lit material: the other channels' lobes are left out
     let solo_lit = g.env.w > 0.5 && i32(g.mode.x + 0.5) == 1;
-    var base_s = textureSample(t_base, samp, uv);
+    var base_s = surface.base;
     var orm = textureSample(t_orm, samp, uv);
     let nrm_t = textureSample(t_nrm, samp, uv);
     let nrm_s = nrm_t.xyz;
@@ -554,8 +578,7 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
         return Shaded(neutral_color(n, n_geo, t, b, v, i.wpos, orm.r, aux.rgb), vec3<f32>(0.0));
     }
 
-    // Change the alpha dither each frame so accumulation smooths it
-    if (surface_hidden(base_s.a, front, hash12(i.clip.xy + g.material.z * DITHER_FRAME_STEP), g.visibility)) {
+    if (surface.hidden) {
         discard;
     }
 

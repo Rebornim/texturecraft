@@ -9,7 +9,7 @@ use crate::i18n::tr;
 use crate::section_page::{self, PageSection};
 use crate::theme::Tokens;
 use crate::unavailable::{self, NOT_AVAILABLE};
-use crate::widgets::{color_swatch, combo, section, slider};
+use crate::widgets::{color_swatch, combo, quality_slider, section, slider};
 
 /// The page's sections, in the reference's tab order
 pub(crate) const SECTIONS: [PageSection; 2] =
@@ -76,14 +76,28 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
         _ => displacement(ui, &mut display),
     });
 
-    let visibility = std::mem::replace(&mut display.visibility, app.session.doc.project.display.visibility);
+    let before = app.session.doc.project.display.visibility;
+    let visibility = std::mem::replace(&mut display.visibility, before);
     if display != app.session.doc.project.display {
         app.session.doc.project.display = display;
         app.session.mark_modified();
     }
 
-    if visibility != app.session.doc.project.display.visibility {
-        app.run("display.set", serde_json::json!({"visibility": visibility}));
+    if visibility != before {
+        let mut changed = serde_json::json!({});
+        if visibility.single_sided != before.single_sided {
+            changed["singleSided"] = visibility.single_sided.into();
+        }
+        if visibility.cutout != before.cutout {
+            changed["cutout"] = visibility.cutout.into();
+        }
+        if visibility.threshold != before.threshold {
+            changed["threshold"] = visibility.threshold.into();
+        }
+        if visibility.softness != before.softness {
+            changed["softness"] = visibility.softness.into();
+        }
+        app.run("display.set", serde_json::json!({"visibility": changed}));
     }
     if ior_specular != app.session.doc.project.display.ior_specular {
         app.run("display.set", serde_json::json!({"iorSpecular": ior_specular}));
@@ -156,8 +170,8 @@ fn shader_parameters(ui: &mut Ui, display: &mut DisplaySettings, ior_specular: &
         ui.checkbox(&mut visibility.single_sided, tr("Single sided")).on_hover_text(tr("Hide back faces in the material view and Rendering mode."));
         ui.checkbox(&mut visibility.cutout, tr("Opacity cutout"));
         if visibility.cutout {
-            slider(ui, tr("Opacity threshold"), &mut visibility.threshold, 0.0..=1.0, 3);
-            slider(ui, tr("Edge softness"), &mut visibility.softness, 0.0..=1.0, 3)
+            quality_slider(ui, tr("Opacity threshold"), &mut visibility.threshold, 0.0..=1.0, 3);
+            quality_slider(ui, tr("Edge softness"), &mut visibility.softness, 0.0..=1.0, 3)
                 .on_hover_text(tr("Width of the transition around the threshold. Zero gives a hard edge."));
         }
     });

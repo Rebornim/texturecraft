@@ -1086,7 +1086,7 @@ fn occluded(scene: &TraceScene, mut origin: Vec3, direction: Vec3, rng: &mut Rng
         }
         origin = s.pos - s.geo * scene.eps;
     }
-    true
+    scene.bvh.occluded(origin, direction, f32::MAX)
 }
 
 /// Next-event estimation toward the environment from `pos` (geometric normal `geo`): `eval`
@@ -1562,6 +1562,27 @@ mod tests {
             let avg = furnace(&[(Channel::BaseColor, [1.0; 3]), (Channel::Roughness, [rough; 3]), (Channel::Transmission, [1.0; 3])]);
             assert!(avg.max_element() <= 1.05 && avg.min_element() > 0.5, "roughness {rough}: {avg}");
         }
+    }
+
+    #[test]
+    fn shadow_ray_can_escape_after_the_last_hidden_crossing() {
+        let count = 24;
+        let positions = (0..count)
+            .flat_map(|i| {
+                let z = -(i as f32);
+                [Vec3::new(-1.0, -1.0, z), Vec3::new(1.0, -1.0, z), Vec3::new(0.0, 1.0, z)]
+            })
+            .collect();
+        let uvs = (0..count).flat_map(|_| [Vec2::ZERO, Vec2::X, Vec2::Y]).collect();
+        let mesh = Arc::new(Mesh::from_parts(positions, None, uvs, (0..3 * count).collect(), "cards").unwrap());
+        let bvh = Arc::new(Bvh::new(&mesh));
+        let env = Arc::new(EnvImage { width: 8, height: 4, data: vec![[1.0; 3]; 32] });
+        let material = material_scene(env, &[(Channel::Opacity, [0.0; 3])]);
+        let mut scene = TraceScene::new(mesh, bvh, material.sets, material.env, 0.0);
+        let mut rng = Rng::new(4, 2, 1);
+        assert!(occluded(&scene, Vec3::Z, Vec3::NEG_Z, &mut rng));
+        scene.visibility.cutout = true;
+        assert!(!occluded(&scene, Vec3::Z, Vec3::NEG_Z, &mut rng));
     }
 
     #[test]

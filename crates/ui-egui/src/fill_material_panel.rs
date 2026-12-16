@@ -278,6 +278,9 @@ pub(crate) fn source_card(
         Source::Anchor { anchor, channel, .. } if slot_of == SourceSlot::Grayscale && !crate::dock::anchor_in_mask(app, anchor) => {
             anchor_channel_row(app, sheet, base, reader, channel);
         }
+        Source::Image { name, .. } if app.session.doc.project.text_resources.contains_key(&name) => {
+            crate::text_settings_panel::rows(app, sheet, &name);
+        }
         Source::Image { .. } | Source::ImageTiles { .. } | Source::Anchor { .. } => {}
     }
     sheet.close_card();

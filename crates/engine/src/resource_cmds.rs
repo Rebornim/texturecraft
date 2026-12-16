@@ -246,6 +246,9 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "name": name }))
 }
 
+/// Bytes per texel a drawn image (SVG or text) holds at its peak: its PNG decoded to 8-bit RGBA (4 B) and then to float RGBA (16 B)
+pub(crate) const DECODED_DRAWING_BYTES_PER_TEXEL: u64 = 4 + 16;
+
 /// Reject the import before decoding if its file and overlapping pixel buffers exceed the allowance.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn check_decode_budget(file_name: &str, bytes: &[u8], budget: u64, following_bytes_per_texel: u64) -> Result<()> {
@@ -345,7 +348,8 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         let source = s.doc.project.resource_sources.remove(&name);
         let folder = s.doc.project.resource_folders.remove(&name);
         let svg = s.doc.project.svg_resources.remove(&name).zip(s.doc.svg_sources.remove(&name));
-        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder, svg });
+        let text = s.doc.project.text_resources.remove(&name).map(Box::new);
+        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder, svg, text });
         Ok(())
     })?;
     s.asset_trash = trashed;
@@ -409,12 +413,15 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(folder) = s.doc.project.resource_folders.remove(&name) {
             s.doc.project.resource_folders.insert(to.clone(), folder);
         }
-        // An SVG resource keeps its file and how it is drawn
+        // An SVG or text resource keeps how it is drawn
         if let Some(settings) = s.doc.project.svg_resources.remove(&name) {
             s.doc.project.svg_resources.insert(to.clone(), settings);
         }
         if let Some(source) = s.doc.svg_sources.remove(&name) {
             s.doc.svg_sources.insert(to.clone(), source);
+        }
+        if let Some(settings) = s.doc.project.text_resources.remove(&name) {
+            s.doc.project.text_resources.insert(to.clone(), settings);
         }
         rename_references(&mut s.doc.project, &name, &to);
 

@@ -82,6 +82,16 @@ pub fn install_headless(ctx: &egui::Context) {
     }
 }
 
+/// Installs the runtime on a test window whose frame the app draws, as on Windows and GNOME
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) fn install_framed(ctx: &egui::Context) {
+    use craft_host::target::{WindowChrome, WindowInfo, WindowKind};
+    let shell = ShellInfo::default().window(WindowInfo::new(WindowKind::Main).chrome(WindowChrome::Integrated));
+    if let Err(error) = install_with(ctx, shell, Arc::new(craft_window::system::NoWindows), None) {
+        log::warn!("{error}");
+    }
+}
+
 /// Who TextureCraft is to the framework's dialogs (the update dialogs show its name and icon).
 pub(crate) fn host() -> Arc<Host> {
     Arc::new(

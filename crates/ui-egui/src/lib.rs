@@ -1794,6 +1794,10 @@ impl eframe::App for TextureCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.framework_files.pump(Some(&*frame));
 
+        // Over everything the window shows, so an edge resizes the window
+        #[cfg(not(target_arch = "wasm32"))]
+        titlebar::window_edges(ui);
+
         // Last, so no widget's pointer replaces it: an armed eyedropper is the pointer over the whole window
         if self.picking_color.is_some() {
             screen_pick::paint_cursor(&ctx, None, screen_pick::SwatchColor::shown(&ctx));

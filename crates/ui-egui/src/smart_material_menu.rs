@@ -2,16 +2,16 @@
 
 use serde_json::json;
 use texturecraft_engine::core::Layer;
+use texturecraft_engine::library_cmds::free_path;
 use texturecraft_engine::material_lib::SMART_MATERIAL_EXT;
 
 use crate::TextureCraftApp;
 use crate::i18n::trf;
-use crate::library_file_name::free_library_path;
 
 /// Save `layer` into `dir` under the layer's name (a number is added when the name is taken, so no earlier file is overwritten)
 pub(crate) fn save(app: &mut TextureCraftApp, layer: &Layer, dir: &std::path::Path) {
     let stem = texturecraft_engine::formats::sanitize_resource_name(&layer.name);
-    let file = free_library_path(dir, &stem, SMART_MATERIAL_EXT);
+    let file = free_path(dir, &stem, SMART_MATERIAL_EXT);
 
     if let Some(saved) = app.run("material.save", json!({"layer": layer.id.0, "path": file.display().to_string(), "name": layer.name})) {
         let path = saved.get("path").and_then(|path| path.as_str()).unwrap_or_default().to_string();

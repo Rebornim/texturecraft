@@ -1,6 +1,6 @@
 //! File > Import resources...: a window to collect files, set what each is for, and import them
-//! together. Images become project resources; materials load as smart materials and MaterialX
-//! documents as fill layers.
+//! together. Images become project resources; saved smart materials and smart masks join Your
+//! assets, other materials load as smart materials and MaterialX documents as fill layers
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
@@ -17,6 +17,9 @@ use crate::state::{ImportResources, ImportRow, ResourceUsage};
 use crate::web_files::{IMAGE_EXTS, MATERIAL_EXTS};
 use crate::widgets::primary_button;
 use crate::windows::MATERIALX_EXT;
+use texturecraft_engine::formats::mcmat::MCMAT_EXT;
+use texturecraft_engine::material_lib::SMART_MATERIAL_EXT;
+use texturecraft_engine::smart_masks::SMART_MASK_EXT;
 
 type PrefixEditors = egui::cache::FramePublisher<egui::Id, TextEditState>;
 
@@ -145,7 +148,12 @@ fn extension_of(row: &ImportRow) -> Option<&str> {
 }
 
 fn is_smart_material_extension(extension: &str) -> bool {
-    MATERIAL_EXTS.iter().any(|material_extension| extension.eq_ignore_ascii_case(material_extension))
+    MATERIAL_EXTS.iter().any(|material_extension| extension.eq_ignore_ascii_case(material_extension)) || extension.eq_ignore_ascii_case(SMART_MASK_EXT)
+}
+
+/// Whether a file of `extension` is a saved smart material or smart mask, which goes into the user library
+fn is_library_extension(extension: &str) -> bool {
+    [SMART_MATERIAL_EXT, MCMAT_EXT, SMART_MASK_EXT].iter().any(|library_extension| extension.eq_ignore_ascii_case(library_extension))
 }
 
 /// Whether the file is a material (a smart material or a MaterialX document, so it has no usage or prefix)
@@ -380,7 +388,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     if add {
         let mut extensions: Vec<&str> = IMAGE_EXTS.to_vec();
         extensions.extend_from_slice(MATERIAL_EXTS);
-        extensions.push(MATERIALX_EXT);
+        extensions.extend([SMART_MASK_EXT, MATERIALX_EXT]);
         let opening_id = window.opening_id;
         app.ask_file(FileDialog::open_many().filter(tr("Resources"), &extensions), Bound::Project, move |app, paths| {
             let Some(stored) = app.ui.windows.import_resources.as_mut().filter(|stored| stored.opening_id == opening_id) else { return };
@@ -414,6 +422,14 @@ fn import_row(app: &mut TextureCraftApp, row: &ImportRow) -> bool {
     if let Some(extension) = extension_of(row) {
         if extension.eq_ignore_ascii_case(MATERIALX_EXT) {
             return crate::windows::import_materialx(app, path);
+        }
+
+        if is_library_extension(extension) {
+            let Some(result) = app.run("library.add", json!({ "path": path, "dir": crate::library_dir().display().to_string() })) else { return false };
+            app.library = None;
+            let name = result["name"].as_str().unwrap_or_default();
+            app.toast(trf("Added {name} to Your assets", &[("name", &name)]), false);
+            return true;
         }
 
         if is_smart_material_extension(extension) {

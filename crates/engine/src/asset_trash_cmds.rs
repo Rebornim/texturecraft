@@ -1,5 +1,5 @@
 //! Bringing back the asset the user deleted last: `resource.restore` for a project image,
-//! `library.restore` for a saved brush, `asset.forget` to let it go
+//! `library.restore` for a saved brush, smart material or smart mask, `asset.forget` to let it go
 
 use serde_json::{Value, json};
 
@@ -20,10 +20,10 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!(
             "library.restore",
-            "Restore deleted brush",
+            "Restore deleted saved asset",
             [],
             None,
-            "{} — the saved brush deleted last is written again (with a number added when its name is taken), or the one replaced last goes back over its replacement; returns {name}",
+            "{} — the saved brush, smart material or smart mask deleted last is written again (with a number added when its name is taken), or the brush replaced last goes back over its replacement; returns {name} (and {path} for a file)",
             always,
             restore_library
         ),
@@ -64,11 +64,18 @@ fn restore_image(s: &mut Session, _: &Value) -> Result<Value> {
 
 fn restore_library(s: &mut Session, _: &Value) -> Result<Value> {
     const CMD: &str = "library.restore";
-    let Some(TrashedAsset::SavedBrush { brush, index, replaced }) = s.asset_trash.clone() else {
-        return Err(bad(CMD, "no deleted saved brush to restore"));
+    let result = match s.asset_trash.clone() {
+        Some(TrashedAsset::SavedBrush { brush, index, replaced }) => {
+            let name = crate::brush_preset_cmds::restore(s, *brush, index, replaced).map_err(|error| bad(CMD, error))?;
+            json!({ "name": name })
+        }
+        Some(TrashedAsset::LibraryFile { path, bytes }) => {
+            let path = crate::library_cmds::restore(&path, &bytes).map_err(|error| bad(CMD, error))?;
+            let name = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+            json!({ "name": name, "path": path.display().to_string() })
+        }
+        _ => return Err(bad(CMD, "no deleted saved asset to restore")),
     };
-
-    let name = crate::brush_preset_cmds::restore(s, *brush, index, replaced).map_err(|error| bad(CMD, error))?;
     s.asset_trash = None;
-    Ok(json!({ "name": name }))
+    Ok(result)
 }

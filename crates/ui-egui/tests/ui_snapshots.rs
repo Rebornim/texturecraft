@@ -3779,8 +3779,7 @@ fn painting_tools_sweep_snapshots() {
     save(&mut harness, &output_dir, "sweep-01-alpha-bands");
     let along = combo(&harness, "Random per stamp");
     click_at(&mut harness, along.center(), PointerButton::Primary);
-    let hovered =
-        harness.get_all_by_role(Role::ListBoxOption).find(|node| node.label().as_deref() == Some("In order per stroke")).map(|node| node.rect()).unwrap();
+    let hovered = harness.query_all_by_role_and_label(Role::ListBoxOption, "In order per stroke").map(|node| node.rect()).next().unwrap();
     harness.hover_at(hovered.center());
     harness.run_steps(6);
     save(&mut harness, &output_dir, "sweep-02-along-stroke-open");

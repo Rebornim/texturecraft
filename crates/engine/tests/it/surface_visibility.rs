@@ -14,7 +14,10 @@ fn partial_visibility_edits_survive_reopening_and_shader_export() {
     let path = dir.path().join("visibility.tcraft");
     for edit in [json!({"cutout": true}), json!({"threshold": 0.75}), json!({"softness": 0.25}), json!({"singleSided": true})] {
         session.modified = false;
-        execute(&mut session, "display.set", &json!({"visibility": edit})).unwrap();
+        let reply = execute(&mut session, "display.set", &json!({"visibility": edit})).unwrap();
+        for (key, value) in edit.as_object().unwrap() {
+            assert_eq!(&reply["visibility"][key], value);
+        }
         assert!(session.modified, "{edit}");
     }
     execute(&mut session, "file.saveAs", &json!({"path": path})).unwrap();

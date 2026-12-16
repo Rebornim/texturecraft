@@ -1403,6 +1403,32 @@ mod tests {
     }
 
     #[test]
+    fn gpu_traces_through_deep_stacks_to_a_soft_edge_or_the_background() {
+        let Some((mut h, mut tracer)) = gpu() else { return };
+        let display = TraceDisplay { exposure: 1.0, aces: false, env_opacity: 0.0, denoise: false, background: [[0.0; 3]; 2], effects: Default::default() };
+        let settings = TraceSettings { bounces: 0 };
+        for visible in [true, false] {
+            let values = [(Channel::Opacity, [0.5; 3]), (Channel::Emissive, [1.0; 3])];
+            let material = sphere_scene(&mut h, crate::ibl::environment("Studio Contrast", 64), &values);
+            let mesh = crate::trace::layered_cards(visible, false);
+            let bvh = Arc::new(Bvh::new(&mesh));
+            let mut scene = TraceScene::new(mesh, bvh, material.sets, material.env, 0.0);
+            scene.visibility.single_sided = true;
+            scene.visibility.cutout = true;
+            scene.visibility.softness = 0.5;
+            let (_, _, gpu) = tracer.render(&h.device, &h.queue, &h.renderer, &scene, &camera(), &settings, &display, [16, 16], 64).unwrap();
+            let mut cpu = Tracer::new(16, 16);
+            for _ in 0..64 {
+                cpu.pass(&scene, &camera(), &settings);
+            }
+
+            let center = (8 * 16 + 8) * 4;
+            assert_eq!(gpu[center] > 0, visible);
+            assert!(gpu[center].abs_diff(cpu.rgba8(&display)[center]) <= 1, "same seeded coverage");
+        }
+    }
+
+    #[test]
     fn visibility_agrees_on_cpu_and_gpu_for_cutouts_and_back_faces() {
         let Some((mut h, mut tracer)) = gpu() else { return };
         let values = [(Channel::Opacity, [0.5; 3]), (Channel::Emissive, [1.0; 3])];

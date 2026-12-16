@@ -941,6 +941,12 @@ None is an undo step.
 sets the width of a smooth transition centred on the threshold. Fully transparent and opaque
 texels keep their coverage. Export shader settings writes the same object under `parameters.visibility`.
 
+Older builds may ignore the visibility settings and drop them when saving a project. Use a
+separate copy when editing in an older build. Before a batch that depends on visibility,
+run `display.set` separately with the requested `visibility` fields. Check each returned
+`visibility` value against the request and stop if a field is missing or differs. An older
+engine can accept the command while ignoring unknown settings.
+
 `display.set` also takes `alignment` (`world` or `camera`: the environment, and the key light with it,
 turns with the camera about the vertical axis), `shadowMode` (`intensive`, `average` or `lightweight`, the
 default: the shadow map's resolution) and `shadowOpacity` (0 to 1, default 1: how dark the shadows are).

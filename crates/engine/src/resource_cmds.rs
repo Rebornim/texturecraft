@@ -317,11 +317,14 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(bad("resource.remove", format!("no resource `{name}`")));
     }
 
+    let mut trashed = None;
     s.edit("Remove resource", |s| {
-        s.doc.resources.remove(&name);
-        s.doc.project.resource_sources.remove(&name);
+        let bytes = s.doc.resources.remove(&name);
+        let source = s.doc.project.resource_sources.remove(&name);
+        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source });
         Ok(())
     })?;
+    s.asset_trash = trashed;
     s.sync_images();
     Ok(Value::Null)
 }

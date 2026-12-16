@@ -209,6 +209,7 @@ pub mod shelf_query;
 pub mod shelf_second;
 mod shelf_tabs;
 mod shelf_toolbar;
+pub mod shelf_undo;
 pub mod shelf_updates;
 pub mod shelf_view;
 mod shortcut_dispatch;
@@ -792,7 +793,7 @@ impl TextureCraftApp {
 
         match texturecraft_engine::execute(&mut self.session, id, &params) {
             Ok(value) => {
-                if matches!(id, "brush.preset.store" | "brush.preset.rename" | "brush.preset.delete") {
+                if matches!(id, "brush.preset.store" | "brush.preset.rename" | "brush.preset.delete" | "library.restore") {
                     self.thumbs.forget_saved_files();
                 }
 

@@ -156,18 +156,26 @@ fn split_tiles(paths: Vec<Vec<[f32; 2]>>, layout: &BlockScales) -> Vec<Vec<[f32;
             cuts.sort_unstable_by(f32::total_cmp);
             cuts.dedup_by(|a, b| (*a - *b).abs() <= f32::EPSILON);
 
+            let tolerance = 4.0 * f32::EPSILON;
             for interval in cuts.windows(2) {
                 let (start, end) = (a.lerp(b, interval[0]), a.lerp(b, interval[1]));
-                // A padding interval can end exactly on the next tile's occupied edge
-                let spans = match clip_tile(start, end, grid, scales) {
-                    Some(segment) => [Some(segment), None],
-                    None => [start, end].map(|point| clip_tile(point, point, grid, scales)),
+                let segment = clip_tile(start, end, grid, scales);
+
+                // Padding can separate a valid edge hit from the rest of the interval
+                let isolated = |point: Vec2, retained: Option<Vec2>| {
+                    if retained.is_some_and(|p| p.distance(point) <= tolerance) {
+                        return None;
+                    }
+
+                    clip_tile(point, point, grid, scales)
                 };
-                for (from, to) in spans.into_iter().flatten() {
+                let first = isolated(start, segment.map(|(from, _)| from));
+                let last = isolated(end, segment.map(|(_, to)| to));
+                for (from, to) in [first, segment, last].into_iter().flatten() {
                     if let Some(&previous) = piece.last() {
                         let expanded = |uv| Vec2::from(layout.view_uv(uv, uv));
-                        // Two adjacent full tiles still form one line. Keep the usual dab spacing.
-                        let tolerance = 4.0 * f32::EPSILON;
+
+                        // Two adjacent full tiles still form one line
                         if Vec2::from(previous).distance(from) > tolerance || expanded(previous).distance(expanded(from.to_array())) > tolerance {
                             result.push(std::mem::take(&mut piece));
                         }
@@ -351,12 +359,16 @@ mod tests {
     use super::*;
     use texturecraft_engine::geom::glam::Vec3;
 
-    #[test]
-    fn a_valid_tile_edge_touching_only_padding_survives_once() {
+    fn mixed_tiles() -> BlockScales {
         let mut set = texturecraft_engine::core::TextureSet::new("Mixed", 0, 512);
         set.uv_tiles = vec![1001, 1002];
         set.tile_resolutions.insert(1001, 128);
-        let layout = set.block_scales();
+        set.block_scales()
+    }
+
+    #[test]
+    fn a_valid_tile_edge_touching_only_padding_survives_once() {
+        let layout = mixed_tiles();
         let split = |path| split_tiles(vec![path], &layout);
         let edge = [0.5, 0.5];
         let padding = [0.4, 0.5];
@@ -369,6 +381,27 @@ mod tests {
         assert_eq!(split(vec![padding, edge]), click);
         assert_eq!(split(vec![padding, edge, inside]), split(vec![edge, inside]));
         assert_eq!(split(vec![inside, edge, padding]), split(vec![inside, edge]));
+    }
+
+    #[test]
+    fn a_partial_segment_keeps_the_isolated_edge_across_padding() {
+        let layout = mixed_tiles();
+        let split = |path| split_tiles(vec![path], &layout);
+        let left = [0.1, 0.1];
+        let padding = [0.4, 0.1];
+        let edge = [0.5, 0.1];
+        let click = split(vec![edge]);
+        for path in [vec![left, edge], vec![left, padding, edge]] {
+            let forward = split(path.clone());
+            let backward = split(path.into_iter().rev().collect());
+            for (segments, edge_index) in [(forward, 1), (backward, 0)] {
+                assert_eq!(segments.len(), 2);
+                assert_eq!(segments[edge_index], click[0]);
+                let retained = &segments[1 - edge_index];
+                assert_eq!(retained.len(), 2);
+                assert!(retained.iter().all(|p| p[0] <= 0.125));
+            }
+        }
     }
 
     #[test]

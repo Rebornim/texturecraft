@@ -244,3 +244,39 @@ fn the_control_channel_replaces_the_project_during_an_automatic_rebake() {
     assert_eq!(reply["ok"], true, "{reply}");
     assert!(h.state().bake.is_none(), "the rebake stopped");
 }
+
+fn probe_quit_during_8k_bake(live: bool, wait_s: u64) {
+    use std::time::{Duration, Instant};
+    let mut h = harness(false);
+    let set = &mut h.state_mut().session.doc.project.texture_sets[0];
+    set.bake.common.resolution = texturecraft_engine::core::BakeResolution::R8192;
+    h.state_mut().ui.prefs.live_preview_baking = live;
+    h.state_mut().start_bake(vec![0]);
+    let started = Instant::now();
+    let mut slowest = Duration::ZERO;
+    while started.elapsed() < Duration::from_secs(wait_s) {
+        let t = Instant::now();
+        h.step();
+        slowest = slowest.max(t.elapsed());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let maps = h.state().bake.as_ref().map(|j| format!("{:?}", j.current.as_ref().map(|c| c.finished.maps.keys().collect::<Vec<_>>())));
+    eprintln!("PROBE live={live} wait={wait_s}s slowest bake frame {slowest:?} running={} finished={maps:?}", h.state().bake.is_some());
+    let t = Instant::now();
+    request_close(&mut h);
+    eprintln!("PROBE live={live} close request frame {:?}", t.elapsed());
+    for i in 0..2 { let t = Instant::now(); h.step(); eprintln!("PROBE live={live} dialog frame {i} {:?}", t.elapsed()); }
+    let t = Instant::now();
+    h.get_by_label("Stop Bake and Quit").click();
+    h.step();
+    eprintln!("PROBE live={live} click+frame {:?} close sent={} unsaved={:?} modified={}", t.elapsed(), sent(&h, &ViewportCommand::Close), h.state().ui.windows.unsaved, h.state().session.modified);
+    for i in 0..4 { let t = Instant::now(); h.step(); eprintln!("PROBE live={live} after frame {i} {:?} close sent={}", t.elapsed(), sent(&h, &ViewportCommand::Close)); }
+    let t = Instant::now();
+    drop(h);
+    eprintln!("PROBE live={live} drop app {:?}", t.elapsed());
+}
+
+#[test]
+fn probe_quit_8k_live_on() { probe_quit_during_8k_bake(true, 25); }
+#[test]
+fn probe_quit_8k_live_off() { probe_quit_during_8k_bake(false, 25); }

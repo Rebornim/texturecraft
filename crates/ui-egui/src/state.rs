@@ -666,7 +666,7 @@ pub struct UiState {
     #[serde(default = "default_layer_material_view")]
     pub layer_material_view: bool,
     pub shelf_filter: String,
-    /// The asset shelf's picked type: an index into the shelf's types, or past them for every type
+    /// The asset shelf's picked types: an index into the shelf's types, several types (`shelf_tabs`), or past them for every type
     #[serde(default)]
     pub shelf_tab: usize,
     /// The asset shelf's library folder: a library id, then folder names (empty: all libraries)

@@ -111,6 +111,40 @@ fn erase_path_respects_surface_symmetry_and_undo() {
 }
 
 #[test]
+fn erase_path_preserves_the_authored_view_when_switching_after_orbit() {
+    let mut s = session(primitives::sphere(1.0, 48, 24));
+    let r = execute(&mut s, "tool.path", &json!({"points": [[140, 210], [200, 180], [260, 210]], "commit": true})).unwrap();
+    let eid = texturecraft_engine::core::LayerId(r["committed"]["effect"].as_u64().unwrap());
+    let original = s.stored_path_surface(eid, 0).unwrap();
+    execute(&mut s, "path.edit", &json!({"effect": eid.0, "index": 0})).unwrap();
+    s.camera.yaw += 0.6;
+    s.viewport = Vec2::new(600.0, 400.0);
+    execute(&mut s, "tool.path", &json!({"erase": true})).unwrap();
+    assert!(s.stored_path_surface(eid, 0).unwrap() == original, "preview shifted");
+    execute(&mut s, "tool.path", &json!({"erase": false, "commit": true})).unwrap();
+    assert!(s.stored_path_surface(eid, 0).unwrap() == original, "commit shifted");
+}
+
+#[test]
+fn erase_path_undo_preserves_the_preceding_corner_edit() {
+    let mut s = session(wall());
+    execute(&mut s, "tool.path", &json!({"uvPoints": [[0.2, 0.2], [0.5, 0.8], [0.8, 0.2]]})).unwrap();
+    execute(&mut s, "path.corner", &json!({"index": 1, "corner": true})).unwrap();
+    execute(&mut s, "tool.path", &json!({"erase": true})).unwrap();
+    execute(&mut s, "edit.undo", &Value::Null).unwrap();
+    assert!(s.tool.path.is_corner(1));
+    assert_eq!(execute(&mut s, "tool.path", &json!({})).unwrap()["erase"], false);
+}
+
+#[test]
+fn erase_path_is_identified_in_the_project_stack() {
+    let mut s = session(wall());
+    execute(&mut s, "tool.path", &json!({"uvPoints": [[0.2, 0.2], [0.8, 0.2]], "erase": true, "commit": true})).unwrap();
+    let report = execute(&mut s, "project.inspect", &Value::Null).unwrap();
+    assert_eq!(report["layers"][0]["contentEffects"][0]["paths"][0]["erase"], true);
+}
+
+#[test]
 fn erase_path_rejects_ambiguous_modes_before_changing_points() {
     let mut s = session(wall());
     for invalid in [json!({"erase": 1}), json!({"erase": true, "fill": true})] {

@@ -79,6 +79,19 @@ fn a_set_with_a_damaged_tile_leaves_no_picture_behind() {
 }
 
 #[test]
+fn a_tile_set_takes_a_normal_format() {
+    let mut session = texturecraft_engine::sample_session(128, 16).unwrap();
+    import_wood(&mut session, "normal");
+    let layer = execute(&mut session, "layer.add.fill", &Value::Null).unwrap()["layer"].as_u64().unwrap();
+
+    let set = execute(&mut session, "layer.fill.set", &json!({"layer": layer, "channel": "normal", "imageTiles": "wood", "normalFormat": "directX"}));
+
+    assert!(set.is_ok(), "{set:?}");
+    let inspected = execute(&mut session, "project.inspect", &json!({})).unwrap().to_string();
+    assert!(inspected.contains("imageTiles") && inspected.to_lowercase().contains("directx"), "{inspected}");
+}
+
+#[test]
 fn grouping_refuses_names_that_are_not_text() {
     let mut session = texturecraft_engine::sample_session(128, 16).unwrap();
 

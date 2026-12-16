@@ -660,8 +660,8 @@ fn fill_set(session: &mut Session, params: &Value) -> Result<Value> {
         ));
     }
 
-    if normal_format.is_some() && source.as_ref().is_some_and(|source| !matches!(source, Source::Image { .. })) {
-        return Err(bad(FILL_SET, "`normalFormat` goes with `image` or alone"));
+    if normal_format.is_some() && source.as_ref().is_some_and(|source| !matches!(source, Source::Image { .. } | Source::ImageTiles { .. })) {
+        return Err(bad(FILL_SET, "`normalFormat` goes with `image`, `imageTiles` or alone"));
     }
 
     // Changing only the normal format or gradient stops leaves the layer channel on or off

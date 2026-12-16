@@ -13,6 +13,8 @@ pub enum TrashedAsset {
     ProjectImage { name: String, bytes: Arc<Vec<u8>>, source: Option<ResourceSource> },
     /// A saved brush that was deleted, or `replaced` by another under its name, and its place in the list
     SavedBrush { brush: Box<UserBrush>, index: usize, replaced: bool },
+    /// A saved smart material or smart mask file that was deleted: where it was and what it held
+    LibraryFile { path: std::path::PathBuf, bytes: Arc<Vec<u8>> },
 }
 
 impl TrashedAsset {
@@ -21,6 +23,7 @@ impl TrashedAsset {
         match self {
             Self::ProjectImage { name, .. } => name,
             Self::SavedBrush { brush, .. } => &brush.name,
+            Self::LibraryFile { path, .. } => path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default(),
         }
     }
 }

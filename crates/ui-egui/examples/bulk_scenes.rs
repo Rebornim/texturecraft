@@ -9,6 +9,7 @@ use craft_ui::runtime::egui::access::Declared;
 use craft_ui::runtime::windows::WindowHost;
 use egui::{Pos2, Rect};
 use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Map, Value, json};
 use texturecraft_engine::Session;
 use texturecraft_engine::geom::glam::Vec3;
@@ -20,9 +21,9 @@ type H = Harness<'static, TextureCraftApp>;
 const W: f32 = 1440.0;
 const HT: f32 = 900.0;
 
-fn window(session: Session) -> H {
+fn window(session: Session, size: egui::Vec2) -> H {
     let mut h: H = Harness::builder()
-        .with_size(egui::vec2(W, HT))
+        .with_size(size)
         .with_step_dt(1.0 / 30.0)
         .wgpu()
         .with_context_setup(texturecraft_ui_egui::framework::install_headless)
@@ -78,11 +79,54 @@ struct Scene {
     shots: Vec<Value>,
     log: Vec<Value>,
     info: Map<String, Value>,
+    size: egui::Vec2,
 }
 
 impl Scene {
     fn new(id: &'static str, out: &Path, session: Session) -> Self {
-        Self { id, out: out.to_path_buf(), h: window(session), shots: Vec::new(), log: Vec::new(), info: Map::new() }
+        // The fill's Material tab needs room below the layers: the scenes that show it get a taller window
+        let size = match id {
+            "preset" => egui::vec2(W, 1160.0),
+            "fills" => egui::vec2(W, 1080.0),
+            _ => egui::vec2(W, HT),
+        };
+        Self { id, out: out.to_path_buf(), h: window(session, size), shots: Vec::new(), log: Vec::new(), info: Map::new(), size }
+    }
+
+    /// Clicks the accessibility node with this role and label (as the UI tests do), and says whether it was there.
+    fn press_node(&mut self, role: egui::Role, label: &str) -> bool {
+        self.settle(4);
+        let found = self.h.query_by_role_and_label(role, label).map(|node| node.click()).is_some();
+        if !found {
+            println!("[{}] NO NODE {role:?} {label:?}", self.id);
+        }
+        self.settle(6);
+        found
+    }
+
+    /// Scrolls the node with this role and label into view.
+    fn reach_node(&mut self, role: egui::Role, label: &str) -> bool {
+        let found = self.h.query_by_role_and_label(role, label).map(|node| node.scroll_to_me()).is_some();
+        self.settle(25);
+        found
+    }
+
+    /// A fill layer's sources and the channels it writes, to compare two ways of setting them.
+    fn fill_state(&self, id: u64) -> String {
+        let project = &self.h.state().session.doc.project;
+        project
+            .layers
+            .iter()
+            .find(|(key, _)| key.0 == id)
+            .map(|(_, layer)| {
+                let sources = match &layer.kind {
+                    texturecraft_engine::core::LayerKind::Fill(fill) => serde_json::to_string(&fill.sources).unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let channels: Vec<String> = layer.channels.keys().map(|channel| channel.id().to_owned()).collect();
+                format!("{sources} | {}", channels.join(","))
+            })
+            .unwrap_or_default()
     }
 
     /// Runs a command the way the window does, and notes it.
@@ -153,7 +197,7 @@ impl Scene {
             "selected": selected,
             "rows": rows(app, &ctx),
             "sets": sets(app, &ctx),
-            "controls": controls(&ctx),
+            "controls": controls(&ctx, self.size),
         });
         println!("[{}] SHOT {name}: {} rows", self.id, record["rows"].as_array().map_or(0, Vec::len));
         self.shots.push(record);
@@ -263,7 +307,7 @@ impl Scene {
 
     fn finish(self) -> Value {
         let files: Vec<Value> = self.shots.iter().map(|s| s["file"].clone()).collect();
-        let record = json!({"scene": self.id, "app": "texturecraft", "size": [W, HT], "info": self.info, "log": self.log, "shots": self.shots});
+        let record = json!({"scene": self.id, "app": "texturecraft", "size": [self.size.x, self.size.y], "info": self.info, "log": self.log, "shots": self.shots});
         let _ = std::fs::write(self.out.join(format!("{}.json", self.id)), serde_json::to_string_pretty(&record).unwrap_or_default());
         json!({"scene": self.id, "shots": files})
     }
@@ -306,10 +350,10 @@ fn sets(app: &TextureCraftApp, ctx: &egui::Context) -> Vec<Value> {
 }
 
 /// Every named thing the window drew, as the access tree has it: its name, bounds and whether it is clicked.
-fn controls(ctx: &egui::Context) -> Vec<Value> {
+fn controls(ctx: &egui::Context, size: egui::Vec2) -> Vec<Value> {
     let host = WindowHost::of(ctx);
     let Some(tree) = host.access_tree_view(egui::ViewportId::ROOT) else { return Vec::new() };
-    let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(W, HT));
+    let screen = Rect::from_min_size(Pos2::ZERO, size);
     tree.keys()
         .into_iter()
         .filter_map(|key| {
@@ -345,7 +389,7 @@ fn smart(sc: &mut Scene) {
     sc.shot("after");
 }
 
-/// One fill layer takes nine values at once from a material.
+/// One fill layer takes a whole material: channel by channel, or the Material side's one pick.
 fn preset(sc: &mut Scene) {
     let fill = sc.layer("layer.add.fill", json!({"name": "Base coat", "color": "#7B7E86"}));
     sc.run("layer.select", json!({"layer": fill}));
@@ -353,7 +397,48 @@ fn preset(sc: &mut Scene) {
     sc.shot("before_fill");
     sc.click("Material", 440.0);
     sc.shot("before");
+
+    // What the one pick writes, to check the channel-by-channel way ends the same
     sc.run("layer.fill.material", json!({"layer": fill, "material": "copper"}));
+    let whole = sc.fill_state(fill);
+    sc.run("edit.undo", json!({}));
+
+    // Every click: Copper's own sources, one channel at a time (the table values materials.rs builds copper from)
+    let base = [0.955f32, 0.638, 0.538];
+    let rough = 0.26f32;
+    let steps = [
+        json!({"layer": fill, "channel": "baseColor", "procedural": "clouds", "scale": 3.0, "seed": 5, "contrast": 1.0, "low": base.map(|v| v * 0.94), "high": base}),
+        json!({"layer": fill, "channel": "metallic", "value": 1.0}),
+        json!({"layer": fill, "channel": "roughness", "procedural": "clouds", "scale": 6.0, "seed": 7, "contrast": 1.0, "low": rough * 0.85, "high": (rough * 1.2).min(1.0)}),
+        json!({"layer": fill, "channel": "normal", "enabled": false}),
+        json!({"layer": fill, "channel": "height", "enabled": false}),
+    ];
+    for (k, step) in steps.iter().enumerate() {
+        sc.run("layer.fill.set", step.clone());
+        sc.shot(&format!("c{}", k + 1));
+    }
+    let by_channel = sc.fill_state(fill);
+    println!("[preset] SAME AS THE PICK: {}", whole == by_channel);
+    println!("[preset] pick: {whole}");
+    println!("[preset] by channel: {by_channel}");
+    sc.note("sameAsPick", json!(whole == by_channel));
+    for _ in 0..steps.len() {
+        sc.run("edit.undo", json!({}));
+    }
+
+    // The one pick, clicked as a person does: Material side, the material list, Copper
+    let picked = sc.press_node(egui::Role::RadioButton, "Material");
+    sc.shot("whole");
+    if picked && sc.press_node(egui::Role::ComboBox, "None") {
+        sc.reach_node(egui::Role::ListBoxOption, "Copper");
+        sc.shot("list");
+        if !sc.press_node(egui::Role::ListBoxOption, "Copper") {
+            sc.escape();
+        }
+    }
+    if !sc.fill_state(fill).contains("clouds") && !sc.fill_state(fill).contains("Clouds") {
+        sc.run("layer.fill.material", json!({"layer": fill, "material": "copper"}));
+    }
     sc.shot("after");
 }
 
@@ -468,12 +553,15 @@ fn fills(sc: &mut Scene) {
     sc.shot("before");
     sc.run("layer.select", json!({"layer": top_first[0]}));
     sc.shot("pick0");
+    // The fill's colour is set on its Material tab
+    if !sc.press_node(egui::Role::Tab, "Material") {
+        sc.click("Material", 560.0);
+    }
     for (k, id) in top_first.iter().enumerate() {
         sc.run("layer.select", json!({"layer": id}));
+        sc.shot(&format!("p{k}"));
         sc.run("layer.fill.set", json!({"layer": id, "channel": "baseColor", "color": "#3D7EA6"}));
-        if k == 0 {
-            sc.shot("set0");
-        }
+        sc.shot(&format!("s{k}"));
     }
     sc.shot("after");
 }
@@ -504,11 +592,37 @@ fn instance(sc: &mut Scene) {
     sc.run("textureSet.select", json!({"ts": 0}));
     sc.shot_after("after", 60);
     sc.run("edit.undo", json!({}));
+
+    // One set at a time, as a person does it: Copy layer on Head's row, then in each set Paste layer as instance
+    if let Some(row) = sc.row_part(source, 0) {
+        sc.context(row.center());
+        if !sc.click("Copy layer", 0.0) {
+            sc.escape();
+        }
+    }
+    let mut paste = Map::new();
     for ts in 1..6 {
-        sc.run("layer.instance", json!({"layer": source, "ts": ts}));
         sc.run("textureSet.select", json!({"ts": ts}));
+        sc.shot_after(&format!("v{ts}"), 60);
+        let top = sc.stack().first().copied();
+        let at = top.and_then(|id| sc.row_part(id, 0)).map(|row| row.center());
+        let count = sc.stack().len();
+        let mut pasted = false;
+        if let Some(at) = at {
+            sc.context(at);
+            sc.shot(&format!("m{ts}"));
+            pasted = sc.click("Paste layer as instance", 0.0) && sc.stack().len() > count;
+            if !pasted {
+                sc.escape();
+            }
+            paste.insert(ts.to_string(), json!({"row": top, "at": [at.x, at.y], "clicked": pasted}));
+        }
+        if !pasted {
+            sc.run("layer.instance", json!({"layer": source, "ts": ts}));
+        }
         sc.shot_after(&format!("r{ts}"), 60);
     }
+    sc.note("paste", Value::Object(paste));
     sc.run("textureSet.select", json!({"ts": 0}));
     sc.shot_after("after_runs", 60);
 }

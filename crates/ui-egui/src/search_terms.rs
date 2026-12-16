@@ -38,15 +38,28 @@ impl SearchTerms {
     }
 
     /// Whether every wanted word is in one of `texts` and no unwanted word is in any of them
-    pub(crate) fn matches(&self, texts: &[&str]) -> bool {
+    pub(crate) fn matches<'a, Texts>(&self, texts: Texts) -> bool
+    where
+        Texts: IntoIterator<Item = &'a str>,
+        Texts::IntoIter: Clone,
+    {
         if self.is_empty() {
             return true;
         }
 
-        let texts: Vec<String> = texts.iter().map(|text| text.to_lowercase()).collect();
-        let found = |term: &String| texts.iter().any(|text| text.contains(term.as_str()));
+        let texts = texts.into_iter();
+        let found = |term: &String| texts.clone().any(|text| holds(text, term));
         self.wanted.iter().all(found) && !self.unwanted.iter().any(found)
     }
+}
+
+/// Whether `text`, lowercased as [`str::to_lowercase`] does, holds `term` (lowercase); ASCII text is compared in place, so a search makes no lowercase copy of every asset's texts each frame
+fn holds(text: &str, term: &str) -> bool {
+    if !text.is_ascii() {
+        return text.to_lowercase().contains(term);
+    }
+
+    term.is_empty() || text.as_bytes().windows(term.len()).any(|window| window.eq_ignore_ascii_case(term.as_bytes()))
 }
 
 #[cfg(test)]
@@ -54,7 +67,7 @@ mod tests {
     use super::*;
 
     fn finds(query: &str, texts: &[&str]) -> bool {
-        SearchTerms::parse(query).matches(texts)
+        SearchTerms::parse(query).matches(texts.iter().copied())
     }
 
     #[test]
@@ -81,5 +94,13 @@ mod tests {
         assert!(!finds("rust -\"edge wear\"", &["Rust edge wear"]));
         assert!(finds("rust -\"edge wear\"", &["Rust edge"]));
         assert!(finds("\"edge we", &["Edge wear"]), "an unclosed quote runs to the end");
+    }
+
+    #[test]
+    fn letters_beyond_ascii_are_found_as_their_lowercase() {
+        assert!(finds("grün", &["ÜBERZUG Grün"]));
+        assert!(finds("ΚΟΣΜΟΣ", &["ΚΟΣΜΟΣ"]), "a word's last Σ lowercases as in the name");
+        assert!(!finds("grun", &["Grün"]), "an accent is part of the letter");
+        assert!(!finds("ü", &["Uber"]), "an ASCII name never holds a letter beyond ASCII");
     }
 }

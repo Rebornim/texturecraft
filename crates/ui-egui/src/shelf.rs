@@ -93,10 +93,12 @@ pub(crate) enum Tab {
     /// Procedural patterns and the project's images
     Textures,
     Environments,
+    /// The installed fonts' faces
+    Fonts,
 }
 
 /// The shelf tabs: icon and (English, translated where shown) name
-pub(crate) const TABS: [(Tab, &str, &str); 8] = [
+pub(crate) const TABS: [(Tab, &str, &str); 9] = [
     (Tab::Materials, ic::SPHERE, "Materials"),
     (Tab::Smart, ic::STACK, "Smart materials"),
     (Tab::Masks, ic::CIRCLE_HALF, "Smart masks"),
@@ -105,6 +107,7 @@ pub(crate) const TABS: [(Tab, &str, &str); 8] = [
     (Tab::Alphas, ic::SHAPES, "Alphas"),
     (Tab::Textures, ic::IMAGE, "Textures"),
     (Tab::Environments, ic::SUN_HORIZON, "Environments"),
+    (Tab::Fonts, ic::TEXT_AA, "Fonts"),
 ];
 
 /// A shelf asset: built in (by id), a saved smart material (file path) or an image resource.
@@ -289,7 +292,7 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     crate::shelf_library::refresh(app, ui.ctx());
     let all_entries = ShelfEntry::all(app);
     let added = app.ui.prefs.libraries.iter().map(|location| crate::shelf_library::library_id(location.name.trim()));
-    let paths = crate::shelf_folders::with_every_library(crate::shelf_folders::paths(&all_entries), added);
+    let paths = crate::shelf_folders::with_every_library(crate::shelf_folders::paths(&all_entries), added, &app.ui.prefs.hidden_libraries);
 
     // A folder that is gone (its last image removed) shows everything again
     if !paths.iter().any(|path| path.starts_with(&app.ui.shelf_path)) {
@@ -434,7 +437,7 @@ fn grid(
 
 /// Whether the list would be empty: no tile, and no rows of saved brushes, smart materials or smart masks
 fn nothing_listed(app: &TextureCraftApp, entries: &[(ShelfEntry, Option<usize>)], saved: [bool; 2], show_user_brushes: bool, filter: &SearchTerms) -> bool {
-    let brush_rows = show_user_brushes && (filter.is_empty() || app.session.brush_presets.list.iter().any(|preset| filter.matches(&[&preset.name])));
+    let brush_rows = show_user_brushes && (filter.is_empty() || app.session.brush_presets.list.iter().any(|preset| filter.matches([preset.name.as_str()])));
     let saved_rows = cfg!(not(target_arch = "wasm32"))
         && saved
             .into_iter()
@@ -484,7 +487,7 @@ fn saved_matching(app: &TextureCraftApp, filter: &SearchTerms, masks: bool) -> u
 /// Whether library file `path` is listed with the saved smart masks (`masks`) or smart materials: it matches `filter`, and is a favorite while only favorites show
 fn saved_listed(app: &TextureCraftApp, path: &std::path::Path, masks: bool, filter: &SearchTerms) -> bool {
     is_saved_mask(path) == masks
-        && filter.matches(&saved_texts(path))
+        && filter.matches(saved_texts(path))
         && (!app.ui.shelf_favorites_only
             || crate::shelf_favorite::rank(&app.ui.shelf_favorites, &ShelfEntry::Saved { path: path.to_path_buf(), mask: masks }).is_some())
 }
@@ -532,6 +535,7 @@ pub(crate) fn scan_library(app: &mut TextureCraftApp) {
 
     // A rescan reads the added libraries' pictures and brushes again too
     app.library_files.rescan();
+
     let saved_asset = |path: &std::path::PathBuf| {
         path.extension()
             .is_some_and(|extension| extension == "tcmat" || extension == MCMAT_EXT || extension == texturecraft_engine::smart_masks::SMART_MASK_EXT)
@@ -889,7 +893,7 @@ fn random_line(ui: &mut Ui, meaning: &str) {
 
 /// Manage the user brush library through engine commands
 pub(crate) fn user_brushes(app: &mut TextureCraftApp, ui: &mut Ui, filter: &SearchTerms) {
-    let names: Vec<String> = app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).filter(|name| filter.matches(&[name])).collect();
+    let names: Vec<String> = app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).filter(|name| filter.matches([name.as_str()])).collect();
     if !filter.is_empty() && names.is_empty() {
         return;
     }

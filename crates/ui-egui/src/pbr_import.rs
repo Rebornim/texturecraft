@@ -221,7 +221,7 @@ fn run(app: &mut TextureCraftApp, dialog_state: &PbrDialog) -> bool {
 #[cfg(not(target_arch = "wasm32"))]
 fn save_to_library(app: &mut TextureCraftApp, layer: u64, name: &str) {
     let stem = texturecraft_engine::formats::export::sanitize_file_stem(name);
-    let dir = crate::library_dir();
+    let (dir, _) = crate::save_library(&app.ui.prefs);
     let path = texturecraft_engine::library_cmds::free_path(&dir, &stem, texturecraft_engine::material_lib::SMART_MATERIAL_EXT);
 
     if app.run("material.save", json!({ "layer": layer, "path": path.display().to_string(), "name": name })).is_some() {

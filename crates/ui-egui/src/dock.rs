@@ -1386,7 +1386,7 @@ fn layer_context_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, con
     run(app, ui, tr("Flatten all instances"), "layer.flattenInstances", json!({"layer": layer_id}), instanced);
     #[cfg(not(target_arch = "wasm32"))]
     if ui.button(tr("Create smart material")).clicked() {
-        crate::smart_material_menu::save(app, layer, &crate::library_dir());
+        crate::smart_material_menu::save(app, layer, &crate::save_library(&app.ui.prefs).0);
         ui.close();
     }
     ui.separator();
@@ -1465,7 +1465,7 @@ fn mask_management_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, m
     #[cfg(not(target_arch = "wasm32"))]
     if ui.add_enabled(has_mask, egui::Button::new(tr("Create smart mask"))).clicked() {
         app.run("layer.select", json!({"layer": layer_id, "target": target}));
-        crate::smart_mask_menu::save(app, layer, &crate::library_dir());
+        crate::smart_mask_menu::save(app, layer, &crate::save_library(&app.ui.prefs).0);
         ui.close();
     }
     #[cfg(not(target_arch = "wasm32"))]

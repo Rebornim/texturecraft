@@ -82,7 +82,7 @@ const BIG_PREVIEW_LABEL_GAP: f32 = 4.0;
 /// Dwell in seconds before rendering, shorter than the popup delay
 const BIG_PREVIEW_DWELL: f32 = 0.1;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tab {
     Materials,
     Smart,
@@ -286,8 +286,10 @@ pub fn drop_target(app: &mut TextureCraftApp, ui: &Ui, response: &egui::Response
 pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     let filter = SearchTerms::parse(&app.ui.shelf_filter);
     scan_library(app);
+    crate::shelf_library::refresh(app, ui.ctx());
     let all_entries = ShelfEntry::all(app);
-    let paths = crate::shelf_folders::with_every_library(crate::shelf_folders::paths(&all_entries));
+    let added = app.ui.prefs.libraries.iter().map(|location| crate::shelf_library::library_id(location.name.trim()));
+    let paths = crate::shelf_folders::with_every_library(crate::shelf_folders::paths(&all_entries), added);
 
     // A folder that is gone (its last image removed) shows everything again
     if !paths.iter().any(|path| path.starts_with(&app.ui.shelf_path)) {
@@ -452,7 +454,11 @@ fn no_results(app: &mut TextureCraftApp, ui: &mut Ui, height: f32) {
         ui.add_space(((height - block) * 0.5).max(0.0));
         ui.label(RichText::new(ic::MAGNIFYING_GLASS).size(NO_RESULTS_ICON_SIZE).color(tokens.text_dim));
         ui.add_space(NO_RESULTS_GAP);
-        ui.label(RichText::new(tr("No results")).font(crate::theme::semibold(NO_RESULTS_TEXT_SIZE)).color(tokens.text));
+
+        // A library whose folder is gone says so instead
+        let gone = app.ui.shelf_path.first().is_some_and(|library| app.library_files.is_missing(library));
+        let message = if gone { tr("Folder not found") } else { tr("No results") };
+        ui.label(RichText::new(message).font(crate::theme::semibold(NO_RESULTS_TEXT_SIZE)).color(tokens.text));
         ui.add_space(NO_RESULTS_GAP);
         ui.spacing_mut().button_padding.x = NO_RESULTS_BUTTON_PADDING;
         let reset = egui::Button::new(RichText::new(tr("Reset query")).size(NO_RESULTS_TEXT_SIZE))
@@ -524,6 +530,8 @@ pub(crate) fn scan_library(app: &mut TextureCraftApp) {
         return;
     }
 
+    // A rescan reads the added libraries' pictures and brushes again too
+    app.library_files.rescan();
     let saved_asset = |path: &std::path::PathBuf| {
         path.extension()
             .is_some_and(|extension| extension == "tcmat" || extension == MCMAT_EXT || extension == texturecraft_engine::smart_masks::SMART_MASK_EXT)
@@ -655,6 +663,7 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
         |ui, thumbs| custom_file.and_then(|file| thumbs.custom_preview(ui.ctx(), file)).or_else(|| entry.thumbnail(thumbs, session, ui.ctx())),
         |thumbs| match entry {
             ShelfEntry::SavedBrush { path: Some(path), .. } => Some(thumbs.saved_brush_preview(path, &session.images)),
+            ShelfEntry::LibraryFile(file) if file.tab == Tab::Brushes => Some(thumbs.saved_brush_preview(&file.file, &session.images)),
             _ => entry.preview(session),
         },
         TileText { label: entry.label(), note: entry.includes_randomness().then(|| tr("Changes with the random seed")) },
@@ -726,11 +735,17 @@ fn tile_in_view(
     let sense = if drag.is_some() { Sense::click_and_drag() } else { Sense::click() };
     let (rect, response) = ui.allocate_exact_size(view.tile_size(ui.available_width()), sense);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let texture = if ui.is_rect_visible(rect) { texture(ui, thumbs) } else { None };
+    let visible = ui.is_rect_visible(rect);
+    let texture = if visible { texture(ui, thumbs) } else { None };
     if let Some(asset) = drag
         && response.drag_started()
     {
         response.dnd_set_drag_payload(ShelfDrag { asset: asset.clone(), label: label.to_string(), thumb: texture.clone() });
+    }
+
+    // A tile scrolled out of view draws nothing and can't be hovered, so a long list lays out only the names on screen
+    if !visible {
+        return response;
     }
 
     let painter = ui.painter();

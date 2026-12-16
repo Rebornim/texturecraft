@@ -54,10 +54,12 @@ pub(crate) enum ShelfEntry {
         path: PathBuf,
         mask: bool,
     },
+    /// A picture, environment or brush in a library added in Settings > Libraries
+    LibraryFile(crate::shelf_library::LibraryFile),
 }
 
 impl ShelfEntry {
-    /// Every built-in asset, the user's saved brushes and the project's images
+    /// Every built-in asset, the user's saved brushes, the project's images and the added libraries' files
     pub(crate) fn all(app: &TextureCraftApp) -> Vec<ShelfEntry> {
         let built_in = MATERIALS
             .iter()
@@ -81,7 +83,8 @@ impl ShelfEntry {
             .keys()
             .filter(|name| app.session.images.contains_key(*name))
             .map(|name| ShelfEntry::Image(name.clone(), folders.get(name).cloned().unwrap_or_default()));
-        built_in.chain(saved).chain(images).collect()
+        let library_files = app.library_files.files().iter().cloned().map(ShelfEntry::LibraryFile);
+        built_in.chain(saved).chain(images).chain(library_files).collect()
     }
 
     /// The tab that lists the asset
@@ -98,6 +101,7 @@ impl ShelfEntry {
             ShelfEntry::Image(..) => Tab::Textures,
             ShelfEntry::Saved { mask: true, .. } => Tab::Masks,
             ShelfEntry::Saved { mask: false, .. } => Tab::Smart,
+            ShelfEntry::LibraryFile(file) => file.tab,
         }
     }
 
@@ -114,11 +118,15 @@ impl ShelfEntry {
             ShelfEntry::Environment(name) => ("environment", name),
             ShelfEntry::Image(name, _) => ("image", name),
             ShelfEntry::Saved { path, mask } => (if *mask { "saved-mask" } else { "saved-material" }, path.to_str().unwrap_or_default()),
+            ShelfEntry::LibraryFile(file) => ("library-file", file.file.to_str().unwrap_or(&file.name)),
         }
     }
 
-    /// Where the asset lives: its library id ([`LIBRARIES`]), its type's folder, then its category if it has one (names in English, shown through `tr`)
+    /// Where the asset lives: its library id ([`LIBRARIES`]), its type's folder, then its category if it has one (names in English, shown through `tr`); a file of an added library: its library's id, then its own folders
     pub(crate) fn path(&self) -> Vec<&str> {
+        if let ShelfEntry::LibraryFile(file) = self {
+            return std::iter::once(file.library.as_str()).chain(file.folders.iter().map(String::as_str)).collect();
+        }
         if let ShelfEntry::Image(_, folder) = self
             && !folder.is_empty()
         {
@@ -138,6 +146,7 @@ impl ShelfEntry {
             ShelfEntry::Image(..) => (PROJECT, "Textures", None),
             ShelfEntry::Saved { mask: true, .. } => (USER, "Smart masks", None),
             ShelfEntry::Saved { mask: false, .. } => (USER, "Smart materials", None),
+            ShelfEntry::LibraryFile(_) => return Vec::new(),
         };
         [library, folder].into_iter().chain(category).collect()
     }
@@ -162,6 +171,12 @@ impl ShelfEntry {
             ShelfEntry::Image(..) => n_("texture"),
             ShelfEntry::Saved { mask: true, .. } => n_("smart mask"),
             ShelfEntry::Saved { mask: false, .. } => n_("smart material"),
+            ShelfEntry::LibraryFile(file) => match file.tab {
+                Tab::Brushes => n_("brush"),
+                Tab::Alphas => n_("alpha"),
+                Tab::Environments => n_("environment"),
+                _ => n_("texture"),
+            },
         }
     }
 
@@ -178,6 +193,7 @@ impl ShelfEntry {
             ShelfEntry::Environment(name) => name,
             ShelfEntry::Image(name, _) => name,
             ShelfEntry::Saved { path, .. } => crate::shelf::saved_material_name(path),
+            ShelfEntry::LibraryFile(file) => &file.name,
         }
     }
 
@@ -194,6 +210,11 @@ impl ShelfEntry {
             ShelfEntry::Procedural(kind) => &[kind.label(), tr(kind.label())],
             ShelfEntry::Environment(name) => &[name],
             ShelfEntry::Image(name, folder) => &[name, folder],
+            // Found by its folders and its library's name too
+            ShelfEntry::LibraryFile(file) => {
+                let texts: Vec<&str> = [file.name.as_str(), file.library_name()].into_iter().chain(file.folders.iter().map(String::as_str)).collect();
+                return filter.matches(&texts);
+            }
         };
         filter.matches(texts)
     }
@@ -219,6 +240,8 @@ impl ShelfEntry {
             }
             // A saved file's row shows a glyph, or its custom preview
             ShelfEntry::Saved { .. } => None,
+            ShelfEntry::LibraryFile(file) if file.tab == Tab::Brushes => thumbs.saved_brush(ctx, &file.file, &session.images),
+            ShelfEntry::LibraryFile(file) => thumbs.library_file(ctx, &file.file),
         }
     }
 
@@ -239,6 +262,8 @@ impl ShelfEntry {
             ShelfEntry::Environment(name) => ShelfPreview::Environment(name),
             ShelfEntry::Image(name, _) => ShelfPreview::Image(name.clone(), session.images.get(name).cloned()?),
             ShelfEntry::Saved { .. } => return None,
+            ShelfEntry::LibraryFile(file) if file.tab == Tab::Brushes => ShelfPreview::saved_brush(&file.file, &session.images),
+            ShelfEntry::LibraryFile(file) => ShelfPreview::LibraryFile(file.file.clone()),
         })
     }
 
@@ -252,7 +277,8 @@ impl ShelfEntry {
             ShelfEntry::Image(name, _) => Some(Asset::Texture(name.clone())),
             ShelfEntry::Saved { path, mask: true } => Some(Asset::SavedMask(path.display().to_string())),
             ShelfEntry::Saved { path, mask: false } => Some(Asset::Library(path.display().to_string())),
-            ShelfEntry::Brush(_) | ShelfEntry::SavedBrush { .. } | ShelfEntry::Procedural(_) | ShelfEntry::Environment(_) => None,
+            // A library file is imported by its click; it doesn't drag
+            ShelfEntry::Brush(_) | ShelfEntry::SavedBrush { .. } | ShelfEntry::Procedural(_) | ShelfEntry::Environment(_) | ShelfEntry::LibraryFile(_) => None,
         }
     }
 
@@ -292,6 +318,7 @@ impl ShelfEntry {
             ShelfEntry::Environment(name) => {
                 app.run("display.set", json!({"environment": name}));
             }
+            ShelfEntry::LibraryFile(file) => crate::shelf_library::activate(app, file),
             entry => {
                 if let Some(asset) = entry.asset() {
                     apply(app, &asset);

@@ -1031,6 +1031,18 @@ impl Session {
         }
     }
 
+    /// Makes the undo steps added since [`Session::steps_added`] was `since` one step, named as the last of them: one click that imports an image and puts it on a layer is undone at once
+    pub fn join_steps_since(&mut self, since: u64) {
+        let added = self.steps_added.wrapping_sub(since);
+        let Some(first) = usize::try_from(added).ok().filter(|added| *added >= 2).and_then(|added| self.undo.len().checked_sub(added)) else { return };
+        let Some((label, _)) = self.undo.pop_back() else { return };
+
+        self.undo.truncate(first + 1);
+        if let Some(step) = self.undo.back_mut() {
+            step.0 = label;
+        }
+    }
+
     /// A change from `other` to the current document that is not an undo step (a path preview)
     pub(crate) fn changed_without_history(&mut self, other: &Document) {
         self.mark_modified();

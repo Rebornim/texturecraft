@@ -108,6 +108,7 @@ mod shelf_click;
 mod shelf_drag_ghost;
 mod shelf_drop;
 mod shelf_hover_preview;
+mod shelf_library;
 mod shelf_menu;
 mod shelf_panel;
 mod shelf_preview;

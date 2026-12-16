@@ -374,6 +374,11 @@ impl Thumbs {
             .clone()
     }
 
+    /// The tile picture of a library image, decoded on the worker; None until it returns it
+    pub(crate) fn library_file(&mut self, ctx: &egui::Context, path: &Path) -> Option<TextureHandle> {
+        self.worker_rendered(ctx, ShelfPreview::LibraryFile(path.to_path_buf()), IMAGE_PX, false)
+    }
+
     /// Smart mask thumbnail; None until the worker returns it
     pub fn smart_mask(&mut self, ctx: &egui::Context, id: &'static str) -> Option<TextureHandle> {
         self.worker_rendered(ctx, ShelfPreview::SmartMask(id), SPHERE_PX, false)

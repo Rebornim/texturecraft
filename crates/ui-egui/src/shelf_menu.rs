@@ -440,6 +440,7 @@ fn show_in(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, entry: &ShelfEntr
         ShelfEntry::SavedBrush { name, .. } => app.session.brush_presets.file_for(name),
         ShelfEntry::Image(name, _) => app.session.doc.project.resource_sources.get(name).map(|source| std::path::PathBuf::from(&source.path)),
         ShelfEntry::Saved { path, .. } => Some(path.clone()),
+        ShelfEntry::LibraryFile(file) => Some(file.file.clone()),
         _ => None,
     };
     let folder = file.as_deref().and_then(std::path::Path::parent).filter(|folder| folder.is_dir()).map(std::path::Path::to_path_buf);

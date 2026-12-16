@@ -3803,7 +3803,8 @@ fn painting_tools_sweep_snapshots() {
     });
     tab(&mut harness, "Material");
     save(&mut harness, &output_dir, "sweep-05-material-sources");
-    if let Some(attributes) = harness.query_all_by_label("Attributes").next().map(|node| node.rect()) {
+    let attributes = harness.query_all_by_label("Attributes").next().map(|node| node.rect());
+    if let Some(attributes) = attributes {
         click_at(&mut harness, attributes.center(), PointerButton::Primary);
     }
     save(&mut harness, &output_dir, "sweep-06-procedural-attributes");

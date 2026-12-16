@@ -26,7 +26,7 @@ pub(super) fn paint(app: &mut TextureCraftApp, points: &[[f32; 2]], merge: bool)
 pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, free: bool) {
     let brush = app.ui.bake_paint_brush;
     let key = response.id.with("bake_drag");
-    let previous = ui.data_mut(|d| d.remove_temp::<(egui::Id, Pos2, bool)>(key));
+    let previous = ui.data_mut(|d| d.remove_temp::<(u64, Pos2, bool)>(key));
     if app.ui.mode != Mode::Baking || !brush.on || !free || super::bake_visualization(app).is_some_and(|view| !view.low_poly.shown) {
         return;
     }
@@ -35,7 +35,7 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
     }
 
     let set = app.session.ts();
-    let owner = |s: &Session| key.with((s.log_id, set, brush.target as u8, s.steps_added(), s.document_revision()));
+    let owner = |s: &Session| key.with((s.log_id, set, brush.target as u8, s.steps_added(), s.document_revision())).value();
     let primary = PointerButton::Primary;
     let Some(end) = response.interact_pointer_pos() else { return };
     let (start, mut painted) = if response.clicked_by(primary) {

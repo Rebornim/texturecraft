@@ -2059,10 +2059,11 @@ fn smudge_section(app: &mut TextureCraftApp, ui: &mut Ui) {
 fn path_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     let tk = Tokens::get(ui.ctx());
     ui.label(caption(tr("Path")));
+    ui.horizontal_wrapped(|ui| crate::toolbar::path_strokes(app, ui, None));
     ui.horizontal(|ui| crate::toolbar::path_controls(app, ui));
     let n = app.session.tool.path.points.len();
     let hint = trf(
-        "{n} control points. Click the mesh (or the 2D view) to add points and drag them to adjust; click the first point to close the path. Enter paints it with the brush (a closed, filled path fills its inside), Esc cancels.",
+        "{n} control points. Click the mesh (or the 2D view) to add points and drag them to adjust; click the first point to close the path. Erase path removes earlier strokes in this path sublayer. Enter applies the path. Esc cancels.",
         &[("n", &n)],
     );
     ui.label(RichText::new(hint).size(10.5).color(tk.text_dim));
@@ -2707,7 +2708,9 @@ fn effect_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, effe
                 for index in 0..paths.len() {
                     ui.horizontal(|ui| {
                         let selected = editing == Some((effect_id, index));
-                        if ui.selectable_label(selected, format!("{} {}", tr("Path"), index + 1)).on_hover_text(tr("Edit")).clicked() {
+                        let row = ui.selectable_label(selected, format!("{} {}", tr("Path"), index + 1)).on_hover_text(tr("Edit"));
+                        row.context_menu(|ui| crate::toolbar::path_strokes(app, ui, Some((effect_id, index))));
+                        if row.clicked() {
                             if selected {
                                 app.run("tool.path", json!({"clear": true}));
                             } else {

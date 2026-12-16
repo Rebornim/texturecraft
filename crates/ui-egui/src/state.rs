@@ -213,6 +213,10 @@ pub struct Prefs {
     pub gpu_raytracing: bool,
     /// Library locations the user added (Settings > Libraries), after the built-in ones.
     pub libraries: Vec<LibraryLocation>,
+    /// The added library new assets are saved to, by name (Settings > Libraries > Default); empty: the user's assets
+    pub default_library: String,
+    /// The built-in libraries hidden from the Assets panel, by id (`starter`)
+    pub hidden_libraries: Vec<String>,
     /// The plain background of the 3D and 2D views at Environment Opacity 0 (Settings > General >
     /// Background color): the color at the top and at the bottom, linear RGB.
     pub background: [[f32; 3]; 2],
@@ -268,6 +272,8 @@ impl Default for Prefs {
             wheel_inverse: false,
             gpu_raytracing: true,
             libraries: Vec::new(),
+            default_library: String::new(),
+            hidden_libraries: Vec::new(),
             background: texturecraft_render::DEFAULT_BACKGROUND,
             show_world_axes: true,
             show_keyboard_helper: true,

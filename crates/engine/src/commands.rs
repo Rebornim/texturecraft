@@ -196,6 +196,7 @@ fn works_without_project(id: &str) -> bool {
             | "material.list"
             | "mask.smart.list"
             | "text.fonts"
+            | "text.font.import"
     )
 }
 

@@ -50,6 +50,8 @@ pub enum ShelfPreview {
     Environment(&'static str),
     /// A picture in a library added in Settings > Libraries, read from its file on the worker
     LibraryFile(PathBuf),
+    /// "Ag" in a face (index) of a font file, drawn on the worker
+    Font(PathBuf, u32),
 }
 
 impl ShelfPreview {
@@ -120,6 +122,7 @@ impl ShelfPreview {
             ShelfPreview::Environment(name) => format!("environment:{name}"),
             // "saved-": a rescan reads the file again
             ShelfPreview::LibraryFile(path) => format!("saved-library-file:{}", path.display()),
+            ShelfPreview::Font(path, index) => format!("saved-font:{}#{index}", path.display()),
         }
     }
 
@@ -148,6 +151,7 @@ impl ShelfPreview {
             ShelfPreview::Image(_, image) => Some(image_preview(image, size)),
             ShelfPreview::Environment(name) => Some(environment_image(name, size)),
             ShelfPreview::LibraryFile(path) => crate::shelf_library::decode(path).map(|image| image_preview(&image, size)),
+            ShelfPreview::Font(path, index) => crate::shelf_library::font_sample(path, *index, size),
         }
     }
 }

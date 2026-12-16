@@ -133,6 +133,7 @@ mod svg_menu;
 mod temp_dir;
 mod template_invert;
 mod templates_681;
+mod text_settings;
 mod tool_availability;
 mod tool_material;
 mod tool_settings_saved;

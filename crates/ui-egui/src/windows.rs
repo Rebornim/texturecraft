@@ -36,6 +36,7 @@ pub fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     crate::named_layouts::show(app, ctx);
     crate::generator_preview_window::show(app, ctx);
     crate::svg_parts::show(app, ctx);
+    crate::text_settings_panel::show(app, ctx);
 
     // The viewport popup needs this pass's dialogs before it registers input
     crate::properties_popup::show(app, ctx);

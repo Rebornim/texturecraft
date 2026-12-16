@@ -132,6 +132,13 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                     separator(ui, &tokens);
                     svg_rows(app, ui, width, name, &settings, &tokens);
                 }
+                if app.session.doc.project.text_resources.contains_key(name) {
+                    separator(ui, &tokens);
+                    if row(ui, width, tr("Edit text..."), true, &tokens).clicked() {
+                        crate::text_settings_panel::open(app, name);
+                        ui.close();
+                    }
+                }
                 separator(ui, &tokens);
                 if row(ui, width, tr("Export resource..."), true, &tokens).clicked() {
                     export_image(app, name);

@@ -163,15 +163,23 @@ impl Session {
         Ok(PaintTarget::Mask(eid))
     }
 
-    /// The pattern of the brush's material (`tool.material`) as a pickup over the texture, for the
-    /// channels in `values`: the material's fill, evaluated with the compose fill code tri-planar
-    /// in world space, so it stays fixed to the surface and continuous across stamps and strokes.
-    /// Its size follows the brush size ([`BRUSH_PATTERN_SIZE`] is the natural size). Channels the
-    /// material lacks carry the tool's value. None without a brush material.
+    /// The brush material's (`tool.material`) and channel sources' pattern as a pickup for the channels in `values`, evaluated tri-planar in world space so it stays fixed to the surface across stamps and strokes, sized by the brush ([`BRUSH_PATTERN_SIZE`] is its natural size); channels without a source carry the tool's value. None without either
     fn brush_pattern(&self, values: &BTreeMap<Channel, [f32; 3]>) -> Option<Pickup> {
-        let id = self.tool.material.clone()?;
-        let mut sources = crate::materials::brush_sources(&id)?;
-        sources.retain(|(channel, _)| values.contains_key(channel));
+        // A channel's picture or procedural wins over the material's source and its value; one whose picture is gone paints the value
+        let channel_sources: Vec<(Channel, Source)> = (self.tool.channel_sources.iter())
+            .filter(|(channel, source)| values.contains_key(channel) && source.images().iter().all(|name| self.images.contains_key(*name)))
+            .map(|(channel, source)| (*channel, source.clone()))
+            .collect();
+        let mut sources = match &self.tool.material {
+            Some(id) => crate::materials::brush_sources(id)?,
+            None if channel_sources.is_empty() => return None,
+            None => Vec::new(),
+        };
+        sources.retain(|(channel, _)| values.contains_key(channel) && !channel_sources.iter().any(|(set, _)| set == channel));
+        let images = (channel_sources.iter().flat_map(|(_, source)| source.images()))
+            .filter_map(|name| Some((name.to_owned(), self.images.get(name)?.clone())))
+            .collect();
+        sources.extend(channel_sources);
         for (channel, value) in values {
             if !sources.iter().any(|(set, _)| set == channel) {
                 sources.push((*channel, Source::Uniform(*value)));
@@ -191,7 +199,7 @@ impl Session {
             bounds: self.mesh.bounds(),
             pixels: Default::default(),
             baked: self.doc.baked.get(&ts).cloned().unwrap_or_default(),
-            images: Default::default(),
+            images,
         };
         Some(Pickup::from_snapshot(PickupMode::Clone { offset: [0; 2] }, snapshot, self.caches.get(ts)?.gbuf.clone(), values.keys().copied()))
     }
@@ -1369,6 +1377,7 @@ impl Session {
         let picked = self.color_at(screen, viewport)?;
         self.tool.values.extend(&picked);
         self.tool.material = None;
+        self.tool.channel_sources.retain(|channel, _| !picked.contains_key(channel));
         Ok(picked)
     }
 
@@ -1618,15 +1627,10 @@ mod tests {
         assert!(session.baked(0).is_some_and(|map| map.maps.contains_key(&BakedMap::Normal)));
     }
 
-    /// A GPU smudge or clone leaves its source to the GPU compositor (the CPU composites none of
-    /// it): a smudge on a Pass through layer (it smears the stack) and on a mask, a clone of the
-    /// composite and a brush material's pattern; when the device refuses to composite the
-    /// material, the CPU evaluates the source and the GPU brush still paints the stroke. A smudge
-    /// of a layer's own paint deposits per channel where the layer has it: the device takes its
-    /// per-channel coverage
+    /// A GPU smudge or clone leaves its source to the GPU compositor (the CPU composites none of it): a smudge on a Pass through layer (it smears the stack) and on a mask, a clone of the composite, a brush material's pattern and a channel's picture; when the device refuses to composite the material, the CPU evaluates the source and the GPU brush still paints the stroke. A smudge of a layer's own paint deposits per channel where the layer has it: the device takes its per-channel coverage
     #[test]
     fn a_gpu_pickup_leaves_its_source_to_the_gpu_compositor() {
-        for kind in ["smudge", "mask smudge", "clone", "pattern", "own paint smudge"] {
+        for kind in ["smudge", "mask smudge", "clone", "pattern", "channel picture", "own paint smudge"] {
             let mut s = Session::new_project("t", texturecraft_geom::primitives::plane(1.0, 1), "builtin:plane", None, 256).unwrap();
             if kind == "mask smudge" {
                 execute(&mut s, "layer.add.fill", &json!({"color": [1.0, 0.0, 0.0]})).unwrap();
@@ -1645,6 +1649,12 @@ mod tests {
                 "pattern" => {
                     execute(&mut s, "tool.paint", &json!({})).unwrap();
                     execute(&mut s, "tool.material", &json!({"material": "cobblestone"})).unwrap();
+                }
+                "channel picture" => {
+                    let grays = crate::formats::gray16_png(2, 2, [0.2, 0.9, 0.5, 0.7].into_iter()).unwrap();
+                    let image = s.import_resource_bytes("gray.png", grays).unwrap();
+                    execute(&mut s, "tool.paint", &json!({})).unwrap();
+                    execute(&mut s, "tool.channel.source", &json!({"channel": "roughness", "source": {"Image": {"name": image}}})).unwrap();
                 }
                 _ => {
                     execute(&mut s, "tool.smudge", &json!({})).unwrap();

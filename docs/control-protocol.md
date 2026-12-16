@@ -218,6 +218,11 @@ the stamp's size on the texture, `textureSet` uses the texture set's side, and
 `{custom: {factor}}` uses the texture set's side times 2^factor (factor -3..1). The side is capped
 at 4096 texels. Projects saved before this setting keep their earlier alpha side.
 
+`tool.channel.source {channel, source}` makes the brush paint a picture (`{Image: {name}}`, an image
+resource) or a procedural (`{Procedural: {pattern, low, high}}`) on one channel instead of its
+value, mapped like a brush material: tri-planar, scaled with the brush size. `source: null`,
+`tool.material {material}` or a new value for that channel clears it.
+
 Bake mode applies an edit in Common Settings or Mesh Map Settings to the texture sets sharing that
 group's settings: Common Settings, and each map's settings, are shared by any set of texture sets
 (at first every set shares them). Each set keeps its own enabled mesh-map checkboxes and Include in

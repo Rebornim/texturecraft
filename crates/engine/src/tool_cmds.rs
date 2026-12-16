@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use texturecraft_core::Channel;
+use texturecraft_core::{Channel, Source};
 use texturecraft_geom::glam::Vec2;
 use texturecraft_paint::alpha_resolution::AlphaResolution;
 use texturecraft_paint::{Alignment, BrushAlpha, MAX_RADIAL_COPIES, StampBlending, alphas};
@@ -68,6 +68,15 @@ pub fn specs() -> Vec<CommandSpec> {
             "{channel, color?: ([r,g,b] linear or \"#rrggbb\" sRGB)|value?, enabled?, solo?: true (paint this channel only)} or {maskValue?: 0..1, maskImage?: image resource | null (paint its gray into masks; null = maskValue)} or {material: id or label of a simple material (see material.list, smart: false)} — the brush paints that material's pattern (colour, metallic, roughness, height…, fixed to the surface, its size following the brush size) in the channels that are on; no layer is added, smart materials are refused (add them with material.apply)",
             always,
             material
+        ),
+        cmd!(
+            "tool.channel.source",
+            "Brush channel source",
+            [],
+            None,
+            "{channel, source: {Image: {name}} | {Procedural: {pattern, low, high}} | null} — the brush paints this picture or procedural on the channel instead of its value, mapped like a brush material (tri-planar, scaled with the brush size); null, tool.material {material} or a value for the channel clears it",
+            always,
+            channel_source
         ),
         cmd!(
             "tool.swapMaskValue",
@@ -393,6 +402,31 @@ pub(crate) fn brush_json(session: &Session) -> Value {
     })
 }
 
+/// A brush channel's picture or procedural (`source` null clears it): it paints instead of the channel's value and the material's source
+fn channel_source(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "tool.channel.source";
+    let channel = channel_param(ID, p, "channel")?.ok_or_else(|| bad(ID, "`channel` is required"))?;
+    match p.get("source") {
+        None | Some(Value::Null) => {
+            s.tool.channel_sources.remove(&channel);
+        }
+        Some(value) => {
+            let source = Source::deserialize(value).map_err(|error| bad(ID, format!("`source` is not a channel source: {error}")))?;
+            if !matches!(source, Source::Image { .. } | Source::Procedural { .. }) {
+                return Err(bad(ID, "`source` must be an Image or a Procedural (a plain value is tool.material {channel, color|value})"));
+            }
+            if let Some(name) = source.images().into_iter().find(|name| !s.images.contains_key(*name)) {
+                return Err(bad(ID, format!("no image resource '{name}'")));
+            }
+            s.tool.channel_sources.insert(channel, source);
+        }
+    }
+    s.revision = s.revision.wrapping_add(1);
+    Ok(
+        json!({ "channelSources": s.tool.channel_sources.iter().map(|(channel, source)| (channel.id().to_string(), json!(source))).collect::<serde_json::Map<_, _>>() }),
+    )
+}
+
 fn material(s: &mut Session, p: &Value) -> Result<Value> {
     let channel = channel_param("tool.material", p, "channel")?;
     let color = color_param("tool.material", p, "color")?;
@@ -429,6 +463,7 @@ fn material(s: &mut Session, p: &Value) -> Result<Value> {
             s.tool.values.insert(channel, value);
         }
         s.tool.material = Some(crate::materials::find(id).map_or_else(|| id.to_string(), |m| m.id.to_string()));
+        s.tool.channel_sources.clear();
     }
     if let Some(mask_value) = f32p(p, "maskValue") {
         s.tool.mask_value = mask_value.clamp(0.0, 1.0);
@@ -443,6 +478,7 @@ fn material(s: &mut Session, p: &Value) -> Result<Value> {
             s.tool.values.insert(channel, picked);
             s.tool.enabled.insert(channel);
             s.tool.material = None;
+            s.tool.channel_sources.remove(&channel);
         }
         match boolp(p, "enabled") {
             Some(true) => {

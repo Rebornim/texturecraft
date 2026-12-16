@@ -10,7 +10,6 @@ use crate::TextureCraftApp;
 use crate::i18n::{n_, tr};
 use crate::pane_split::{ResizeHandle, ResizeHandleStyle, SplitLayout, split_rect};
 use crate::saved_search::SavedSearch;
-use crate::shelf::TABS;
 use crate::theme::Tokens;
 use crate::unavailable::NOT_AVAILABLE;
 use crate::widgets::icon_button;
@@ -299,21 +298,22 @@ fn saved_searches(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 }
 
-/// The shelf's query, named after its search text, else its folder, else Favorites, else its tab
+/// The shelf's query, named after its search text, else its folder, else Favorites, else its types
 fn current_query(app: &TextureCraftApp) -> SavedSearch {
     let filter = &app.ui.shelf_filter;
     let tab = app.ui.shelf_tab;
     let path = &app.ui.shelf_path;
     let favorites_only = app.ui.shelf_favorites_only;
     let name = if !filter.is_empty() {
-        filter.as_str()
+        filter.clone()
     } else if let Some(folder) = path.last() {
-        crate::shelf_folders::name(path.len() - 1, folder)
+        crate::shelf_folders::name(path.len() - 1, folder).to_owned()
     } else if favorites_only {
-        tr(FAVORITES)
+        tr(FAVORITES).to_owned()
     } else {
-        TABS.get(tab).map_or_else(|| tr("All"), |(_, _, label)| tr(label))
+        let types: Vec<&str> = crate::shelf_tabs::picked_labels(tab).map(tr).collect();
+        if types.is_empty() { tr("All").to_owned() } else { types.join(", ") }
     };
 
-    SavedSearch { name: name.to_owned(), filter: filter.clone(), tab, path: path.clone(), favorites_only }
+    SavedSearch { name, filter: filter.clone(), tab, path: path.clone(), favorites_only }
 }

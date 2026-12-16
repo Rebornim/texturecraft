@@ -11,6 +11,7 @@ use texturecraft_engine::orb_preview::MAX_PREVIEW_SIZE_PX;
 use crate::TextureCraftApp;
 use crate::decal_drop::DecalDrop;
 use crate::i18n::{tr, trf};
+use crate::search_terms::SearchTerms;
 use crate::shelf_entry::ShelfEntry;
 use crate::shelf_preview::ShelfPreview;
 use crate::shelf_view::ShelfView;
@@ -281,7 +282,7 @@ pub fn drop_target(app: &mut TextureCraftApp, ui: &Ui, response: &egui::Response
 
 /// The Assets panel body (a dock tab)
 pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let filter = app.ui.shelf_filter.to_lowercase();
+    let filter = SearchTerms::parse(&app.ui.shelf_filter);
     scan_library(app);
     let all_entries = ShelfEntry::all(app);
     let paths = crate::shelf_folders::with_every_library(crate::shelf_folders::paths(&all_entries));
@@ -344,7 +345,6 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     ui.add_space(TYPE_GRID_GAP);
 
     let tab = app.ui.shelf_tab;
-    let shown_tab = TABS.get(tab).map(|(shown, _, _)| *shown);
     let show_user_brushes = !favorites_only
         && crate::shelf_tabs::shows(tab, Tab::Brushes)
         && folder.len() <= 2
@@ -370,8 +370,8 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
         }
 
         // Saved smart materials are files in the user's library, without folders of their own
-        let saved_materials = in_user_library && shown_tab.is_none_or(|shown| shown == Tab::Smart);
-        let saved_masks = in_user_library && shown_tab.is_none_or(|shown| shown == Tab::Masks);
+        let saved_materials = in_user_library && crate::shelf_tabs::shows(tab, Tab::Smart);
+        let saved_masks = in_user_library && crate::shelf_tabs::shows(tab, Tab::Masks);
         grid(app, ui, &entries, grid_rect.height(), [saved_materials, saved_masks], show_user_brushes, &filter);
     });
     ui.scope_builder(egui::UiBuilder::new().max_rect(toolbar_rect), |ui| crate::shelf_toolbar::show(app, ui));
@@ -386,7 +386,15 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
 }
 
 /// The tiles of `entries` in a scroll area `height` high, then user brushes, saved smart materials and saved smart masks when selected
-fn grid(app: &mut TextureCraftApp, ui: &mut Ui, entries: &[(ShelfEntry, Option<usize>)], height: f32, saved: [bool; 2], show_user_brushes: bool, filter: &str) {
+fn grid(
+    app: &mut TextureCraftApp,
+    ui: &mut Ui,
+    entries: &[(ShelfEntry, Option<usize>)],
+    height: f32,
+    saved: [bool; 2],
+    show_user_brushes: bool,
+    filter: &SearchTerms,
+) {
     let ctx = ui.ctx().clone();
     let view = app.ui.shelf_view;
     let selected: Option<(String, String)> = ctx.data(|data| data.get_temp(egui::Id::unique(SELECTED_TILE)));
@@ -421,8 +429,8 @@ fn grid(app: &mut TextureCraftApp, ui: &mut Ui, entries: &[(ShelfEntry, Option<u
 }
 
 /// Whether the list would be empty: no tile, and no rows of saved brushes, smart materials or smart masks
-fn nothing_listed(app: &TextureCraftApp, entries: &[(ShelfEntry, Option<usize>)], saved: [bool; 2], show_user_brushes: bool, filter: &str) -> bool {
-    let brush_rows = show_user_brushes && (filter.is_empty() || app.session.brush_presets.list.iter().any(|preset| matches(filter, &[&preset.name])));
+fn nothing_listed(app: &TextureCraftApp, entries: &[(ShelfEntry, Option<usize>)], saved: [bool; 2], show_user_brushes: bool, filter: &SearchTerms) -> bool {
+    let brush_rows = show_user_brushes && (filter.is_empty() || app.session.brush_presets.list.iter().any(|preset| filter.matches(&[&preset.name])));
     let saved_rows = cfg!(not(target_arch = "wasm32"))
         && saved
             .into_iter()
@@ -461,14 +469,14 @@ pub(crate) fn is_saved_mask(path: &std::path::Path) -> bool {
 }
 
 /// How many of the user's saved smart masks (`masks`) or smart materials match `filter` (none until the library is read)
-fn saved_matching(app: &TextureCraftApp, filter: &str, masks: bool) -> usize {
+fn saved_matching(app: &TextureCraftApp, filter: &SearchTerms, masks: bool) -> usize {
     app.library.iter().flatten().filter(|path| saved_listed(app, path, masks, filter)).count()
 }
 
 /// Whether library file `path` is listed with the saved smart masks (`masks`) or smart materials: it matches `filter`, and is a favorite while only favorites show
-fn saved_listed(app: &TextureCraftApp, path: &std::path::Path, masks: bool, filter: &str) -> bool {
+fn saved_listed(app: &TextureCraftApp, path: &std::path::Path, masks: bool, filter: &SearchTerms) -> bool {
     is_saved_mask(path) == masks
-        && matches(filter, &[saved_material_name(path)])
+        && filter.matches(&saved_texts(path))
         && (!app.ui.shelf_favorites_only
             || crate::shelf_favorite::rank(&app.ui.shelf_favorites, &ShelfEntry::Saved { path: path.to_path_buf(), mask: masks }).is_some())
 }
@@ -487,8 +495,10 @@ fn search_field(app: &mut TextureCraftApp, ui: &mut Ui) {
     });
 }
 
-pub(crate) fn matches(filter: &str, texts: &[&str]) -> bool {
-    filter.is_empty() || texts.iter().any(|t| t.to_lowercase().contains(filter))
+/// The texts a saved smart material or mask file is searched by: its name and its folder's name
+pub(crate) fn saved_texts(path: &std::path::Path) -> [&str; 2] {
+    let folder = path.parent().and_then(|folder| folder.file_name()).and_then(|name| name.to_str()).unwrap_or_default();
+    [saved_material_name(path), folder]
 }
 
 pub(crate) fn header(ui: &mut Ui, text: &str) {
@@ -542,7 +552,7 @@ pub(crate) fn saved_material_name(path: &std::path::Path) -> &str {
 
 /// The user's saved smart materials matching `filter`, as rows under the grid
 #[cfg(not(target_arch = "wasm32"))]
-fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str, masks: bool) {
+fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &SearchTerms, masks: bool) {
     let tokens = Tokens::get(ui.ctx());
     let paths: Vec<std::path::PathBuf> = app.library.iter().flatten().filter(|path| saved_listed(app, path, masks, filter)).cloned().collect();
     let has_rows = !paths.is_empty();
@@ -623,7 +633,7 @@ fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str, masks: bool) {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn library(_: &mut TextureCraftApp, _: &mut Ui, _: &str, _: bool) {}
+fn library(_: &mut TextureCraftApp, _: &mut Ui, _: &SearchTerms, _: bool) {}
 
 /// The tile of `entry`, outlined when `selected`: a click applies it, a right-click opens its menu
 fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry: &ShelfEntry, view: ShelfView, selected: bool, favorite: bool) {
@@ -861,8 +871,8 @@ fn random_line(ui: &mut Ui, meaning: &str) {
 }
 
 /// Manage the user brush library through engine commands
-pub(crate) fn user_brushes(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str) {
-    let names: Vec<String> = app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).filter(|name| matches(filter, &[name])).collect();
+pub(crate) fn user_brushes(app: &mut TextureCraftApp, ui: &mut Ui, filter: &SearchTerms) {
+    let names: Vec<String> = app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).filter(|name| filter.matches(&[name])).collect();
     if !filter.is_empty() && names.is_empty() {
         return;
     }

@@ -15,6 +15,7 @@ mod bake_tiles;
 mod brush_alpha_resolution;
 mod brush_alpha_variation;
 mod brush_material;
+mod brush_preset_kinds;
 mod closed_session;
 mod color_selection;
 mod compare_mask;

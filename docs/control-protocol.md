@@ -737,12 +737,12 @@ Brush preset operations are engine commands. Send each through `command.run` wit
 
 | `command.run` id | `params` and result |
 |---|---|
-| `brush.preset.list` | `{}` → `[{id, label, category, builtin}]`: the built-in brush presets, then the user's |
-| `brush.preset.apply` | `{preset}`: a built-in sets the stroke and keeps the size; a user preset sets the whole brush (size too) and the painted channels |
-| `brush.preset.store` | `{name, overwrite?}`: saves the current brush and painted channels as a user preset (desktop and trusted local CLI: a `.tcbrush` file in the data folder's `brushes` folder; browser and untrusted headless MCP/RPC: current session only); an existing name needs `overwrite: true`, built-in names are read-only |
+| `brush.preset.list` | `{}` → `[{id, label, category, builtin, kind}]`: the built-in brush presets, then the user's; `kind` is `brush`, `tool` or `material` |
+| `brush.preset.apply` | `{preset}`: a built-in sets the stroke and keeps the size; a user brush preset sets the whole brush (size too) and the painted channels; a tool preset also moves the stencil where it was saved (its image stays) and sets the material; a material preset sets only the material and the painted channels. Pictures the open project has no image for are left out and named in the reply's `skipped` |
+| `brush.preset.store` | `{name, kind?, overwrite?}`: saves the current brush and painted channels as a user preset (`kind`: `brush`, the default; `tool` adds the stencil's placement and the material; `material` saves the material and painted channels only). Every kind shares one list of names (desktop and trusted local CLI: a `.tcbrush` file in the data folder's `brushes` folder; browser and untrusted headless MCP/RPC: current session only); an existing name needs `overwrite: true`, built-in names are read-only |
 | `brush.preset.rename` | `{name, to}` |
 | `brush.preset.delete` | `{name}` |
-| `brush.preset.save` / `brush.preset.load` | `{path}`: save the brush as a loose `.tcbrush` file; load a loose or named preset's stroke, keeping the current size and painted channels |
+| `brush.preset.save` / `brush.preset.load` | `{path}`: save the brush as a loose `.tcbrush` file; load a loose or named preset's stroke, keeping the current size and painted channels; a tool or material file applies as `brush.preset.apply` does |
 
 ```sh
 printf '%s\n' '{"id":1,"method":"command.run","params":{"id":"project.new","params":{"mesh":"torus"}}}' \

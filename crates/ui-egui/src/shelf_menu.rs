@@ -28,6 +28,8 @@ const FIELD_HEIGHT: f32 = 24.0;
 const FIELD_TEXT_INSET: f32 = 8.0;
 /// The air above and below the separators, in points
 const SEPARATOR_SPACE: f32 = 3.0;
+/// The air between a missing file's warning sign and its path, in points
+const MISSING_SIGN_GAP: f32 = 4.0;
 
 /// The category's place in an asset's path: after the library and the type's folder
 const CATEGORY_PART: usize = 2;
@@ -65,7 +67,15 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
     menu.show(|ui| {
         let tokens = Tokens::get(ui.ctx());
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        let info = info_rows(entry);
+
+        // A project image's file: a missing one is marked, and Reload becomes the search for it
+        let (source, missing) = match entry {
+            ShelfEntry::Image(name) => {
+                (app.session.doc.project.resource_sources.get(name).map(|source| source.path.clone()), crate::shelf::file_missing(app, ui.ctx(), name))
+            }
+            _ => (None, false),
+        };
+        let info = info_rows(entry, source.as_deref());
         let width = menu_width(ui, &info, &row_labels(entry));
         ui.set_width(width);
         let column = label_column(ui, &info);
@@ -92,17 +102,22 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                 }
             }
         }
-        info_block(ui, width, column, shown_info, &tokens);
+        info_block(ui, width, column, shown_info, missing, &tokens);
         separator(ui, &tokens);
 
         match entry {
             ShelfEntry::Image(name) => {
                 let reloadable = app.session.doc.project.resource_sources.contains_key(name);
-                let reload = row(ui, width, tr("Reload"), reloadable, &tokens);
+                let reload = row(ui, width, if missing { tr("Find the file...") } else { tr("Reload") }, reloadable, &tokens);
                 if reload.clicked() {
-                    crate::shelf_updates::update_from_files(app, Some(vec![name.clone()]));
+                    if missing {
+                        find_file(app, name);
+                    } else {
+                        crate::shelf_updates::update_from_files(app, Some(vec![name.clone()]));
+                    }
                     ui.close();
                 }
+                let reload = if missing { reload.on_hover_text(tr("The file is gone: pick where it is now")) } else { reload };
                 if !reloadable {
                     reload.on_hover_text(tr("Not imported from a file: no file to reload from"));
                 }
@@ -202,14 +217,36 @@ fn keep_star_and_preview(app: &mut TextureCraftApp, entry: &ShelfEntry, result: 
     }
 }
 
-/// The info block's label and value rows: rows only where the asset has the data
-fn info_rows(entry: &ShelfEntry) -> Vec<(&'static str, String)> {
+/// Asks where the gone file of image resource `name` is now, then reads it from there and follows it; every use of the image stays
+#[cfg(not(target_arch = "wasm32"))]
+fn find_file(app: &mut TextureCraftApp, name: &str) {
+    use crate::file_dialogs::{Bound, FileDialog};
+
+    let name = name.to_owned();
+    let dialog = FileDialog::open().filter(tr("Images"), crate::web_files::IMAGE_EXTS);
+    app.ask_file(dialog, Bound::Project, move |app, paths| {
+        if let Some(path) = paths.first() {
+            app.run("resource.relink", json!({"name": name, "path": path.to_string_lossy()}));
+        }
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+fn find_file(app: &mut TextureCraftApp, _: &str) {
+    app.toast(tr("Finding files needs the desktop app"), true);
+}
+
+/// The info block's label and value rows: rows only where the asset has the data; `file` is the file a project image was imported from
+fn info_rows(entry: &ShelfEntry, file: Option<&str>) -> Vec<(&'static str, String)> {
     let path = entry.path();
     let shown_path: Vec<&str> = path.iter().map(|part| LIBRARIES.iter().find(|(id, _)| id == part).map_or_else(|| tr(part), |(_, name)| tr(name))).collect();
     let mut rows =
         vec![(tr("Name"), entry.label().to_string()), (tr("Usages"), tr(entry.usage()).to_string()), (tr("Path"), format!("/{}/", shown_path.join("/")))];
     if let Some(category) = path.get(CATEGORY_PART) {
         rows.push((tr("Category"), tr(category).to_string()));
+    }
+    if let Some(file) = file {
+        rows.push((tr("File"), file.to_owned()));
     }
     rows
 }
@@ -226,7 +263,7 @@ fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
         tr("Close"),
     ];
     match entry {
-        ShelfEntry::Image(_) => labels.extend([tr("Reload"), tr("Delete"), tr("Add as decal (view center)")]),
+        ShelfEntry::Image(_) => labels.extend([tr("Reload"), tr("Find the file..."), tr("Delete"), tr("Add as decal (view center)")]),
         ShelfEntry::SavedBrush { .. } => labels.extend([tr("Replace with the current brush"), tr("Delete")]),
         ShelfEntry::Saved { .. } => labels.push(tr("Delete")),
         _ => {}
@@ -297,15 +334,28 @@ fn menu_width(ui: &Ui, info: &[(&str, String)], labels: &[&str]) -> f32 {
 }
 
 /// The label (dim) and value rows, values `column` points after the labels; a value too wide is cut in the middle with "…"
-fn info_block(ui: &mut Ui, width: f32, column: f32, info: &[(&str, String)], tokens: &Tokens) {
+fn info_block(ui: &mut Ui, width: f32, column: f32, info: &[(&str, String)], missing_file: bool, tokens: &Tokens) {
     let value_width = width - TEXT_X - column - RIGHT_PADDING;
     for (label, value) in info {
         let (rect, response) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::hover());
-        let shown = cut_middle(ui, value, value_width);
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label} {value}")));
-        let painter = ui.painter();
+        let left = rect.left() + TEXT_X + column;
+        let painter = ui.painter().clone();
         painter.text(pos2(rect.left() + TEXT_X, rect.center().y), Align2::LEFT_CENTER, *label, FontId::proportional(TEXT_SIZE), tokens.text_dim);
-        painter.text(pos2(rect.left() + TEXT_X + column, rect.center().y), Align2::LEFT_CENTER, shown, FontId::proportional(TEXT_SIZE), tokens.text);
+        if missing_file && *label == tr("File") {
+            // A warning sign, and the path in the warning colour: the colour is not the only sign
+            let sign = egui_phosphor::regular::WARNING;
+            let sign = painter.text(pos2(left, rect.center().y), Align2::LEFT_CENTER, sign, FontId::proportional(TEXT_SIZE), tokens.warning);
+            let after = sign.right() + MISSING_SIGN_GAP;
+            let shown = cut_middle(ui, value, value_width - (after - left));
+            painter.text(pos2(after, rect.center().y), Align2::LEFT_CENTER, shown, FontId::proportional(TEXT_SIZE), tokens.warning);
+            let not_found = tr("File not found");
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label} {value} {not_found}")));
+            response.on_hover_text(not_found);
+        } else {
+            let shown = cut_middle(ui, value, value_width);
+            painter.text(pos2(left, rect.center().y), Align2::LEFT_CENTER, shown, FontId::proportional(TEXT_SIZE), tokens.text);
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label} {value}")));
+        }
     }
 }
 

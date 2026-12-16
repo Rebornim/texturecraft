@@ -343,12 +343,6 @@ fn smart(sc: &mut Scene) {
     let after = sc.stack();
     sc.note("after_stack", json!(after));
     sc.shot("after");
-    // Where a person finds it in the Assets panel to drag it in
-    if sc.click("Search", 0.0) {
-        sc.h.event(egui::Event::Text("concrete".into()));
-        sc.settle(6);
-        sc.shot("search");
-    }
 
 }
 
@@ -488,26 +482,36 @@ fn fills(sc: &mut Scene) {
 /// Instance one layer into the other 5 texture sets.
 fn instance(sc: &mut Scene) {
     sc.run("viewport.frame", json!({}));
+    sc.click("Close Properties", 0.0);
     sc.split(203.0, 330.0);
     let source = sc.layer("layer.add.fill", json!({"name": "Clay paint", "color": "#A5603A", "roughness": 0.45}));
     sc.run("layer.select", json!({"layer": source}));
     sc.note("source", json!(source));
     sc.shot("before");
-    if let Some(row) = sc.row_part(source, 0) {
-        sc.context(row.center());
-        sc.shot("menu");
-        sc.escape();
+    match sc.row_part(source, 0) {
+        Some(row) => {
+            sc.context(row.center());
+            sc.shot("menu");
+            sc.escape();
+        }
+        None => println!("[inst] NO ROW for the menu"),
     }
+    // The viewport composes a texture set once it has been shown, so each set is shown once before the picture
     sc.run("layer.instantiateAll", json!({"layer": source}));
-    sc.shot_after("after", 240);
+    for ts in 1..6 {
+        sc.run("textureSet.select", json!({"ts": ts}));
+        sc.settle(40);
+    }
+    sc.run("textureSet.select", json!({"ts": 0}));
+    sc.shot_after("after", 60);
     sc.run("edit.undo", json!({}));
     for ts in 1..6 {
         sc.run("layer.instance", json!({"layer": source, "ts": ts}));
+        sc.run("textureSet.select", json!({"ts": ts}));
+        sc.shot_after(&format!("r{ts}"), 60);
     }
     sc.run("textureSet.select", json!({"ts": 0}));
-    sc.shot_after("after_runs", 240);
-    sc.run("textureSet.select", json!({"ts": 3}));
-    sc.shot_after("set3", 120);
+    sc.shot_after("after_runs", 60);
 }
 
 fn main() {

@@ -1,5 +1,6 @@
-//! Plain `texturecraft-cli mcp` with the suite's `AI-MCP` flag: tools go to the open TextureCraft
-//! window while the ArtCraft Launcher's switch lets agents use it, found through the connection file
+//! Plain `texturecraft-cli mcp`: tools go to the open TextureCraft window while agents may use it
+//! ([`agents::allowed_now`]: the ArtCraft Launcher's switch with the suite's `AI-MCP` flag, a
+//! *Let AI agents use this window* in Edit › Settings › AI Agents without it), found through the connection file
 //! the app publishes in its settings folder, and otherwise to a session without a window, as `mcp`
 //! always did (`--headless` forces that). The file is read again on every tool call, so the app may
 //! start, quit or move to another port while the MCP client stays connected; the client's
@@ -23,10 +24,12 @@ pub use craft_control::agents::{LAUNCH_TIMEOUT, LaunchFn, WhenAppClosed};
 use serde_json::{Value, json};
 
 use crate::agents::{self, APP_NAME};
-use crate::{BridgeClient, Filesystem, Headless};
+use crate::{BridgeClient, DesktopPrefs, Filesystem, Headless};
 
 /// What plain `mcp` needs to find the window.
 pub struct LiveConfig {
+    /// Effective CLI settings for a session without a window.
+    pub prefs: DesktopPrefs,
     /// The app's settings folder: its connection file, token file and agent settings.
     pub config_dir: PathBuf,
     /// Overrides the app's closed-app choice (`--when-closed`).
@@ -38,8 +41,9 @@ pub struct LiveConfig {
     /// Starts the app; `None` when this install can't (no app beside the CLI).
     pub launch: Option<LaunchFn>,
     pub launch_timeout: Duration,
-    /// Whether the person lets agents use the open app ([`agents::allowed_now`]); tests replace it.
-    pub allowed: fn() -> bool,
+    /// Whether the person lets agents use the open app, given the app's own consent saved in its
+    /// settings folder ([`agents::allowed_now`]); tests replace it.
+    pub allowed: fn(bool) -> bool,
     /// The default agent folder for an empty folder setting (`Documents/ArtCraft/Agents/TextureCraft`);
     /// tests replace it.
     pub default_folder: Option<PathBuf>,
@@ -49,6 +53,7 @@ impl LiveConfig {
     /// The settings in `config_dir`, the launcher's switch, the default agent folder.
     pub fn new(config_dir: PathBuf) -> Self {
         LiveConfig {
+            prefs: DesktopPrefs::default(),
             config_dir,
             when_closed: None,
             read_root: None,
@@ -92,8 +97,12 @@ pub struct Live {
 
 impl Live {
     pub fn new(cfg: LiveConfig) -> Self {
-        let LiveConfig { config_dir, when_closed, read_root, write_root, launch, launch_timeout, allowed, default_folder } = cfg;
-        let consent = move |dir: &Path| Consent::new(allowed(), agents::read_settings(dir));
+        let LiveConfig { prefs, config_dir, when_closed, read_root, write_root, launch, launch_timeout, allowed, default_folder } = cfg;
+        // The consent and the settings it is checked with come from one read of the settings file.
+        let consent = move |dir: &Path| {
+            let (settings, connect_agents) = agents::read_agents_file(dir);
+            Consent::new(allowed(connect_agents), settings)
+        };
         let connect = |w: &Window| Ok(Arc::new(BridgeClient::signed_in(w.port, w.token.clone())));
         let settings_dir = config_dir.clone();
         let headless = move |folders: &HeadlessFolders| -> Result<Arc<HeadlessRoute>, String> {
@@ -101,7 +110,7 @@ impl Live {
             own.read = folders.read.first().cloned();
             own.write = folders.write.clone();
             let (fs, answer) = if own.read.is_none() && own.write.is_none() {
-                // No folder: nothing may be opened or saved, as `mcp` without roots never could.
+                // A session without roots has no file access
                 (Filesystem::Denied, json!({"read_folder": null, "write_folder": null, "confined": true}))
             } else {
                 let workspace = agents::workspace(&own, Some(&settings_dir)).map_err(|e| e.to_string())?;
@@ -109,7 +118,7 @@ impl Live {
                 (Filesystem::Workspace(workspace), answer)
             };
             let session = Headless::default_session().map_err(|e| e.to_string())?;
-            Ok(Arc::new(HeadlessRoute { session: Arc::new(Mutex::new(Headless::new(session, fs).with_starter_environment())), folders: answer }))
+            Ok(Arc::new(HeadlessRoute { session: Arc::new(Mutex::new(Headless::with_prefs(session, fs, &prefs).with_starter_environment())), folders: answer }))
         };
         let mut cfg = shared::LiveConfig::new(APP_NAME, config_dir, consent, connect, headless);
         cfg.when_closed = when_closed;

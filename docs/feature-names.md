@@ -54,3 +54,16 @@ products and guides, for example:
 
 Decision: the names are kept as descriptive. The setups are generated in code
 (`xtask/src/studio_rigs`); the saved name is the English label.
+
+## Zoom axis
+
+**Zoom axis** describes the direction of the drag that controls zoom. On
+2026-12-14, the review checked the phrase against Adobe's published trademark
+list and found descriptive uses in three independent products' documentation.
+The USPTO, TMview and WIPO interfaces did not expose searchable results in
+this review environment.
+
+- [Adobe's published trademark list](https://www.adobe.com/cc-shared/assets/pdf/legal/documents/adobe-trademark-database-external.pdf)
+- [NWH Vehicle Physics camera controls](https://nwhcoding.com/VehiclePhysics/manual/InputSystemSceneInputProvider.html)
+- [Air Electronics U-See joystick settings](https://airelectronics.es/wp-content/uploads/2025/08/airelectronics_u_see_manual.pdf#page=114)
+- [Central Control camera controls](https://help.centralcontrol.io/modules/category/camera-control-ptz/panasonic-ue-ptz-control/)

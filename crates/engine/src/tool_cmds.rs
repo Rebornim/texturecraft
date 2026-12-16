@@ -26,13 +26,15 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("tool.projection", "Projection", ["Tools"], Some("3"), "{}", always, |s, _| set_tool(s, Tool::Projection)),
         cmd!("tool.polygonFill", "Polygon fill", ["Tools"], Some("4"), "{}", always, |s, _| set_tool(s, Tool::PolygonFill)),
         cmd!("tool.smudge", "Smudge", ["Tools"], Some("5"), "{}", always, |s, _| set_tool(s, Tool::Smudge)),
-        cmd!("tool.clone", "Clone", ["Tools"], Some("6"), "{}", always, |s, _| set_tool(s, Tool::Clone)),
+        cmd!("tool.clone", "Clone", ["Tools"], None, "{}", always, |s, _| set_tool(s, Tool::Clone)),
+        cmd!("tool.clone.relative", "Clone with relative source", ["Tools"], Some("6"), "{}", always, |s, _| select_clone(s, true)),
+        cmd!("tool.clone.absolute", "Clone with fixed source", ["Tools"], Some("Ctrl+6"), "{}", always, |s, _| select_clone(s, false)),
         cmd!("tool.colorPicker", "Material picker", ["Tools"], Some("P"), "{}", always, |s, _| set_tool(s, Tool::ColorPicker)),
         cmd!(
             "tool.geometryMask",
             "Geometry mask",
             ["Tools"],
-            Some("8"),
+            None,
             "{} — then tool.click toggles the selected layer on the mesh part under the point",
             always,
             |s, _| { set_tool(s, Tool::GeometryMask) }
@@ -134,6 +136,22 @@ pub(crate) fn set_tool(session: &mut Session, tool: Tool) -> Result<Value> {
     session.tool.tool = tool;
     session.revision = session.revision.wrapping_add(1);
     Ok(json!({ "tool": tool.id() }))
+}
+
+fn select_clone(session: &mut Session, aligned: bool) -> Result<Value> {
+    set_clone_alignment(session, aligned);
+    set_tool(session, Tool::Clone)
+}
+
+fn set_clone_alignment(session: &mut Session, aligned: bool) {
+    if aligned != session.tool.clone_aligned {
+        session.tool.clone_aligned = aligned;
+
+        // A new mode starts without the offset of an earlier stroke
+        if let Some(source) = session.tool.clone_source.as_mut() {
+            source.offset = None;
+        }
+    }
 }
 
 fn select(s: &mut Session, p: &Value) -> Result<Value> {
@@ -307,15 +325,8 @@ fn brush(session: &mut Session, params: &Value) -> Result<Value> {
     }
     session.tool.brush = settings;
     session.tool.clone_from = clone_from;
-    if let Some(aligned) = boolp(params, "cloneAligned")
-        && aligned != session.tool.clone_aligned
-    {
-        session.tool.clone_aligned = aligned;
-
-        // A new mode starts without the offset of an earlier stroke
-        if let Some(source) = session.tool.clone_source.as_mut() {
-            source.offset = None;
-        }
+    if let Some(aligned) = boolp(params, "cloneAligned") {
+        set_clone_alignment(session, aligned);
     }
     if let Some(value) = f32p(params, "smudgeStrength") {
         session.tool.smudge_strength = (value / PERCENT).clamp(0.0, 1.0);
@@ -530,6 +541,7 @@ fn clone_source(s: &mut Session, p: &Value) -> Result<Value> {
         s.tool.clone_source = None;
         return Ok(Value::Null);
     }
+
     let uv = match (pair(p, "uv"), f32p(p, "x"), f32p(p, "y")) {
         (Some(uv), _, _) => uv.map(|v| v.clamp(0.0, 1.0)),
         (None, Some(x), Some(y)) => {
@@ -537,6 +549,7 @@ fn clone_source(s: &mut Session, p: &Value) -> Result<Value> {
             if s.doc.project.texture_set(s.ts()).ok().map(|t| t.material) != Some(hit.material) {
                 return Err(bad("tool.cloneSource", "that surface belongs to another texture set"));
             }
+
             [hit.uv.x, hit.uv.y]
         }
         _ => return Err(bad("tool.cloneSource", "give `uv: [u, v]` or `x` and `y`")),
@@ -583,24 +596,23 @@ pub(crate) fn viewport_of(s: &Session, p: &Value) -> Vec2 {
     }
 }
 
-/// A `[[x, y], ...]` param of at most 100000 finite points, None when the key is absent.
-pub(crate) fn points_param(cmd: &str, p: &Value, key: &str) -> Result<Option<Vec<Vec2>>> {
-    let Some(v) = p.get(key) else { return Ok(None) };
-    let pts = v.as_array().ok_or_else(|| bad(cmd, format!("`{key}` must be an array of [x, y]")))?;
-    if pts.len() > 100_000 {
-        return Err(bad(cmd, "at most 100000 points"));
-    }
-    let points: Vec<Vec2> = pts
+/// A `[[x, y], ...]` param of finite points, None when the key is absent.
+pub(crate) fn points_param(command: &str, params: &Value, key: &str) -> Result<Option<Vec<Vec2>>> {
+    let Some(value) = params.get(key) else { return Ok(None) };
+    let entries = value.as_array().ok_or_else(|| bad(command, format!("`{key}` must be an array of [x, y]")))?;
+
+    let points: Vec<Vec2> = entries
         .iter()
-        .filter_map(|v| {
-            let a = v.as_array()?;
-            let (x, y) = (a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32);
+        .filter_map(|value| {
+            let pair = value.as_array()?;
+            let (x, y) = (pair.first()?.as_f64()? as f32, pair.get(1)?.as_f64()? as f32);
             (x.is_finite() && y.is_finite()).then_some(Vec2::new(x, y))
         })
         .collect();
     if points.is_empty() {
-        return Err(bad(cmd, "no valid points"));
+        return Err(bad(command, "no valid points"));
     }
+
     Ok(Some(points))
 }
 

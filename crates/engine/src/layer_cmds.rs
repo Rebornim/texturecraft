@@ -83,7 +83,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Select layer",
             [],
             None,
-            "{layer, target?: content|mask|<effect id>} | {layer, toggle: true} (Ctrl+click: add or take out one layer) | {layer, range: true} (Shift+click: the rows from the last clicked layer) | {all: true} (Ctrl+A: every shown row of the active texture set, folder rows and the layers of open folders included) | {layers: [id], layer?} (select several; `layer` is the active one)",
+            "{layer, target?: content|mask|<effect id>} | {layer, toggle: true} (Ctrl+click: add or take out one layer) | {layer, range: true} (Shift+click: the rows from the last clicked layer) | {all: true} (every shown row of the active texture set, folder rows and the layers of open folders included) | {layers: [id], layer?} (select several; `layer` is the active one)",
             always,
             select
         ),
@@ -397,6 +397,7 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     if name.chars().count() > 256 {
         return Err(bad("layer.rename", "name is longer than 256 characters"));
     }
+
     s.edit("Rename layer", |s| {
         s.doc.project.layer_mut(id)?.name = name;
         Ok(())
@@ -681,7 +682,7 @@ fn fill_set(session: &mut Session, params: &Value) -> Result<Value> {
         // `normalFormat` alone: the convention of the channel's image
         if let Some(format) = format_existing_image {
             match source.as_mut().or_else(|| fill.sources.get_mut(&channel)) {
-                Some(Source::Image { normal_format, .. }) => *normal_format = format,
+                Some(Source::Image { normal_format, .. } | Source::ImageTiles { normal_format, .. }) => *normal_format = format,
                 _ => return Err(bad(FILL_SET, "`normalFormat` needs an image on the channel")),
             }
         }
@@ -724,6 +725,7 @@ fn fill_set(session: &mut Session, params: &Value) -> Result<Value> {
         }
         Ok(())
     })?;
+
     Ok(Value::Null)
 }
 

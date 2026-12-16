@@ -28,6 +28,8 @@ fn source_json(source: &Source) -> Value {
         }
         Source::Image { name, normal_format: NormalFormat::OpenGl } => json!({ "image": name }),
         Source::Image { name, normal_format: NormalFormat::DirectX } => json!({ "image": name, "normalFormat": "directX" }),
+        Source::ImageTiles { tiles, normal_format: NormalFormat::OpenGl } => json!({ "imageTiles": tiles }),
+        Source::ImageTiles { tiles, normal_format: NormalFormat::DirectX } => json!({ "imageTiles": tiles, "normalFormat": "directX" }),
         Source::Anchor { anchor, channel, ramp } => with_ramp(json!({ "anchor": anchor.0, "channel": channel.id() }), ramp),
     }
 }
@@ -89,6 +91,11 @@ fn effect_json(session: &Session, effect: &Effect, content: bool) -> Value {
             out["levels"] = json!([levels.in_low, levels.in_high, levels.gamma, levels.out_low, levels.out_high]);
             out["affects"] = levels.affects.map_or(json!("all"), |channel| json!(channel.id()));
             out["clamp"] = json!(levels.clamp);
+            if content {
+                out["rgb"] = Value::Object(
+                    texturecraft_core::Levels::RGB_COMPONENTS.into_iter().zip(levels.rgb).map(|(name, curve)| (name.to_owned(), json!(curve))).collect(),
+                );
+            }
         }
         EffectKind::ColorSelection(selection) => {
             out["colors"] = json!(selection.colors);

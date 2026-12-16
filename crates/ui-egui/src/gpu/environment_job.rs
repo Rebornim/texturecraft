@@ -1,4 +1,4 @@
-//! Filtering the viewport environment on a worker thread, so picking one never stalls a frame; the last few are kept for switching back
+//! Filtering the viewport environment on a worker thread, so picking one never stalls a frame; a filter nobody wants any more stops, and the last few results are kept for switching back
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -22,22 +22,31 @@ pub struct EnvironmentJob {
     kept: VecDeque<(EnvironmentKey, Arc<PreparedEnvironment>)>,
     /// The environment the renderer shows
     shown: Option<EnvironmentKey>,
+    /// A request was made since the shown environment last answered a poll
+    requested: bool,
 }
 
 impl EnvironmentJob {
-    /// Filters with [`PreparedEnvironment::new`] and calls `wake` when a result is ready
+    /// Filters with [`PreparedEnvironment::new_unless`] and calls `wake` when a result is ready
     pub fn new(wake: Wake) -> EnvironmentJob {
-        Self::with(Arc::new(PreparedEnvironment::new), wake)
+        Self::with(Arc::new(PreparedEnvironment::new_unless), wake)
     }
 
     fn with(prepare: Prepare, wake: Wake) -> EnvironmentJob {
-        EnvironmentJob { shared: Arc::default(), prepare, wake, kept: VecDeque::new(), shown: None }
+        EnvironmentJob { shared: Arc::default(), prepare, wake, kept: VecDeque::new(), shown: None, requested: false }
     }
 
     /// Environment `name` showing `image` is wanted: its filtered levels to show now, else None (shown already, or the old one stays while it filters)
     pub fn poll(&mut self, name: &str, image: Option<Arc<ImageRes>>) -> Option<Arc<PreparedEnvironment>> {
         // Every frame asks: the one already shown is answered without building a key
         if self.shown.as_ref().is_some_and(|shown| shown.is(name, image.as_ref())) {
+            // Back to the shown one before another finished filtering: that filter stops
+            if std::mem::take(&mut self.requested) {
+                let mut shared = self.lock();
+                shared.pending = None;
+                shared.superseded = shared.running.is_some();
+            }
+
             return None;
         }
 
@@ -59,6 +68,7 @@ impl EnvironmentJob {
         }
 
         self.request((key, image));
+        self.requested = true;
         None
     }
 
@@ -84,6 +94,7 @@ impl EnvironmentJob {
         let mut shared = self.lock();
         if shared.running.as_ref() == Some(&request.0) {
             shared.pending = None;
+            shared.superseded = false;
             return;
         }
 
@@ -93,6 +104,7 @@ impl EnvironmentJob {
         }
 
         shared.running = Some(request.0.clone());
+        shared.superseded = false;
         drop(shared);
 
         // A thread that can't start drops its job, so the request is filtered here instead of staying "running" forever
@@ -138,17 +150,22 @@ mod tests {
         }
     }
 
-    /// A job whose filter waits for a go from the test for each environment, and reports which environments it filtered
-    fn gated() -> (EnvironmentJob, mpsc::Sender<()>, mpsc::Receiver<String>) {
+    /// A job whose filter waits for a go from the test for each environment, then reports it and whether it was told to stop (and stops)
+    fn gated() -> (EnvironmentJob, mpsc::Sender<()>, mpsc::Receiver<(String, bool)>) {
         let (go, gate) = mpsc::channel::<()>();
-        let (filtered, record) = mpsc::channel::<String>();
+        let (filtered, record) = mpsc::channel::<(String, bool)>();
         let gate = Mutex::new(gate);
-        let prepare: Prepare = Arc::new(move |name, _| {
+        let prepare: Prepare = Arc::new(move |name, _, stop| {
             let _ = gate.lock().unwrap().recv();
-            let _ = filtered.send(name.to_owned());
-            prepared(name)
+            let stopped = stop();
+            let _ = filtered.send((name.to_owned(), stopped));
+            (!stopped).then(|| prepared(name))
         });
         (EnvironmentJob::with(prepare, Arc::new(|| {})), go, record)
+    }
+
+    fn names(record: &mpsc::Receiver<(String, bool)>) -> Vec<(String, bool)> {
+        record.try_iter().collect()
     }
 
     /// Polls `name` showing `image` until its result is there
@@ -179,13 +196,13 @@ mod tests {
 
         assert_eq!(wait_for(&mut job, "A").name, "A");
         drop(go);
-        assert_eq!(filtered.try_iter().collect::<Vec<_>>(), ["A"]);
+        assert_eq!(names(&filtered), [("A".to_owned(), false)]);
     }
 
-    /// A result that arrives after the viewport moved on is kept, but not shown
+    /// Picking B while A is being filtered stops A's filter; B is filtered next and shows
     #[test]
-    fn stale_result_is_not_shown() {
-        let (mut job, go, _filtered) = gated();
+    fn a_superseded_filter_stops() {
+        let (mut job, go, filtered) = gated();
         assert!(job.poll("A", None).is_none());
         assert!(job.poll("B", None).is_none());
         go.send(()).unwrap();
@@ -193,6 +210,29 @@ mod tests {
 
         assert_eq!(wait_for(&mut job, "B").name, "B");
         assert!(job.poll("B", None).is_none(), "B shows already");
+        assert_eq!(names(&filtered), [("A".to_owned(), true), ("B".to_owned(), false)]);
+    }
+
+    /// Going back to the shown environment while another is being filtered stops that filter, and nothing replaces what shows
+    #[test]
+    fn reselecting_the_visible_light_discards_an_in_flight_change() {
+        let (mut job, go, filtered) = gated();
+        job.poll("A", None);
+        go.send(()).unwrap();
+        wait_for(&mut job, "A");
+        assert_eq!(names(&filtered), [("A".to_owned(), false)]);
+
+        assert!(job.poll("B", None).is_none());
+        assert!(job.poll("A", None).is_none(), "A shows already");
+        go.send(()).unwrap();
+        assert_eq!(filtered.recv().unwrap(), ("B".to_owned(), true));
+
+        // The worker has finished with B once it takes the lock after the filter
+        while job.lock().running.is_some() {
+            std::thread::yield_now();
+        }
+        assert!(job.lock().done.is_empty(), "B's stopped filter gives no result");
+        assert!(job.poll("A", None).is_none());
     }
 
     /// Switching back to a recently filtered environment shows it at once, without filtering it again
@@ -207,13 +247,13 @@ mod tests {
 
         assert!(job.poll("A", None).is_some());
         drop(go);
-        assert_eq!(filtered.try_iter().collect::<Vec<_>>(), ["A", "B"]);
+        assert_eq!(names(&filtered), [("A".to_owned(), false), ("B".to_owned(), false)]);
     }
 
     /// The levels of an environment whose image is gone are freed, not kept until newer ones push them out
     #[test]
     fn levels_of_a_dropped_image_are_freed() {
-        let prepare: Prepare = Arc::new(|name, _| prepared(name));
+        let prepare: Prepare = Arc::new(|name, _, _| Some(prepared(name)));
         let mut job = EnvironmentJob::with(prepare, Arc::new(|| {}));
         let sky = Some(Arc::new(ImageRes::new(1, 1, vec![[1.0; 4]], false)));
         let levels = wait_for_image(&mut job, "resource:sky", sky.clone());
@@ -227,7 +267,7 @@ mod tests {
     /// A re-imported image under the same name is filtered again
     #[test]
     fn new_image_under_the_same_name_is_filtered_again() {
-        let prepare: Prepare = Arc::new(|name, image| PreparedEnvironment { is_image: image.is_some(), ..prepared(name) });
+        let prepare: Prepare = Arc::new(|name, image, _| Some(PreparedEnvironment { is_image: image.is_some(), ..prepared(name) }));
         let mut job = EnvironmentJob::with(prepare, Arc::new(|| {}));
         let image = |value| Some(Arc::new(ImageRes::new(1, 1, vec![[value; 4]], false)));
         let first = image(1.0);

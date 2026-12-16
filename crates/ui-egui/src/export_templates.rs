@@ -43,6 +43,8 @@ use source_pick::SourcePick;
 use swatch_look::SwatchLook;
 
 const RENAME_ID: &str = "exp_rename";
+/// The Output templates question's dialog id, whose Escape `menus::shortcuts` handles
+pub(crate) const ASK_DIALOG_ID: &str = "export_template_ask";
 /// Initial name for a new template
 const NEW_PRESET: &str = "new_export_preset";
 
@@ -740,7 +742,7 @@ pub(crate) fn ask(app: &mut TextureCraftApp, ctx: &egui::Context) {
         ),
     };
     let mut open = true;
-    crate::windows::dialog(ctx, "export_template_ask", title, &mut open).default_width(360.0).show(ctx, |ui| {
+    crate::windows::dialog(ctx, ASK_DIALOG_ID, title, &mut open).configure(|window| window.default_width(360.0)).show(ctx, |ui| {
         ui.label(text);
         ui.add_space(8.0);
         ui.horizontal(|ui| {
@@ -867,10 +869,10 @@ pub fn load_library(app: &mut TextureCraftApp, storage: Option<&dyn eframe::Stor
         app.session.log.warnings(texturecraft_engine::log::LIBRARY_SOURCE, skipped.into_iter().map(|w| format!("Export template skipped: {w}")));
     }
     #[cfg(target_arch = "wasm32")]
-    for preset in storage.and_then(|s| eframe::get_value::<Vec<ExportPreset>>(s, STORAGE_KEY)).unwrap_or_default() {
-        if let Err(error) = app.session.export_presets.restore(preset) {
-            app.session.log.warnings(texturecraft_engine::log::LIBRARY_SOURCE, [format!("Export template skipped: {error}")]);
-        }
+    {
+        let saved = storage.and_then(|s| eframe::get_value::<Vec<ExportPreset>>(s, STORAGE_KEY)).unwrap_or_default();
+        let skipped = app.session.export_presets.restore_all(saved);
+        app.session.log.warnings(texturecraft_engine::log::LIBRARY_SOURCE, skipped.into_iter().map(|error| format!("Export template skipped: {error}")));
     }
 }
 

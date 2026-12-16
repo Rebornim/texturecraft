@@ -27,6 +27,17 @@ use texturecraft_core::{Channel, HeightToNormalMethod};
 use texturecraft_geom::glam::{Vec2, Vec3};
 use texturecraft_geom::{Bvh, Mesh, OrbitCamera};
 
+mod denoise_guide;
+#[cfg(test)]
+pub(crate) mod post_effect_tests;
+pub(crate) mod trace_effects;
+mod trace_image;
+mod trace_pixel;
+use denoise_guide::DenoiseGuide;
+pub use trace_effects::TraceEffects;
+pub use trace_image::TraceImage;
+use trace_pixel::TracePixel;
+
 use crate::ibl::EnvImage;
 
 /// A unit height over this share of a side tilts the normal 45°, as in export
@@ -171,6 +182,7 @@ impl TraceScene {
         if lens <= 0.0 || along <= 1e-6 {
             return ray;
         }
+
         // The point this pixel sees on the focus plane, viewed from a random point of the lens.
         let depth = if focus > 0.0 { focus } else { cam.distance };
         let focal = ray.origin + ray.dir * ((depth - (ray.origin - cam.eye()).dot(fwd)) / along);
@@ -285,20 +297,29 @@ pub struct TraceDisplay {
     pub denoise: bool,
     /// The plain background behind the mesh at the top and at the bottom of the view (linear RGB).
     pub background: [[f32; 3]; 2],
+    pub effects: TraceEffects,
 }
 
 impl TraceDisplay {
-    /// Exposure, tone mapping and background as the viewport shows them.
-    pub fn from_display(d: &DisplaySettings) -> TraceDisplay {
+    /// Exposure, tone mapping, environment opacity and post effects from the project display settings.
+    pub fn from_display(display: &DisplaySettings) -> TraceDisplay {
         TraceDisplay {
-            exposure: d.env_exposure.exp2(),
-            aces: d.tone_mapping == ToneMapping::AcesFilmic,
-            env_opacity: d.env_opacity,
+            exposure: display.env_exposure.exp2(),
+            aces: display.tone_mapping == ToneMapping::AcesFilmic,
+            env_opacity: display.env_opacity,
             denoise: false,
             background: crate::DEFAULT_BACKGROUND,
+            effects: TraceEffects::from_display(display),
         }
     }
 }
+
+/// Light bounces after the camera hit, by default and at most
+pub const DEFAULT_BOUNCES: u32 = 6;
+pub const MAX_BOUNCES: u32 = 32;
+
+/// Most samples per pixel a render may take
+pub const MAX_TRACE_SAMPLES: u32 = 16384;
 
 /// Light transport settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -309,7 +330,7 @@ pub struct TraceSettings {
 
 impl Default for TraceSettings {
     fn default() -> Self {
-        TraceSettings { bounces: 6 }
+        TraceSettings { bounces: DEFAULT_BOUNCES }
     }
 }
 
@@ -347,9 +368,22 @@ pub struct Tracer {
 }
 
 impl Tracer {
+    /// A view of `width × height` pixels (at least 1 a side)
     pub fn new(width: u32, height: u32) -> Tracer {
-        let (w, h) = (width.clamp(1, 8192), height.clamp(1, 8192));
-        Tracer { width: w, height: h, samples: 0, row: 0, acc: vec![Px::default(); (w * h) as usize] }
+        let (w, h) = (width.max(1), height.max(1));
+        Tracer { width: w, height: h, samples: 0, row: 0, acc: vec![Px::default(); w as usize * h as usize] }
+    }
+
+    /// [`Tracer::new`] that reports a view too large for memory instead of aborting
+    pub fn try_new(width: u32, height: u32) -> Result<Tracer, String> {
+        let (w, h) = (width.max(1), height.max(1));
+        let too_large = || format!("Not enough memory to path trace {w} x {h} pixels on the CPU");
+        let pixels = usize::try_from(u64::from(w) * u64::from(h)).map_err(|_| too_large())?;
+        let mut acc = Vec::new();
+        acc.try_reserve_exact(pixels).map_err(|_| too_large())?;
+        acc.resize(pixels, Px::default());
+
+        Ok(Tracer { width: w, height: h, samples: 0, row: 0, acc })
     }
 
     /// Add one sample per pixel.
@@ -398,28 +432,35 @@ impl Tracer {
 
     /// Tone-mapped sRGB pixels, row-major from the top.
     pub fn rgba8(&self, d: &TraceDisplay) -> Vec<u8> {
+        self.try_rgba8(d).unwrap_or_else(|_| std::alloc::handle_alloc_error(std::alloc::Layout::for_value(self.acc.as_slice())))
+    }
+
+    /// Resolve the frame, reporting allocation failures from denoising and post-processing.
+    pub fn try_rgba8(&self, display: &TraceDisplay) -> Result<Vec<u8>, std::collections::TryReserveError> {
+        let denoised = if display.denoise { self.denoise()? } else { Vec::new() };
+
+        trace_effects::encode([self.width, self.height], display, |i| self.trace_pixel(i, &denoised))
+    }
+
+    /// Keep just the post-processing inputs, so a finished render can release its trace data.
+    pub fn try_freeze_display(&self, display: &TraceDisplay) -> Result<TraceImage, std::collections::TryReserveError> {
+        let denoised = if display.denoise { self.denoise()? } else { Vec::new() };
+        let mut pixels = Vec::new();
+        pixels.try_reserve_exact(self.acc.len())?;
+
+        (0..self.acc.len()).into_par_iter().map(|i| self.trace_pixel(i, &denoised)).collect_into_vec(&mut pixels);
+
+        Ok(TraceImage { size: [self.width, self.height], samples: self.samples, pixels, display: *display })
+    }
+
+    fn trace_pixel(&self, i: usize, denoised: &[Vec3]) -> TracePixel {
+        let px = &self.acc[i];
         let n = self.samples.max(1) as f32;
-        let (w, h) = (self.width as f32, self.height as f32);
-        let denoised = if d.denoise { self.denoise() } else { Vec::new() };
-        let mut out = vec![0u8; self.acc.len() * 4];
-        out.par_chunks_mut(4).zip(self.acc.par_iter()).enumerate().for_each(|(i, (o, px))| {
-            let uv = Vec2::new(((i as u32 % self.width) as f32 + 0.5) / w, ((i as u32 / self.width) as f32 + 0.5) / h);
-            let a = px.hits / n;
-            let misses = n - px.hits;
-            let back = if misses > 0.0 { backdrop(uv, d).lerp(tonemap(px.env / misses, d), d.env_opacity.clamp(0.0, 1.0)) } else { backdrop(uv, d) };
-            let mean = denoised.get(i).copied().unwrap_or(px.hit / px.hits.max(1.0));
-            let scene = if px.hits > 0.0 { tonemap(mean, d) } else { Vec3::ZERO };
-            let c = back.lerp(scene, a);
-            for (k, v) in c.to_array().into_iter().enumerate() {
-                if let Some(o) = o.get_mut(k) {
-                    *o = (texturecraft_texel::linear_to_srgb(v.clamp(0.0, 1.0)) * 255.0 + 0.5) as u8;
-                }
-            }
-            if let Some(o) = o.get_mut(3) {
-                *o = 255;
-            }
-        });
-        out
+        let misses = n - px.hits;
+        let environment = if misses > 0.0 { px.env / misses } else { Vec3::ZERO };
+        let scene = if px.hits > 0.0 { denoised.get(i).copied().unwrap_or(px.hit / px.hits.max(1.0)) } else { Vec3::ZERO };
+
+        TracePixel { scene, coverage: px.hits / n, environment }
     }
 }
 
@@ -428,68 +469,87 @@ impl Tracer {
     /// reflectance (so texture detail stays sharp), filtered five times with growing steps, its
     /// weights falling off across normal, depth and luminance edges (scaled by the estimated
     /// noise), then multiplied back. Returns the mean radiance per pixel.
-    fn denoise(&self) -> Vec<Vec3> {
+    fn denoise(&self) -> Result<Vec<Vec3>, std::collections::TryReserveError> {
+        const MIN_REFLECTANCE: f32 = 0.02;
+        const LUMINANCE_SIGMAS: f32 = 4.0;
+        const LUMINANCE_FLOOR: f32 = 1e-3;
+        const NORMAL_EXPONENT: i32 = 64;
+        const DEPTH_TOLERANCE: f32 = 0.01;
+        const DEPTH_FLOOR: f32 = 1e-3;
+        const MIN_TOTAL_WEIGHT: f32 = 1e-8;
+
         let (w, h) = (self.width as usize, self.height as usize);
-        struct G {
-            illum: Vec3,
-            albedo: Vec3,
-            normal: Vec3,
-            depth: f32,
-            var: f32,
-            hit: bool,
-        }
-        let guides: Vec<G> = self
-            .acc
+        let mut guides = Vec::new();
+        guides.try_reserve_exact(self.acc.len())?;
+        let mut current = Vec::new();
+        current.try_reserve_exact(self.acc.len())?;
+        self.acc
             .par_iter()
-            .map(|px| {
-                let n = px.hits.max(1.0);
-                let albedo = (px.albedo / n).max(Vec3::splat(0.02));
-                let mean = px.hit / n;
-                let var = (px.hit_lum2 / n - luminance(mean).powi(2)).max(0.0) / n;
-                let a = luminance(albedo).max(0.02);
-                G { illum: mean / albedo, albedo, normal: px.normal.normalize_or(Vec3::Z), depth: px.depth / n, var: var / (a * a), hit: px.hits > 0.0 }
+            .map(|pixel| {
+                let hits = pixel.hits.max(1.0);
+                let albedo = (pixel.albedo / hits).max(Vec3::splat(MIN_REFLECTANCE));
+                let mean = pixel.hit / hits;
+                let mean_variance = (pixel.hit_lum2 / hits - luminance(mean).powi(2)).max(0.0) / hits;
+                let albedo_luminance = luminance(albedo).max(MIN_REFLECTANCE);
+                let guide = DenoiseGuide { albedo, normal: pixel.normal.normalize_or(Vec3::Z), depth: pixel.depth / hits, hit: pixel.hits > 0.0 };
+                (guide, (mean / albedo, mean_variance / (albedo_luminance * albedo_luminance)))
             })
-            .collect();
-        const H: [f32; 5] = [1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0];
-        let mut cur: Vec<(Vec3, f32)> = guides.iter().map(|g| (g.illum, g.var)).collect();
+            .unzip_into_vecs(&mut guides, &mut current);
+
+        const KERNEL: [f32; 5] = [1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0];
+        let mut next = Vec::new();
+        next.try_reserve_exact(guides.len())?;
+
         for step in [1usize, 2, 4, 8, 16] {
-            let prev = cur;
-            cur = (0..w * h)
+            (0..guides.len())
                 .into_par_iter()
                 .map(|i| {
-                    let (Some(p), Some(&(ip, vp))) = (guides.get(i), prev.get(i)) else { return (Vec3::ZERO, 0.0) };
+                    let (Some(p), Some(&(illumination, variance))) = (guides.get(i), current.get(i)) else { return (Vec3::ZERO, 0.0) };
                     if !p.hit {
-                        return (ip, vp);
+                        return (illumination, variance);
                     }
+
                     let (x, y) = ((i % w) as i64, (i / w) as i64);
-                    let sigma_l = 4.0 * vp.sqrt() + 1e-3;
-                    let (mut sum, mut wsum, mut vsum) = (Vec3::ZERO, 0.0f32, 0.0f32);
-                    for (j, hy) in H.iter().enumerate() {
-                        for (k, hx) in H.iter().enumerate() {
-                            let qx = x + (k as i64 - 2) * step as i64;
-                            let qy = y + (j as i64 - 2) * step as i64;
-                            if qx < 0 || qy < 0 || qx >= w as i64 || qy >= h as i64 {
+                    let luminance_scale = LUMINANCE_SIGMAS * variance.sqrt() + LUMINANCE_FLOOR;
+                    let (mut sum, mut weight_sum, mut variance_sum) = (Vec3::ZERO, 0.0f32, 0.0f32);
+                    for (j, hy) in KERNEL.iter().enumerate() {
+                        for (k, hx) in KERNEL.iter().enumerate() {
+                            let sample_x = x + (k as i64 - 2) * step as i64;
+                            let sample_y = y + (j as i64 - 2) * step as i64;
+                            if sample_x < 0 || sample_y < 0 || sample_x >= w as i64 || sample_y >= h as i64 {
                                 continue;
                             }
-                            let qi = qy as usize * w + qx as usize;
-                            let (Some(q), Some(&(iq, vq))) = (guides.get(qi), prev.get(qi)) else { continue };
+
+                            let sample_index = sample_y as usize * w + sample_x as usize;
+                            let (Some(q), Some(&(sample_illumination, sample_variance))) = (guides.get(sample_index), current.get(sample_index)) else {
+                                continue;
+                            };
+
                             if !q.hit {
                                 continue;
                             }
-                            let wn = p.normal.dot(q.normal).max(0.0).powi(64);
-                            let wz = (-(p.depth - q.depth).abs() / (0.01 * p.depth.max(1e-3) * step as f32)).exp();
-                            let wl = (-(luminance(ip) - luminance(iq)).abs() / sigma_l).exp();
-                            let wt = hx * hy * wn * wz * wl;
-                            sum += iq * wt;
-                            wsum += wt;
-                            vsum += wt * wt * vq;
+
+                            let normal_weight = p.normal.dot(q.normal).max(0.0).powi(NORMAL_EXPONENT);
+                            let depth_weight = (-(p.depth - q.depth).abs() / (DEPTH_TOLERANCE * p.depth.max(DEPTH_FLOOR) * step as f32)).exp();
+                            let luminance_weight = (-(luminance(illumination) - luminance(sample_illumination)).abs() / luminance_scale).exp();
+                            let weight = hx * hy * normal_weight * depth_weight * luminance_weight;
+                            sum += sample_illumination * weight;
+                            weight_sum += weight;
+                            variance_sum += weight * weight * sample_variance;
                         }
                     }
-                    if wsum > 1e-8 { (sum / wsum, vsum / (wsum * wsum)) } else { (ip, vp) }
+                    if weight_sum > MIN_TOTAL_WEIGHT { (sum / weight_sum, variance_sum / (weight_sum * weight_sum)) } else { (illumination, variance) }
                 })
-                .collect();
+                .collect_into_vec(&mut next);
+            std::mem::swap(&mut current, &mut next);
         }
-        cur.iter().zip(&guides).map(|((illum, _), g)| *illum * g.albedo).collect()
+        drop(next);
+
+        let mut radiance = Vec::new();
+        radiance.try_reserve_exact(current.len())?;
+        radiance.extend(current.into_iter().zip(guides).map(|((illum, _), guide)| illum * guide.albedo));
+
+        Ok(radiance)
     }
 }
 
@@ -503,6 +563,7 @@ fn tonemap(hdr: Vec3, d: &TraceDisplay) -> Vec3 {
     if !d.aces {
         return x.min(Vec3::ONE);
     }
+
     let v = x * 0.6;
     ((v * (v * 2.51 + 0.03)) / (v * (v * 2.43 + 0.59) + 0.14)).clamp(Vec3::ZERO, Vec3::ONE)
 }
@@ -760,6 +821,7 @@ impl Ggx {
         if l.z <= 0.0 {
             return None;
         }
+
         let h = (l + self.v).normalize_or(Vec3::Z);
         let d = self.d(h);
         let g1v = smith_g1(self.v, self.at, self.ab);
@@ -922,6 +984,7 @@ fn fresnel_dielectric(cos_i: f32, eta: f32) -> f32 {
     if sin2_t >= 1.0 {
         return 1.0;
     }
+
     let cos_t = (1.0 - sin2_t).sqrt();
     let rs = (eta * cos_i - cos_t) / (eta * cos_i + cos_t);
     let rp = (cos_i - eta * cos_t) / (cos_i + eta * cos_t);
@@ -949,6 +1012,7 @@ fn dielectric(s: &Surface, v: Vec3, ior: f32, rng: &mut Rng) -> Option<(Vec3, Ve
         let ll = lobe.local(l);
         return (l.dot(s.geo) > 0.0 && ll.z > 0.0).then(|| (l, Vec3::splat(smith_g1(ll, a, a))));
     }
+
     let cos_t = (1.0 - eta * eta * (1.0 - cos_i * cos_i)).max(0.0).sqrt();
     let l = (h * (eta * cos_i - cos_t) - v * eta).normalize_or(-v);
     let ll = lobe.local(l);
@@ -982,6 +1046,7 @@ fn random_walk(scene: &TraceScene, s: &Surface, rng: &mut Rng) -> Option<(Vec3, 
             let out = if n.dot(d) > 0.0 { n } else { -n };
             return w.is_finite().then_some((p + d * hit.t, out, w));
         }
+
         let tr = (-sigma * t).exp();
         w *= sigma * tr / mean(sigma * tr).max(1e-30);
         p += d * t;
@@ -1137,15 +1202,27 @@ mod tests {
     }
 
     #[test]
+    fn a_cpu_trace_keeps_a_size_above_8192_and_reports_one_beyond_memory() {
+        let wide = Tracer::try_new(9000, 1).unwrap();
+
+        assert_eq!((wide.width, wide.height), (9000, 1), "no side is clamped");
+        assert!(Tracer::try_new(u32::MAX, u32::MAX).is_err(), "too large for memory is an error, not an abort");
+    }
+
+    #[test]
     fn renders_the_mesh_over_the_backdrop_and_converges() {
         let s = scene("Studio Soft");
         let mut tr = Tracer::new(48, 32);
+
         for _ in 0..8 {
             tr.pass(&s, &camera(), &TraceSettings::default());
         }
+
         assert_eq!(tr.samples, 8);
-        let d = TraceDisplay { exposure: 1.0, aces: true, env_opacity: 0.0, denoise: false, background: crate::DEFAULT_BACKGROUND };
-        let img = tr.rgba8(&d);
+        let display =
+            TraceDisplay { exposure: 1.0, aces: true, env_opacity: 0.0, denoise: false, background: crate::DEFAULT_BACKGROUND, effects: Default::default() };
+        let img = tr.rgba8(&display);
+
         assert_eq!(img.len(), 48 * 32 * 4);
         let px = |x: usize, y: usize| &img[(y * 48 + x) * 4..(y * 48 + x) * 4 + 3];
 
@@ -1165,12 +1242,22 @@ mod tests {
             let mut cam = camera();
             cam.set_angles(yaw, 0.0);
             let mut tr = Tracer::new(24, 12);
+
             tr.pass(&s, &cam, &TraceSettings::default());
-            tr.rgba8(&TraceDisplay { exposure: 1.0, aces: true, env_opacity: 1.0, denoise: false, background: crate::DEFAULT_BACKGROUND })
+            tr.rgba8(&TraceDisplay {
+                exposure: 1.0,
+                aces: true,
+                env_opacity: 1.0,
+                denoise: false,
+                background: crate::DEFAULT_BACKGROUND,
+                effects: Default::default(),
+            })
         };
         let difference = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as f32).sum::<f32>() / a.len() as f32;
+
         let world = difference(&view(false, 0.0), &view(false, 1.8));
         let camera_aligned = difference(&view(true, 0.0), &view(true, 1.8));
+
         assert!(world > 3.0, "World: the environment stays put ({world})");
         assert!(camera_aligned < world / 3.0, "Camera: the environment turns with the view ({camera_aligned} against {world})");
     }
@@ -1180,9 +1267,18 @@ mod tests {
         let s = scene("Overcast");
         let mut tr = Tracer::new(16, 8);
         tr.pass(&s, &camera(), &TraceSettings::default());
+
         let corner = |opacity: f32| {
-            tr.rgba8(&TraceDisplay { exposure: 1.0, aces: true, env_opacity: opacity, denoise: false, background: crate::DEFAULT_BACKGROUND })[0]
+            tr.rgba8(&TraceDisplay {
+                exposure: 1.0,
+                aces: true,
+                env_opacity: opacity,
+                denoise: false,
+                background: crate::DEFAULT_BACKGROUND,
+                effects: Default::default(),
+            })[0]
         };
+
         assert!(corner(1.0) > corner(0.0) + 40);
     }
 
@@ -1215,7 +1311,9 @@ mod tests {
     fn passes_split_into_row_slices_match_whole_passes() {
         let s = scene("Studio Soft");
         let (mut whole, mut sliced) = (Tracer::new(40, 30), Tracer::new(40, 30));
-        let d = TraceDisplay { exposure: 1.0, aces: true, env_opacity: 0.0, denoise: false, background: crate::DEFAULT_BACKGROUND };
+        let display =
+            TraceDisplay { exposure: 1.0, aces: true, env_opacity: 0.0, denoise: false, background: crate::DEFAULT_BACKGROUND, effects: Default::default() };
+
         for _ in 0..2 {
             whole.pass(&s, &camera(), &TraceSettings::default());
             let mut done = false;
@@ -1223,19 +1321,36 @@ mod tests {
                 done = sliced.pass_rows(&s, &camera(), &TraceSettings::default(), 7);
             }
         }
+
         assert_eq!(sliced.samples, 2);
-        assert_eq!(whole.rgba8(&d), sliced.rgba8(&d));
+        assert_eq!(whole.rgba8(&display), sliced.rgba8(&display));
     }
 
     #[test]
     fn denoising_lowers_noise_and_keeps_the_mean() {
         let s = scene("Studio Contrast");
         let mut tr = Tracer::new(64, 48);
+
         for _ in 0..4 {
             tr.pass(&s, &camera(), &TraceSettings::default());
         }
-        let raw = tr.rgba8(&TraceDisplay { exposure: 1.0, aces: true, env_opacity: 0.0, denoise: false, background: crate::DEFAULT_BACKGROUND });
-        let clean = tr.rgba8(&TraceDisplay { exposure: 1.0, aces: true, env_opacity: 0.0, denoise: true, background: crate::DEFAULT_BACKGROUND });
+
+        let raw = tr.rgba8(&TraceDisplay {
+            exposure: 1.0,
+            aces: true,
+            env_opacity: 0.0,
+            denoise: false,
+            background: crate::DEFAULT_BACKGROUND,
+            effects: Default::default(),
+        });
+        let clean = tr.rgba8(&TraceDisplay {
+            exposure: 1.0,
+            aces: true,
+            env_opacity: 0.0,
+            denoise: true,
+            background: crate::DEFAULT_BACKGROUND,
+            effects: Default::default(),
+        });
 
         // Neighbour differences inside the ball (rows 18..30, columns 26..38) drop; the mean stays
         let stats = |img: &[u8]| {
@@ -1352,6 +1467,7 @@ mod tests {
             if x * x + y * y > 0.97 {
                 continue;
             }
+
             sum += trace(&s, Vec3::new(x, y, 4.0), Vec3::NEG_Z, &TraceSettings { bounces: 8 }, s.env_rotation.sin_cos(), &mut rng)
                 .map_or(Vec3::ZERO, |s| s.radiance);
             n += 1;

@@ -657,3 +657,19 @@ fn a_file_that_is_not_a_picture_is_marked_and_left_out_of_the_import() {
     assert_eq!(resources(&h), ["dust.png"], "the good file is imported, the bad one skipped");
     assert!(h.state().session.log.entries().iter().any(|entry| entry.message.contains("notes.png")), "the skipped file is listed in the log");
 }
+
+#[test]
+fn an_svg_file_is_listed_unmarked_and_imports_as_a_drawn_image() {
+    let dir = TempDir::new("import-resources-svg");
+    let svg = dir.join("badge.svg");
+    std::fs::write(&svg, r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="10" height="10" fill="#ff0000"/></svg>"##).unwrap();
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &[svg]);
+
+    assert!(h.query_by_label("badge.svg").is_some(), "listed without the not-a-picture warning, which dims and renames the row");
+    click(&mut h, "Import");
+    assert!(!is_open(&h));
+    let session = &h.state().session;
+    assert!(resources(&h).iter().any(|name| session.doc.svg_sources.contains_key(name)), "imported as an SVG image that keeps its file");
+}

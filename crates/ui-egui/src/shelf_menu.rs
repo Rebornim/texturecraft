@@ -1,6 +1,7 @@
 //! An asset tile's right-click menu: what the asset is (name, usages, path, category), then what can be done with it; the Name of an asset the user owns is a field that renames it
 
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Response, Sense, Ui, pos2, vec2};
+use egui_phosphor::regular as ic;
 use serde_json::json;
 
 use crate::TextureCraftApp;
@@ -22,6 +23,8 @@ const LABEL_GAP: f32 = 12.0;
 const MAX_VALUE_WIDTH: f32 = 220.0;
 /// The menu's text size, in points
 const TEXT_SIZE: f32 = 12.0;
+/// Room before a choice row's label for its tick
+const TICK_WIDTH: f32 = 16.0;
 /// The Name field's row and field heights, and the air before its text, in points
 const FIELD_ROW_HEIGHT: f32 = 28.0;
 const FIELD_HEIGHT: f32 = 24.0;
@@ -124,6 +127,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                 if row(ui, width, tr("Delete"), true, &tokens).clicked() {
                     app.run("resource.remove", json!({"name": name}));
                     ui.close();
+                }
+                if let Some(settings) = app.session.doc.project.svg_resources.get(name).cloned() {
+                    separator(ui, &tokens);
+                    svg_rows(app, ui, width, name, &settings, &tokens);
                 }
                 separator(ui, &tokens);
                 if row(ui, width, tr("Export resource..."), true, &tokens).clicked() {
@@ -263,7 +270,16 @@ fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
         tr("Close"),
     ];
     match entry {
-        ShelfEntry::Image(..) => labels.extend([tr("Reload"), tr("Find the file..."), tr("Delete"), tr("Add as decal (view center)")]),
+        ShelfEntry::Image(..) => labels.extend([
+            tr("Reload"),
+            tr("Find the file..."),
+            tr("Delete"),
+            tr("Add as decal (view center)"),
+            // An SVG's drawing rows
+            tr("Drawn at the texture size"),
+            tr("Cropped to the drawing"),
+            tr("Choose a part of the drawing..."),
+        ]),
         ShelfEntry::SavedBrush { .. } => labels.extend([tr("Replace with the current brush"), tr("Delete")]),
         ShelfEntry::Saved { .. } => labels.push(tr("Delete")),
         _ => {}
@@ -498,19 +514,71 @@ fn open_folder(app: &mut TextureCraftApp, _: &std::path::Path) {
 
 /// One menu row: a hover face inset from the sides, its text dim and unclickable when not `enabled`
 fn row(ui: &mut Ui, width: f32, label: &str, enabled: bool, tokens: &Tokens) -> Response {
+    marked_row(ui, width, label, None, enabled, tokens)
+}
+
+/// A menu row; with `tick` it keeps room before the label for a tick, drawn and told as selected when the tick is true
+fn marked_row(ui: &mut Ui, width: f32, label: &str, tick: Option<bool>, enabled: bool, tokens: &Tokens) -> Response {
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), sense);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    response.widget_info(|| match tick {
+        Some(ticked) => egui::WidgetInfo::selected(egui::Role::Button, enabled, ticked, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
+    });
+
     if enabled && ui.data_mut(|data| data.remove_temp::<bool>(Id::unique(FOCUS_FIRST_ROW))).unwrap_or_default() {
         response.request_focus();
     }
+
     let painter = ui.painter();
     if enabled && (response.hovered() || response.has_focus()) {
         painter.rect_filled(rect.shrink2(vec2(HOVER_INSET, 0.0)), CornerRadius::same(HOVER_ROUNDING), tokens.button);
     }
+
     let color = if enabled { tokens.text } else { tokens.text_dim };
-    painter.text(pos2(rect.left() + TEXT_X, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(TEXT_SIZE), color);
+    let mut text_x = rect.left() + TEXT_X;
+    if let Some(ticked) = tick {
+        if ticked {
+            painter.text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, ic::CHECK, FontId::proportional(TEXT_SIZE), color);
+        }
+        text_x += TICK_WIDTH;
+    }
+
+    painter.text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(TEXT_SIZE), color);
     if enabled { response } else { response.on_hover_cursor(egui::CursorIcon::NotAllowed) }
+}
+
+/// An SVG image's drawing choices, the current ones ticked: how large it is drawn, then what part of the page it keeps
+fn svg_rows(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, name: &str, settings: &texturecraft_engine::core::SvgSettings, tokens: &Tokens) {
+    use texturecraft_engine::core::{SvgCrop, SvgResolution};
+
+    // In the order of `svg_choice_labels`
+    let sizes = [
+        (SvgResolution::Auto, json!("auto")),
+        (SvgResolution::File, json!("file")),
+        (SvgResolution::Pixels(2048), json!(2048)),
+        (SvgResolution::Pixels(4096), json!(4096)),
+    ];
+    let crops = [(SvgCrop::Page, json!("page")), (SvgCrop::Bounds, json!("bounds")), (SvgCrop::Square, json!("square"))];
+    let choices = sizes
+        .into_iter()
+        .map(|(value, param)| (settings.resolution == value, json!({"name": name, "resolution": param})))
+        .chain(crops.into_iter().map(|(value, param)| (settings.crop == value, json!({"name": name, "crop": param}))));
+    for (label, (ticked, params)) in svg_choice_labels().into_iter().zip(choices) {
+        // Ticked rows say so in words too, not only with the mark
+        let response = marked_row(ui, width, label, Some(ticked), !ticked, tokens);
+        if ticked {
+            response.on_hover_text(tr("Chosen"));
+        } else if response.clicked() {
+            app.run("resource.svg.set", params);
+            ui.close();
+        }
+    }
+
+    if row(ui, width, tr("Choose a part of the drawing..."), true, tokens).clicked() {
+        crate::svg_parts::open(app, ui.ctx(), name);
+        ui.close();
+    }
 }
 
 /// Asks where to save image resource `name`, then writes it there as imported

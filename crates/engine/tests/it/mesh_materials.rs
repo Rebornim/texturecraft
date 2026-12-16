@@ -47,6 +47,26 @@ fn stale_deletion_cannot_remove_the_stack_that_shifted_into_the_same_index() {
 }
 
 #[test]
+fn deletion_leaves_an_uncommitted_box_fill_on_its_original_set() {
+    use texturecraft_engine::geom::glam::Vec2;
+
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+    let request = json!({"sets": [1], "delete": [0], "expectedLayout": inspected_layout(&mut session)});
+    let original = session.selected_layer().unwrap();
+    let history = session.history_labels();
+    let filled = session.drag_polygon_fill_box_uv(Vec2::ZERO, Vec2::ONE).unwrap();
+    assert!(filled > 0);
+
+    assert!(execute(&mut session, "textureSet.reassign", &request).is_err());
+    assert_eq!(session.history_labels(), history);
+    assert_eq!(session.end_polygon_fill_box(), filled);
+    assert_eq!(session.history_labels().len(), history.len() + 1);
+    assert!(execute(&mut session, "textureSet.reassign", &request).is_err());
+    assert!(session.doc.pixels.layer(original, Channel::BaseColor).is_some());
+}
+
+#[test]
 fn deleting_requires_a_current_layout_even_when_only_layers_changed() {
     let mut session = project(&["Red", "Blue"]);
     session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();

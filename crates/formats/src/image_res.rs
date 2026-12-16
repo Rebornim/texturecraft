@@ -307,6 +307,12 @@ pub fn coverage_png(width: u32, height: u32, coverage: &[u8], rgb: [u8; 3]) -> R
     encode_resource_png(&image)
 }
 
+/// PNG bytes of straight (not premultiplied) sRGB RGBA8 pixels (`width × height`, top row first): a drawn SVG as an image resource
+pub fn rgba8_png(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>> {
+    let image = Image::from_u8(width, height, ChannelLayout::Rgba, rgba).map_err(|error| FormatError::Invalid(error.to_string()))?;
+    encode_resource_png(&image)
+}
+
 /// 16-bit single-channel PNG bytes of `values` (0..1, `width × height`, top row first): one map
 /// split out of a packed image, or an inverted one.
 pub fn gray16_png(width: u32, height: u32, values: impl Iterator<Item = f32>) -> Result<Vec<u8>> {

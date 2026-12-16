@@ -228,6 +228,7 @@ pub mod state;
 mod stencil_choice;
 mod stencil_sheet;
 mod surface_paint_point;
+mod svg_parts;
 pub mod symmetry;
 mod tabbed_page;
 mod texture_set_list;
@@ -406,6 +407,8 @@ pub struct TextureCraftApp {
     pub library: Option<Vec<std::path::PathBuf>>,
     /// The pictures, environments and brushes of the libraries added in Settings > Libraries
     pub(crate) library_files: shelf_library::LibraryFiles,
+    /// The parts window of an SVG image, when open
+    pub(crate) svg_parts: Option<svg_parts::SvgParts>,
     /// Rendering mode's path tracer.
     pub render: render_mode::RenderView,
     /// Smoothed CPU time spent building the UI per frame (ms).
@@ -640,6 +643,7 @@ impl TextureCraftApp {
             profiler: profile::Profiler::default(),
             library: None,
             library_files: shelf_library::LibraryFiles::default(),
+            svg_parts: None,
             render: render_mode::RenderView::default(),
             last_paint_point: None,
             last_paint_uv: None,

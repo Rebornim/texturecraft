@@ -829,7 +829,7 @@ images they read.
 | `mask.smart.apply` | `{path, layer?}`: replace the layer's mask with the one in a `.tcmask` file (one undo step; images it needs are added to the project, painted pixels are fitted to the texture set) |
 
 In the app: right-click a layer > *Create smart mask* saves into the library folder next to the smart
-materials (never over an earlier file), and the shelf lists it under *My smart masks* (Smart masks tab,
+materials (never over an earlier file), and the shelf lists it as a tile among the smart masks (Smart masks type,
 *Your assets*): click it or drop it on a layer. Like `material.save`, both forms with `path` are not
 available through `command_run` on the MCP server, which rejects host paths.
 

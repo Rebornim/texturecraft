@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use egui_phosphor::regular as ic;
 use serde_json::json;
 use texturecraft_engine::Session;
 use texturecraft_engine::core::ProceduralKind;
@@ -67,7 +68,7 @@ pub(crate) enum ShelfEntry {
 }
 
 impl ShelfEntry {
-    /// Every built-in asset, the user's saved brushes, the project's images, the added libraries' files and the installed fonts, without the libraries hidden in Settings › Libraries
+    /// Every built-in asset, the user's saved brushes, smart materials and smart masks, the project's images, the added libraries' files and the installed fonts, without the libraries hidden in Settings › Libraries
     pub(crate) fn all(app: &TextureCraftApp) -> Vec<ShelfEntry> {
         let built_in = MATERIALS
             .iter()
@@ -91,9 +92,10 @@ impl ShelfEntry {
             .keys()
             .filter(|name| app.session.images.contains_key(*name))
             .map(|name| ShelfEntry::Image(name.clone(), folders.get(name).cloned().unwrap_or_default()));
+        let saved_files = app.library.iter().flatten().map(|path| ShelfEntry::Saved { path: path.clone(), mask: crate::shelf::is_saved_mask(path) });
         let library_files = app.library_files.files().iter().cloned().map(ShelfEntry::LibraryFile);
         let fonts = app.library_files.fonts().iter().cloned().map(ShelfEntry::Font);
-        let entries = built_in.chain(saved).chain(images).chain(library_files).chain(fonts);
+        let entries = built_in.chain(saved).chain(saved_files).chain(images).chain(library_files).chain(fonts);
         let hidden = &app.ui.prefs.hidden_libraries;
         if hidden.is_empty() {
             return entries.collect();
@@ -261,7 +263,7 @@ impl ShelfEntry {
                 let image = session.images.get(name)?;
                 Some(thumbs.image(ctx, name, image))
             }
-            // A saved file's row shows a glyph, or its custom preview
+            // A saved file has no rendered picture: its tile shows [`Self::glyph`], or its custom preview
             ShelfEntry::Saved { .. } => None,
             ShelfEntry::LibraryFile(file) if file.tab == Tab::Brushes => thumbs.saved_brush(ctx, &file.file, &session.images),
             ShelfEntry::LibraryFile(file) => thumbs.library_file(ctx, &file.file),
@@ -310,6 +312,18 @@ impl ShelfEntry {
             | ShelfEntry::LibraryFile(_)
             | ShelfEntry::Font(_) => None,
         }
+    }
+
+    /// The glyph a tile without a picture shows instead of the loading sign: a saved smart mask, a smart material sent from MaterialCraft (a graph) or saved here
+    pub(crate) fn glyph(&self) -> Option<&'static str> {
+        let ShelfEntry::Saved { path, mask } = self else { return None };
+        Some(if *mask {
+            ic::CIRCLE_HALF
+        } else if path.extension().is_some_and(|extension| extension == texturecraft_engine::formats::mcmat::MCMAT_EXT) {
+            ic::GRAPH
+        } else {
+            ic::SPHERE
+        })
     }
 
     /// Whether the tile is outlined as in use: the brush's library alpha, the shown environment

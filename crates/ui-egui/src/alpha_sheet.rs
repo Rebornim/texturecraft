@@ -143,7 +143,7 @@ fn resolution_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
         _ => Some(texture_set),
     };
     let value = side.map_or_else(|| tr("Auto").to_owned(), |side| format!("{side} × {side}"));
-    let band = sheet.band(tr("Resolution"), true, Some(extras.resolution != tool_extras::RESOLUTION_AUTO), Some(&value));
+    let band = sheet.band(tr("Resolution"), true, Some(extras.resolution != tool_extras::RESOLUTION_AUTO), Some(value.as_str()));
     if band.reset {
         extras.resolution = tool_extras::RESOLUTION_AUTO;
     }
@@ -170,7 +170,7 @@ fn variation_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
     let mut extras = tool_extras::get(&ctx);
     let orders = [n_("Single"), n_("Random per stroke"), n_("Random per stamp"), n_("In order per stroke"), n_("In order per stamp")];
     let current = tr(orders.get(extras.order).copied().unwrap_or_default()).to_owned();
-    let band = sheet.band(tr("Variation"), true, Some(extras.order != tool_extras::ORDER_SINGLE), Some(&current));
+    let band = sheet.band(tr("Variation"), true, Some(extras.order != tool_extras::ORDER_SINGLE), Some(current.as_str()));
     if band.reset {
         extras.order = tool_extras::ORDER_SINGLE;
         extras.alphas.clear();

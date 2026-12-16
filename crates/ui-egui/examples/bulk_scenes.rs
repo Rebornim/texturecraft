@@ -1,0 +1,452 @@
+//! Trial: pictures of bulk jobs in TextureCraft for the agent pointer's effect demo. Each scene is built with real
+//! commands in a fresh window (no agent, no pointer), pictured before, while its layers are selected and after the
+//! real command ran, with the screen places of its layer rows, texture sets and controls. TextureCraft is unchanged.
+//!
+//! `bulk_scenes <out> [scene]` writes `<scene>-<shot>.jpg` and `<scene>.json` for every scene, and `index.json`.
+use std::path::{Path, PathBuf};
+
+use craft_ui::runtime::egui::access::Declared;
+use craft_ui::runtime::windows::WindowHost;
+use egui::{Pos2, Rect};
+use egui_kittest::Harness;
+use serde_json::{Map, Value, json};
+use texturecraft_engine::Session;
+use texturecraft_engine::geom::glam::Vec3;
+use texturecraft_engine::geom::{Mesh, primitives};
+use texturecraft_ui_egui::TextureCraftApp;
+
+type H = Harness<'static, TextureCraftApp>;
+
+const W: f32 = 1440.0;
+const HT: f32 = 900.0;
+
+fn window(session: Session) -> H {
+    let mut h: H = Harness::builder()
+        .with_size(egui::vec2(W, HT))
+        .with_step_dt(1.0 / 30.0)
+        .wgpu()
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(move |cc| {
+            let mut app = TextureCraftApp::new(cc, session);
+            app.ui.prefs.language = "en".into();
+            app
+        });
+    h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    WindowHost::of(&h.ctx).keep_access_tree();
+    h.run_steps(20);
+    h
+}
+
+fn plain_project() -> Session {
+    Session::new_project("Material Ball", primitives::material_ball(), "builtin:material_ball", None, 512).expect("project")
+}
+
+/// A little figure in six parts, one texture set each.
+fn figure_project() -> Session {
+    let mut mesh = Mesh::default();
+    let parts: [(&str, Vec3, Vec3); 6] = [
+        ("Head", Vec3::new(0.0, 2.05, 0.0), Vec3::ZERO),
+        ("Body", Vec3::new(0.0, 1.25, 0.0), Vec3::new(0.45, 0.5, 0.28)),
+        ("Arm L", Vec3::new(-0.68, 1.3, 0.0), Vec3::new(0.14, 0.45, 0.14)),
+        ("Arm R", Vec3::new(0.68, 1.3, 0.0), Vec3::new(0.14, 0.45, 0.14)),
+        ("Leg L", Vec3::new(-0.22, 0.38, 0.0), Vec3::new(0.16, 0.38, 0.16)),
+        ("Leg R", Vec3::new(0.22, 0.38, 0.0), Vec3::new(0.16, 0.38, 0.16)),
+    ];
+    for (name, at, half) in parts {
+        let mut part = if half == Vec3::ZERO { primitives::sphere(0.32, 64, 32) } else { primitives::rounded_box(half, 0.06) };
+        for p in &mut part.positions {
+            *p += at;
+        }
+        part.materials = vec![name.to_owned()];
+        for sub in &mut part.submeshes {
+            sub.name = name.to_owned();
+        }
+        mesh.append(&part);
+    }
+    Session::new_project("Figure", mesh, "builtin:figure", None, 512).expect("project")
+}
+
+fn r4(rect: Rect) -> Value {
+    let f = |v: f32| (v * 10.0).round() / 10.0;
+    json!([f(rect.min.x), f(rect.min.y), f(rect.max.x), f(rect.max.y)])
+}
+
+struct Scene {
+    id: &'static str,
+    out: PathBuf,
+    h: H,
+    shots: Vec<Value>,
+    log: Vec<Value>,
+    info: Map<String, Value>,
+}
+
+impl Scene {
+    fn new(id: &'static str, out: &Path, session: Session) -> Self {
+        Self { id, out: out.to_path_buf(), h: window(session), shots: Vec::new(), log: Vec::new(), info: Map::new() }
+    }
+
+    /// Runs a command the way the window does, and notes it.
+    fn run(&mut self, command: &str, params: Value) -> Value {
+        let reply = self.h.state_mut().run(command, params.clone());
+        self.h.run_steps(2);
+        match reply {
+            Some(value) => {
+                self.log.push(json!({"command": command, "params": params, "ok": true}));
+                value
+            }
+            None => {
+                println!("[{}] ERROR {command} {params}", self.id);
+                self.log.push(json!({"command": command, "params": params, "ok": false}));
+                Value::Null
+            }
+        }
+    }
+
+    fn layer(&mut self, command: &str, params: Value) -> u64 {
+        self.run(command, params)["layer"].as_u64().unwrap_or(0)
+    }
+
+    fn note(&mut self, key: &str, value: Value) {
+        self.info.insert(key.to_owned(), value);
+    }
+
+    fn settle(&mut self, steps: usize) {
+        self.h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+        for _ in 0..steps {
+            self.h.step();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+    }
+
+    /// Pictures the window and notes where everything is.
+    fn shot(&mut self, name: &str) {
+        self.settle(40);
+        let picture = match self.h.render() {
+            Ok(picture) => picture,
+            Err(error) => {
+                println!("[{}] RENDER FAILED {name}: {error}", self.id);
+                return;
+            }
+        };
+        let file = format!("{}-{name}.jpg", self.id);
+        let rgb = image::DynamicImage::ImageRgba8(picture).to_rgb8();
+        let saved = std::fs::File::create(self.out.join(&file)).map_err(|e| e.to_string()).and_then(|f| {
+            let mut writer = std::io::BufWriter::new(f);
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 92).encode_image(&rgb).map_err(|e| e.to_string())
+        });
+        if let Err(error) = saved {
+            println!("[{}] SAVE FAILED {name}: {error}", self.id);
+        }
+        let ctx = self.h.ctx.clone();
+        let app = self.h.state();
+        let selected: Vec<u64> = app.session.selected_layers().iter().map(|id| id.0).collect();
+        let record = json!({
+            "name": name,
+            "file": file,
+            "ts": app.session.ts(),
+            "viewport": r4(app.viewport_rect),
+            "selected": selected,
+            "rows": rows(app, &ctx),
+            "sets": sets(app, &ctx),
+            "controls": controls(&ctx),
+        });
+        println!("[{}] SHOT {name}: {} rows", self.id, record["rows"].as_array().map_or(0, Vec::len));
+        self.shots.push(record);
+    }
+
+    /// Right-clicks a place, as a person opens a context menu.
+    fn context(&mut self, at: Pos2) {
+        self.h.event(egui::Event::PointerMoved(at));
+        self.h.step();
+        self.h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: true, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        self.h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        self.h.remove_cursor();
+        self.h.step();
+    }
+
+    fn escape(&mut self) {
+        self.h.key_press(egui::Key::Escape);
+        self.settle(4);
+    }
+
+    /// Where the Layers panel drew a part of a layer's row.
+    fn row_part(&self, id: u64, part: u8) -> Option<Rect> {
+        let ctx = &self.h.ctx;
+        let pass = ctx.cumulative_pass_nr();
+        let found = ctx.data(|data| data.get_temp::<(Rect, u64)>(egui::Id::unique(("agent pointer row", id, part))));
+        found.filter(|(_, at)| pass.saturating_sub(*at) <= 2).map(|(rect, _)| rect)
+    }
+
+    /// The layers of the active texture set, top first, folders opened.
+    fn stack(&self) -> Vec<u64> {
+        let session = &self.h.state().session;
+        let Some(set) = session.doc.project.texture_sets.get(session.ts()) else { return Vec::new() };
+        set.stack.iter().rev().map(|id| id.0).collect()
+    }
+
+    fn finish(self) -> Value {
+        let files: Vec<Value> = self.shots.iter().map(|s| s["file"].clone()).collect();
+        let record = json!({"scene": self.id, "app": "texturecraft", "size": [W, HT], "info": self.info, "log": self.log, "shots": self.shots});
+        let _ = std::fs::write(self.out.join(format!("{}.json", self.id)), serde_json::to_string_pretty(&record).unwrap_or_default());
+        json!({"scene": self.id, "shots": files})
+    }
+}
+
+const PARTS: [(&str, u8); 7] = [("row", 0), ("eye", 1), ("name", 2), ("mode", 3), ("opacity", 4), ("mask", 5), ("thumb", 6)];
+
+/// Every layer row the Layers panel drew on this pass or the one before, with its parts.
+fn rows(app: &TextureCraftApp, ctx: &egui::Context) -> Vec<Value> {
+    let pass = ctx.cumulative_pass_nr();
+    let mut out = Vec::new();
+    for (id, layer) in &app.session.doc.project.layers {
+        let mut parts = Map::new();
+        for (name, part) in PARTS {
+            let found = ctx.data(|data| data.get_temp::<(Rect, u64)>(egui::Id::unique(("agent pointer row", id.0, part))));
+            if let Some((rect, at)) = found
+                && pass.saturating_sub(at) <= 2
+            {
+                parts.insert(name.to_owned(), r4(rect));
+            }
+        }
+        if !parts.is_empty() {
+            out.push(json!({"id": id.0, "name": layer.name, "visible": layer.visible, "parts": parts}));
+        }
+    }
+    out
+}
+
+/// The texture sets' rows in the Texture Sets list.
+fn sets(app: &TextureCraftApp, ctx: &egui::Context) -> Vec<Value> {
+    let pass = ctx.cumulative_pass_nr();
+    (0..app.session.set_count())
+        .filter_map(|index| {
+            let key = format!("texture_set_{index}");
+            let found = ctx.data(|data| data.get_temp::<(Rect, u64)>(egui::Id::unique(("agent pointer spot", key.as_str()))));
+            let (rect, at) = found?;
+            (pass.saturating_sub(at) <= 2).then(|| json!({"ts": index, "r": r4(rect)}))
+        })
+        .collect()
+}
+
+/// Every named thing the window drew, as the access tree has it: its name, bounds and whether it is clicked.
+fn controls(ctx: &egui::Context) -> Vec<Value> {
+    let host = WindowHost::of(ctx);
+    let Some(tree) = host.access_tree_view(egui::ViewportId::ROOT) else { return Vec::new() };
+    let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(W, HT));
+    tree.keys()
+        .into_iter()
+        .filter_map(|key| {
+            let name = tree.name_of(key)?.trim().to_owned();
+            let rect = tree.bounds_of(key)?;
+            if name.is_empty() || !rect.is_finite() || !rect.is_positive() || !screen.intersects(rect) {
+                return None;
+            }
+            let click = tree.declares_key(key, Declared::Click);
+            Some(json!({"n": name, "r": r4(rect), "c": click}))
+        })
+        .collect()
+}
+
+const TINTS: [&str; 10] = ["#B5542E", "#C9A23A", "#7A9A4A", "#3C6FA8", "#A04A6A", "#6B5A9A", "#9A4A22", "#5A8A8A", "#C97A3A", "#4A6A3A"];
+
+/// A smart material: one drop, a folder of layers.
+fn smart(sc: &mut Scene) {
+    let materials = sc.run("material.list", json!({}));
+    sc.note("materials", materials);
+    let before = sc.stack();
+    sc.shot("before");
+    let folder = sc.layer("material.apply", json!({"material": "concrete_dirty", "top": true}));
+    sc.note("folder", json!(folder));
+    sc.note("before_stack", json!(before));
+    let after = sc.stack();
+    sc.note("after_stack", json!(after));
+    sc.shot("after");
+}
+
+/// One fill layer takes nine values at once from a material.
+fn preset(sc: &mut Scene) {
+    let fill = sc.layer("layer.add.fill", json!({"name": "Base coat", "color": "#7B7E86"}));
+    sc.run("layer.select", json!({"layer": fill}));
+    sc.note("layer", json!(fill));
+    sc.shot("before");
+    sc.run("layer.fill.material", json!({"layer": fill, "material": "copper"}));
+    sc.shot("after");
+}
+
+/// Tinted fill layers, see-through so each one shows on the ball.
+fn tints(sc: &mut Scene, count: usize, name: &str) -> Vec<u64> {
+    let mut ids = Vec::new();
+    for k in 0..count {
+        let id = sc.layer("layer.add.fill", json!({"name": format!("{name} {}", k + 1), "color": TINTS[k % TINTS.len()]}));
+        sc.run("layer.blend", json!({"layer": id, "opacity": 0.3}));
+        ids.push(id);
+    }
+    ids
+}
+
+/// Hide 6 neighbouring layers of 10.
+fn hide(sc: &mut Scene) {
+    let ids = tints(sc, 10, "Tint");
+    let stack = sc.stack();
+    // Rows 3 to 8 from the top
+    let targets: Vec<u64> = stack.iter().copied().filter(|id| ids.contains(id)).skip(2).take(6).collect();
+    sc.note("targets", json!(targets));
+    sc.shot("before");
+    sc.run("layer.visible", json!({"layers": targets, "visible": false}));
+    sc.shot("after");
+    sc.run("edit.undo", json!({}));
+    sc.run("layer.select", json!({"layer": targets[0]}));
+    sc.run("layer.select", json!({"layer": targets[targets.len() - 1], "range": true}));
+    sc.shot("sel");
+    sc.run("layer.visible", json!({"visible": false}));
+    sc.shot("after_sel");
+}
+
+/// Rename 12 layers: one command each.
+fn rename(sc: &mut Scene) {
+    let mut ids = Vec::new();
+    for k in 0..12 {
+        let id = if k % 2 == 0 {
+            let id = sc.layer("layer.add.fill", json!({"name": format!("Layer {}", k + 2), "color": TINTS[k % TINTS.len()]}));
+            sc.run("layer.blend", json!({"layer": id, "opacity": 0.25}));
+            id
+        } else {
+            sc.layer("layer.add.paint", json!({"name": format!("Layer {}", k + 2)}))
+        };
+        ids.push(id);
+    }
+    let names = ["Base metal", "Primer", "Paint", "Chips", "Edge wear", "Rust", "Grime", "Dust", "Leaks", "Scratches", "Decal", "Highlights"];
+    let top_first: Vec<u64> = sc.stack().into_iter().filter(|id| ids.contains(id)).collect();
+    sc.note("targets", json!(top_first));
+    sc.note("names", json!(names));
+    sc.shot("before");
+    for (id, name) in top_first.iter().zip(names) {
+        sc.run("layer.rename", json!({"layer": id, "name": name}));
+    }
+    sc.shot("after");
+}
+
+/// Delete 8 empty layers of 14: the layers with content stay.
+fn delete_empty(sc: &mut Scene) {
+    let empty_at = [1, 3, 4, 7, 9, 10, 12, 13];
+    let mut empties = Vec::new();
+    let mut kept = 0;
+    for k in (0..14).rev() {
+        if empty_at.contains(&k) {
+            empties.push(sc.layer("layer.add.paint", json!({"name": format!("Paint {}", k + 1)})));
+        } else {
+            let id = sc.layer("layer.add.fill", json!({"name": format!("Fill {}", kept + 1), "color": TINTS[kept % TINTS.len()]}));
+            sc.run("layer.blend", json!({"layer": id, "opacity": 0.3}));
+            kept += 1;
+        }
+    }
+    let top_first: Vec<u64> = sc.stack().into_iter().filter(|id| empties.contains(id)).collect();
+    sc.note("targets", json!(top_first));
+    sc.run("layer.select", json!({"layer": sc.stack()[0]}));
+    sc.shot("before");
+    for (k, id) in top_first.iter().enumerate() {
+        let params = if k == 0 { json!({"layer": id}) } else { json!({"layer": id, "toggle": true}) };
+        sc.run("layer.select", params);
+    }
+    sc.shot("sel");
+    sc.run("layer.remove", json!({}));
+    sc.shot("after");
+    // One at a time, for the run of separate commands
+    sc.run("edit.undo", json!({}));
+    sc.run("layer.select", json!({"layer": sc.stack()[0]}));
+    for (k, id) in top_first.iter().enumerate() {
+        sc.run("layer.remove", json!({"layer": id}));
+        sc.shot(&format!("b{k}"));
+    }
+}
+
+/// Recolour 5 fill layers scattered through 10: one command each.
+fn fills(sc: &mut Scene) {
+    let mut fills = Vec::new();
+    for k in 0..10 {
+        if [0, 2, 5, 6, 8].contains(&k) {
+            let id = sc.layer("layer.add.fill", json!({"name": format!("Fill {}", fills.len() + 1), "color": TINTS[k]}));
+            sc.run("layer.blend", json!({"layer": id, "opacity": 0.45}));
+            fills.push(id);
+        } else {
+            sc.layer("layer.add.paint", json!({"name": format!("Paint {}", k + 1)}));
+        }
+    }
+    let top_first: Vec<u64> = sc.stack().into_iter().filter(|id| fills.contains(id)).collect();
+    sc.note("targets", json!(top_first));
+    sc.note("color", json!("#3D7EA6"));
+    sc.run("layer.select", json!({"layer": sc.stack()[0]}));
+    sc.shot("before");
+    sc.run("layer.select", json!({"layer": top_first[0]}));
+    sc.shot("pick0");
+    for (k, id) in top_first.iter().enumerate() {
+        sc.run("layer.select", json!({"layer": id}));
+        sc.run("layer.fill.set", json!({"layer": id, "channel": "baseColor", "color": "#3D7EA6"}));
+        if k == 0 {
+            sc.shot("set0");
+        }
+    }
+    sc.shot("after");
+}
+
+/// Instance one layer into the other 5 texture sets.
+fn instance(sc: &mut Scene) {
+    sc.run("viewport.frame", json!({}));
+    let source = sc.layer("layer.add.fill", json!({"name": "Clay paint", "color": "#A5603A", "roughness": 0.45}));
+    sc.run("layer.select", json!({"layer": source}));
+    sc.note("source", json!(source));
+    sc.shot("before");
+    if let Some(row) = sc.row_part(source, 0) {
+        sc.context(row.center());
+        sc.shot("menu");
+        sc.escape();
+    }
+    sc.run("layer.instantiateAll", json!({"layer": source}));
+    sc.shot("after");
+    sc.run("edit.undo", json!({}));
+    for ts in 1..6 {
+        sc.run("layer.instance", json!({"layer": source, "ts": ts}));
+    }
+    sc.run("textureSet.select", json!({"ts": 0}));
+    sc.shot("after_runs");
+    sc.run("textureSet.select", json!({"ts": 3}));
+    sc.shot("set3");
+}
+
+fn main() {
+    let out = PathBuf::from(std::env::args().nth(1).expect("output folder"));
+    let only = std::env::args().nth(2);
+    std::fs::create_dir_all(&out).unwrap();
+    let scenes: [(&'static str, fn(&mut Scene), fn() -> Session); 7] = [
+        ("smart", smart, || texturecraft_engine::sample_session(512, 64).expect("sample")),
+        ("preset", preset, || texturecraft_engine::sample_session(512, 64).expect("sample")),
+        ("hide", hide, plain_project),
+        ("rename", rename, plain_project),
+        ("delEmpty", delete_empty, plain_project),
+        ("fills", fills, plain_project),
+        ("inst", instance, figure_project),
+    ];
+    let mut index = Vec::new();
+    for (id, build, project) in scenes {
+        if only.as_deref().is_some_and(|only| only != id) {
+            continue;
+        }
+        let start = std::time::Instant::now();
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut sc = Scene::new(id, &out, project());
+            build(&mut sc);
+            sc.finish()
+        }));
+        match done {
+            Ok(record) => index.push(record),
+            Err(_) => {
+                println!("SCENE {id} PANICKED");
+                index.push(json!({"scene": id, "panicked": true}));
+            }
+        }
+        println!("SCENE {id} took {:.1}s", start.elapsed().as_secs_f32());
+    }
+    let _ = std::fs::write(out.join("index.json"), serde_json::to_string_pretty(&json!(index)).unwrap_or_default());
+}

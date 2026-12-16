@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 use texturecraft_compose::{PaintTarget, PixelStore};
-use texturecraft_core::{EffectKind, LayerId, Project};
+use texturecraft_core::{Channel, EffectKind, LayerId, Project};
 
 use crate::{EngineError, Result, Session};
 
@@ -51,14 +51,29 @@ impl Session {
             };
             self.active_set = set;
             self.select_one(set, owner);
+
+            // Layer and set channels can be switched off after the last path edit.
+            // Repaint the stored raster channels, then put the user's switches back.
+            let project = &mut self.doc.project;
+            let layer_channels = project.layer(owner)?.channels.clone();
+            let set_channels = project.texture_set(set)?.channels.clone();
+            let stored = Channel::ALL.into_iter().filter(|&channel| self.doc.pixels.layer(effect, channel).is_some()).collect::<Vec<_>>();
+            if !stored.is_empty() {
+                project.layer_mut(owner)?.channels.retain(|channel, _| stored.contains(channel));
+                for channel in stored {
+                    project.layer_mut(owner)?.channels.entry(channel).or_default();
+                    project.texture_set_mut(set)?.add_channel(channel);
+                }
+            }
             self.render_paths(effect).map_err(|error| EngineError::Other(format!("Cannot restore erase paths on sublayer {}: {error}", effect.0)))?;
+            self.doc.project.layer_mut(owner)?.channels = layer_channels;
+            self.doc.project.texture_set_mut(set)?.channels = set_channels;
             self.path_cache = None;
-            self.caches[set].finished_dab = None;
             self.log.warn("Project", format!("Rebuilt path sublayer {} from its saved paths to restore erasing.", effect.0));
         }
         self.display_stroke_end = None;
         (self.active_set, self.selected) = selection;
         (self.modified, self.revision, self.save_revision) = revisions;
-        Ok(())
+        self.sync_caches()
     }
 }

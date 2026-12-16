@@ -163,12 +163,12 @@ mod tests {
         assert!((middle.x - center.x - 0.25 * radius).abs() < 1e-5);
         assert!((middle.z - center.z + 0.5 * radius).abs() < 1e-5);
         assert!((b.y - a.y - 2.0 * radius).abs() < 1e-5);
-        // An older file can contain offsets that exceed the command's accepted range
-        let texturecraft_engine::core::LayerKind::Fill(fill) = &mut app.session.doc.project.layer_mut(texturecraft_engine::core::LayerId(layer)).unwrap().kind
-        else {
-            unreachable!()
-        };
-        fill.sampling.symmetry.position = [2.0, 0.0, f32::NAN];
+
+        // Exercise out-of-range stored offsets that the command would reject
+        let kind = &mut app.session.doc.project.layer_mut(texturecraft_engine::core::LayerId(layer)).unwrap().kind;
+        if let texturecraft_engine::core::LayerKind::Fill(fill) = kind {
+            fill.sampling.symmetry.position = [2.0, 0.0, f32::NAN];
+        }
         let [a, b, c, d] = draw(app)[0].corners;
         let middle = (a + b + c + d) * 0.25;
         assert!((middle.x - center.x - radius).abs() < 1e-5);

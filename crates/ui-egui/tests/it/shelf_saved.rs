@@ -9,6 +9,8 @@ use texturecraft_ui_egui::TextureCraftApp;
 const SMART_TYPE: usize = 1;
 /// The Smart masks type's position
 const MASK_TYPE: usize = 2;
+/// How long a saved asset's ball may take to draw on a busy machine before a test gives up
+const BALL_DRAW_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// The sample project with the shelf on Smart materials and `dir` added as a library location
 fn shelf(dir: &std::path::Path) -> Harness<'static, TextureCraftApp> {
@@ -124,4 +126,50 @@ fn saved_smart_materials_and_masks_are_tiles_among_the_built_in_ones_found_by_se
     harness.run_steps(3);
     assert!(row_shown(&harness, "Zz rust"));
     assert!(harness.query_by(|node| node.role() == Role::Button && node.label().as_deref() == Some(built_in)).is_none());
+}
+
+/// Whether the tile named `name` draws a picture (a texture other than the font's) inside its rect
+fn pictured(harness: &Harness<'_, TextureCraftApp>, name: &str) -> bool {
+    let tile = tile_rect(harness, name);
+    harness
+        .output()
+        .shapes
+        .iter()
+        .any(|clipped| clipped.shape.texture_id() != egui::TextureId::default() && tile.contains_rect(clipped.shape.visual_bounding_rect()))
+}
+
+/// Steps until `name`'s tile draws a picture; false if the worker has not drawn it within a generous time
+fn run_until_pictured(harness: &mut Harness<'_, TextureCraftApp>, name: &str) -> bool {
+    let start = std::time::Instant::now();
+    while start.elapsed() < BALL_DRAW_TIMEOUT {
+        harness.run_steps(1);
+        if pictured(harness, name) {
+            return true;
+        }
+
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    false
+}
+
+#[test]
+fn saved_smart_materials_and_masks_draw_their_ball_from_the_file_and_a_broken_file_keeps_its_glyph() {
+    let dir = super::temp_dir::TempDir::new("shelf-saved-previews");
+    let mut source = texturecraft_engine::sample_session(256, 64).unwrap();
+    let run = |session: &mut texturecraft_engine::Session, id: &str, params: serde_json::Value| texturecraft_engine::execute(session, id, &params).unwrap();
+    let fill = run(&mut source, "layer.add.fill", serde_json::json!({"color": [0.9, 0.1, 0.1]}))["layer"].clone();
+    run(&mut source, "material.save", serde_json::json!({"layer": fill, "path": dir.join("Zz red.tcmat").display().to_string()}));
+    run(&mut source, "mask.smart.apply", serde_json::json!({"name": "edges_sharp", "layer": fill}));
+    run(&mut source, "mask.smart.create", serde_json::json!({"layer": fill, "path": dir.join("Zz edges.tcmask").display().to_string()}));
+    // Sorts first, so the worker answers it before the good file
+    std::fs::write(dir.join("Zz broken.tcmat"), b"not a smart material").unwrap();
+
+    // The search keeps only these tiles in view: a tile out of view draws nothing
+    let mut harness = shelf(&dir);
+    harness.state_mut().ui.shelf_filter = "zz".into();
+    assert!(run_until_pictured(&mut harness, "Zz red"), "the saved smart material's tile draws its ball");
+    assert!(!pictured(&harness, "Zz broken"), "a file that does not read keeps its glyph card");
+
+    harness.state_mut().ui.shelf_tab = MASK_TYPE;
+    assert!(run_until_pictured(&mut harness, "Zz edges"), "the saved smart mask's tile draws its ball");
 }

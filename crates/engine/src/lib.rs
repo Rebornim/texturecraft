@@ -58,6 +58,7 @@ pub mod layer_cmds;
 pub mod layer_ops;
 mod layer_pick;
 pub mod layer_selection;
+pub mod library_cmds;
 pub mod link_cmds;
 pub mod log;
 mod log_entry;

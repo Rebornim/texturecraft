@@ -149,13 +149,16 @@ const REPLACES_PROJECT: [&str; 3] = ["file.close", "project.new", "project.sampl
 #[cfg(not(target_arch = "wasm32"))]
 const WRITES_OWN_FILE: [&str; 2] = ["file.save", "ui.saveReduced"];
 
-/// Commands that write, rename or remove files in the person's libraries (brush presets, export
-/// presets, project templates), which are outside the agent folders.
+/// Commands that write, rename or remove files in the person's libraries (brush presets, saved smart materials and masks, export presets, project templates), outside the agent folders
 #[cfg(not(target_arch = "wasm32"))]
-const WRITES_LIBRARY: [&str; 7] = [
+const WRITES_LIBRARY: [&str; 11] = [
     "brush.preset.store",
     "brush.preset.rename",
     "brush.preset.delete",
+    "library.add",
+    "library.rename",
+    "library.delete",
+    "library.export",
     "library.restore",
     "export.preset.save",
     "export.preset.remove",

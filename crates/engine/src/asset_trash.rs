@@ -19,6 +19,8 @@ pub enum TrashedAsset {
         svg: Option<(texturecraft_core::SvgSettings, Arc<Vec<u8>>)>,
         /// A text resource's settings, boxed so a deleted brush or file stays small
         text: Option<Box<texturecraft_core::TextSettings>>,
+        /// The UV tile set it was a tile of, and its tile number
+        tile: Option<(String, u32)>,
     },
     /// A saved brush that was deleted, or `replaced` by another under its name, and its place in the list
     SavedBrush { brush: Box<UserBrush>, index: usize, replaced: bool },

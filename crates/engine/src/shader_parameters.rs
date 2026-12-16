@@ -70,7 +70,15 @@ fn apply(session: &mut crate::Session, settings: &Value) -> Result<Value> {
         let value = fields[name].as_bool().ok_or_else(|| bad(LOAD, format!("expected a boolean for {name}")))?;
         display[name] = json!(value);
     }
-    crate::execute(session, "display.set", &display)
+    // The display command marks only changes to the saved IOR path. A shader import saves every parameter
+    let before = session.doc.project.display.clone();
+    let save_revision = session.save_revision;
+    let output = crate::execute(session, "display.set", &display)?;
+    if session.save_revision == save_revision && session.doc.project.display != before {
+        session.mark_modified();
+    }
+
+    Ok(output)
 }
 
 /// The project's one shader, its parameters and the names of `sets` (they all use it)

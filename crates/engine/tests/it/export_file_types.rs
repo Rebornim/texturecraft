@@ -105,14 +105,35 @@ fn a_map_size_wins_over_the_export_size_in_the_plan() {
 }
 
 #[test]
+fn shader_settings_only_mark_changes_for_saving() {
+    let mut s = texturecraft_engine::sample_session(128, 32).unwrap();
+    let mut settings = texturecraft_engine::shader_parameters::shader_parameters(&s.doc.project, &[0]);
+    settings["shaders"][0]["parameters"]["aoIntensity"] = json!(0.125);
+    let params = json!({"settings": settings});
+    s.modified = false;
+    execute(&mut s, "shader.loadSettings", &params).unwrap();
+    assert!(s.modified, "an AO-only import must prompt for saving");
+    let reopened = texturecraft_engine::Session::from_project_bytes(&s.to_project_bytes().unwrap()).unwrap();
+    assert_eq!(reopened.doc.project.display.ao_intensity, 0.125);
+    s.modified = false;
+    execute(&mut s, "shader.loadSettings", &params).unwrap();
+    assert!(!s.modified);
+}
+
+#[test]
 fn shader_settings_load_the_exported_file_and_keep_unrelated_display_options() {
     let mut s = texturecraft_engine::sample_session(128, 32).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join(texturecraft_engine::shader_parameters::shader_parameters_file(&s.doc.project.name));
-    execute(&mut s, "display.set", &json!({
-        "iorSpecular": true, "ior": 1.7, "specGloss": true, "parallax": true, "displacement": true,
-        "aoIntensity": 0.3, "scatterRadius": 0.2, "scatterColor": [0.2, 0.4, 0.6]
-    })).unwrap();
+    execute(
+        &mut s,
+        "display.set",
+        &json!({
+            "iorSpecular": true, "ior": 1.7, "specGloss": true, "parallax": true, "displacement": true,
+            "aoIntensity": 0.3, "scatterRadius": 0.2, "scatterColor": [0.2, 0.4, 0.6]
+        }),
+    )
+    .unwrap();
     execute(&mut s, "file.exportTextures", &json!({"dir": dir.path(), "ts": 0, "shaderParameters": true})).unwrap();
     let written: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     assert_eq!(written["shaders"][0]["parameters"]["iorSpecular"], true);

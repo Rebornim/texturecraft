@@ -77,7 +77,9 @@ fn apply_picked(app: &mut TextureCraftApp, picked: Vec<(String, Vec<u8>, Pick)>)
                 continue;
             }
 
-            Pick::Environment(project_id) | Pick::HighPoly(project_id) | Pick::Cage(project_id) | Pick::ShaderSettings(project_id) if project_id != app.session.project_id => {
+            Pick::Environment(project_id) | Pick::HighPoly(project_id) | Pick::Cage(project_id) | Pick::ShaderSettings(project_id)
+                if project_id != app.session.project_id =>
+            {
                 app.toast(tr("The project changed while the dialog was open, so nothing was done"), true);
                 continue;
             }
@@ -309,8 +311,8 @@ use texturecraft_engine::shader_parameters::shader_parameters_sidecar;
 
 #[cfg(target_arch = "wasm32")]
 pub use web::{
-    download, export_mesh, export_textures, import_bake_mesh, import_environment, import_images, import_material, import_preset, import_shader_settings, open, open_sample_project,
-    pick_new_project_mesh, save_project, sync_unsaved, unsaved,
+    download, export_mesh, export_textures, import_bake_mesh, import_environment, import_images, import_material, import_preset, import_shader_settings, open,
+    open_sample_project, pick_new_project_mesh, save_project, sync_unsaved, unsaved,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -384,7 +386,8 @@ mod web {
             let files = if multiple { dialog.pick_files().await.unwrap_or_default() } else { dialog.pick_file().await.into_iter().collect() };
             for file in files {
                 // An empty shader file reports the same size error without buffering an oversized selection
-                let too_large = matches!(kind, Pick::ShaderSettings(_)) && file.inner().size() > texturecraft_engine::shader_parameters::SETTINGS_BYTE_LIMIT as f64;
+                let too_large =
+                    matches!(kind, Pick::ShaderSettings(_)) && file.inner().size() > texturecraft_engine::shader_parameters::SETTINGS_BYTE_LIMIT as f64;
                 let bytes = if too_large { Vec::new() } else { file.read().await };
                 INBOX.lock().unwrap_or_else(PoisonError::into_inner).push((file.file_name(), bytes, kind));
             }

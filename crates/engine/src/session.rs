@@ -956,7 +956,11 @@ impl Session {
     fn restore_after_failed_edit(&mut self, before: Document) {
         let discarded = std::mem::replace(&mut self.doc, before);
         self.path_cache = None;
-        self.invalidate_changed(&discarded);
+
+        // Selection and Quick Masks still use the restored document's indices
+        if let Err(error) = self.try_invalidate_caches(&discarded) {
+            self.log.error("Texture set", error.to_string());
+        }
     }
 
     pub(crate) fn push_history(&mut self, label: &str, before: Document) {
@@ -1054,13 +1058,19 @@ impl Session {
     /// [`Session::invalidate_changed`] that returns the error when a rebuilt set's cache does not fit in memory
     pub(crate) fn try_invalidate_changed(&mut self, previous_document: &Document) -> Result<()> {
         let previous_mesh = self.mesh_id;
-        self.follow_uv_layouts(&previous_document.project)?;
-        self.sync_caches()?;
+        self.try_invalidate_caches(previous_document)?;
         if self.mesh_id != previous_mesh
             && previous_document.project.texture_sets.iter().map(|set| set.material).ne(self.doc.project.texture_sets.iter().map(|set| set.material))
         {
             self.follow_assignments(previous_document);
         }
+
+        Ok(())
+    }
+
+    fn try_invalidate_caches(&mut self, previous_document: &Document) -> Result<()> {
+        self.follow_uv_layouts(&previous_document.project)?;
+        self.sync_caches()?;
 
         // Removed path effects must release their cached painted tiles
         if self.path_cache.as_ref().is_some_and(|cache| self.paths(cache.eid).is_none()) {
@@ -2055,6 +2065,12 @@ mod failing_caches {
     thread_local! {
         /// Builds left before every further build fails (None: none fails)
         static BUILDS_LEFT: Cell<Option<usize>> = const { Cell::new(None) };
+        static FAIL_NEXT: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Fail one cache build, allowing rollback to rebuild the original layout
+    pub(super) fn fail_next() {
+        FAIL_NEXT.set(true);
     }
 
     /// Let `builds` more set caches build on this thread, then fail every one after them
@@ -2063,6 +2079,10 @@ mod failing_caches {
     }
 
     pub(super) fn fails_now() -> bool {
+        if FAIL_NEXT.replace(false) {
+            return true;
+        }
+
         match BUILDS_LEFT.get() {
             Some(0) => true,
             Some(left) => {
@@ -2077,6 +2097,30 @@ mod failing_caches {
 #[cfg(test)]
 mod uv_layout_tests {
     use super::*;
+
+    #[test]
+    fn failed_set_deletion_keeps_the_surviving_selection_and_quick_mask() {
+        let mesh = texturecraft_geom::primitives::plane(1.0, 1);
+        let mut doc = Session::new_project("Parts", mesh.clone(), "builtin:plane", None, 128).unwrap().doc;
+        let mut unused = TextureSet::new("Red", 1, 128);
+        unused.unused_material = Some("Red".into());
+        doc.project.texture_sets.insert(0, unused);
+        let mut session = Session::new(doc, mesh, None).unwrap();
+        let selected = session.selected_layer().unwrap();
+        let mut mask = session.quick_mask_image(1, (128, 128));
+        mask.set(32, 96, &[u16::MAX]);
+        session.quick_mask.masks.insert(1, mask);
+        let request = serde_json::json!({"sets": [1], "delete": [0], "expectedLayout": session.assignment_layout()});
+
+        failing_caches::fail_next();
+        let result = crate::execute(&mut session, "textureSet.reassign", &request);
+
+        assert!(result.is_err());
+        assert_eq!(session.set_count(), 2);
+        assert_eq!(session.ts(), 1);
+        assert!(session.quick_mask_image(1, (128, 128)).get(32, 96)[0] > 0);
+        assert_eq!(session.selected_layer(), Some(selected));
+    }
 
     #[test]
     fn failed_history_resize_preserves_saved_state_and_can_retry() {

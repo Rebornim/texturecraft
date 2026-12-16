@@ -328,9 +328,10 @@ impl ResizeOutput {
         self.project_id == session.project_id && self.from == (session.revision, session.mesh_id) && !session.stroke_active()
     }
 
-    /// An edit can be replayed on updated pixels, but a different mesh may reuse the set index
+    /// UV edits rebuild the mesh but keep the same set indices. Deletion or mesh replacement
+    /// starts a new origin list, so an index may now name a different stack.
     pub fn same_target(&self, session: &Session) -> bool {
-        self.project_id == session.project_id && self.from.1 == session.mesh_id
+        self.project_id == session.project_id && Arc::ptr_eq(&self.doc.set_origins, &session.doc.set_origins)
     }
 }
 

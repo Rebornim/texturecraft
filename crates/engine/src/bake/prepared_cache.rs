@@ -121,6 +121,7 @@ impl PreparedCache {
         if written.and_then(|()| fs::rename(&temporary, self.entry(key))).is_err() {
             let _ = fs::remove_file(&temporary);
         }
+
         self.trim();
     }
 
@@ -142,8 +143,8 @@ impl PreparedCache {
             }
         }
 
-        entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
-        let mut total: u64 = entries.iter().map(|entry| entry.1).sum();
+        entries.sort_by(|(used, _, path), (other_used, _, other_path)| used.cmp(other_used).then_with(|| path.cmp(other_path)));
+        let mut total: u64 = entries.iter().map(|(_, len, _)| len).sum();
         for (_, len, path) in entries {
             if total <= self.cap {
                 break;

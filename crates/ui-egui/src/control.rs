@@ -275,6 +275,8 @@ fn project_replaced(app: &mut TextureCraftApp) {
     app.resize = None;
     app.pbr_import = None;
     app.layer_panel = Default::default();
+    app.svg_parts = None;
+    app.text_settings = None;
 }
 
 pub(crate) fn encode_png(w: u32, h: u32, rgba: Vec<u8>) -> Option<(u32, u32, Vec<u8>)> {

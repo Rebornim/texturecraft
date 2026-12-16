@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use texturecraft_core::{DEFAULT_TEXELS_PER_EM, TextAlign, TextResolution, TextSettings, TextSize, TextVAlign};
 use texturecraft_formats::sanitize_resource_name;
-use texturecraft_paint::text::{MAX_TEXELS_PER_EM, MAX_TEXT_SIDE, MIN_TEXELS_PER_EM, SPACING_EMS, TextImage, TextLayout, render_text_laid_out};
+use texturecraft_paint::text::{MAX_TEXELS_PER_EM, MIN_TEXELS_PER_EM, SPACING_EMS, TextImage, TextLayout, render_text_laid_out};
 
 use crate::commands::{CommandSpec, always, bad, color_param, f32p, strp};
 use crate::{EngineError, Result, Session, cmd};
@@ -17,7 +17,7 @@ const _: () = assert!(texturecraft_paint::text::MAX_TEXT_SIDE == texturecraft_fo
 
 /// The longest side of a text image with settings: an image's limit, and less in the browser's memory
 #[cfg(not(target_arch = "wasm32"))]
-pub const MAX_SIDE: u32 = MAX_TEXT_SIDE;
+pub const MAX_SIDE: u32 = texturecraft_paint::text::MAX_TEXT_SIDE;
 #[cfg(target_arch = "wasm32")]
 pub const MAX_SIDE: u32 = 4096;
 

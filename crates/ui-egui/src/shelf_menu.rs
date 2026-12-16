@@ -70,25 +70,26 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
         ui.set_width(width);
         let column = label_column(ui, &info);
 
-        // A saved brush or a project image is the user's own: its Name row is a field that renames it
+        // A saved brush, smart material or smart mask, or a project image is the user's own: its Name row is a field that renames it
         let mut shown_info = info.as_slice();
         let rename = match entry {
-            ShelfEntry::SavedBrush { name, .. } => Some((name.as_str(), "brush.preset.rename")),
-            ShelfEntry::Image(name) => Some((name.as_str(), "resource.rename")),
+            ShelfEntry::SavedBrush { name, .. } => Some((name.as_str(), "brush.preset.rename", json!({"name": name}))),
+            ShelfEntry::Image(name) => Some((name.as_str(), "resource.rename", json!({"name": name}))),
+            ShelfEntry::Saved { path, .. } => Some((entry.label(), "library.rename", json!({"path": path.display().to_string()}))),
             _ => None,
         };
-        if let Some((name, command)) = rename
+        if let Some((name, command, mut params)) = rename
             && let Some((_, rest)) = info.split_first()
         {
             shown_info = rest;
             let field_id = ui.make_persistent_id(("asset_name", entry.identity()));
-            if let Some(renamed) = name_field(ui, width, column, field_id, name, &tokens)
-                && let Some(result) = app.run(command, json!({"name": name, "to": renamed}))
-                && let Some(new_name) = result["name"].as_str()
-            {
-                // The rows below would act on the old name: the menu draws again under the new one next frame
-                keep_star_and_preview(app, entry, new_name);
-                return;
+            if let Some(renamed) = name_field(ui, width, column, field_id, name, &tokens) {
+                params["to"] = json!(renamed);
+                if let Some(result) = app.run(command, params) {
+                    // The rows below would act on the old name: the menu draws again under the new one next frame
+                    keep_star_and_preview(app, entry, &result);
+                    return;
+                }
             }
         }
         info_block(ui, width, column, shown_info, &tokens);
@@ -112,6 +113,20 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                 separator(ui, &tokens);
                 if row(ui, width, tr("Export resource..."), true, &tokens).clicked() {
                     export_image(app, name);
+                    ui.close();
+                }
+            }
+            ShelfEntry::Saved { path, .. } => {
+                if row(ui, width, tr("Delete"), true, &tokens).clicked() {
+                    // The Undo strip brings it back
+                    if app.run("library.delete", json!({"path": path.display().to_string()})).is_some() {
+                        app.library = None;
+                    }
+                    ui.close();
+                }
+                separator(ui, &tokens);
+                if row(ui, width, tr("Export resource..."), true, &tokens).clicked() {
+                    export_saved(app, path);
                     ui.close();
                 }
             }
@@ -158,10 +173,16 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
     }
 }
 
-/// Moves the favorite star and custom preview of `entry`, just renamed to `new_name`, to its new identity
-fn keep_star_and_preview(app: &mut TextureCraftApp, entry: &ShelfEntry, new_name: &str) {
+/// Moves the favorite star and custom preview of `entry`, just renamed (the rename command's `result`), to its new identity
+fn keep_star_and_preview(app: &mut TextureCraftApp, entry: &ShelfEntry, result: &serde_json::Value) {
+    let Some(new_name) = result["name"].as_str() else { return };
     let (kind, old_id) = entry.identity();
     let new_id = match entry {
+        // A saved file is known by its path, and the shelf lists it again under the new one
+        ShelfEntry::Saved { .. } => {
+            app.library = None;
+            result["path"].as_str().map(str::to_owned)
+        }
         ShelfEntry::SavedBrush { .. } => app
             .session
             .brush_presets
@@ -207,6 +228,7 @@ fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
     match entry {
         ShelfEntry::Image(_) => labels.extend([tr("Reload"), tr("Delete"), tr("Add as decal (view center)")]),
         ShelfEntry::SavedBrush { .. } => labels.extend([tr("Replace with the current brush"), tr("Delete")]),
+        ShelfEntry::Saved { .. } => labels.push(tr("Delete")),
         _ => {}
     }
     labels
@@ -367,6 +389,7 @@ fn show_in(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, entry: &ShelfEntr
     let file = match entry {
         ShelfEntry::SavedBrush { name, .. } => app.session.brush_presets.file_for(name),
         ShelfEntry::Image(name) => app.session.doc.project.resource_sources.get(name).map(|source| std::path::PathBuf::from(&source.path)),
+        ShelfEntry::Saved { path, .. } => Some(path.clone()),
         _ => None,
     };
     let folder = file.as_deref().and_then(std::path::Path::parent).filter(|folder| folder.is_dir()).map(std::path::Path::to_path_buf);
@@ -475,5 +498,27 @@ fn export_brush(app: &mut TextureCraftApp, name: &str) {
 
 #[cfg(target_arch = "wasm32")]
 fn export_brush(app: &mut TextureCraftApp, _: &str) {
+    app.toast(tr("Exporting resources needs the desktop app"), true);
+}
+
+/// Asks where to save a copy of the saved smart material or smart mask at `path`, then writes it there
+#[cfg(not(target_arch = "wasm32"))]
+fn export_saved(app: &mut TextureCraftApp, path: &std::path::Path) {
+    use crate::file_dialogs::{Bound, FileDialog};
+
+    let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_owned();
+    let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+    let label = if crate::shelf::is_saved_mask(path) { tr("Smart mask") } else { tr("Smart material") };
+    let location = path.display().to_string();
+    let dialog = FileDialog::save().filter(label, &[extension.as_str()]).file_name(file_name);
+    app.ask_file(dialog, Bound::App, move |app, paths| {
+        if let Some(to) = paths.first() {
+            app.run("library.export", json!({"path": location, "to": to.to_string_lossy()}));
+        }
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+fn export_saved(app: &mut TextureCraftApp, _: &std::path::Path) {
     app.toast(tr("Exporting resources needs the desktop app"), true);
 }

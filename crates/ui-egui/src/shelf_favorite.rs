@@ -48,7 +48,11 @@ pub(crate) fn toggle(favorites: &mut Vec<ShelfFavorite>, entry: &ShelfEntry) {
 
 /// A filled star in `color` at the thumbnail's top-right corner, over a dark shadow
 pub(crate) fn star(painter: &Painter, thumbnail: Rect, color: Color32) {
-    let center = thumbnail.right_top() + vec2(-STAR_INSET, STAR_INSET);
+    star_at(painter, thumbnail.right_top() + vec2(-STAR_INSET, STAR_INSET), color);
+}
+
+/// A filled star in `color` around `center`, over a dark shadow
+pub(crate) fn star_at(painter: &Painter, center: Pos2, color: Color32) {
     star_shape(painter, center + vec2(STAR_SHADOW_OFFSET, STAR_SHADOW_OFFSET), STAR_SHADOW);
     star_shape(painter, center, color);
 }

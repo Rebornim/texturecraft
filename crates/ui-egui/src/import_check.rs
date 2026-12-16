@@ -8,12 +8,12 @@ use crate::theme::Tokens;
 /// Files looked at per frame, so adding a large folder keeps the window responsive
 const CHECKS_PER_FRAME: usize = 16;
 
-/// Look at the rows not looked at yet (materials are read when imported); asks for another frame while some are left
-pub(crate) fn check_new_rows(window: &mut ImportResources, ctx: &egui::Context, is_material: impl Fn(&ImportRow) -> bool) {
+/// Look at the rows not looked at yet (rows `is_not_picture` picks, such as materials, SVG and font files, are read when imported); asks for another frame while some are left
+pub(crate) fn check_new_rows(window: &mut ImportResources, ctx: &egui::Context, is_not_picture: impl Fn(&ImportRow) -> bool) {
     let mut unchecked = window.rows.iter_mut().filter(|row| !row.checked);
     for row in unchecked.by_ref().take(CHECKS_PER_FRAME) {
         row.checked = true;
-        row.problem = if is_material(row) { None } else { problem_of(&row.path) };
+        row.problem = if is_not_picture(row) { None } else { problem_of(&row.path) };
     }
 
     if unchecked.next().is_some() {

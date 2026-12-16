@@ -2,7 +2,9 @@
 
 use egui::{PointerButton, Pos2, Response, Ui};
 use serde_json::json;
+use texturecraft_engine::Session;
 use texturecraft_engine::core::BakePaintTarget;
+use texturecraft_engine::paint::SurfaceHit;
 use texturecraft_engine::geom::{Mesh, glam::Vec2};
 
 use crate::TextureCraftApp;
@@ -60,7 +62,7 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
         // Pick along the screen segment to detect gaps, but let the brush set its own dab spacing
         let steps = start.distance(end).min(rect.size().length()).ceil() as usize;
         let mut points = Vec::new();
-        let mut last: Option<(u32, Vec2)> = None;
+        let mut last: Option<SurfaceHit> = None;
         let mut triangle_start = 0;
         for i in 0..=steps {
             let at = start.lerp(end, i as f32 / steps.max(1) as f32);
@@ -70,9 +72,7 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
                 .then(|| app.session.pick(Vec2::new(local.x, local.y), app.session.viewport))
                 .flatten()
                 .filter(|hit| app.session.texture_set_of_material(hit.material) == Some(set));
-            let joined = last
-                .zip(hit.as_ref())
-                .is_some_and(|((tri, uv), hit)| tri == hit.tri || grid(hit.uv).distance(uv) <= brush.radius || shared_uv_edge(&app.session.mesh, tri, hit.tri));
+            let joined = last.zip(hit).is_some_and(|(a, b)| continuous(&app.session, a, b, &grid, brush.radius, MAX_SUBDIVISIONS));
             if !joined && !points.is_empty() {
                 if !paint(app, &points, painted) {
                     return;
@@ -80,16 +80,16 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
                 painted = true;
                 points.clear();
             }
-            last = hit.map(|hit| {
+            if let Some(hit) = hit {
                 // A straight screen segment inside one triangle is straight in UV space too
-                if last.is_none_or(|(tri, _)| tri != hit.tri) {
+                if last.is_none_or(|previous| previous.tri != hit.tri) {
                     triangle_start = points.len();
                 } else if points.len() > triangle_start + 1 {
                     points.pop();
                 }
                 points.push(hit.uv.to_array());
-                (hit.tri, grid(hit.uv))
-            });
+            }
+            last = hit;
         }
         if !points.is_empty() {
             if !paint(app, &points, painted) {
@@ -107,4 +107,20 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
 fn shared_uv_edge(mesh: &Mesh, a: u32, b: u32) -> bool {
     let (Some(a), Some(b)) = (mesh.tri(a as usize), mesh.tri(b as usize)) else { return false };
     a.into_iter().filter(|&i| b.iter().any(|&j| mesh.positions[i] == mesh.positions[j] && mesh.uvs[i] == mesh.uvs[j])).count() >= 2
+}
+
+/// Resolve up to 64 subintervals when a screen point spans several small triangles
+const MAX_SUBDIVISIONS: u8 = 6;
+
+fn continuous(session: &Session, a: SurfaceHit, b: SurfaceHit, grid: &impl Fn(Vec2) -> Vec2, radius: f32, depth: u8) -> bool {
+    if a.tri == b.tri || grid(a.uv).distance(grid(b.uv)) <= radius || shared_uv_edge(&session.mesh, a.tri, b.tri) {
+        return true;
+    }
+    if depth == 0 {
+        return false;
+    }
+    let Some(mid) = session.pick(a.screen.lerp(b.screen, 0.5), session.viewport) else { return false };
+    mid.material == a.material
+        && continuous(session, a, mid, grid, radius, depth - 1)
+        && continuous(session, mid, b, grid, radius, depth - 1)
 }

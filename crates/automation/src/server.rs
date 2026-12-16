@@ -582,8 +582,8 @@ impl TexturecraftMcp {
         to_result(self.call("bake.mesh.add", params(&p)).await)
     }
 
-    #[tool(description = "Import an image (png, jpg, tga, tif, bmp, webp, exr, hdr; path relative to the read root) as a project \
-        resource; `prefix` with a `/` (\"metal/rust\") files it in that folder of the Assets panel. Returns its name, for command_run \
+    #[tool(description = "Import an image (png, jpg, tga, tif, bmp, webp, exr, hdr; or svg, drawn at the largest texture set's \
+        resolution, with `warnings` naming what the drawing left out; path relative to the read root) as a project resource; `prefix` with a `/` (\"metal/rust\") files a picture in that folder of the Assets panel (an svg takes no prefix). Returns its name, for command_run \
         layer.add.image {name} or tool.stencil {image}.")]
     async fn resource_import(&self, Parameters(p): Parameters<ResourceImportParams>) -> Result<CallToolResult, McpError> {
         to_result(self.call("resource.import", params(&p)).await)

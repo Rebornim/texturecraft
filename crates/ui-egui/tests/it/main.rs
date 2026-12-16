@@ -129,6 +129,7 @@ mod smudge_channels;
 mod snapped_lines;
 mod source_picker;
 mod split_divider;
+mod svg_menu;
 mod temp_dir;
 mod template_invert;
 mod templates_681;

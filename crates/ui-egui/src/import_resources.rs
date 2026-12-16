@@ -58,6 +58,19 @@ fn dialog_for_project(app: &mut TextureCraftApp) -> &mut ImportResources {
     dialog.get_or_insert_with(|| ImportResources { project, opening_id: NEXT_OPENING_ID.fetch_add(1, Ordering::Relaxed), ..ImportResources::default() })
 }
 
+/// Import an SVG file drawn at the project's resolution, true when it was; what the drawing left out is said in an error toast
+pub(crate) fn import_svg(app: &mut TextureCraftApp, path: &str) -> bool {
+    let Some(result) = app.run("resource.svg", json!({ "path": path })) else { return false };
+    if let Some(name) = result["name"].as_str() {
+        app.ui.dock.focus(crate::docking::Panel::Assets);
+        app.toast(trf("Imported {name}", &[("name", &name)]), false);
+    }
+    for warning in result["warnings"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str) {
+        app.toast(warning.to_string(), true);
+    }
+    true
+}
+
 /// Queue loose desktop images, announcing at most one rejection across the drop's image groups
 pub(crate) fn queue_dropped_images(app: &mut TextureCraftApp, paths: Vec<PathBuf>, rejection_announced: &mut bool) {
     if paths.is_empty() {
@@ -148,7 +161,8 @@ fn extension_of(row: &ImportRow) -> Option<&str> {
     row.path.extension().and_then(|extension| extension.to_str())
 }
 
-fn is_smart_material_extension(extension: &str) -> bool {
+/// Whether a file of `extension` holds a material or a smart mask (`MATERIAL_EXTS`, `.mcraft` packages among them, or `.tcmask`): read when imported, never as a picture
+fn is_material_or_mask_extension(extension: &str) -> bool {
     MATERIAL_EXTS.iter().any(|material_extension| extension.eq_ignore_ascii_case(material_extension)) || extension.eq_ignore_ascii_case(SMART_MASK_EXT)
 }
 
@@ -162,10 +176,15 @@ fn is_font_extension(extension: &str) -> bool {
     FONT_EXTENSIONS.iter().any(|font_extension| extension.eq_ignore_ascii_case(font_extension))
 }
 
-/// Whether the file is a material (a smart material or a MaterialX document) or a font, so it has no usage or prefix and is not read as a picture
-fn is_material(row: &ImportRow) -> bool {
-    extension_of(row)
-        .is_some_and(|extension| extension.eq_ignore_ascii_case(MATERIALX_EXT) || is_smart_material_extension(extension) || is_font_extension(extension))
+/// Whether the file is a material (a smart material or a MaterialX document), a font or an SVG file, so it has no usage or prefix and is not read as a picture
+fn is_not_picture(row: &ImportRow) -> bool {
+    extension_of(row).is_some_and(|extension| {
+        extension.eq_ignore_ascii_case(MATERIALX_EXT) || is_material_or_mask_extension(extension) || is_font_extension(extension) || is_svg_extension(extension)
+    })
+}
+
+fn is_svg_extension(extension: &str) -> bool {
+    crate::web_files::SVG_EXTS.iter().any(|svg_extension| extension.eq_ignore_ascii_case(svg_extension))
 }
 
 fn file_name(row: &ImportRow) -> String {
@@ -244,7 +263,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         return;
     }
 
-    crate::import_check::check_new_rows(&mut window, ctx, is_material);
+    crate::import_check::check_new_rows(&mut window, ctx, is_not_picture);
 
     // A filter whose rows are gone shows everything again
     if window.filter.is_some_and(|usage| !window.rows.iter().any(|row| row.usage == usage)) {
@@ -328,7 +347,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                         ui,
                         |ui| {
                             for row in window.rows.iter_mut().filter(|row| visible(row)) {
-                                let material = is_material(row);
+                                let material = is_not_picture(row);
                                 let selected = window.selected.contains(&row.id);
 
                                 ui.horizontal(|ui| {
@@ -379,7 +398,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                     // Include selected rows hidden by the filter
                     if let Some(usage) = selected_usage {
                         for row in &mut window.rows {
-                            if window.selected.contains(&row.id) && !is_material(row) {
+                            if window.selected.contains(&row.id) && !is_not_picture(row) {
                                 row.usage = usage;
                             }
                         }
@@ -409,6 +428,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         extensions.extend_from_slice(MATERIAL_EXTS);
         extensions.extend([SMART_MASK_EXT, MATERIALX_EXT]);
         extensions.extend(FONT_EXTENSIONS);
+        extensions.extend(crate::web_files::SVG_EXTS);
         let opening_id = window.opening_id;
         app.ask_file(FileDialog::open_many().filter(tr("Resources"), &extensions), Bound::Project, move |app, paths| {
             let Some(stored) = app.ui.windows.import_resources.as_mut().filter(|stored| stored.opening_id == opening_id) else { return };
@@ -461,7 +481,8 @@ fn import_row(app: &mut TextureCraftApp, row: &ImportRow) -> bool {
             return true;
         }
 
-        if is_smart_material_extension(extension) {
+        // The library takes saved smart materials and masks above, so what is left here is a `.mcraft` package, loaded onto a layer
+        if is_material_or_mask_extension(extension) {
             return app.run("material.load", json!({ "path": path })).is_some();
         }
 
@@ -480,6 +501,11 @@ fn import_row(app: &mut TextureCraftApp, row: &ImportRow) -> bool {
             let name = result["families"].get(0).and_then(serde_json::Value::as_str).unwrap_or_default();
             app.toast(trf("Added {name} to User fonts", &[("name", &name)]), false);
             return true;
+        }
+
+        // An SVG file is drawn at the project's resolution; its menu in Assets changes how
+        if is_svg_extension(extension) {
+            return import_svg(app, path);
         }
     }
 

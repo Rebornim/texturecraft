@@ -119,11 +119,17 @@ pub(crate) fn breadcrumb(app: &mut TextureCraftApp, ui: &mut Ui, paths: &[Vec<St
                 }
             });
 
+            // A label is read by its text, so a gone library's sign is drawn beside it rather than written in it
+            let missing = current.is_some_and(|segment| level == 0 && app.library_files.is_missing(segment));
             let shown = match current {
+                Some(segment) if missing => name(level, segment).to_owned(),
                 Some(segment) => label(&app.library_files, level, segment),
                 None if level == 0 => tr("All libraries").to_owned(),
                 None => continue,
             };
+            if missing {
+                crate::widgets::decorative_icon(ui, egui_phosphor::regular::WARNING, egui::TextStyle::Body.resolve(ui.style()), tokens.text_strong);
+            }
             let response = ui.label(RichText::new(shown).strong().color(tokens.text_strong));
             if let Some(segment) = current {
                 explain_missing(&app.library_files, level, segment, response);

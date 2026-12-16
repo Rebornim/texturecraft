@@ -267,6 +267,28 @@ pub(crate) fn had_keyboard(ctx: &egui::Context, id: &str) -> bool {
     ctx.data(|data| data.get_temp::<bool>(keyboard_memory(id))).unwrap_or(false)
 }
 
+/// Where the control that opened tool window `id` is kept
+fn opener_memory(id: &str) -> egui::Id {
+    egui::Id::unique((id, "opener"))
+}
+
+/// Notes `opener` as the control tool window `id` was opened from: it gets the keyboard back when Escape closes the window
+pub(crate) fn note_opener(ctx: &egui::Context, id: &str, opener: egui::Id) {
+    ctx.data_mut(|data| data.insert_temp(opener_memory(id), opener));
+}
+
+/// Gives the keyboard back to the control tool window `id` was opened from, as Escape closes the window
+pub(crate) fn give_focus_back(ctx: &egui::Context, id: &str) {
+    let opener = ctx.data_mut(|data| {
+        let opener = data.get_temp::<egui::Id>(opener_memory(id));
+        data.remove::<egui::Id>(opener_memory(id));
+        opener
+    });
+    if let Some(opener) = opener {
+        ctx.memory_mut(|memory| memory.request_focus(opener));
+    }
+}
+
 /// A titled tool window; `id` keeps its place across UI languages.
 pub(crate) fn window<'a>(ctx: &egui::Context, id: &str, title: &str, open: &'a mut bool) -> egui::Window<'a> {
     egui::Window::new(RichText::new(title).font(crate::theme::semibold(13.0)).strong())

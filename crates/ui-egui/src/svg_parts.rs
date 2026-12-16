@@ -43,8 +43,8 @@ pub(crate) struct SvgParts {
     focus_search: bool,
 }
 
-/// Opens the parts window of SVG image `name`; its pictures are drawn off the UI thread
-pub(crate) fn open(app: &mut TextureCraftApp, ctx: &egui::Context, name: &str) {
+/// Opens the parts window of SVG image `name` from the control `opener`; its pictures are drawn off the UI thread
+pub(crate) fn open(app: &mut TextureCraftApp, ctx: &egui::Context, name: &str, opener: egui::Id) {
     let Some(listed) = app.run("resource.svg.parts", json!({ "name": name })) else { return };
 
     // `defs` and `style` are shared by every part, not parts to pick
@@ -57,6 +57,7 @@ pub(crate) fn open(app: &mut TextureCraftApp, ctx: &egui::Context, name: &str) {
         .collect();
     let drawing =
         app.session.doc.svg_sources.get(name).cloned().and_then(|bytes| draw_pictures(bytes, parts.iter().take(MAX_PICTURES).cloned().collect(), ctx));
+    crate::windows::note_opener(ctx, WINDOW_ID, opener);
     app.svg_parts = Some(SvgParts { name: name.to_owned(), parts, search: String::new(), pictures: HashMap::new(), drawing, focus_search: true });
 }
 
@@ -146,10 +147,18 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         let element = element.map(|element| json!({ "index": element.index, "class": element.class }));
         app.run("resource.svg.set", json!({ "name": window.name, "element": element }));
     }
+
     crate::windows::note_keyboard(ctx, WINDOW_ID, open);
     if open {
         app.svg_parts = Some(window);
     }
+}
+
+/// Closes the window as Escape does: the keyboard goes back to the control that opened it
+pub(crate) fn close_by_escape(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    app.svg_parts = None;
+    crate::windows::note_keyboard(ctx, WINDOW_ID, false);
+    crate::windows::give_focus_back(ctx, WINDOW_ID);
 }
 
 /// Whether Escape closes the window: it had the keyboard, the search field included

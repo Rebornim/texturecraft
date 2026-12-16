@@ -130,7 +130,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                 }
                 if let Some(settings) = app.session.doc.project.svg_resources.get(name).cloned() {
                     separator(ui, &tokens);
-                    svg_rows(app, ui, width, name, &settings, &tokens);
+                    svg_rows(app, ui, width, name, &settings, response.id, &tokens);
                 }
                 if app.session.doc.project.text_resources.contains_key(name) {
                     separator(ui, &tokens);
@@ -570,8 +570,8 @@ fn marked_row(ui: &mut Ui, width: f32, label: &str, tick: Option<bool>, enabled:
     if enabled { response } else { response.on_hover_cursor(egui::CursorIcon::NotAllowed) }
 }
 
-/// An SVG image's drawing choices, the current ones ticked: how large it is drawn, then what part of the page it keeps
-fn svg_rows(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, name: &str, settings: &texturecraft_engine::core::SvgSettings, tokens: &Tokens) {
+/// An SVG image's drawing choices, the current ones ticked: how large it is drawn, then what part of the page it keeps; `tile` gets the keyboard back from the parts window
+fn svg_rows(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, name: &str, settings: &texturecraft_engine::core::SvgSettings, tile: Id, tokens: &Tokens) {
     use texturecraft_engine::core::{SvgCrop, SvgResolution};
 
     // In the order of `svg_choice_labels`
@@ -598,7 +598,7 @@ fn svg_rows(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, name: &str, sett
     }
 
     if row(ui, width, tr("Choose a part of the drawing..."), true, tokens).clicked() {
-        crate::svg_parts::open(app, ui.ctx(), name);
+        crate::svg_parts::open(app, ui.ctx(), name, tile);
         ui.close();
     }
 }

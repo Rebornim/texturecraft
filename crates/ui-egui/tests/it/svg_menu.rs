@@ -90,4 +90,5 @@ fn the_parts_window_takes_the_keyboard_and_escape_closes_it() {
     harness.key_press(egui::Key::Escape);
     harness.run_steps(3);
     assert!(harness.query_by_label("Search parts").is_none(), "Escape closed the window");
+    assert!(harness.get_all_by_label(&name).any(|node| node.is_focused()), "the keyboard is back on the tile the window was opened from");
 }

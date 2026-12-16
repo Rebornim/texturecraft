@@ -583,6 +583,7 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let point_pick_armed = crate::generator_point_pick::armed(ctx).is_some();
     let mut cancel_point_pick = false;
     let mut close_text_settings = false;
+    let mut close_svg_parts = false;
     let picker_open = crate::color_picker::open_window(ctx).is_some();
 
     let nothing_focused = !crate::framework::widget_has_keyboard(ctx);
@@ -686,7 +687,7 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
         } else if text_settings_escape && input.consume_key(Modifiers::NONE, Key::Escape) {
             close_text_settings = true;
         } else if svg_parts_escape && input.consume_key(Modifiers::NONE, Key::Escape) {
-            app.svg_parts = None;
+            close_svg_parts = true;
         } else if app.properties_popup.is_some() && input.consume_key(Modifiers::NONE, Key::Escape) {
             app.properties_popup = None;
         } else if crate::rail_popup::is_visible(app) && input.consume_key(Modifiers::NONE, Key::Escape) {
@@ -708,6 +709,9 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
     }
     if close_text_settings {
         crate::text_settings_panel::close(app, ctx);
+    }
+    if close_svg_parts {
+        crate::svg_parts::close_by_escape(app, ctx);
     }
     crate::texture_set_list::take_keys(ctx, set_list_keys.0, set_list_keys.1);
 

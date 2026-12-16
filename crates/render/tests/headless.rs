@@ -409,6 +409,52 @@ fn displaced_shadows_match_flat_height() {
 }
 
 #[test]
+fn opacity_cutout_changes_material_coverage_but_keeps_the_painted_alpha() {
+    let Some((mut h, frame)) = setup() else { return };
+    let mut scene = shaded(&frame, |s| {
+        s.light = LIGHT;
+        s.shadows = true;
+        s.visibility.cutout = true;
+    });
+    let empty = Frame { visible: vec![false, false], ..scene.clone() };
+    let background = render(&mut h, &empty, "cutout_empty");
+    fill(&mut h, &[0, 1], DisplayKind::BaseColor, &[240, 20, 20, 128]);
+    scene.shade.visibility.threshold = 0.75;
+    assert_same(&background, &render(&mut h, &scene, "cutout_hidden"), "below the hard threshold");
+    let alpha = shaded(&scene, |s| {
+        s.view_mode = 1;
+        s.channel = 6;
+    });
+    let painted = render(&mut h, &alpha, "cutout_alpha");
+    assert!(painted.px != background.px);
+    scene.shade.visibility.threshold = 0.25;
+    let solid = render(&mut h, &scene, "cutout_shown");
+    assert!(solid.px != background.px);
+    scene.shade.visibility.threshold = 0.5;
+    scene.shade.visibility.softness = 0.25;
+    let soft = render(&mut h, &scene, "cutout_soft");
+    assert!(soft.px != solid.px && soft.px != background.px);
+    assert_same(&painted, &render(&mut h, &shaded(&alpha, |s| s.visibility.cutout = false), "continuous_alpha"), "the painted channel stays intact");
+}
+
+#[test]
+fn single_sided_hides_a_sphere_seen_from_inside() {
+    let Some((mut h, mut frame)) = setup() else { return };
+    let sphere = primitives::sphere(1.0, 32, 16);
+    h.renderer.set_mesh(&h.device, &h.queue, &sphere, MESH_ID + 1);
+    frame.camera.target = Vec3::ZERO;
+    frame.camera.distance = 0.25;
+    let inside = render(&mut h, &frame, "sphere_inside");
+    let empty = Frame { visible: vec![false, false], ..frame.clone() };
+    let background = render(&mut h, &empty, "inside_empty");
+    assert!(inside.px != background.px);
+    frame.shade.visibility.single_sided = true;
+    assert_same(&background, &render(&mut h, &frame, "inside_culled"), "no front faces inside the sphere");
+    frame.camera.distance = 4.0;
+    assert!(render(&mut h, &frame, "outside_visible").px != background.px);
+}
+
+#[test]
 fn shadows_darken_the_key_light() {
     let Some((mut h, frame)) = setup() else { return };
     let lit = shaded(&frame, |s| s.light = LIGHT);

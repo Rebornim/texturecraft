@@ -271,6 +271,24 @@ fn display_settings_show_the_reference_rows() {
 }
 
 #[test]
+fn surface_visibility_is_keyboard_operable_and_reveals_edge_controls() {
+    let mut harness = app();
+    harness.state_mut().ui.dock.focus(Panel::Shader);
+    harness.run_steps(STARTUP_FRAMES);
+    for label in ["Single sided", "Opacity cutout"] {
+        let control = harness.get_by_role_and_label(Role::CheckBox, label);
+        assert!(!is_on(&control));
+        control.focus();
+        harness.key_press(egui::Key::Space);
+        harness.run_steps(SETTLE_FRAMES);
+        assert!(is_on(&harness.get_by_role_and_label(Role::CheckBox, label)));
+    }
+    for label in ["Opacity threshold", "Edge softness"] {
+        assert!(harness.query_all_by_label(label).next().is_some(), "{label}");
+    }
+}
+
+#[test]
 fn shader_settings_show_the_reference_rows_and_the_shader_choice() {
     let mut harness = app();
     harness.state_mut().ui.dock.focus(Panel::Shader);

@@ -59,6 +59,7 @@ struct Head {
     sigma: [f32; 4],
     eye: [f32; 4],
     lens: [f32; 4],
+    visibility: [f32; 4],
 }
 
 #[repr(C)]
@@ -117,6 +118,7 @@ struct SceneConst {
     smooth: Vec<bool>,
     ior: f32,
     dielectric_f0_scale: f32,
+    visibility: [f32; 4],
     /// Focus depth (0: the orbit target) and lens radius in world units (0: pinhole).
     lens: [f32; 2],
 }
@@ -344,7 +346,7 @@ impl GpuTracer {
         let module =
             |label, src: &str| device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(src.into()) });
         let set_capacity = uniform_set_capacity(&device.limits());
-        let trace_source = format!("const SET_ENTRIES: u32 = {set_capacity}u;\n{}\n{}", include_str!("shaders/rays.wgsl"), include_str!("shaders/trace.wgsl"));
+        let trace_source = format!("const SET_ENTRIES: u32 = {set_capacity}u;\n{}\n{}", include_str!("shaders/rays.wgsl"), concat!(include_str!("shaders/coverage.wgsl"), include_str!("shaders/trace.wgsl")));
         let trace_module = module("tc_trace", &trace_source);
         let post_module = module("tc_trace_post", include_str!("shaders/trace_post.wgsl"));
 
@@ -501,6 +503,7 @@ impl GpuTracer {
             smooth: scene.sets.iter().map(|s| s.height_to_normal == HeightToNormalMethod::Smooth).collect(),
             ior: scene.ior,
             dielectric_f0_scale: scene.dielectric_f0_scale,
+            visibility: crate::renderer::visibility_uniform(scene.visibility),
             lens: scene.lens.map_or([0.0; 2], |[focus, aperture]| [focus, aperture.max(0.0) * scene.radius]),
         });
         Ok(())
@@ -708,6 +711,7 @@ impl GpuTracer {
             env: [sin, cos, 0.0, 0.0],
             sigma: sc.sigma.extend(0.0).to_array(),
             eye: cam.eye().extend(1.0).to_array(),
+            visibility: sc.visibility,
             lens: [if sc.lens[0] > 0.0 { sc.lens[0] } else { cam.distance }, sc.lens[1], sc.ior, sc.dielectric_f0_scale],
         };
         queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&head));
@@ -1242,6 +1246,38 @@ mod tests {
             cpu.pass(&scene, &camera(), &settings);
         }
         assert_region_means_match("varying roughness, default base color", &gpu, &cpu.rgba8(&d), 48, 36, 3.0);
+    }
+
+    #[test]
+    fn visibility_agrees_on_cpu_and_gpu_for_cutouts_and_back_faces() {
+        let Some((mut h, mut tracer)) = gpu() else { return };
+        let values = [(Channel::Opacity, [0.5; 3]), (Channel::Emissive, [1.0; 3])];
+        let mut scene = sphere_scene(&mut h, crate::ibl::environment("Studio Contrast", 64), &values);
+        let display = TraceDisplay { exposure: 1.0, aces: false, env_opacity: 0.0, denoise: false, background: [[0.0; 3]; 2] };
+        let settings = TraceSettings { bounces: 0 };
+        scene.visibility.cutout = true;
+        let mut cam = camera();
+        for (threshold, softness, single_sided, distance, expected) in [
+            (0.75, 0.0, false, 4.0, 0..=0),
+            (0.25, 0.0, false, 4.0, 250..=255),
+            (0.5, 0.5, true, 4.0, 100..=235),
+            (0.25, 0.0, false, 0.25, 250..=255),
+            (0.25, 0.0, true, 0.25, 0..=0),
+        ] {
+            scene.visibility.threshold = threshold;
+            scene.visibility.softness = softness;
+            scene.visibility.single_sided = single_sided;
+            cam.distance = distance;
+            let (_, _, gpu) = tracer.render(&h.device, &h.queue, &h.renderer, &scene, &cam, &settings, &display, [16, 16], 64).unwrap();
+            let mut cpu = Tracer::new(16, 16);
+            for _ in 0..64 {
+                cpu.pass(&scene, &cam, &settings);
+            }
+            for output in [gpu, cpu.rgba8(&display)] {
+                let red = output[(8 * 16 + 8) * 4];
+                assert!(expected.contains(&red), "{threshold} {softness} {single_sided} {distance} gave {red}");
+            }
+        }
     }
 
     #[test]

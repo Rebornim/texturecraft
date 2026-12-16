@@ -17,6 +17,7 @@ struct Params {
     sigma: vec4<f32>,   // subsurface extinction per color channel
     eye: vec4<f32>,     // camera position
     lens: vec4<f32>,    // focus depth along the view axis, lens radius (0: pinhole), transmission IOR, dielectric F0 scale
+    visibility: vec4<f32>,
     // Per texture set (array layer): width, height, bit mask of 1×1 placeholder kinds (bit 8: Smooth (Sobel) height to normal), height strength
     sets: array<vec4<f32>, SET_ENTRIES>,
     // Per texture set, four to an entry: how much more the height slope tilts down the texture than across it
@@ -205,7 +206,22 @@ fn traverse(o: vec3<f32>, d: vec3<f32>, tmax: f32, any_hit: bool) -> Hit {
 }
 
 fn occluded(o: vec3<f32>, d: vec3<f32>) -> bool {
-    return traverse(o, d, BIG, true).idx != NONE;
+    if (P.visibility.x < 0.5 && P.visibility.w < 0.5) {
+        return traverse(o, d, BIG, true).idx != NONE;
+    }
+    var origin = o;
+    for (var it = 0u; it < 24u; it++) {
+        let hit = traverse(origin, d, BIG, false);
+        if (hit.idx == NONE) {
+            return false;
+        }
+        let s = surface(hit, origin, d);
+        if (!surface_hidden(s.opacity, s.front, rnd(), P.visibility)) {
+            return true;
+        }
+        origin = s.pos - s.geo * P.forward.w;
+    }
+    return true;
 }
 
 // ---- Materials ----
@@ -748,7 +764,7 @@ fn trace(o_in: vec3<f32>, d_in: vec3<f32>) -> Sample {
             break;
         }
         let s = surface(hit, o, d);
-        if (rnd() > s.opacity) {
+        if (surface_hidden(s.opacity, s.front, rnd(), P.visibility)) {
             o = s.pos - s.geo * eps;
             continue;
         }

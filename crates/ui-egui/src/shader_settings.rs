@@ -76,11 +76,15 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
         _ => displacement(ui, &mut display),
     });
 
+    let visibility = std::mem::replace(&mut display.visibility, app.session.doc.project.display.visibility);
     if display != app.session.doc.project.display {
         app.session.doc.project.display = display;
         app.session.mark_modified();
     }
 
+    if visibility != app.session.doc.project.display.visibility {
+        app.run("display.set", serde_json::json!({"visibility": visibility}));
+    }
     if ior_specular != app.session.doc.project.display.ior_specular {
         app.run("display.set", serde_json::json!({"iorSpecular": ior_specular}));
     }
@@ -148,6 +152,14 @@ fn shader_parameters(ui: &mut Ui, display: &mut DisplaySettings, ior_specular: &
     section(ui, "shader_base_surface", tr("Base Surface"), true, |ui| {
         shader_model(ui, display);
         slider(ui, tr("AO Intensity"), &mut display.ao_intensity, 0.0..=1.0, 2);
+        let visibility = &mut display.visibility;
+        ui.checkbox(&mut visibility.single_sided, tr("Single sided")).on_hover_text(tr("Hide back faces in the material view and Rendering mode."));
+        ui.checkbox(&mut visibility.cutout, tr("Opacity cutout"));
+        if visibility.cutout {
+            slider(ui, tr("Opacity threshold"), &mut visibility.threshold, 0.0..=1.0, 3);
+            slider(ui, tr("Edge softness"), &mut visibility.softness, 0.0..=1.0, 3)
+                .on_hover_text(tr("Width of the transition around the threshold. Zero gives a hard edge."));
+        }
     });
     section(ui, "shader_specular", tr("Specular"), true, |ui| {
         unavailable::checkbox(ui, false, tr("Enable anisotropy"));

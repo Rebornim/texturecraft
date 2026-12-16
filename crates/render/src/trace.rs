@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 use texturecraft_compose::{Composite, ImageRes};
-use texturecraft_core::project::{DisplaySettings, EnvAlignment, LEGACY_DIELECTRIC_F0_SCALE, ToneMapping};
+use texturecraft_core::project::{DisplaySettings, EnvAlignment, LEGACY_DIELECTRIC_F0_SCALE, SurfaceVisibility, ToneMapping};
 use texturecraft_core::{Channel, HeightToNormalMethod};
 use texturecraft_geom::glam::{Vec2, Vec3};
 use texturecraft_geom::{Bvh, Mesh, OrbitCamera};
@@ -73,6 +73,7 @@ pub struct TraceScene {
     pub(crate) light: Option<Arc<EnvSampler>>,
     /// Specular/glossiness shading (Specular color is F0, base color is diffuse).
     pub spec_gloss: bool,
+    pub visibility: SurfaceVisibility,
     /// Ray offset off surfaces, scaled to the mesh.
     pub(crate) eps: f32,
     /// Subsurface scattering extinction per color channel (1 / mean free path, world units).
@@ -119,6 +120,7 @@ impl TraceScene {
             tri_set: Arc::new(tri_set),
             light,
             spec_gloss: false,
+            visibility: SurfaceVisibility::default(),
             eps,
             scatter_sigma: Vec3::ONE,
             radius,
@@ -156,6 +158,7 @@ impl TraceScene {
         let mut scene = TraceScene::new(mesh, bvh, sets, env, display.env_rotation.to_radians());
         scene.env_camera = display.env_alignment == EnvAlignment::Camera;
         scene.spec_gloss = display.spec_gloss;
+        scene.visibility = display.visibility;
         scene.set_scatter(display.scatter_color, display.scatter_radius);
         scene.ior = display.ior;
         scene.dielectric_f0_scale = display.dielectric_f0_scale();
@@ -1062,6 +1065,28 @@ fn clamp_firefly(c: Vec3) -> Vec3 {
     if lum > 32.0 { c * (32.0 / lum) } else { c }
 }
 
+fn hidden(scene: &TraceScene, s: &Surface, noise: f32) -> bool {
+    let v = scene.visibility;
+    let coverage = v.coverage(s.opacity);
+    (v.single_sided && !s.front) || coverage < noise || (v.cutout && coverage <= 0.0)
+}
+
+/// Follow a shadow ray through holes with the same bound as the camera ray
+fn occluded(scene: &TraceScene, mut origin: Vec3, direction: Vec3, rng: &mut Rng) -> bool {
+    if !scene.visibility.cutout && !scene.visibility.single_sided {
+        return scene.bvh.occluded(origin, direction, f32::MAX);
+    }
+    for _ in 0..24 {
+        let Some(hit) = scene.bvh.closest(origin, direction, f32::MAX) else { return false };
+        let Some(s) = surface(scene, hit.tri, hit.u, hit.v, origin, direction, hit.t) else { return true };
+        if !hidden(scene, &s, rng.next()) {
+            return true;
+        }
+        origin = s.pos - s.geo * scene.eps;
+    }
+    true
+}
+
 /// Next-event estimation toward the environment from `pos` (geometric normal `geo`): `eval`
 /// gives the BRDF × cos toward a direction and the density of the path's own sampling of it.
 fn next_event(scene: &TraceScene, pos: Vec3, geo: Vec3, thr: Vec3, env_rotation: (f32, f32), rng: &mut Rng, eval: impl Fn(Vec3) -> (Vec3, f32)) -> Vec3 {
@@ -1072,7 +1097,7 @@ fn next_event(scene: &TraceScene, pos: Vec3, geo: Vec3, thr: Vec3, env_rotation:
     }
 
     let (f, pdf_brdf) = eval(wl);
-    if f.max_element() <= 0.0 || scene.bvh.occluded(pos + geo * scene.eps, wl, f32::MAX) {
+    if f.max_element() <= 0.0 || occluded(scene, pos + geo * scene.eps, wl, rng) {
         return Vec3::ZERO;
     }
 
@@ -1101,7 +1126,7 @@ fn trace(scene: &TraceScene, mut o: Vec3, mut d: Vec3, settings: &TraceSettings,
         };
 
         let Some(s) = surface(scene, hit.tri, hit.u, hit.v, o, d, hit.t) else { break };
-        if rng.next() > s.opacity {
+        if hidden(scene, &s, rng.next()) {
             o = s.pos - s.geo * scene.eps;
             continue;
         }

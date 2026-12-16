@@ -925,6 +925,12 @@ free camera level. `camera.snapRotate {yaw?, pitch?}`
 camera, the first or the last). The commands have no default keys and are bindable in Settings ▸ Shortcuts.
 None is an undo step.
 
+`display.set` accepts a partial `visibility` object for the material view and Rendering mode.
+`singleSided` hides back faces and `cutout` applies a threshold to opacity. Both default to false.
+`threshold` (0..1, default 0.5) keeps opacity at or above that value. `softness` (0..1, default 0)
+sets the width of a smooth transition centred on the threshold. Fully transparent and opaque
+texels keep their coverage. Export shader settings writes the same object under `parameters.visibility`.
+
 `display.set` also takes `alignment` (`world` or `camera`: the environment, and the key light with it,
 turns with the camera about the vertical axis), `shadowMode` (`intensive`, `average` or `lightweight`, the
 default: the shadow map's resolution) and `shadowOpacity` (0 to 1, default 1: how dark the shadows are).

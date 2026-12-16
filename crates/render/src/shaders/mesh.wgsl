@@ -23,6 +23,7 @@ struct Globals {
     scatter: vec4<f32>,  // xyz per-channel diffuse wrap at scattering weight 1 (0 = Lambert), w G-buffer holds the scattering light (1)
     fwd: vec4<f32>,      // xyz camera view direction (unit), w -
     disp: vec4<f32>,     // x displacement on (1), y world units per unit of height at strength 1, z vertex spacing in UV units, w height slope in the shaded normal (1) or not (0)
+    visibility: vec4<f32>,
     refr: vec4<f32>,     // x screen-space refraction on (1), y lods of the scene behind, z refraction depth (world units), w dielectric F0 scale
     highlight: vec4<f32>, // rgb highlighted set's edge color in the scene (before exposure and tone mapping), a opacity
     highlight_shift: vec4<f32>, // xy sideways shift of each highlight line copy (clip units), zw -
@@ -400,7 +401,7 @@ fn fs_gbuf(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32
         if (i.hover == HOVERED_SET_INSTANCE) {
             z = -z;
         }
-    } else if (textureSample(t_base, samp, i.uv).a < hash12(i.clip.xy)) {
+    } else if (surface_hidden(textureSample(t_base, samp, i.uv).a, front, hash12(i.clip.xy), g.visibility)) {
         discard;
     }
 
@@ -554,7 +555,7 @@ fn shade_mesh(i: VOut, front: bool) -> Shaded {
     }
 
     // Change the alpha dither each frame so accumulation smooths it
-    if (base_s.a < hash12(i.clip.xy + g.material.z * DITHER_FRAME_STEP)) {
+    if (surface_hidden(base_s.a, front, hash12(i.clip.xy + g.material.z * DITHER_FRAME_STEP), g.visibility)) {
         discard;
     }
 

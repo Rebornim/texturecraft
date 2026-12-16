@@ -1407,7 +1407,7 @@ mod tests {
         let Some((mut h, mut tracer)) = gpu() else { return };
         let values = [(Channel::Opacity, [0.5; 3]), (Channel::Emissive, [1.0; 3])];
         let mut scene = sphere_scene(&mut h, crate::ibl::environment("Studio Contrast", 64), &values);
-        let display = TraceDisplay { exposure: 1.0, aces: false, env_opacity: 0.0, denoise: false, background: [[0.0; 3]; 2] };
+        let display = TraceDisplay { exposure: 1.0, aces: false, env_opacity: 0.0, denoise: false, background: [[0.0; 3]; 2], effects: Default::default() };
         let settings = TraceSettings { bounces: 0 };
         scene.visibility.cutout = true;
         let mut cam = camera();

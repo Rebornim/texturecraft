@@ -70,7 +70,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
 
         // A project image's file: a missing one is marked, and Reload becomes the search for it
         let (source, missing) = match entry {
-            ShelfEntry::Image(name) => {
+            ShelfEntry::Image(name, _) => {
                 (app.session.doc.project.resource_sources.get(name).map(|source| source.path.clone()), crate::shelf::file_missing(app, ui.ctx(), name))
             }
             _ => (None, false),
@@ -84,7 +84,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
         let mut shown_info = info.as_slice();
         let rename = match entry {
             ShelfEntry::SavedBrush { name, .. } => Some((name.as_str(), "brush.preset.rename", json!({"name": name}))),
-            ShelfEntry::Image(name) => Some((name.as_str(), "resource.rename", json!({"name": name}))),
+            ShelfEntry::Image(name, _) => Some((name.as_str(), "resource.rename", json!({"name": name}))),
             ShelfEntry::Saved { path, .. } => Some((entry.label(), "library.rename", json!({"path": path.display().to_string()}))),
             _ => None,
         };
@@ -106,7 +106,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
         separator(ui, &tokens);
 
         match entry {
-            ShelfEntry::Image(name) => {
+            ShelfEntry::Image(name, _) => {
                 let reloadable = app.session.doc.project.resource_sources.contains_key(name);
                 let reload = row(ui, width, if missing { tr("Find the file...") } else { tr("Reload") }, reloadable, &tokens);
                 if reload.clicked() {
@@ -170,7 +170,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
             crate::shelf_favorite::toggle(&mut app.ui.shelf_favorites, entry);
             ui.close();
         }
-        if let ShelfEntry::Image(name) = entry {
+        if let ShelfEntry::Image(name, _) = entry {
             separator(ui, &tokens);
             if row(ui, width, tr("Add as decal (view center)"), true, &tokens).clicked() {
                 app.run("layer.add.decal", json!({"image": name}));
@@ -263,7 +263,7 @@ fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
         tr("Close"),
     ];
     match entry {
-        ShelfEntry::Image(_) => labels.extend([tr("Reload"), tr("Find the file..."), tr("Delete"), tr("Add as decal (view center)")]),
+        ShelfEntry::Image(..) => labels.extend([tr("Reload"), tr("Find the file..."), tr("Delete"), tr("Add as decal (view center)")]),
         ShelfEntry::SavedBrush { .. } => labels.extend([tr("Replace with the current brush"), tr("Delete")]),
         ShelfEntry::Saved { .. } => labels.push(tr("Delete")),
         _ => {}
@@ -438,7 +438,7 @@ fn show_in_folder_label() -> &'static str {
 fn show_in(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, entry: &ShelfEntry, tokens: &Tokens) {
     let file = match entry {
         ShelfEntry::SavedBrush { name, .. } => app.session.brush_presets.file_for(name),
-        ShelfEntry::Image(name) => app.session.doc.project.resource_sources.get(name).map(|source| std::path::PathBuf::from(&source.path)),
+        ShelfEntry::Image(name, _) => app.session.doc.project.resource_sources.get(name).map(|source| std::path::PathBuf::from(&source.path)),
         ShelfEntry::Saved { path, .. } => Some(path.clone()),
         _ => None,
     };
@@ -458,7 +458,7 @@ fn show_in(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, entry: &ShelfEntr
     let Some(folder) = folder else {
         let reason = match (file.is_some(), entry) {
             (true, _) => n_("The folder of this asset's file is gone"),
-            (false, ShelfEntry::Image(_)) => n_("Imported before this session: no file to show"),
+            (false, ShelfEntry::Image(..)) => n_("Imported before this session: no file to show"),
             (false, ShelfEntry::SavedBrush { .. }) => n_("This brush isn't saved to a file"),
             (false, _) => n_("Built-in assets have no file to show"),
         };

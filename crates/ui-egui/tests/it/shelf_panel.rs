@@ -659,12 +659,24 @@ fn saved_tools_and_materials_list_under_their_own_headers_and_replacing_keeps_th
     for header in ["My tools", "My brushes", "My materials"] {
         assert!(harness.query_by_label(header).is_some(), "{header}");
     }
+    harness.get_by_label("Save current brush").scroll_to_me();
+    harness.run_steps(2);
+    {
+        if let Some(dir) = std::env::var_os("TC_UI_SNAPSHOTS") {
+            std::fs::create_dir_all(&dir).unwrap();
+            harness.render().unwrap().save(std::path::PathBuf::from(dir).join("u4-shelf-groups.png")).unwrap();
+        }
+    }
 
     for (name, kind, replace) in
         [("Whole tool", PresetKind::Tool, "Replace with the current tool"), ("Just material", PresetKind::Material, "Replace with the current material")]
     {
         harness.get_all_by_label(name).next().unwrap_or_else(|| panic!("no tile {name}")).click_secondary();
         harness.run_steps(3);
+        if let Some(dir) = std::env::var_os("TC_UI_SNAPSHOTS") {
+            std::fs::create_dir_all(&dir).unwrap();
+            harness.render().unwrap().save(std::path::PathBuf::from(dir).join(format!("u4-shelf-menu-{kind:?}.png"))).unwrap();
+        }
         button(&harness, replace).click();
         harness.run_steps(3);
 

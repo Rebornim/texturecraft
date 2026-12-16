@@ -91,10 +91,12 @@ pub(crate) enum Tab {
     /// Procedural patterns and the project's images
     Textures,
     Environments,
+    /// The installed fonts' faces
+    Fonts,
 }
 
 /// The shelf tabs: icon and (English, translated where shown) name
-pub(crate) const TABS: [(Tab, &str, &str); 8] = [
+pub(crate) const TABS: [(Tab, &str, &str); 9] = [
     (Tab::Materials, ic::SPHERE, "Materials"),
     (Tab::Smart, ic::STACK, "Smart materials"),
     (Tab::Masks, ic::CIRCLE_HALF, "Smart masks"),
@@ -103,6 +105,7 @@ pub(crate) const TABS: [(Tab, &str, &str); 8] = [
     (Tab::Alphas, ic::SHAPES, "Alphas"),
     (Tab::Textures, ic::IMAGE, "Textures"),
     (Tab::Environments, ic::SUN_HORIZON, "Environments"),
+    (Tab::Fonts, ic::TEXT_AA, "Fonts"),
 ];
 
 /// A shelf asset: built in (by id), a saved smart material (file path) or an image resource.
@@ -287,7 +290,7 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     crate::shelf_library::refresh(app, ui.ctx());
     let all_entries = ShelfEntry::all(app);
     let added = app.ui.prefs.libraries.iter().map(|location| crate::shelf_library::library_id(location.name.trim()));
-    let paths = crate::shelf_folders::with_every_library(crate::shelf_folders::paths(&all_entries), added);
+    let paths = crate::shelf_folders::with_every_library(crate::shelf_folders::paths(&all_entries), added, &app.ui.prefs.hidden_libraries);
 
     // A folder that is gone (its last image removed) shows everything again
     if !paths.iter().any(|path| path.starts_with(&app.ui.shelf_path)) {

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use texturecraft_compose::{BakedMaps, BelowCache, Composite, PaintTarget, PixelStore, SeamPaddingInput, StackKey, StrokePreview, covered_tiles};
-use texturecraft_core::{Channel, ChannelFormat, Layer, LayerId, LayerKind, Project, TextureSet, TileGrid, UvPaddingMode};
+use texturecraft_core::{Channel, ChannelFormat, Layer, LayerId, LayerKind, Project, Source, TextureSet, TileGrid, UvPaddingMode};
 use texturecraft_geom::glam::Vec2;
 use texturecraft_geom::{Bvh, Mesh, OrbitCamera, UvGBuffer};
 use texturecraft_paint::{BrushSettings, EyeDepth, Stroke, StrokeCanvas};
@@ -423,6 +423,9 @@ pub struct ToolState {
     /// The Path tool's curve being edited.
     #[serde(default)]
     pub path: crate::path_tool::PathState,
+    /// A picture or procedural a brush channel paints instead of its value (`tool.channel.source`)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub channel_sources: BTreeMap<Channel, Source>,
 }
 
 pub(crate) fn default_smudge_strength() -> f32 {
@@ -477,6 +480,7 @@ impl Default for ToolState {
             clone_aligned: true,
             clone_from: CloneFrom::Composite,
             path: Default::default(),
+            channel_sources: BTreeMap::new(),
         };
         t.values.insert(Channel::BaseColor, [0.8, 0.8, 0.8]);
         t.values.insert(Channel::Roughness, [0.3; 3]);
@@ -1521,6 +1525,7 @@ impl Session {
         ]
         .into_iter()
         .flatten()
+        .chain(self.tool.channel_sources.values_mut().flat_map(Source::images_mut))
     }
 
     /// Points tool images at a resource's name on this side of an undone or redone rename

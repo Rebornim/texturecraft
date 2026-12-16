@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use texturecraft_core::Channel;
+use texturecraft_core::{Channel, Source};
 use texturecraft_geom::glam::Vec2;
 use texturecraft_paint::alpha_resolution::AlphaResolution;
 use texturecraft_paint::{Alignment, BrushAlpha, MAX_RADIAL_COPIES, StampBlending, alphas};
@@ -68,6 +68,15 @@ pub fn specs() -> Vec<CommandSpec> {
             "{channel, color?: ([r,g,b] linear or \"#rrggbb\" sRGB)|value?, enabled?, solo?: true (paint this channel only)} or {maskValue?: 0..1, maskImage?: image resource | null (paint its gray into masks; null = maskValue)} or {material: id or label of a simple material (see material.list, smart: false)} — the brush paints that material's pattern (colour, metallic, roughness, height…, fixed to the surface, its size following the brush size) in the channels that are on; no layer is added, smart materials are refused (add them with material.apply)",
             always,
             material
+        ),
+        cmd!(
+            "tool.channel.source",
+            "Brush channel source",
+            [],
+            None,
+            "{channel, source: {Image: {name}} | {Procedural: {pattern, low, high}} | null} — the brush paints this picture or procedural on the channel instead of its value, mapped like a brush material (tri-planar, scaled with the brush size); null, tool.material {material} or a value for the channel clears it",
+            always,
+            channel_source
         ),
         cmd!(
             "tool.swapMaskValue",
@@ -398,19 +407,47 @@ pub(crate) fn brush_json(session: &Session) -> Value {
     })
 }
 
-fn material(s: &mut Session, p: &Value) -> Result<Value> {
-    let channel = channel_param("tool.material", p, "channel")?;
-    let color = color_param("tool.material", p, "color")?;
-    let value = color_param("tool.material", p, "value")?;
+/// A brush channel's picture or procedural (`source` null clears it): it paints instead of the channel's value and the material's source
+fn channel_source(session: &mut Session, params: &Value) -> Result<Value> {
+    const ID: &str = "tool.channel.source";
+    let channel = channel_param(ID, params, "channel")?.ok_or_else(|| bad(ID, "`channel` is required"))?;
+    match params.get("source") {
+        None | Some(Value::Null) => {
+            session.tool.channel_sources.remove(&channel);
+        }
+        Some(value) => {
+            let source = Source::deserialize(value).map_err(|error| bad(ID, format!("`source` is not a channel source: {error}")))?;
+            if !matches!(source, Source::Image { .. } | Source::Procedural { .. }) {
+                return Err(bad(ID, "`source` must be an Image or a Procedural (a plain value is tool.material {channel, color|value})"));
+            }
+
+            if let Some(name) = source.images().into_iter().find(|name| !session.images.contains_key(*name)) {
+                return Err(bad(ID, format!("no image resource '{name}'")));
+            }
+
+            session.tool.channel_sources.insert(channel, source);
+        }
+    }
+
+    session.revision = session.revision.wrapping_add(1);
+    Ok(
+        json!({ "channelSources": session.tool.channel_sources.iter().map(|(channel, source)| (channel.id().to_string(), json!(source))).collect::<serde_json::Map<_, _>>() }),
+    )
+}
+
+fn material(session: &mut Session, params: &Value) -> Result<Value> {
+    let channel = channel_param("tool.material", params, "channel")?;
+    let color = color_param("tool.material", params, "color")?;
+    let value = color_param("tool.material", params, "value")?;
 
     // Every param is checked before the tool changes, so a refused call changes nothing
-    let mask_image = match p.get("maskImage") {
+    let mask_image = match params.get("maskImage") {
         Some(Value::Null) => Some(None),
         Some(name) => {
             let name = name.as_str().ok_or_else(|| bad("tool.material", "maskImage must be an image resource name or null"))?;
 
             // The brush reads the decoded image: a resource that is not one (an environment, a linked package) is refused
-            if !s.images.contains_key(name) {
+            if !session.images.contains_key(name) {
                 return Err(bad("tool.material", format!("no image resource '{name}'")));
             }
 
@@ -418,7 +455,7 @@ fn material(s: &mut Session, p: &Value) -> Result<Value> {
         }
         None => None,
     };
-    if let Some(id) = strp(p, "material") {
+    if let Some(id) = strp(params, "material") {
         let values = crate::materials::brush_values(id).ok_or_else(|| {
             bad("tool.material", format!("`{id}` is not a simple material (a brush paints plain values; add smart materials with material.apply)"))
         })?;
@@ -431,44 +468,46 @@ fn material(s: &mut Session, p: &Value) -> Result<Value> {
             }
 
             let value = values.iter().find(|(set, _)| *set == channel).map_or(channel.default_value(), |(_, value)| *value);
-            s.tool.values.insert(channel, value);
+            session.tool.values.insert(channel, value);
         }
-        s.tool.material = Some(crate::materials::find(id).map_or_else(|| id.to_string(), |m| m.id.to_string()));
+        session.tool.material = Some(crate::materials::find(id).map_or_else(|| id.to_string(), |found| found.id.to_string()));
+        session.tool.channel_sources.clear();
     }
-    if let Some(mask_value) = f32p(p, "maskValue") {
-        s.tool.mask_value = mask_value.clamp(0.0, 1.0);
+    if let Some(mask_value) = f32p(params, "maskValue") {
+        session.tool.mask_value = mask_value.clamp(0.0, 1.0);
     }
     if let Some(mask_image) = mask_image {
-        s.tool.mask_image = mask_image;
+        session.tool.mask_image = mask_image;
     }
     if let Some(channel) = channel {
         if let Some(picked) = color.or(value) {
             let picked =
                 if channel == Channel::Height { picked.map(|component| component.clamp(-1.0, 1.0)) } else { picked.map(|component| component.clamp(0.0, 1.0)) };
-            s.tool.values.insert(channel, picked);
-            s.tool.enabled.insert(channel);
-            s.tool.material = None;
+            session.tool.values.insert(channel, picked);
+            session.tool.enabled.insert(channel);
+            session.tool.material = None;
+            session.tool.channel_sources.remove(&channel);
         }
-        match boolp(p, "enabled") {
+        match boolp(params, "enabled") {
             Some(true) => {
-                s.tool.enabled.insert(channel);
+                session.tool.enabled.insert(channel);
             }
             Some(false) => {
-                s.tool.enabled.remove(&channel);
+                session.tool.enabled.remove(&channel);
             }
             None => {}
         }
-        if boolp(p, "solo") == Some(true) {
-            s.tool.enabled = std::iter::once(channel).collect();
+        if boolp(params, "solo") == Some(true) {
+            session.tool.enabled = std::iter::once(channel).collect();
         }
     }
-    s.revision = s.revision.wrapping_add(1);
+    session.revision = session.revision.wrapping_add(1);
     Ok(json!({
-        "material": s.tool.material,
-        "values": s.tool.values.iter().map(|(channel, value)| (channel.id().to_string(), json!(value))).collect::<serde_json::Map<_, _>>(),
-        "enabled": s.tool.enabled.iter().map(|channel| channel.id()).collect::<Vec<_>>(),
-        "maskValue": s.tool.mask_value,
-        "maskImage": s.tool.mask_image,
+        "material": session.tool.material,
+        "values": session.tool.values.iter().map(|(channel, value)| (channel.id().to_string(), json!(value))).collect::<serde_json::Map<_, _>>(),
+        "enabled": session.tool.enabled.iter().map(|channel| channel.id()).collect::<Vec<_>>(),
+        "maskValue": session.tool.mask_value,
+        "maskImage": session.tool.mask_image,
     }))
 }
 

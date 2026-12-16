@@ -58,6 +58,10 @@ const BADGE_INSET: f32 = 2.5;
 const BADGE_DOT_FILL: Color32 = Color32::from_gray(205);
 const BADGE_DOT_RIM: f32 = 0.8;
 const BADGE_DOT_RIM_COLOR: Color32 = Color32::from_black_alpha(170);
+/// The missing-file badge's radius, in points
+const MISSING_BADGE_RADIUS: f32 = 8.0;
+/// How long a file's found-or-missing answer is kept before the disk is asked again, in seconds
+const MISSING_RECHECK_SECONDS: f64 = 2.0;
 /// The hover preview's line about the dots: text size, the dots' box and the gap after it, in points
 const MARK_LINE_SIZE: f32 = 11.0;
 const MARK_BOX: f32 = 12.0;
@@ -655,6 +659,12 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
     if entry.includes_randomness() {
         randomness_badge(ui.painter(), view.thumbnail_rect(response.rect));
     }
+    if let ShelfEntry::Image(name) = entry
+        && file_missing(app, ctx, name)
+    {
+        missing_badge(ui.painter(), view.thumbnail_rect(response.rect), &Tokens::get(ctx));
+        ctx.accesskit_node_builder(response.id, |node| node.set_description(tr("File not found")));
+    }
     if favorite {
         crate::shelf_favorite::star(ui.painter(), view.thumbnail_rect(response.rect), Tokens::get(ctx).warning);
         ctx.accesskit_node_builder(response.id, |node| node.set_description(tr("Favorite")));
@@ -729,6 +739,33 @@ fn tile_in_view(
 
     let big = if response.hovered() { preview(thumbs).and_then(|preview| big_preview(ui, thumbs, || preview)) } else { None };
     response.on_hover_ui(|ui| hover_preview(ui, texture.as_ref(), big.as_ref(), label, note, rect))
+}
+
+/// Whether the file project image `name` was imported from is gone; the answer is kept a moment, so the disk isn't asked every frame
+pub(crate) fn file_missing(app: &TextureCraftApp, ctx: &egui::Context, name: &str) -> bool {
+    // The browser keeps no paths to look at
+    if cfg!(target_arch = "wasm32") {
+        return false;
+    }
+
+    let Some(source) = app.session.doc.project.resource_sources.get(name) else { return false };
+    let now = ctx.input(|input| input.time);
+    let id = egui::Id::unique("shelf_missing_files");
+    ctx.data_mut(|data| {
+        let known: &mut std::collections::HashMap<String, (bool, f64)> = data.get_temp_mut_or_default(id);
+        let answer = known.entry(source.path.clone()).or_insert((false, f64::NEG_INFINITY));
+        if now - answer.1 >= MISSING_RECHECK_SECONDS {
+            *answer = (!std::path::Path::new(&source.path).is_file(), now);
+        }
+        answer.0
+    })
+}
+
+/// A warning sign on a dark disc at the thumbnail's top-left corner: the asset's file is gone
+fn missing_badge(painter: &egui::Painter, thumbnail: egui::Rect, tokens: &Tokens) {
+    let center = thumbnail.left_top() + vec2(MISSING_BADGE_RADIUS + BADGE_INSET, MISSING_BADGE_RADIUS + BADGE_INSET);
+    painter.circle_filled(center, MISSING_BADGE_RADIUS, BADGE_DOT_RIM_COLOR);
+    painter.text(center, egui::Align2::CENTER_CENTER, ic::WARNING, egui::FontId::proportional(MISSING_BADGE_RADIUS * 1.5), tokens.warning);
 }
 
 /// Three light, dark-rimmed dots at the thumbnail's bottom-right corner: the asset includes randomness

@@ -1564,8 +1564,6 @@ mod tests {
         }
     }
 
-    /// Mean radiance of the center ray from +z at the unit sphere, with an environment that is
-    /// bright only behind the sphere (toward -z).
     #[test]
     fn visibility_applies_to_shadow_and_camera_rays() {
         let env = Arc::new(EnvImage { width: 8, height: 4, data: vec![[1.0; 3]; 32] });
@@ -1595,6 +1593,8 @@ mod tests {
         check(&clear, outside, false);
     }
 
+    /// Mean radiance of the center ray from +z at the unit sphere, with an environment that is
+    /// bright only behind the sphere (toward -z).
     fn behind_mean(values: &[(Channel, [f32; 3])]) -> Vec3 {
         let (w, h) = (64u32, 32u32);
         let data = (0..w * h)

@@ -132,4 +132,5 @@ fn the_window_takes_the_keyboard_and_escape_closes_it_keeping_the_typed_words() 
 
     assert!(harness.query_by_label("Words").is_none(), "Escape closed the window");
     assert_eq!(harness.state().session.doc.project.text_resources[&name].text, "Hi!", "the words typed before Escape are drawn");
+    assert!(harness.get_all_by_label(&name).any(|node| node.is_focused()), "the keyboard is back on the tile the window was opened from");
 }

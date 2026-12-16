@@ -135,7 +135,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                 if app.session.doc.project.text_resources.contains_key(name) {
                     separator(ui, &tokens);
                     if row(ui, width, tr("Edit text..."), true, &tokens).clicked() {
-                        crate::text_settings_panel::open(app, name);
+                        crate::text_settings_panel::open(app, ui.ctx(), name, response.id);
                         ui.close();
                     }
                 }

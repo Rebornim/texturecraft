@@ -708,7 +708,7 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
         crate::generator_point_pick::set(ctx, None);
     }
     if close_text_settings {
-        crate::text_settings_panel::close(app, ctx);
+        crate::text_settings_panel::close_by_escape(app, ctx);
     }
     if close_svg_parts {
         crate::svg_parts::close_by_escape(app, ctx);

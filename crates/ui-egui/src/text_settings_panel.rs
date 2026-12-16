@@ -56,6 +56,7 @@ fn draft_id(app: &TextureCraftApp, name: &str) -> Id {
     Id::unique(("text_settings_draft", app.session.project_id, name))
 }
 
+/// Draws text image `name` again with `settings`, one undo step
 fn apply(app: &mut TextureCraftApp, name: &str, settings: &TextSettings) {
     let mut params = settings_json(settings);
     params["name"] = Value::from(name);
@@ -166,8 +167,9 @@ fn pixel_fields(values: [f32; 2]) -> [NumberField<'static>; 2] {
     std::array::from_fn(|axis| NumberField { tag: tags[axis], tag_color: None, value: values[axis], speed: PIXEL_FIELD_SPEED, decimals: 0, suffix: "" })
 }
 
-/// Opens the settings window of text image `name`, for text no slot shows
-pub(crate) fn open(app: &mut TextureCraftApp, name: &str) {
+/// Opens the settings window of text image `name`, for text no slot shows, from the control `opener`
+pub(crate) fn open(app: &mut TextureCraftApp, ctx: &egui::Context, name: &str, opener: Id) {
+    crate::windows::note_opener(ctx, WINDOW_ID, opener);
     app.text_settings = Some(name.to_owned());
 }
 
@@ -187,12 +189,14 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     crate::windows::window(ctx, WINDOW_ID, &title, &mut open).default_width(WINDOW_WIDTH).show(ctx, |ui| {
         PropertySheet::show(ui, ("text_settings", &name), |sheet| words = rows(app, sheet, &name));
     });
+
     if ctx.data(|data| data.get_temp::<String>(shown_key)).as_ref() != Some(&name) {
         if let Some(words) = words {
             ctx.memory_mut(|memory| memory.request_focus(words));
         }
         ctx.data_mut(|data| data.insert_temp(shown_key, name.clone()));
     }
+
     crate::windows::note_keyboard(ctx, WINDOW_ID, open);
     app.text_settings = Some(name);
     if !open {
@@ -203,6 +207,12 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
 /// Whether Escape closes the window: it had the keyboard, the Words field included
 pub(crate) fn escape_closes(app: &TextureCraftApp, ctx: &egui::Context) -> bool {
     app.text_settings.is_some() && crate::windows::had_keyboard(ctx, WINDOW_ID)
+}
+
+/// Closes the window as Escape does: the keyboard goes back to the control that opened it
+pub(crate) fn close_by_escape(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    close(app, ctx);
+    crate::windows::give_focus_back(ctx, WINDOW_ID);
 }
 
 /// Closes the window, drawing what was typed so far: a field still being typed in holds its words as a draft

@@ -35,6 +35,7 @@ pub fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     reset_ui(app, ctx);
     crate::named_layouts::show(app, ctx);
     crate::generator_preview_window::show(app, ctx);
+    crate::svg_parts::show(app, ctx);
 
     // The viewport popup needs this pass's dialogs before it registers input
     crate::properties_popup::show(app, ctx);
@@ -242,6 +243,27 @@ fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
         Unsaved::Recover { copy, version } => finish_recovery_open(app, &copy, version),
         Unsaved::Load(name, bytes) => crate::web_files::load(app, &name, std::sync::Arc::unwrap_or_clone(bytes)),
     }
+}
+
+/// Where whether tool window `id` has the keyboard is kept from one frame to the next
+fn keyboard_memory(id: &str) -> egui::Id {
+    egui::Id::unique((id, "has_keyboard"))
+}
+
+/// Notes at the end of tool window `id`'s frame whether the control with the keyboard is in it; a closed window has none
+pub(crate) fn note_keyboard(ctx: &egui::Context, id: &str, open: bool) {
+    let inside = open
+        && crate::framework::focused_widget(ctx)
+            .and_then(|focused| ctx.read_response(focused))
+            .is_some_and(|widget| widget.layer_id.id == egui::Id::unique(id));
+    if inside != had_keyboard(ctx, id) {
+        ctx.data_mut(|data| data.insert_temp(keyboard_memory(id), inside));
+    }
+}
+
+/// Whether tool window `id` had the keyboard last frame: egui lets go of the focus as an Escape comes in, before the shortcuts read it
+pub(crate) fn had_keyboard(ctx: &egui::Context, id: &str) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(keyboard_memory(id))).unwrap_or(false)
 }
 
 /// A titled tool window; `id` keeps its place across UI languages.

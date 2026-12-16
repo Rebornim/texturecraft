@@ -280,6 +280,9 @@ impl PathCache {
 /// What a stored path is painted with ([`PathShape::paint`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct PathPaint {
+    // Older writers preserve the paint object when saving an untouched path
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    erase: bool,
     brush: BrushSettings,
     values: BTreeMap<Channel, [f32; 3]>,
     enabled: BTreeSet<Channel>,
@@ -522,7 +525,7 @@ fn state_of(shape: &PathShape) -> PathState {
             .map(|(_, c)| c)
             .collect()
     };
-    PathState { points, corners, uv: shape.uv, closed: shape.closed, fill: shape.fill, erase: shape.erase, ..PathState::default() }
+    PathState { points, corners, uv: shape.uv, closed: shape.closed, fill: shape.fill, erase: shape.erases(), ..PathState::default() }
 }
 
 /// Tiles (x, y) where sublayer `eid`'s pixels differ between `before` and `after` (copy-on-write: an unchanged tile is the same allocation)
@@ -616,6 +619,7 @@ impl Session {
     fn path_shape(&self, camera: OrbitCamera, viewport: Vec2, hidden_materials: BTreeSet<usize>) -> PathShape {
         let (t, path) = (&self.tool, &self.tool.path);
         let paint = PathPaint {
+            erase: path.erase,
             brush: t.brush.clone(),
             values: t.values.clone(),
             enabled: t.enabled.clone(),
@@ -630,7 +634,6 @@ impl Session {
             uv: path.uv,
             closed: path.closed,
             fill: path.fill,
-            erase: path.erase,
             viewport: viewport.to_array(),
             paint: serde_json::to_value(paint).unwrap_or_default(),
         }
@@ -698,7 +701,7 @@ impl Session {
         let path = &self.tool.path;
         if let Some(shape) = stored
             && !shape.uv
-            && (shape.erase != path.erase || shape.fill != path.fill)
+            && (shape.erases() != path.erase || shape.fill != path.fill)
         {
             let previous = PathState { erase: path.erase, fill: path.fill, ..state_of(shape) };
             if previous.same_curve(path)
@@ -730,8 +733,8 @@ impl Session {
 
             // Normalised like the current flags: a short, long or all-smooth stored list must not count as a change
             let stored_corners = state_of(stored).corner_flags();
-            (&current.points, &current.corners, current.uv, current.closed, current.fill, current.erase)
-                == (&stored.points, &stored_corners, stored.uv, stored.closed, stored.fill, stored.erase)
+            (&current.points, &current.corners, current.uv, current.closed, current.fill)
+                == (&stored.points, &stored_corners, stored.uv, stored.closed, stored.fill)
                 && read_paint(&current).is_ok_and(|current_paint| current_paint == paint)
         })
     }

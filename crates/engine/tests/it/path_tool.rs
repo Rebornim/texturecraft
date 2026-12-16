@@ -93,6 +93,26 @@ fn erase_path_replays_in_order_and_keeps_its_points_after_loading() {
 }
 
 #[test]
+fn erase_path_survives_an_older_writer_saving_the_untouched_curve() {
+    use texturecraft_engine::core::{EffectKind, LayerId};
+
+    let mut s = Session::new_project("Paths", primitives::builtin("sphere").unwrap(), "builtin:sphere", None, 128).unwrap();
+    let report = execute(&mut s, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.8, 0.5]], "erase": true, "commit": true})).unwrap();
+    let effect = LayerId(report["committed"]["effect"].as_u64().unwrap());
+    let mut older = Session::from_project_bytes(&s.to_project_bytes().unwrap()).unwrap();
+
+    // The previous writer emits only the fields it knows and keeps paint as opaque JSON
+    let EffectKind::Path(paths) = &mut older.doc.project.effect_mut(effect).unwrap().kind else { panic!("path sublayer") };
+    let mut shape = serde_json::to_value(&paths[0]).unwrap();
+    shape.as_object_mut().unwrap().retain(|key, _| matches!(key.as_str(), "points" | "corners" | "uv" | "closed" | "fill" | "viewport" | "paint"));
+    paths[0] = serde_json::from_value(shape).unwrap();
+    let mut reopened = Session::from_project_bytes(&older.to_project_bytes().unwrap()).unwrap();
+
+    execute(&mut reopened, "path.edit", &json!({"effect": effect.0, "index": 0})).unwrap();
+    assert!(reopened.tool.path.erase);
+}
+
+#[test]
 fn erase_path_respects_surface_symmetry_and_undo() {
     let mut s = session(primitives::sphere(1.0, 48, 24));
     execute(&mut s, "tool.brush", &json!({"symmetryX": true})).unwrap();

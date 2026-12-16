@@ -1628,7 +1628,7 @@ fn view_context(
         && let Some(hit) = ui.data(|d| d.get_temp::<PathHit>(menu_id))
     {
         let target = if let PathHit::Stored(eid, index) = hit { Some((eid, index)) } else { app.session.tool.path.editing };
-        response.context_menu(|ui| crate::toolbar::path_strokes(app, ui, target));
+        egui::Popup::context_menu(response).swallow_outside_press(true).show(|ui| crate::toolbar::path_strokes(app, ui, target));
     }
 }
 

@@ -2263,13 +2263,17 @@ pub struct PathShape {
     pub closed: bool,
     /// A closed path fills its interior instead of stroking the curve.
     pub fill: bool,
-    /// Erase earlier paths in this sublayer along the curve
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub erase: bool,
     /// Viewport size (pixels) the path was painted in.
     pub viewport: [f32; 2],
     /// Brush, material and camera the engine paints the path with (owned by the engine).
     pub paint: serde_json::Value,
+}
+
+impl PathShape {
+    /// Older projects have no erase setting and paint the path normally.
+    pub fn erases(&self) -> bool {
+        self.paint["erase"] == true
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

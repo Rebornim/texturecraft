@@ -415,7 +415,7 @@ pub(crate) fn path_strokes(app: &mut TextureCraftApp, ui: &mut egui::Ui, target:
     let selected = match target {
         Some((eid, index)) if target != path.editing => {
             let Some(shape) = app.session.paths(eid).and_then(|paths| paths.get(index)) else { return };
-            (!shape.fill).then_some(shape.erase)
+            (!shape.fill).then_some(shape.erases())
         }
         _ => (!path.fill).then_some(path.erase),
     };

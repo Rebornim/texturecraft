@@ -20,8 +20,9 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   paints through (its gray masks the stroke; hold S to move, turn and scale it; painting the quick mask,
   or in the 2D UV view with any tool but projection, ignores the stencil), polygon fill (triangle, UV island or the whole mesh), **path** (Shift+click places a corner point for hard edges.
   Choose Brush path or Erase path in Properties or right-click a path or the Path tool.
-  Erasing cuts through earlier paths in the same path sublayer. Keep a separate copy for older builds,
-  which replay eraser paths as brush strokes), **lasso fill**,
+  Erasing cuts through earlier paths in the same path sublayer. Older builds preserve the erase
+  setting when saving untouched paths, but replay them as brush strokes. Editing an eraser path
+  in an older build can remove the setting. Keep a separate copy for those builds), **lasso fill**,
   **smudge** (drags paint from the selected paint layer or sublayer before its filters and mask;
   when every painted channel of a paint layer is Pass through, it smears the visible stack),
   **clone** (V + click sets the source, marked in the 3D and 2D views;

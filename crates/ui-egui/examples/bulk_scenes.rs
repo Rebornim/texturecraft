@@ -680,7 +680,7 @@ fn many(sc: &mut Scene) {
     }
     let top_first: Vec<u64> = sc.stack().into_iter().filter(|id| ids.contains(id)).collect();
     sc.note("targets", json!(top_first));
-    sc.note("names", json!(NAMES_40));
+    sc.note("names", json!(NAMES_40.to_vec()));
     // The list opens at its top
     sc.settle(10);
     let first = sc.row_part(top_first[0], 0);

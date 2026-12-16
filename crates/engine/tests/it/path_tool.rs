@@ -116,7 +116,7 @@ fn erase_path_survives_an_older_writer_saving_the_untouched_curve() {
 fn erase_path_rebuilds_an_older_writers_brush_pixels_and_keeps_the_neighbour_edit() {
     use texturecraft_engine::core::{EffectKind, LayerId};
 
-    for mask in [false, true] {
+    for (mask, disabled) in [(false, None), (true, None), (false, Some("baseColor")), (false, Some("all"))] {
         let mut s = Session::new_project("Paths", primitives::material_ball(), "builtin:material_ball", None, 128).unwrap();
         execute(&mut s, "tool.strokeUv", &json!({"points": [[0.1, 0.1], [0.2, 0.1]]})).unwrap();
         if mask {
@@ -139,15 +139,27 @@ fn erase_path_rebuilds_an_older_writers_brush_pixels_and_keeps_the_neighbour_edi
         let EffectKind::Path(paths) = &mut older.project.effect_mut(effect).unwrap().kind else { panic!("path sublayer") };
         paths[0] = s.paths(effect).unwrap()[0].clone();
         older.pixels = s.doc.pixels.clone();
-        let bytes = texturecraft_formats::save_project_bytes(&older).unwrap();
-
         // A current edit of that same sublayer supplies the reference pixels.
         execute(&mut s, "path.edit", &json!({"effect": effect.0, "index": 1})).unwrap();
         execute(&mut s, "tool.path", &json!({"erase": true, "commit": true})).unwrap();
         assert!(older.pixels.layers != s.doc.pixels.layers || older.pixels.masks != s.doc.pixels.masks);
+        let owner = s.selected_layer().unwrap();
+        if let Some(channel) = disabled {
+            execute(&mut s, "layer.blend", &json!({"channel": channel, "enabled": false})).unwrap();
+            execute(&mut s, "textureSet.channel.remove", &json!({"channel": "roughness"})).unwrap();
+            older.project.texture_sets[0].channels = s.project().texture_sets[0].channels.clone();
+            older.project.layer_mut(owner).unwrap().channels = s.project().layer(owner).unwrap().channels.clone();
+        }
+        older.project.layer_mut(owner).unwrap().visible = false;
+        let bytes = texturecraft_formats::save_project_bytes(&older).unwrap();
         let reopened = Session::from_project_bytes(&bytes).unwrap();
-        assert!(reopened.doc.pixels.layers == s.doc.pixels.layers && reopened.doc.pixels.masks == s.doc.pixels.masks, "mask {mask}");
-        assert_eq!(reopened.paths(effect), s.paths(effect));
+        assert!(reopened.doc.pixels.layers == s.doc.pixels.layers && reopened.doc.pixels.masks == s.doc.pixels.masks, "mask {mask}, disabled {disabled:?}");
+        // Compare settings after the same JSON round trip, including brush floats.
+        let reference = Session::from_project_bytes(&s.to_project_bytes().unwrap()).unwrap();
+        assert_eq!(reopened.paths(effect), reference.paths(effect));
+        assert!(!reopened.project().layer(owner).unwrap().visible);
+        assert_eq!(reopened.project().layer(owner).unwrap().channels, s.project().layer(owner).unwrap().channels);
+        assert_eq!(reopened.project().texture_sets[0].channels, s.project().texture_sets[0].channels);
         assert_eq!(reopened.ts(), 0);
         assert_eq!(reopened.selected, s.selected);
         assert!(!reopened.modified && !reopened.can_undo());

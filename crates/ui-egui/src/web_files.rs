@@ -247,6 +247,8 @@ pub fn load(app: &mut TextureCraftApp, name: &str, bytes: Vec<u8>) {
             app.pbr_import = None;
             app.resize = None;
             app.layer_panel = Default::default();
+            app.svg_parts = None;
+            app.text_settings = None;
             app.toast(trf("Opened {name}", &[("name", &name)]), false);
         }
         Err(error) => app.toast(trf("Couldn't open {name}: {error}", &[("name", &name), ("error", &error)]), true),

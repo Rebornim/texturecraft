@@ -78,3 +78,30 @@ fn the_window_and_the_rows_under_a_fill_slot_show_at_once() {
 
     assert_eq!(harness.query_all_by_label("Words").count(), 2, "the words show under the fill slot and in the window, each its own field");
 }
+
+#[test]
+fn replacing_the_project_closes_the_text_window() {
+    let session = texturecraft_engine::sample_session(256, 64).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 960.0))
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    harness.state_mut().ui.shelf_tab = TEXTURES_TYPE;
+    harness.state_mut().ui.shelf_filter = "Text_Hi".into();
+    let settings = TextSettings { font: Some("Hack".into()), ..TextSettings::new("Hi") };
+    let name = harness.state_mut().session.add_text_resource("Hi", settings.clone()).unwrap();
+    harness.run_steps(4);
+    harness.get_all_by_label(&name).next().unwrap_or_else(|| panic!("no tile {name}")).click_secondary();
+    harness.run_steps(3);
+    harness.get_by_label_contains("Edit text").click();
+    harness.run_steps(3);
+    assert!(harness.query_by_label_contains("Words").is_some(), "the window is open");
+
+    harness.state_mut().run("project.sample", serde_json::Value::Null).expect("a new project");
+    // The new project has text of the same name, which the old window must not edit
+    let same_name = harness.state_mut().session.add_text_resource("Hi", settings).unwrap();
+    harness.run_steps(4);
+
+    assert_eq!(same_name, name);
+    assert!(harness.query_by_label_contains("Words").is_none(), "the old project's text window is closed");
+}

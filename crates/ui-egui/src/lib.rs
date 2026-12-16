@@ -821,6 +821,8 @@ impl TextureCraftApp {
                     self.link_imports.clear();
                     self.link_cooks.clear();
                     self.layer_panel = Default::default();
+                    self.svg_parts = None;
+                    self.text_settings = None;
                 }
 
                 // Schedule the reset only when Painting or Baking draws a 2D view

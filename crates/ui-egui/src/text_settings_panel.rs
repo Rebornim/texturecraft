@@ -28,7 +28,8 @@ pub(crate) fn rows(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, nam
     let Some(saved) = app.session.doc.project.text_resources.get(name).cloned() else { return };
 
     let ctx = sheet.ui.ctx().clone();
-    let draft_id = Id::unique(("text_settings_draft", name));
+    // A draft belongs to its project: one opened in its place may have text of the same name
+    let draft_id = Id::unique(("text_settings_draft", app.session.project_id, name));
     // The rows can show under a fill slot and in the window at once: each place's field has its own id
     let words_id = sheet.ui.make_persistent_id(("text_settings_words", name));
     let shown = ctx.data(|data| data.get_temp::<TextSettings>(draft_id)).unwrap_or_else(|| saved.clone());

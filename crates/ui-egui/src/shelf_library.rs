@@ -291,6 +291,8 @@ pub(crate) fn activate(app: &mut TextureCraftApp, file: &LibraryFile) {
         return;
     }
 
+    // The first click imports the picture too: both are one undo step
+    let since = app.session.steps_added();
     let Some(name) = imported(app, &file.file).or_else(|| app.run("resource.import", json!({"path": path}))?["name"].as_str().map(str::to_owned)) else {
         return;
     };
@@ -300,6 +302,7 @@ pub(crate) fn activate(app: &mut TextureCraftApp, file: &LibraryFile) {
         Tab::Environments => app.run("display.set", json!({"environment": format!("{}{name}", texturecraft_engine::core::project::ENV_RESOURCE_PREFIX)})),
         _ => app.run("layer.add.image", json!({"name": name})),
     };
+    app.session.join_steps_since(since);
 }
 
 /// The project image already imported from `file`, if it is still there

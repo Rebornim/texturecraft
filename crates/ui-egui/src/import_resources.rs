@@ -243,8 +243,11 @@ fn show_prefix(ui: &mut egui::Ui, opening_id: u64, row: &mut ImportRow, keeps_na
         state.store(ui.ctx(), id);
     }
 
+    // A row that keeps its name shows no prefix; the one typed is kept for when it can take one again
+    let mut no_prefix = String::new();
+    let text = if keeps_name.is_some() { &mut no_prefix } else { &mut row.prefix };
     let prefix = ui.add_enabled(keeps_name.is_none() && problem.is_none(), |ui: &mut egui::Ui| {
-        let output = egui::TextEdit::singleline(&mut row.prefix).id(id).hint_text(tr("Optional prefix/path...")).desired_width(PREFIX_WIDTH_POINTS).show(ui);
+        let output = egui::TextEdit::singleline(text).id(id).hint_text(tr("Optional prefix/path...")).desired_width(PREFIX_WIDTH_POINTS).show(ui);
 
         // Keep cursor and undo state only while the prefix field is drawn
         ui.memory_mut(|memory| {
@@ -437,7 +440,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                                     ui.add_enabled_ui(!no_usage && problem.is_none(), |ui| {
                                         egui::ComboBox::from_id_salt(("import_usage", row.id))
                                             .width(USAGE_WIDTH_POINTS)
-                                            .selected_text(row.usage.name())
+                                            .selected_text(if tile_set.is_some() { ResourceUsage::Texture.name() } else { row.usage.name() })
                                             .show_ui(ui, |ui| {
                                                 for usage in ResourceUsage::ALL {
                                                     let available = usage.available();
@@ -477,8 +480,12 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                     }
 
                     if let Some(id) = clicked_row {
-                        let visible: Vec<u64> =
-                            if modifiers.shift { window.rows.iter().filter(|row| visible(row)).map(|row| row.id).collect() } else { Vec::new() };
+                        // The hidden tiles of a set are not in the range: a set goes as a whole, by its row
+                        let visible: Vec<u64> = if modifiers.shift {
+                            window.rows.iter().filter(|row| visible(row) && !set_tails.contains(&row.id)).map(|row| row.id).collect()
+                        } else {
+                            Vec::new()
+                        };
                         click_row(&mut window, &visible, id, modifiers);
                     }
                 });
@@ -515,6 +522,13 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
     if import && app.session.project_open && !window.rows.is_empty() {
         crate::import_check::log_skipped(&mut app.session.log, &window.rows, file_name);
+        if window.rows.iter().all(|row| row.problem.is_some()) {
+            // The window closes with no row left, so the toast says it and opens the Log with the reasons
+            app.toast(format!("{} {}", tr("None of the files could be imported."), tr("Failures are listed in the Log.")), true);
+            if let Some(toast) = app.toasts.last_mut() {
+                toast.show_log = true;
+            }
+        }
         let groups = if window.keep_tiles_separate { Vec::new() } else { tile_groups(&window) };
         let in_set: HashSet<u64> = groups.iter().flat_map(|group| group.rows.iter().copied()).collect();
         let imported = import_tile_groups(app, &window, &groups);

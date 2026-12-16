@@ -340,11 +340,13 @@ fn settings_param(command: &str, p: &Value, mut settings: TextSettings) -> Resul
         let text = text.as_str().filter(|text| !text.trim().is_empty()).ok_or_else(|| bad(command, "`text` is words, not empty"))?;
         settings.text = text.to_string();
     }
-    if let Some(font) = p.get("font") {
-        settings.font = font.as_str().map(str::to_string);
-    }
-    if let Some(style) = p.get("style") {
-        settings.style = style.as_str().map(str::to_string);
+    for (key, field) in [("font", &mut settings.font), ("style", &mut settings.style)] {
+        match p.get(key) {
+            None => {}
+            Some(Value::Null) => *field = None,
+            Some(Value::String(name)) => *field = Some(name.clone()),
+            Some(_) => return Err(bad(command, format!("`{key}` is a name, or null for the default"))),
+        }
     }
     match p.get("size") {
         None | Some(Value::Null) => {}
@@ -364,18 +366,18 @@ fn settings_param(command: &str, p: &Value, mut settings: TextSettings) -> Resul
         let opacity = opacity.as_f64().filter(|opacity| opacity.is_finite()).ok_or_else(|| bad(command, "`backgroundOpacity` is 0 to 1"))?;
         settings.background_opacity = (opacity as f32).clamp(0.0, 1.0);
     }
-    match strp(p, "align") {
+    match p.get("align").map(Value::as_str) {
         None => {}
-        Some("left") => settings.align = TextAlign::Left,
-        Some("center") => settings.align = TextAlign::Center,
-        Some("right") => settings.align = TextAlign::Right,
+        Some(Some("left")) => settings.align = TextAlign::Left,
+        Some(Some("center")) => settings.align = TextAlign::Center,
+        Some(Some("right")) => settings.align = TextAlign::Right,
         Some(_) => return Err(bad(command, "`align` is \"left\", \"center\" or \"right\"")),
     }
-    match strp(p, "valign") {
+    match p.get("valign").map(Value::as_str) {
         None => {}
-        Some("top") => settings.valign = TextVAlign::Top,
-        Some("middle") => settings.valign = TextVAlign::Middle,
-        Some("bottom") => settings.valign = TextVAlign::Bottom,
+        Some(Some("top")) => settings.valign = TextVAlign::Top,
+        Some(Some("middle")) => settings.valign = TextVAlign::Middle,
+        Some(Some("bottom")) => settings.valign = TextVAlign::Bottom,
         Some(_) => return Err(bad(command, "`valign` is \"top\", \"middle\" or \"bottom\"")),
     }
     for (key, spacing) in [("letterSpacing", &mut settings.letter_spacing), ("lineSpacing", &mut settings.line_spacing)] {

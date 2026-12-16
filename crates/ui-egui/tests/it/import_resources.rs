@@ -709,3 +709,68 @@ fn keep_separate_toggle() {
     assert!(session.doc.project.image_tile_sets.is_empty(), "no set is kept");
     assert_eq!(session.doc.resources.len(), files.len());
 }
+
+#[test]
+fn an_import_of_only_unreadable_files_says_so() {
+    let dir = TempDir::new("import-resources-all-bad");
+    let bad = dir.join("notes.png");
+    std::fs::write(&bad, "not a picture").unwrap();
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &[bad]);
+
+    click(&mut h, "Import");
+
+    assert!(resources(&h).is_empty());
+    assert!(h.state().toasts.iter().any(|toast| toast.error && toast.show_log), "an error notice that leads to the Log, not a silent close");
+}
+
+/// A click on the row named `label` with `modifiers` held
+fn click_row(h: &mut Harness<'_, TextureCraftApp>, label: &str, modifiers: egui::Modifiers) {
+    let position = h.get_by_label(label).rect().center();
+    h.event(egui::Event::ModifiersChanged(modifiers));
+    h.hover_at(position);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: position, button: egui::PointerButton::Primary, pressed, modifiers });
+        h.run_steps(2);
+    }
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.run_steps(3);
+}
+
+#[test]
+fn a_shift_range_over_a_hidden_tile_leaves_the_set_whole() {
+    let dir = TempDir::new("import-resources-tiles-range");
+    let files = [png(&dir, "a.png"), png(&dir, "wood.1002.png"), png(&dir, "b.png"), png(&dir, "wood.1001.png")];
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &files);
+
+    click_row(&mut h, "a.png", egui::Modifiers::NONE);
+    click_row(&mut h, "b.png", egui::Modifiers::SHIFT);
+    click(&mut h, "Remove selected resources");
+
+    assert!(h.query_by_label("a.png").is_none() && h.query_by_label("b.png").is_none());
+    assert!(h.query_by_label("wood (2 UV tiles)").is_some(), "the tile hidden between them stays in its set");
+}
+
+#[test]
+fn a_row_that_joins_a_set_shows_no_prefix_or_usage_of_its_own() {
+    let dir = TempDir::new("import-resources-tiles-join");
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &[png(&dir, "wood.1001.png")]);
+    choose_usage(&mut h, 0, "alpha");
+    h.state_mut().ui.windows.import_resources.as_mut().unwrap().rows[0].prefix = "old_".into();
+    h.run_steps(2);
+
+    add(&mut h, &[png(&dir, "wood.1002.png")]);
+
+    let shows_prefix = |h: &Harness<'_, TextureCraftApp>| h.get_all_by_role(Role::TextInput).any(|node| node.value().as_deref() == Some("old_"));
+    assert!(!shows_prefix(&h), "the set imports under its files' name, so the typed prefix is not shown");
+    assert!(combos(&h, "alpha").next().is_none(), "nor the usage it does not import with");
+
+    h.get_by_role_and_label(Role::CheckBox, "Keep UV tiles as separate images").click();
+    h.run_steps(3);
+    assert!(shows_prefix(&h), "the prefix is kept for the row on its own");
+}

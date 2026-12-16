@@ -72,6 +72,15 @@ pub fn free_path(dir: &Path, stem: &str, extension: &str) -> PathBuf {
     path
 }
 
+/// Saved files live on disk, which the browser can't reach by path
+fn on_disk(command: &str) -> Result<()> {
+    if cfg!(target_arch = "wasm32") {
+        return Err(bad(command, "file paths are not available in the browser"));
+    }
+
+    Ok(())
+}
+
 /// A saved file's name: its file name without the extension
 fn name_of(path: &Path) -> String {
     path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
@@ -107,6 +116,7 @@ fn name_problem(name: &str) -> Option<String> {
 
 fn add(_: &mut Session, params: &Value) -> Result<Value> {
     const CMD: &str = "library.add";
+    on_disk(CMD)?;
     let source = saved_file(params, "path", CMD)?;
     let dir = PathBuf::from(strp(params, "dir").ok_or_else(|| bad(CMD, "`dir` (the library folder) is required"))?);
     let extension = source.extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase();
@@ -123,6 +133,7 @@ fn add(_: &mut Session, params: &Value) -> Result<Value> {
 
 fn rename(_: &mut Session, params: &Value) -> Result<Value> {
     const CMD: &str = "library.rename";
+    on_disk(CMD)?;
     let path = saved_file(params, "path", CMD)?;
     let name = strp(params, "to").map(str::trim).ok_or_else(|| bad(CMD, "`to` (the new name) is required"))?;
     if let Some(problem) = name_problem(name) {
@@ -151,6 +162,7 @@ fn rename(_: &mut Session, params: &Value) -> Result<Value> {
 
 fn delete(s: &mut Session, params: &Value) -> Result<Value> {
     const CMD: &str = "library.delete";
+    on_disk(CMD)?;
     let path = saved_file(params, "path", CMD)?;
     let bytes = std::fs::read(&path).map_err(|error| bad(CMD, format!("cannot read `{}`: {error}", path.display())))?;
     std::fs::remove_file(&path).map_err(|error| bad(CMD, format!("cannot delete `{}`: {error}", path.display())))?;
@@ -162,6 +174,7 @@ fn delete(s: &mut Session, params: &Value) -> Result<Value> {
 
 fn export(_: &mut Session, params: &Value) -> Result<Value> {
     const CMD: &str = "library.export";
+    on_disk(CMD)?;
     let path = saved_file(params, "path", CMD)?;
     let to = strp(params, "to").ok_or_else(|| bad(CMD, "`to` (the file to write) is required"))?;
     if same_place(&path, Path::new(to)) {

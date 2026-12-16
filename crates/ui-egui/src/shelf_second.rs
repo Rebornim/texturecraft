@@ -84,6 +84,22 @@ pub(crate) fn open_current(app: &mut TextureCraftApp) -> Panel {
     open(app, &name, query)
 }
 
+/// Closes and forgets the search tabs of `dock` that none of `tabs` holds the search of
+pub(crate) fn close_tabs_without_search(dock: &mut crate::docking::Dock, tabs: &[SearchTab]) {
+    let without: Vec<Panel> = dock
+        .workspace()
+        .layout()
+        .panels()
+        .into_iter()
+        .copied()
+        .filter(|panel| matches!(panel, Panel::AssetsSearch(id) if tabs.iter().all(|tab| tab.id != *id)))
+        .collect();
+    for panel in without {
+        dock.close(panel);
+        dock.forget(panel);
+    }
+}
+
 /// Forgets the search tabs closed since the last frame: a closed search tab does not come back
 pub(crate) fn forget_closed(app: &mut TextureCraftApp) {
     let ui = &mut app.ui;

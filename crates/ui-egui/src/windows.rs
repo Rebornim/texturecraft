@@ -246,6 +246,11 @@ fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
     }
 }
 
+/// Whether the control with the keyboard is in tool window `id`
+pub(crate) fn holds_keyboard(ctx: &egui::Context, id: &str) -> bool {
+    crate::framework::focused_widget(ctx).and_then(|focused| ctx.read_response(focused)).is_some_and(|widget| widget.layer_id.id == egui::Id::unique(id))
+}
+
 /// A titled tool window; `id` keeps its place across UI languages.
 pub(crate) fn window<'a>(ctx: &egui::Context, id: &str, title: &str, open: &'a mut bool) -> egui::Window<'a> {
     egui::Window::new(RichText::new(title).font(crate::theme::semibold(13.0)).strong())

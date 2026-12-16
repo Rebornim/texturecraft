@@ -71,8 +71,15 @@ fn an_added_library_lists_every_kind_from_its_subfolders_under_its_name() {
 
     // A click imports the picture once and adds it as an image layer; a second click reuses that import
     let (layers, images) = (harness.state().session.doc.project.layers.len(), harness.state().session.doc.resources.len());
+    let steps = harness.state().session.history_labels().len();
     harness.get_by_label("rock").click();
     harness.run_steps(3);
+    assert_eq!(harness.state().session.history_labels().len(), steps + 1, "the import and the layer are one undo step");
+    harness.state_mut().session.undo().unwrap();
+    let undone = &harness.state().session.doc;
+    assert_eq!((undone.project.layers.len(), undone.resources.len()), (layers, images), "which takes both back");
+    harness.state_mut().session.redo().unwrap();
+    harness.run_steps(2);
     harness.get_by_label("rock").click();
     harness.run_steps(3);
     let session = &harness.state().session;

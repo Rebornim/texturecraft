@@ -164,3 +164,19 @@ fn click_in_row_menu(harness: &mut Harness<'_, TextureCraftApp>, row: &str, item
     nearest.click();
     harness.run_steps(3);
 }
+
+#[test]
+fn a_layout_saved_with_a_closed_search_tab_shows_no_empty_tab() {
+    let mut harness = sample_app();
+    search_shown_panel(&mut harness, "brick");
+    open_in_a_new_tab(&mut harness);
+    let panel = Panel::AssetsSearch(harness.state().ui.shelf_search_tabs[0].id);
+    assert!(harness.state_mut().ui.save_named_layout("With search"));
+    harness.state_mut().ui.dock.close(panel);
+    harness.run_steps(3);
+
+    assert!(harness.state_mut().ui.apply_named_layout("With search"));
+    harness.run_steps(3);
+
+    assert!(!harness.state().ui.dock.is_open(panel), "the tab whose search was forgotten is not brought back empty");
+}

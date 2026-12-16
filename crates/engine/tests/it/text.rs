@@ -107,6 +107,20 @@ fn a_missing_font_keeps_the_drawing_and_settings_before() {
 }
 
 #[test]
+fn a_setting_that_is_not_a_name_is_refused_not_ignored() {
+    let mut session = session();
+    let name = add_text(&mut session, "Kept", json!({"align": "right", "valign": "bottom"}));
+    let before = execute(&mut session, "resource.text.get", &json!({"name": name})).unwrap();
+
+    for (key, value) in [("align", json!(2)), ("valign", json!(true)), ("font", json!(7)), ("style", json!(["Bold"]))] {
+        let refused = execute(&mut session, "resource.text.set", &json!({"name": name, key: value}));
+
+        assert!(refused.is_err_and(|error| error.to_string().contains(key)), "{key}");
+    }
+    assert_eq!(execute(&mut session, "resource.text.get", &json!({"name": name})).unwrap(), before);
+}
+
+#[test]
 fn text_and_settings_kept_through_save_rename_and_restore() {
     let mut session = session();
     let name = add_text(&mut session, "Logo", json!({"align": "right", "lineSpacing": -0.25, "resolution": [96, 48]}));

@@ -105,3 +105,31 @@ fn replacing_the_project_closes_the_text_window() {
     assert_eq!(same_name, name);
     assert!(harness.query_by_label_contains("Words").is_none(), "the old project's text window is closed");
 }
+
+#[test]
+fn the_window_takes_the_keyboard_and_escape_closes_it_keeping_the_typed_words() {
+    let session = texturecraft_engine::sample_session(256, 64).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 960.0))
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    harness.state_mut().ui.shelf_tab = TEXTURES_TYPE;
+    harness.state_mut().ui.shelf_filter = "Text_Hi".into();
+    let settings = TextSettings { font: Some("Hack".into()), ..TextSettings::new("Hi") };
+    let name = harness.state_mut().session.add_text_resource("Hi", settings).unwrap();
+    harness.run_steps(4);
+
+    harness.get_all_by_label(&name).next().unwrap_or_else(|| panic!("no tile {name}")).click_secondary();
+    harness.run_steps(3);
+    harness.get_by_label_contains("Edit text").click();
+    harness.run_steps(3);
+    assert!(harness.get_by_label("Words").is_focused(), "the words have the keyboard when the window opens");
+
+    harness.event(egui::Event::Text("!".into()));
+    harness.run_steps(1);
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+
+    assert!(harness.query_by_label("Words").is_none(), "Escape closed the window");
+    assert_eq!(harness.state().session.doc.project.text_resources[&name].text, "Hi!", "the words typed before Escape are drawn");
+}

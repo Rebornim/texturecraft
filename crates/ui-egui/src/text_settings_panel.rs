@@ -23,13 +23,12 @@ const PIXEL_FIELD_SPEED: f32 = 1.0;
 const WINDOW_WIDTH: f32 = 320.0;
 const WINDOW_ID: &str = "text_settings";
 
-/// The rows of text image `name`; edits wait as a draft until the pointer lets go and no field is typed in, so a drag or a typed word is one drawing and one undo step
-pub(crate) fn rows(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, name: &str) {
-    let Some(saved) = app.session.doc.project.text_resources.get(name).cloned() else { return };
+/// The rows of text image `name`; edits wait as a draft until the pointer lets go and no field is typed in, so a drag or a typed word is one drawing and one undo step; returns the id of the Words field
+pub(crate) fn rows(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, name: &str) -> Option<Id> {
+    let saved = app.session.doc.project.text_resources.get(name).cloned()?;
 
     let ctx = sheet.ui.ctx().clone();
-    // A draft belongs to its project: one opened in its place may have text of the same name
-    let draft_id = Id::unique(("text_settings_draft", app.session.project_id, name));
+    let draft_id = draft_id(app, name);
     // The rows can show under a fill slot and in the window at once: each place's field has its own id
     let words_id = sheet.ui.make_persistent_id(("text_settings_words", name));
     let shown = ctx.data(|data| data.get_temp::<TextSettings>(draft_id)).unwrap_or_else(|| saved.clone());
@@ -46,10 +45,21 @@ pub(crate) fn rows(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, nam
         && let Some(draft) = take_draft(&ctx, draft_id)
         && draft != saved
     {
-        let mut params = settings_json(&draft);
-        params["name"] = Value::from(name);
-        app.run("resource.text.set", params);
+        apply(app, name, &draft);
     }
+
+    Some(words_id)
+}
+
+/// Where the draft of text image `name` waits; a draft belongs to its project, since one opened in its place may have text of the same name
+fn draft_id(app: &TextureCraftApp, name: &str) -> Id {
+    Id::unique(("text_settings_draft", app.session.project_id, name))
+}
+
+fn apply(app: &mut TextureCraftApp, name: &str, settings: &TextSettings) {
+    let mut params = settings_json(settings);
+    params["name"] = Value::from(name);
+    app.run("resource.text.set", params);
 }
 
 /// The draft kept under `id`, taken out
@@ -161,19 +171,44 @@ pub(crate) fn open(app: &mut TextureCraftApp, name: &str) {
     app.text_settings = Some(name.to_owned());
 }
 
-/// The open settings window, if any: closed by its ×, and when its image is gone or is no longer text
+/// The open settings window, if any, whose Words field takes the keyboard when it opens: closed by its ×, by Escape (`escape_closes`), and when its image is gone or is no longer text
 pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
-    let Some(name) = app.text_settings.take() else { return };
-    if !app.session.doc.project.text_resources.contains_key(&name) {
+    // The image the window was drawn for last frame, so a new one is known
+    let shown_key = Id::new(WINDOW_ID).with("shown");
+    let Some(name) = app.text_settings.take().filter(|name| app.session.doc.project.text_resources.contains_key(name)) else {
+        ctx.data_mut(|data| data.remove::<String>(shown_key));
         return;
-    }
+    };
 
     let mut open = true;
+    let mut words = None;
     let title = trf("Text: {name}", &[("name", &name)]);
     crate::windows::window(ctx, WINDOW_ID, &title, &mut open).default_width(WINDOW_WIDTH).show(ctx, |ui| {
-        PropertySheet::show(ui, ("text_settings", &name), |sheet| rows(app, sheet, &name));
+        PropertySheet::show(ui, ("text_settings", &name), |sheet| words = rows(app, sheet, &name));
     });
-    if open {
-        app.text_settings = Some(name);
+    if ctx.data(|data| data.get_temp::<String>(shown_key)).as_ref() != Some(&name) {
+        if let Some(words) = words {
+            ctx.memory_mut(|memory| memory.request_focus(words));
+        }
+        ctx.data_mut(|data| data.insert_temp(shown_key, name.clone()));
+    }
+    app.text_settings = Some(name);
+    if !open {
+        close(app, ctx);
+    }
+}
+
+/// Whether Escape closes the window: the keyboard is in it, the Words field included
+pub(crate) fn escape_closes(app: &TextureCraftApp, ctx: &egui::Context) -> bool {
+    app.text_settings.is_some() && crate::windows::holds_keyboard(ctx, WINDOW_ID)
+}
+
+/// Closes the window, drawing what was typed so far: a field still being typed in holds its words as a draft
+pub(crate) fn close(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    let Some(name) = app.text_settings.take() else { return };
+    if let Some(draft) = take_draft(ctx, draft_id(app, &name))
+        && app.session.doc.project.text_resources.get(&name).is_some_and(|saved| *saved != draft)
+    {
+        apply(app, &name, &draft);
     }
 }

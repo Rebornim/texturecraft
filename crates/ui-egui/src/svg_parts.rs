@@ -39,6 +39,8 @@ pub(crate) struct SvgParts {
     search: String,
     pictures: HashMap<usize, TextureHandle>,
     drawing: Option<Receiver<(usize, egui::ColorImage)>>,
+    /// The search takes the keyboard on the first frame
+    focus_search: bool,
 }
 
 /// Opens the parts window of SVG image `name`; its pictures are drawn off the UI thread
@@ -55,7 +57,7 @@ pub(crate) fn open(app: &mut TextureCraftApp, ctx: &egui::Context, name: &str) {
         .collect();
     let drawing =
         app.session.doc.svg_sources.get(name).cloned().and_then(|bytes| draw_pictures(bytes, parts.iter().take(MAX_PICTURES).cloned().collect(), ctx));
-    app.svg_parts = Some(SvgParts { name: name.to_owned(), parts, search: String::new(), pictures: HashMap::new(), drawing });
+    app.svg_parts = Some(SvgParts { name: name.to_owned(), parts, search: String::new(), pictures: HashMap::new(), drawing, focus_search: true });
 }
 
 /// Draws `parts` of SVG file `bytes` one after another on a thread; dropping the receiver stops it
@@ -87,7 +89,7 @@ fn draw_pictures(_: Arc<Vec<u8>>, _: Vec<SvgElement>, _: &egui::Context) -> Opti
     None
 }
 
-/// The open parts window, if any: closed by its ×, and when its image is gone
+/// The open parts window, if any: closed by its ×, by Escape (`escape_closes`), and when its image is gone
 pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let Some(mut window) = app.svg_parts.take() else { return };
     let Some(settings) = app.session.doc.project.svg_resources.get(&window.name).cloned() else { return };
@@ -106,6 +108,9 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     crate::windows::window(ctx, WINDOW_ID, &title, &mut open).default_width(WINDOW_WIDTH).show(ctx, |ui| {
         let search = ui.add(egui::TextEdit::singleline(&mut window.search).hint_text(tr("Search parts")).desired_width(f32::INFINITY));
         search.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, tr("Search parts")));
+        if std::mem::take(&mut window.focus_search) {
+            search.request_focus();
+        }
         let whole = settings.element.is_none();
         if ui.add(egui::Button::selectable(whole, tr("The whole drawing"))).clicked() && !whole {
             picked = Some(None);
@@ -141,6 +146,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     if open {
         app.svg_parts = Some(window);
     }
+}
+
+/// Whether Escape closes the window: the keyboard is in it, the search field included
+pub(crate) fn escape_closes(app: &TextureCraftApp, ctx: &egui::Context) -> bool {
+    app.svg_parts.is_some() && crate::windows::holds_keyboard(ctx, WINDOW_ID)
 }
 
 /// A part's shown name: its place in the file, counted from 1 as the drawing's warnings count it

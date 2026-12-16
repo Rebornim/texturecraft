@@ -53,6 +53,10 @@ const BADGE_INSET: f32 = 2.5;
 const BADGE_DOT_FILL: Color32 = Color32::from_gray(205);
 const BADGE_DOT_RIM: f32 = 0.8;
 const BADGE_DOT_RIM_COLOR: Color32 = Color32::from_black_alpha(170);
+/// The hover preview's line about the dots: text size, the dots' box and the gap after it, in points
+const MARK_LINE_SIZE: f32 = 11.0;
+const MARK_BOX: f32 = 12.0;
+const MARK_GAP: f32 = 4.0;
 /// Loading icon size relative to the thumbnail width, and its opacity over the dim text color
 const LOADING_ICON_SCALE: f32 = 0.9;
 const LOADING_ICON_OPACITY: f32 = 0.5;
@@ -602,7 +606,7 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
             ShelfEntry::SavedBrush { path: Some(path), .. } => Some(thumbs.saved_brush_preview(path, &session.images)),
             _ => entry.preview(session),
         },
-        entry.label(),
+        TileText { label: entry.label(), note: entry.includes_randomness().then(|| tr("Changes with the random seed")) },
         asset.as_ref(),
         view,
     );
@@ -641,7 +645,13 @@ pub(crate) fn tile(
     label: &str,
     drag: Option<&Asset>,
 ) -> egui::Response {
-    tile_in_view(ui, thumbs, texture, |_| Some(preview()), label, drag, ShelfView::Medium)
+    tile_in_view(ui, thumbs, texture, |_| Some(preview()), TileText { label, note: None }, drag, ShelfView::Medium)
+}
+
+/// A tile's name, and a line its hover popup adds about the tile's marks
+struct TileText<'a> {
+    label: &'a str,
+    note: Option<&'a str>,
 }
 
 /// [`tile`] at `view`'s size: a grid tile with the name under the thumbnail, or a list row with it beside; `preview` runs on hover
@@ -650,10 +660,11 @@ fn tile_in_view(
     thumbs: &mut Thumbs,
     texture: impl FnOnce(&Ui, &mut Thumbs) -> Option<egui::TextureHandle>,
     preview: impl FnOnce(&mut Thumbs) -> Option<ShelfPreview>,
-    label: &str,
+    text: TileText<'_>,
     drag: Option<&Asset>,
     view: ShelfView,
 ) -> egui::Response {
+    let TileText { label, note } = text;
     let tokens = Tokens::get(ui.ctx());
     let sense = if drag.is_some() { Sense::click_and_drag() } else { Sense::click() };
     let (rect, response) = ui.allocate_exact_size(view.tile_size(ui.available_width()), sense);
@@ -682,7 +693,7 @@ fn tile_in_view(
     }
 
     let big = if response.hovered() { preview(thumbs).and_then(|preview| big_preview(ui, thumbs, || preview)) } else { None };
-    response.on_hover_ui(|ui| hover_preview(ui, texture.as_ref(), big.as_ref(), label))
+    response.on_hover_ui(|ui| hover_preview(ui, texture.as_ref(), big.as_ref(), label, note, rect))
 }
 
 /// Three light, dark-rimmed dots at the thumbnail's bottom-right corner: the asset includes randomness
@@ -746,15 +757,34 @@ fn thumbnail(painter: &egui::Painter, texture: Option<&egui::TextureHandle>, rec
     }
 }
 
-/// Use the thumbnail as a placeholder until the hover preview arrives
-fn hover_preview(ui: &mut Ui, small: Option<&egui::TextureHandle>, big: Option<&egui::TextureHandle>, label: &str) {
+/// Use the thumbnail as a placeholder until the hover preview arrives; `note` goes on the side away from the tile at `tile` (under the name below it, over the picture above it)
+fn hover_preview(ui: &mut Ui, small: Option<&egui::TextureHandle>, big: Option<&egui::TextureHandle>, label: &str, note: Option<&str>, tile: egui::Rect) {
     let tk = Tokens::get(ui.ctx());
+    let above_tile = ui.max_rect().top() < tile.top();
     ui.set_max_width(BIG_PREVIEW_SIZE);
     ui.vertical_centered(|ui| {
+        if let Some(note) = note.filter(|_| above_tile) {
+            random_line(ui, note);
+            ui.add_space(BIG_PREVIEW_LABEL_GAP);
+        }
         let (rect, _) = ui.allocate_exact_size(vec2(BIG_PREVIEW_SIZE, BIG_PREVIEW_SIZE), Sense::hover());
         thumbnail(ui.painter(), big.or(small), rect, &tk);
         ui.add_space(BIG_PREVIEW_LABEL_GAP);
         ui.label(label);
+        if let Some(note) = note.filter(|_| !above_tile) {
+            random_line(ui, note);
+        }
+    });
+}
+
+/// The hover preview's line about the tile's dots: the dots, then what they mean
+fn random_line(ui: &mut Ui, meaning: &str) {
+    let tokens = Tokens::get(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = MARK_GAP;
+        let (mark, _) = ui.allocate_exact_size(vec2(MARK_BOX, MARK_BOX), Sense::hover());
+        randomness_badge(ui.painter(), mark);
+        ui.label(RichText::new(meaning).size(MARK_LINE_SIZE).color(tokens.text_dim));
     });
 }
 

@@ -169,19 +169,17 @@ fn draw_pixels(bytes: &[u8], settings: &SvgSettings, auto: u32, budget: u64) -> 
     let height = ((area.height() * scale).round() as u32).clamp(1, MAX_SIDE);
     let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, -area.x() * scale, -area.y() * scale);
 
-    // The straight copy and the PNG are held beside the pixmap
-    let held = u64::from(width) * u64::from(height) * 4 * 2;
+    // The drawing is decoded again once it is a resource, which holds more than drawing it
+    let texels = u64::from(width) * u64::from(height);
+    if texels.saturating_mul(crate::resource_cmds::DECODED_DRAWING_BYTES_PER_TEXEL) > budget {
+        return Err(format!("a {width} x {height} drawing needs more memory than Max RAM allows"));
+    }
+
+    // The PNG is held beside the pixmap, whose own buffer becomes the straight copy
+    let held = texels * 4;
     let pixmap = render(&tree, transform, width, height, held, budget).map_err(|refusal| refusal.message)?;
 
-    let rgba: Vec<u8> = pixmap
-        .pixels()
-        .iter()
-        .flat_map(|pixel| {
-            let color = pixel.demultiply();
-            [color.red(), color.green(), color.blue(), color.alpha()]
-        })
-        .collect();
-    drop(pixmap);
+    let rgba = pixmap.take_demultiplied();
     Ok(Pixels { width, height, rgba, warnings })
 }
 

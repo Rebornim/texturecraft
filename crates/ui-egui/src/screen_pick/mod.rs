@@ -63,6 +63,8 @@ pub(crate) fn sync(app: &mut TextureCraftApp, ctx: &egui::Context) {
         app.eyedropper_project_id = app.session.project_id;
     }
 
+    crate::fill_symmetry_panel::sync_pick(app, ctx);
+
     let Some(bar) = app.picking_color else {
         app.screen_pick = None;
         return;

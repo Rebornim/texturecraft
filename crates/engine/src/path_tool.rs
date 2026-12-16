@@ -62,6 +62,9 @@ pub struct PathState {
     pub closed: bool,
     /// A closed path fills its interior instead of stroking the curve
     pub fill: bool,
+    /// Erase earlier paths in this sublayer along the curve
+    #[serde(default)]
+    pub erase: bool,
     /// The stored path being edited: (path sublayer, index). Changes repaint it live
     #[serde(default)]
     pub editing: Option<(LayerId, usize)>,
@@ -125,7 +128,7 @@ impl PathState {
 
     /// The same curve (points, open or closed, filled, view) as `other`
     fn same_curve(&self, other: &PathState) -> bool {
-        (&self.points, self.corner_flags(), self.closed, self.fill, self.uv) == (&other.points, other.corner_flags(), other.closed, other.fill, other.uv)
+        (&self.points, self.corner_flags(), self.closed, self.fill, self.erase, self.uv) == (&other.points, other.corner_flags(), other.closed, other.fill, other.erase, other.uv)
     }
 
     /// Empty the tool for the next path: no points, open, nothing selected or edited
@@ -295,7 +298,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Path",
             ["Tools"],
             None,
-            "{points?: [[x,y],...] viewport pixels on the mesh | uvPoints?: [[u,v],...], corners?: [bool,...] up to one per point (true: the curve turns sharply there; missing entries are smooth; applies to supplied points or the current curve), viewport?: [w,h], closed?, fill?, commit?: bool, clear?: bool} — selects the Path tool and edits its curve; commit adds the path to the selected path sublayer (or a new one), painted with the current brush or filled when closed and filled. While a stored path is edited (path.edit), changes repaint it at once",
+            "{points?: [[x,y],...] viewport pixels on the mesh | uvPoints?: [[u,v],...], corners?: [bool,...] up to one per point (true: the curve turns sharply there; missing entries are smooth; applies to supplied points or the current curve), viewport?: [w,h], closed?, fill?, erase?: bool, commit?: bool, clear?: bool} — selects the Path tool and edits its curve; commit adds the path to the selected path sublayer (or a new one), painted with the current brush, erased over earlier paths in that sublayer (erase), or filled when closed and filled. Enabling erase turns off fill and vice versa. While a stored path is edited (path.edit), changes repaint it at once",
             always,
             path
         ),
@@ -334,6 +337,11 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "tool.path";
     let viewport = viewport_of(s, p);
     let clear = boolp(p, "clear") == Some(true);
+    let erase = p.get("erase").map(|v| v.as_bool().ok_or_else(|| bad(CMD, "`erase` must be a boolean"))).transpose()?;
+    let fill = boolp(p, "fill");
+    if erase == Some(true) && fill == Some(true) {
+        return Err(bad(CMD, "choose either erase or fill"));
+    }
 
     let placed = match (points_param(CMD, p, "points")?, points_param(CMD, p, "uvPoints")?) {
         (Some(pixels), _) => Some((
@@ -377,8 +385,17 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(v) = boolp(p, "closed") {
         s.tool.path.closed = v;
     }
-    if let Some(v) = boolp(p, "fill") {
-        s.tool.path.fill = v;
+    if let Some(fill) = fill {
+        s.tool.path.fill = fill;
+        if fill {
+            s.tool.path.erase = false;
+        }
+    }
+    if let Some(erase) = erase {
+        s.tool.path.erase = erase;
+        if erase {
+            s.tool.path.fill = false;
+        }
     }
     s.revision = s.revision.wrapping_add(1);
 
@@ -396,7 +413,7 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
     let path = &s.tool.path;
     let editing = path.editing.map(|(e, i)| json!({ "effect": e.0, "index": i }));
 
-    Ok(json!({ "points": path.points.len(), "uv": path.uv, "closed": path.closed, "fill": path.fill, "editing": editing, "committed": committed }))
+    Ok(json!({ "points": path.points.len(), "uv": path.uv, "closed": path.closed, "fill": path.fill, "erase": path.erase, "editing": editing, "committed": committed }))
 }
 
 /// Make a control point a corner or smooth (a toggle by default) as one undoable point edit
@@ -510,7 +527,7 @@ fn state_of(shape: &PathShape) -> PathState {
             .map(|(_, c)| c)
             .collect()
     };
-    PathState { points, corners, uv: shape.uv, closed: shape.closed, fill: shape.fill, ..PathState::default() }
+    PathState { points, corners, uv: shape.uv, closed: shape.closed, fill: shape.fill, erase: shape.erase, ..PathState::default() }
 }
 
 /// Tiles (x, y) where sublayer `eid`'s pixels differ between `before` and `after` (copy-on-write: an unchanged tile is the same allocation)
@@ -618,6 +635,7 @@ impl Session {
             uv: path.uv,
             closed: path.closed,
             fill: path.fill,
+            erase: path.erase,
             viewport: viewport.to_array(),
             paint: serde_json::to_value(paint).unwrap_or_default(),
         }
@@ -701,8 +719,8 @@ impl Session {
 
             // Normalised like the current flags: a short, long or all-smooth stored list must not count as a change
             let stored_corners = state_of(stored).corner_flags();
-            (&current.points, &current.corners, current.uv, current.closed, current.fill)
-                == (&stored.points, &stored_corners, stored.uv, stored.closed, stored.fill)
+            (&current.points, &current.corners, current.uv, current.closed, current.fill, current.erase)
+                == (&stored.points, &stored_corners, stored.uv, stored.closed, stored.fill, stored.erase)
                 && read_paint(&current).is_ok_and(|current_paint| current_paint == paint)
         })
     }
@@ -914,6 +932,20 @@ impl Session {
         if self.tool.path.fill != fill {
             self.path_checkpoint();
             self.tool.path.fill = fill;
+            if fill {
+                self.tool.path.erase = false;
+            }
+        }
+    }
+
+    /// Switch to a brush or eraser stroke without changing points, corners or closure
+    pub fn set_path_erase(&mut self, erase: bool) {
+        if self.tool.path.erase != erase || self.tool.path.fill {
+            if !self.tool.path.points.is_empty() {
+                self.path_checkpoint();
+            }
+            self.tool.path.fill = false;
+            self.tool.path.erase = erase;
         }
     }
 

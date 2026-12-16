@@ -1612,6 +1612,19 @@ fn path_input(
     place: impl Fn(&TextureCraftApp, Pos2) -> Option<Vec3>,
     show: impl Fn(&TextureCraftApp, Vec3) -> Option<Pos2>,
 ) {
+    // Keep the hit under the original click while the pointer moves into the menu
+    let menu_id = resp.id.with("path_menu");
+    if resp.secondary_clicked() {
+        let hit = resp.interact_pointer_pos().map_or(PathHit::Miss, |at| path_hit(app, ui, (rect, uv), at, &show));
+        ui.data_mut(|d| d.insert_temp(menu_id, hit));
+    }
+    if let Some(hit) = ui.data(|d| d.get_temp::<PathHit>(menu_id))
+        && hit != PathHit::Miss
+    {
+        let target = if let PathHit::Stored(eid, index) = hit { Some((eid, index)) } else { app.session.tool.path.editing };
+        resp.context_menu(|ui| crate::toolbar::path_strokes(app, ui, target));
+    }
+
     let drag_id = resp.id.with("path_drag");
     let clicked = resp.clicked_by(PointerButton::Primary);
     if (clicked || resp.drag_started_by(PointerButton::Primary))

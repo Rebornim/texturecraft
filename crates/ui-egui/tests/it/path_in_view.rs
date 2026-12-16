@@ -77,6 +77,37 @@ fn painted_channels(h: &AppHarness<'_>, eid: LayerId) -> usize {
 }
 
 #[test]
+fn erase_path_from_the_curve_menu_and_switch_back_in_properties() {
+    let mut h = harness();
+    click(&mut h, A);
+    click(&mut h, C);
+    let points = h.state().session.tool.path.points.clone();
+    key(&mut h, Key::Enter);
+    let [(eid, 1)] = path_sublayers(&h)[..] else { panic!("expected one path") };
+    let erased = |h: &AppHarness<'_>| serde_json::to_value(&h.state().session.paths(eid).unwrap()[0]).unwrap()["erase"] == true;
+    for pressed in [true, false] {
+        h.input_mut().events.push(Event::PointerMoved(B));
+        h.input_mut().events.push(Event::PointerButton { pos: B, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(3);
+    h.query_all_by_label("Erase path").find(|n| n.rect().center().distance(B) < 200.0).expect("curve menu").click();
+    h.run_steps(3);
+    assert!(erased(&h));
+    assert_eq!(h.state().session.tool.path.points, points);
+    h.get_by_label("Brush path").click();
+    h.run_steps(3);
+    assert!(!erased(&h));
+    assert_eq!(h.state().session.tool.path.points, points);
+    key(&mut h, Key::Escape);
+    h.get_by_label("Path 1").click_secondary();
+    h.run_steps(3);
+    h.query_all_by_label("Erase path").min_by_key(|n| n.rect().top() as i32).unwrap().click();
+    h.run_steps(3);
+    assert!(erased(&h));
+}
+
+#[test]
 fn placing_points_previews_the_path_and_enter_applies_it_as_one_step() {
     let mut h = harness();
     let steps = h.state().session.history_labels().len();

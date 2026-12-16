@@ -63,6 +63,63 @@ fn uv_path_strokes_in_texture_space() {
 }
 
 #[test]
+fn erase_path_replays_in_order_and_keeps_its_points_after_loading() {
+    let mut s = session(wall());
+    let first = execute(&mut s, "tool.path", &json!({"uvPoints": [[0.1, 0.5], [0.9, 0.5]], "commit": true})).unwrap();
+    let eid = first["committed"]["effect"].as_u64().unwrap();
+    let cut = json!({"uvPoints": [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8]], "corners": [false, true], "erase": true});
+    execute(&mut s, "tool.path", &cut).unwrap();
+    assert!(!red_uv(&s, 0.5, 0.5), "the preview cuts the crossing");
+    assert!(red_uv(&s, 0.2, 0.5), "the rest survives");
+    execute(&mut s, "tool.path", &json!({"commit": true})).unwrap();
+    let saved = serde_json::to_string(&s.doc.project).unwrap();
+    s.doc.project = serde_json::from_str(&saved).unwrap();
+    let edit = json!({"effect": eid, "index": 1});
+    execute(&mut s, "path.edit", &edit).unwrap();
+    let points = s.tool.path.points.clone();
+    assert_eq!(execute(&mut s, "tool.path", &json!({})).unwrap()["erase"], true);
+    execute(&mut s, "tool.path", &json!({"erase": false})).unwrap();
+    assert!(red_uv(&s, 0.5, 0.5) && red_uv(&s, 0.5, 0.3));
+    assert_eq!(s.tool.path.points, points);
+    assert!(s.tool.path.is_corner(1));
+    execute(&mut s, "tool.path", &json!({"erase": true, "commit": true})).unwrap();
+    assert!(!red_uv(&s, 0.5, 0.5));
+    execute(&mut s, "tool.path", &json!({"uvPoints": [[0.4, 0.5], [0.6, 0.5]], "erase": false, "commit": true})).unwrap();
+    assert!(red_uv(&s, 0.5, 0.5), "a later stroke can cover the cut");
+    execute(&mut s, "path.remove", &json!({"effect": eid, "index": 2})).unwrap();
+    assert!(!red_uv(&s, 0.5, 0.5));
+    execute(&mut s, "path.remove", &edit).unwrap();
+    assert!(red_uv(&s, 0.5, 0.5), "removing the eraser restores the crossing");
+}
+
+#[test]
+fn erase_path_respects_surface_symmetry_and_undo() {
+    let mut s = session(primitives::sphere(1.0, 48, 24));
+    execute(&mut s, "tool.brush", &json!({"symmetryX": true})).unwrap();
+    let square = json!([[230, 160], [270, 160], [270, 240], [230, 240]]);
+    execute(&mut s, "tool.path", &json!({"points": square, "closed": true, "fill": true, "commit": true})).unwrap();
+    let both = |s: &Session| [red_at(s, 250.0, 200.0), red_at(s, 150.0, 200.0)];
+    assert_eq!(both(&s), [true; 2]);
+    execute(&mut s, "tool.path", &json!({"points": [[250, 180], [250, 220]], "erase": true, "commit": true})).unwrap();
+    assert_eq!(both(&s), [false; 2]);
+    execute(&mut s, "edit.undo", &Value::Null).unwrap();
+    s.update();
+    assert_eq!(both(&s), [true; 2]);
+    execute(&mut s, "edit.redo", &Value::Null).unwrap();
+    s.update();
+    assert_eq!(both(&s), [false; 2]);
+}
+
+#[test]
+fn erase_path_rejects_ambiguous_modes_before_changing_points() {
+    let mut s = session(wall());
+    for invalid in [json!({"erase": 1}), json!({"erase": true, "fill": true})] {
+        assert!(execute(&mut s, "tool.path", &invalid).is_err());
+    }
+    assert!(s.tool.path.points.is_empty());
+}
+
+#[test]
 fn closed_filled_path_fills_the_inside_only() {
     let mut s = session(primitives::sphere(1.0, 48, 24));
     let square = json!([[160, 160], [240, 160], [240, 240], [160, 240]]);

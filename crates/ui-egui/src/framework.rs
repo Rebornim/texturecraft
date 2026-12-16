@@ -82,12 +82,16 @@ pub fn install_headless(ctx: &egui::Context) {
     }
 }
 
-/// Installs the runtime on a test window whose frame the app draws, as on Windows and GNOME
+/// Installs the runtime on a test window whose frame the app draws, as on Windows and GNOME, with Windows' caption buttons
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) fn install_framed(ctx: &egui::Context) {
-    use craft_host::target::{WindowChrome, WindowInfo, WindowKind};
+    use craft_host::target::{DesktopKind, WindowChrome, WindowInfo, WindowKind};
+    use craft_window::policy::{CaptionFamily, Captions, Frame};
     let shell = ShellInfo::default().window(WindowInfo::new(WindowKind::Main).chrome(WindowChrome::Integrated));
-    if let Err(error) = install_with(ctx, shell, Arc::new(craft_window::system::NoWindows), None) {
+    let frame = Frame::Integrated(Captions { family: CaptionFamily::Windows, layout: craft_window::Layout::default() });
+    let desktop = craft_window::desktop::Desktop { kind: DesktopKind::Other, ssd: None, gtk_theme: None, icon_theme: None };
+    let decision = Decision { frame, overridden: None, desktop };
+    if let Err(error) = install_with(ctx, shell, Arc::new(craft_window::system::NoWindows), Some(decision)) {
         log::warn!("{error}");
     }
 

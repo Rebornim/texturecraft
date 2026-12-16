@@ -79,7 +79,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
             _ => (None, false),
         };
         let info = info_rows(entry, source.as_deref());
-        let width = menu_width(ui, &info, &row_labels(entry));
+        let width = menu_width(ui, &info, &row_labels(entry, &app.session.doc.project));
         ui.set_width(width);
         let column = label_column(ui, &info);
 
@@ -131,6 +131,13 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                 if let Some(settings) = app.session.doc.project.svg_resources.get(name).cloned() {
                     separator(ui, &tokens);
                     svg_rows(app, ui, width, name, &settings, &tokens);
+                }
+                if app.session.doc.project.text_resources.contains_key(name) {
+                    separator(ui, &tokens);
+                    if row(ui, width, tr("Edit text..."), true, &tokens).clicked() {
+                        crate::text_settings_panel::open(app, name);
+                        ui.close();
+                    }
                 }
                 separator(ui, &tokens);
                 if row(ui, width, tr("Export resource..."), true, &tokens).clicked() {
@@ -258,9 +265,9 @@ fn info_rows(entry: &ShelfEntry, file: Option<&str>) -> Vec<(&'static str, Strin
     rows
 }
 
-/// The labels of the rows under the info block, for the menu's width
-fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
-    let mut labels = vec![
+/// The labels of the rows under the info block, each with the gap before its text, for the menu's width
+fn row_labels(entry: &ShelfEntry, project: &texturecraft_engine::core::Project) -> Vec<(&'static str, f32)> {
+    let mut labels: Vec<&'static str> = vec![
         tr("Export resource..."),
         tr("Set custom preview..."),
         tr("Remove custom preview"),
@@ -269,22 +276,37 @@ fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
         tr("Remove from favorites"),
         tr("Close"),
     ];
+    let mut ticked_labels = Vec::new();
     match entry {
-        ShelfEntry::Image(..) => labels.extend([
-            tr("Reload"),
-            tr("Find the file..."),
-            tr("Delete"),
-            tr("Add as decal (view center)"),
-            // An SVG's drawing rows
-            tr("Drawn at the texture size"),
-            tr("Cropped to the drawing"),
-            tr("Choose a part of the drawing..."),
-        ]),
+        ShelfEntry::Image(name, _) => {
+            labels.extend([tr("Reload"), tr("Find the file..."), tr("Delete"), tr("Add as decal (view center)")]);
+            if project.svg_resources.contains_key(name) {
+                labels.push(tr("Choose a part of the drawing..."));
+                ticked_labels.extend(svg_choice_labels());
+            }
+            if project.text_resources.contains_key(name) {
+                labels.push(tr("Edit text..."));
+            }
+        }
         ShelfEntry::SavedBrush { .. } => labels.extend([tr("Replace with the current brush"), tr("Delete")]),
         ShelfEntry::Saved { .. } => labels.push(tr("Delete")),
         _ => {}
     }
-    labels
+
+    labels.into_iter().map(|label| (label, 0.0)).chain(ticked_labels.into_iter().map(|label| (label, TICK_WIDTH))).collect()
+}
+
+/// The labels of an SVG image's ticked drawing choices, in the order [`svg_rows`] shows them
+fn svg_choice_labels() -> [&'static str; 7] {
+    [
+        tr("Drawn at the texture size"),
+        tr("Drawn at the file's size"),
+        tr("Drawn at 2048 px"),
+        tr("Drawn at 4096 px"),
+        tr("The whole page"),
+        tr("Cropped to the drawing"),
+        tr("Cropped to a square"),
+    ]
 }
 
 /// Set custom preview... picks a picture to show on the tile; Remove custom preview, once one is set, shows the asset's own thumbnail again
@@ -343,9 +365,9 @@ fn label_column(ui: &Ui, info: &[(&str, String)]) -> f32 {
 }
 
 /// The widest row, the info block's values capped at [`MAX_VALUE_WIDTH`]
-fn menu_width(ui: &Ui, info: &[(&str, String)], labels: &[&str]) -> f32 {
+fn menu_width(ui: &Ui, info: &[(&str, String)], labels: &[(&str, f32)]) -> f32 {
     let widest_value = info.iter().map(|(_, value)| text_width(ui, value)).fold(0.0, f32::max).min(MAX_VALUE_WIDTH);
-    let widest_row = labels.iter().map(|label| text_width(ui, label)).fold(0.0, f32::max);
+    let widest_row = labels.iter().map(|(label, gap)| gap + text_width(ui, label)).fold(0.0, f32::max);
     TEXT_X + (label_column(ui, info) + widest_value).max(widest_row) + RIGHT_PADDING
 }
 

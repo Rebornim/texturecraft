@@ -231,6 +231,7 @@ mod surface_paint_point;
 mod svg_parts;
 pub mod symmetry;
 mod tabbed_page;
+mod text_settings_panel;
 mod texture_set_list;
 mod texture_set_settings;
 pub mod theme;
@@ -411,6 +412,8 @@ pub struct TextureCraftApp {
     pub(crate) library_files: shelf_library::LibraryFiles,
     /// The parts window of an SVG image, when open
     pub(crate) svg_parts: Option<svg_parts::SvgParts>,
+    /// The text image whose settings window is open
+    pub(crate) text_settings: Option<String>,
     /// Rendering mode's path tracer.
     pub render: render_mode::RenderView,
     /// Smoothed CPU time spent building the UI per frame (ms).
@@ -647,6 +650,7 @@ impl TextureCraftApp {
             library_stamps: Default::default(),
             library_files: shelf_library::LibraryFiles::default(),
             svg_parts: None,
+            text_settings: None,
             render: render_mode::RenderView::default(),
             last_paint_point: None,
             last_paint_uv: None,

@@ -28,7 +28,7 @@ pub(crate) fn height(app: &TextureCraftApp) -> f32 {
 fn restore_command(trashed: &TrashedAsset) -> &'static str {
     match trashed {
         TrashedAsset::ProjectImage { .. } => "resource.restore",
-        TrashedAsset::SavedBrush { .. } => "library.restore",
+        TrashedAsset::SavedBrush { .. } | TrashedAsset::LibraryFile { .. } => "library.restore",
     }
 }
 
@@ -39,6 +39,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect) {
     let name = trashed.name().to_owned();
     let restore = restore_command(trashed);
     let replaced = matches!(trashed, TrashedAsset::SavedBrush { replaced: true, .. });
+    let library_file = matches!(trashed, TrashedAsset::LibraryFile { .. });
     let (icon, template) = if replaced { (ic::ARROWS_CLOCKWISE, tr("Replaced {name}")) } else { (ic::TRASH, tr("Deleted {name}")) };
 
     let tokens = Tokens::get(ui.ctx());
@@ -92,8 +93,9 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect) {
         });
     });
 
-    if undo {
-        app.run(restore, json!({}));
+    // A restored file is listed again after a rescan
+    if undo && app.run(restore, json!({})).is_some() && library_file {
+        app.library = None;
     }
     if dismiss {
         app.run("asset.forget", json!({}));

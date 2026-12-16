@@ -49,6 +49,11 @@ pub(crate) enum ShelfEntry {
     Environment(&'static str),
     /// An image resource of the project, by name
     Image(String),
+    /// A smart material (or, `mask`, a smart mask) the user saved: a file in the library folder or an added library
+    Saved {
+        path: PathBuf,
+        mask: bool,
+    },
 }
 
 impl ShelfEntry {
@@ -84,6 +89,8 @@ impl ShelfEntry {
             ShelfEntry::Procedural(_) => Tab::Textures,
             ShelfEntry::Environment(_) => Tab::Environments,
             ShelfEntry::Image(_) => Tab::Textures,
+            ShelfEntry::Saved { mask: true, .. } => Tab::Masks,
+            ShelfEntry::Saved { mask: false, .. } => Tab::Smart,
         }
     }
 
@@ -99,6 +106,7 @@ impl ShelfEntry {
             ShelfEntry::Procedural(kind) => ("procedural", kind.label()),
             ShelfEntry::Environment(name) => ("environment", name),
             ShelfEntry::Image(name) => ("image", name),
+            ShelfEntry::Saved { path, mask } => (if *mask { "saved-mask" } else { "saved-material" }, path.to_str().unwrap_or_default()),
         }
     }
 
@@ -115,6 +123,8 @@ impl ShelfEntry {
             ShelfEntry::Procedural(_) => (STARTER, "Procedurals", None),
             ShelfEntry::Environment(_) => (STARTER, "Environments", None),
             ShelfEntry::Image(_) => (PROJECT, "Textures", None),
+            ShelfEntry::Saved { mask: true, .. } => (USER, "Smart masks", None),
+            ShelfEntry::Saved { mask: false, .. } => (USER, "Smart materials", None),
         };
         [library, folder].into_iter().chain(category).collect()
     }
@@ -137,6 +147,8 @@ impl ShelfEntry {
             ShelfEntry::Procedural(_) => n_("procedural"),
             ShelfEntry::Environment(_) => n_("environment"),
             ShelfEntry::Image(_) => n_("texture"),
+            ShelfEntry::Saved { mask: true, .. } => n_("smart mask"),
+            ShelfEntry::Saved { mask: false, .. } => n_("smart material"),
         }
     }
 
@@ -152,6 +164,7 @@ impl ShelfEntry {
             ShelfEntry::Procedural(kind) => tr(kind.label()),
             ShelfEntry::Environment(name) => name,
             ShelfEntry::Image(name) => name,
+            ShelfEntry::Saved { path, .. } => crate::shelf::saved_material_name(path),
         }
     }
 
@@ -159,7 +172,7 @@ impl ShelfEntry {
     pub(crate) fn matches(&self, filter: &str) -> bool {
         let texts: &[&str] = match self {
             ShelfEntry::Material(material) => &[material.label, material.category, material.id],
-            ShelfEntry::SavedBrush { .. } => &[self.label()],
+            ShelfEntry::SavedBrush { .. } | ShelfEntry::Saved { .. } => &[self.label()],
             ShelfEntry::SmartMask(mask) => &[mask.label, mask.id],
             ShelfEntry::Filter(filter) => &[filter.label, filter.group, filter.id, tr(filter.label), tr(filter.group)],
             ShelfEntry::Brush(preset) => &[preset.label, preset.category, preset.id],
@@ -190,6 +203,8 @@ impl ShelfEntry {
                 let image = session.images.get(name)?;
                 Some(thumbs.image(ctx, name, image))
             }
+            // A saved file's row shows a glyph, or its custom preview
+            ShelfEntry::Saved { .. } => None,
         }
     }
 
@@ -209,6 +224,7 @@ impl ShelfEntry {
             ShelfEntry::Procedural(kind) => ShelfPreview::Procedural(*kind),
             ShelfEntry::Environment(name) => ShelfPreview::Environment(name),
             ShelfEntry::Image(name) => ShelfPreview::Image(name.clone(), session.images.get(name).cloned()?),
+            ShelfEntry::Saved { .. } => return None,
         })
     }
 
@@ -220,6 +236,8 @@ impl ShelfEntry {
             ShelfEntry::Filter(filter) => Some(Asset::Filter(filter.id)),
             ShelfEntry::Alpha(alpha) => Some(Asset::Alpha(&alpha.id)),
             ShelfEntry::Image(name) => Some(Asset::Texture(name.clone())),
+            ShelfEntry::Saved { path, mask: true } => Some(Asset::SavedMask(path.display().to_string())),
+            ShelfEntry::Saved { path, mask: false } => Some(Asset::Library(path.display().to_string())),
             ShelfEntry::Brush(_) | ShelfEntry::SavedBrush { .. } | ShelfEntry::Procedural(_) | ShelfEntry::Environment(_) => None,
         }
     }

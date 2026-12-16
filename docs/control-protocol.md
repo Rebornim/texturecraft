@@ -713,7 +713,11 @@ Brush preset operations are engine commands. Send each through `command.run` wit
 | `brush.preset.store` | `{name, overwrite?}`: saves the current brush and painted channels as a user preset (desktop and trusted local CLI: a `.tcbrush` file in the data folder's `brushes` folder; browser and untrusted headless MCP/RPC: current session only); an existing name needs `overwrite: true`, built-in names are read-only |
 | `brush.preset.rename` | `{name, to}` |
 | `brush.preset.delete` | `{name}` |
-| `library.restore` | `{}` → `{name}`: the user preset deleted last (`brush.preset.delete`) is saved again, under its name or the first free `<name> 2`, `<name> 3`...; the one replaced last (`brush.preset.store` with `overwrite`) goes back over the preset that replaced it |
+| `library.restore` | `{}` → `{name}` (and `{path}` for a smart material or mask file): the user preset or saved smart material/mask file deleted last (`brush.preset.delete`) is saved again, under its name or the first free `<name> 2`, `<name> 3`...; the one replaced last (`brush.preset.store` with `overwrite`) goes back over the preset that replaced it; a deleted file goes back where it was, or beside it under a free name when that one is taken |
+| `library.add` | `{path, dir}` → `{path, name}`: copies a saved smart material (`.tcmat`, `.mcmat`) or smart mask (`.tcmask`) into folder `dir`, under its name or the first free `<name> 2`...; Import resources does this with the library folder, so the file shows under Your assets |
+| `library.rename` | `{path, to}` → `{path, name}`: renames a saved smart material or mask file in its folder; refused when the name is taken or holds a folder separator |
+| `library.delete` | `{path}` → `{name}`: deletes a saved smart material or mask file; `library.restore` writes it back |
+| `library.export` | `{path, to}`: writes a copy of a saved smart material or mask file to `to` |
 | `resource.restore` | `{}` → `{name, alreadyBack}`: the image `resource.remove` took last comes back under its name, so the fills that name it draw it again (one undo step); refused while another image has that name; `alreadyBack: true` when undo had brought it back already |
 | `asset.forget` | `{}`: the asset deleted last can no longer be restored (the next delete, a restore or another project also replaces it) |
 | `brush.preset.save` / `brush.preset.load` | `{path}`: save the brush as a loose `.tcbrush` file; load a loose or named preset's stroke, keeping the current size and painted channels |

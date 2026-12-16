@@ -101,11 +101,8 @@ pub(crate) fn stamp_erase_rasters(project: &mut Project, pixels: &PixelStore) {
     });
 }
 
-/// Charge one alpha scan plus one alpha value per 1,024 edge tests. This gives
-/// a full-length sampled segment the weight of the former full-canvas pass.
 /// Stream the same curve as painting without allocating a polygon for the estimate
-fn fill_work(shape: &PathShape, paint: &PathPaint, (width, height): (u32, u32), layout: &BlockScales) -> u64 {
-    const EDGE_TESTS_PER_ALPHA: u64 = 1024;
+fn fill_work(shape: &PathShape, paint: &PathPaint, size: (u32, u32), layout: &BlockScales, remaining: u64) -> u64 {
     let path = state_of(shape);
     let (camera, viewport) = paint_view(shape, paint);
     let aspect = viewport.x / viewport.y;
@@ -125,37 +122,44 @@ fn fill_work(shape: &PathShape, paint: &PathPaint, (width, height): (u32, u32), 
         .unzip();
     let step = if path.uv { STEP_UV } else { STEP_PX };
     let samples = spline_segments_stream(&points, &corners, true, step).flatten();
+    sampled_fill_work(points.first().copied().into_iter().chain(samples), size, path.uv, remaining)
+}
+
+/// Charge one alpha scan plus one alpha value per 1,024 edge tests. Both the
+/// edge count and the sampled box can only grow, so stop at the first overrun.
+fn sampled_fill_work(mut samples: impl Iterator<Item = Vec2>, (width, height): (u32, u32), uv: bool, remaining: u64) -> u64 {
+    const EDGE_TESTS_PER_ALPHA: u64 = 1024;
+    let texels = u64::from(width) * u64::from(height);
     let size = Vec2::new(width as f32, height as f32);
     let (mut lo, mut hi) = (size, Vec2::ZERO);
     let mut edges = 0u64;
-    for point in points.first().copied().into_iter().chain(samples) {
+    let mut work = texels.saturating_mul(size_of::<u16>() as u64);
+    while work <= remaining {
+        let Some(point) = samples.next() else { break };
         edges += 1;
-        if path.uv {
+
+        // Lasso checks a one-texel fringe. A 3D projection has no corresponding UV box
+        let tested = if uv {
             lo = lo.min(point * size);
             hi = hi.max(point * size);
-        }
+            let span = (hi + Vec2::ONE).ceil().min(size) - (lo - Vec2::ONE).floor().max(Vec2::ZERO);
+            span.x as u64 * span.y as u64
+        } else {
+            texels
+        };
+        let alpha = texels.saturating_add(tested.saturating_mul(edges).div_ceil(EDGE_TESTS_PER_ALPHA));
+        work = edges.saturating_mul(size_of::<Vec2>() as u64).saturating_add(alpha.saturating_mul(size_of::<u16>() as u64));
     }
-
-    // Lasso checks a one-texel fringe. A 3D projection has no corresponding UV box
-    let texels = u64::from(width) * u64::from(height);
-    let tested = if path.uv {
-        let span = (hi + Vec2::ONE).ceil().min(size) - (lo - Vec2::ONE).floor().max(Vec2::ZERO);
-        span.x as u64 * span.y as u64
-    } else {
-        texels
-    };
-    let alpha = texels.saturating_add(tested.saturating_mul(edges).div_ceil(EDGE_TESTS_PER_ALPHA));
-    let samples = edges.saturating_mul(size_of::<Vec2>() as u64);
-    samples.saturating_add(alpha.saturating_mul(size_of::<u16>() as u64))
+    work
 }
 
 /// Work in byte equivalents, not a prediction of resident memory or elapsed time
-fn path_work(path: &PathShape, size: (u32, u32), layout: &BlockScales) -> Result<u64> {
+fn path_work(path: &PathShape, size: (u32, u32), layout: &BlockScales, remaining: u64) -> Result<u64> {
     let paint = read_paint(path)?;
     let fill = path.fill && path.closed;
     let copies = if fill && path.uv { 1 } else { paint.brush.symmetry.transforms().len() as u64 };
     if fill {
-        return Ok(fill_work(path, &paint, size, layout).saturating_mul(copies));
+        return Ok(fill_work(path, &paint, size, layout, remaining / copies.max(1)).saturating_mul(copies));
     }
 
     let segments = path.points.len().saturating_sub(usize::from(!path.closed)) as u64;
@@ -169,6 +173,23 @@ fn path_work(path: &PathShape, size: (u32, u32), layout: &BlockScales) -> Result
     };
     let sampled = samples.saturating_mul(sample_bytes as u64).saturating_mul(copies);
     Ok(sampled.saturating_add(raster))
+}
+
+/// Replay and raster storage both address a sublayer by ID alone. Consume its
+/// expected owner once, rejecting collisions before any pixels are cleared.
+fn check_recovery_ids(project: &Project, stale: &[(LayerId, LayerId)]) -> Result<()> {
+    let mut owners: BTreeMap<_, _> = stale.iter().map(|&(owner, id)| (id, Some(owner))).collect();
+    for (&owner, layer) in &project.layers {
+        let masks = layer.mask.iter().flat_map(|mask| &mask.effects);
+        for effect in masks.chain(&layer.content_effects) {
+            if let Some(expected) = owners.get_mut(&effect.id)
+                && (expected.take() != Some(owner) || project.layers.contains_key(&effect.id))
+            {
+                return Err(EngineError::Other(format!("Cannot restore erase paths on ambiguous sublayer {}", effect.id.0)));
+            }
+        }
+    }
+    Ok(())
 }
 
 impl Session {
@@ -200,6 +221,7 @@ impl Session {
         }
 
         // Check the whole recovery before the first replay. Clean and resized rasters cost nothing
+        check_recovery_ids(&self.doc.project, &stale)?;
         let mut work = 0u64;
         let mut plan = Vec::with_capacity(stale.len());
         for (owner, effect) in stale {
@@ -213,7 +235,7 @@ impl Session {
                 work = work.saturating_add(image.bytes() as u64).saturating_add(image.table_bytes() as u64);
             }
             for path in self.paths(effect).unwrap_or_default() {
-                work = work.saturating_add(path_work(path, texture.size(), &layout)?);
+                work = work.saturating_add(path_work(path, texture.size(), &layout, limit.saturating_sub(work))?);
                 if work > limit {
                     return Err(EngineError::Other(format!(
                         "Restoring erase paths exceeds the project open limit of {limit} bytes. Open the original copy or raise the project open limit in Settings and try again."
@@ -291,7 +313,7 @@ mod tests {
         shape.corners = vec![true; 4];
 
         // Estimate a 4K surface without rendering it. The two rectangles have equal perimeter
-        let work = |shape: &PathShape| path_work(shape, (4096, 4096), &BlockScales::default()).unwrap();
+        let work = |shape: &PathShape| path_work(shape, (4096, 4096), &BlockScales::default(), u64::MAX).unwrap();
         let square = work(&shape);
         shape.points = vec![[0.0, 0.0, 0.0], [0.19, 0.0, 0.0], [0.19, 0.01, 0.0], [0.0, 0.01, 0.0]];
         assert!(work(&shape) < square);
@@ -301,6 +323,43 @@ mod tests {
         assert!(square < full && full < 1 << 30);
         shape.points.swap(1, 2);
         assert!(work(&shape) > full, "longer diagonals add sampled edges inside the same box");
+    }
+
+    #[test]
+    fn erase_recovery_stops_sampling_when_the_fill_exceeds_the_remaining_work() {
+        let points = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y];
+        let curve = || spline_segments_stream(&points, &[], true, STEP_UV).flatten();
+        let size = (4096, 4096);
+        for uv in [true, false] {
+            let remaining = sampled_fill_work(curve().take(2), size, uv, u64::MAX);
+            let mut samples = curve();
+
+            let work = sampled_fill_work(&mut samples, size, uv, remaining);
+
+            assert!(work > remaining);
+            assert!(samples.next().is_some(), "the rejected fill must not consume the rest of the curve");
+        }
+    }
+
+    #[test]
+    fn erase_recovery_rejects_an_aliased_sublayer_before_clearing_its_raster() {
+        let mut session = Session::new_project("paths", texturecraft_geom::primitives::sphere(1.0, 24, 12), "builtin:sphere", None, 128).unwrap();
+        session.target = StackTarget::Content;
+        execute(&mut session, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.8, 0.5]], "commit": true})).unwrap();
+        let reply = execute(&mut session, "tool.path", &json!({"uvPoints": [[0.5, 0.2], [0.5, 0.8]], "erase": true, "commit": true})).unwrap();
+        let id = LayerId(reply["committed"]["effect"].as_u64().unwrap());
+        let (owner, effect) = session.doc.project.effect(id).unwrap();
+        let mut earlier = effect.clone();
+        earlier.kind = EffectKind::Path(Vec::new());
+        session.doc.project.layer_mut(owner).unwrap().content_effects.insert(0, earlier);
+        let raster = |s: &Session| crate::stroke_replay::raster_fingerprints(PaintTarget::Layer(id), &s.doc.pixels).collect::<Vec<_>>();
+        let before = raster(&session);
+        assert!(!before.is_empty());
+
+        let result = session.restore_erase_rasters(u64::MAX);
+
+        assert_eq!(raster(&session), before);
+        assert!(result.unwrap_err().to_string().contains("ambiguous sublayer"));
     }
 
     #[test]
@@ -316,7 +375,7 @@ mod tests {
             let reply = execute(&mut session, "tool.path", &json!({"uvPoints": [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8]], "erase": true, "commit": true})).unwrap();
             let effect = LayerId(reply["committed"]["effect"].as_u64().unwrap());
             for path in session.paths(effect).unwrap() {
-                total += path_work(path, (128, 128), &BlockScales::default()).unwrap();
+                total += path_work(path, (128, 128), &BlockScales::default(), u64::MAX).unwrap();
             }
         }
 

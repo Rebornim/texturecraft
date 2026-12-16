@@ -112,7 +112,8 @@ fn setting_aside_a_texture_set_keeps_focus_and_announces_the_change() {
     harness.run_steps(SETTLE_FRAMES);
 
     assert!(harness.get_by_role_and_label(Role::Button, &format!("1  {material}")).is_focused());
-    let announcement = harness.get_by_label(&format!("Material 1 {material}: Unassigned"));
+    let message = format!("Material 1 {material}: Unassigned");
+    let announcement = harness.get_by_label(&message);
     assert_eq!(announcement.accesskit_node().live(), egui::accesskit::Live::Polite);
 }
 

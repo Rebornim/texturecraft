@@ -157,6 +157,23 @@ fn keyboard_and_click_focus_follow_visible_bake_rows() {
 }
 
 #[test]
+fn shift_ranges_edit_only_the_visible_bake_rows() {
+    let mut harness = four_sets();
+    harness.state_mut().session.doc.project.texture_sets[1].unused_material = Some("Metal".to_owned());
+    harness.run_steps(3);
+
+    select(&mut harness, 0, Modifiers::NONE);
+    select(&mut harness, 2, Modifiers::SHIFT);
+    harness.state_mut().ui.dock.focus(Panel::CommonSettings);
+    harness.run_steps(3);
+    let mut expected = settings(&harness);
+    expected[0].common.apply_diffusion = true;
+
+    click(&mut harness, Role::CheckBox, "Apply Diffusion");
+    assert_eq!(settings(&harness), expected);
+}
+
+#[test]
 fn the_keyboard_range_assigns_mixed_common_settings_in_one_undo_step() {
     let mut harness = four_sets();
     select(&mut harness, 0, Modifiers::NONE);

@@ -39,6 +39,11 @@ impl BakeSetSelection {
             .map(|selection| selection.anchor.min(selection.active)..=selection.anchor.max(selection.active))
     }
 
+    /// A range spans visible rows. Detached sets between its endpoints remain untouched.
+    pub(super) fn assigned<'a>(session: &'a Session, range: &RangeInclusive<usize>) -> impl Iterator<Item = usize> + 'a {
+        range.clone().filter(|&index| session.doc.project.texture_sets[index].unused_material.is_none())
+    }
+
     pub(super) fn select(app: &mut crate::TextureCraftApp, ctx: &egui::Context, active: usize, extend: bool) {
         let session = &app.session;
         let anchor = if extend { Self::current(ctx, session).map_or_else(|| session.ts(), |selection| selection.anchor) } else { active };

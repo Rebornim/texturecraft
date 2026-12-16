@@ -65,7 +65,7 @@ pub fn texture_sets(app: &mut TextureCraftApp, ui: &mut Ui) {
         if let Some(range) = &selection
             && let Some(set) = app.session.doc.project.texture_sets.get(active)
         {
-            let count = range.clone().count().to_string();
+            let count = BakeSetSelection::assigned(&app.session, range).count().to_string();
             let status = ui.small(trf("Editing {count} texture sets. Showing settings for {set}.", &[("count", &count), ("set", &set.name)]));
             ui.ctx().accesskit_node_builder(status.id, |node| node.set_live(egui::accesskit::Live::Polite));
         }
@@ -359,7 +359,7 @@ fn edit_settings(
 /// A Shift range overrides the panel's usual sync group or active set
 fn run_settings(app: &mut TextureCraftApp, range: Option<&RangeInclusive<usize>>, sync_group: Option<BakeSyncGroup>, mut params: Value) -> bool {
     if let Some(range) = range {
-        params["ts"] = Value::Array(range.clone().map(Value::from).collect());
+        params["ts"] = Value::Array(BakeSetSelection::assigned(&app.session, range).map(Value::from).collect());
         params["exactTargets"] = Value::Bool(true);
     } else if let Some(group) = sync_group {
         params["ts"] = json!(app.session.doc.project.bake_synced_sets(app.session.ts(), group));

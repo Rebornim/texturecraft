@@ -120,3 +120,15 @@ fn export_onto_the_saved_file_itself_is_refused_and_keeps_it() {
     assert_eq!(std::fs::read(&file).unwrap(), b"rust bytes");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn adding_a_missing_file_creates_no_library_folder() {
+    let (mut session, dir) = library("add-missing", &[]);
+    let new_folder = dir.join("new library");
+
+    let added = execute(&mut session, "library.add", &json!({"path": path_param(&dir.join("gone.tcmat")), "dir": path_param(&new_folder)}));
+
+    assert!(added.is_err());
+    assert!(!new_folder.exists(), "nothing is left behind");
+    let _ = std::fs::remove_dir_all(&dir);
+}

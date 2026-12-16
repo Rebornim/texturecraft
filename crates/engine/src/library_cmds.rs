@@ -110,6 +110,9 @@ fn add(_: &mut Session, params: &Value) -> Result<Value> {
     let source = saved_file(params, "path", CMD)?;
     let dir = PathBuf::from(strp(params, "dir").ok_or_else(|| bad(CMD, "`dir` (the library folder) is required"))?);
     let extension = source.extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !source.is_file() {
+        return Err(bad(CMD, format!("no file `{}`", source.display())));
+    }
 
     std::fs::create_dir_all(&dir).map_err(|error| bad(CMD, format!("cannot create `{}`: {error}", dir.display())))?;
     let target = free_path(&dir, &name_of(&source), &extension);
@@ -175,6 +178,8 @@ fn listed_exactly(path: &Path) -> bool {
         return false;
     };
 
+    // A bare file name lives in the working folder
+    let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
     std::fs::read_dir(dir).is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name() == file_name))
 }
 

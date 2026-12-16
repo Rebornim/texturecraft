@@ -17,6 +17,7 @@ mod nightly_session;
 mod process_identity;
 mod profile_root;
 mod saved_window;
+mod start_notice;
 mod start_watch;
 mod window_frame;
 #[cfg(target_os = "linux")]
@@ -694,14 +695,11 @@ fn main() {
             if let Some(dir) = agents_dir {
                 app.agents = Some(agents(&cc.egui_ctx, dir, control));
             }
-            if previous_nightly_unclean || session_health_warning {
-                use texturecraft_ui_egui::i18n::tr;
-                app.banner = Some(if previous_nightly_unclean {
-                    tr("The previous TextureCraft Nightly session did not finish normally. No diagnostics have been sent.")
-                } else {
-                    tr("TextureCraft Nightly could not record session health in its profile; abnormal-exit detection is unavailable.")
-                });
-                notice_shown_in_window.store(previous_nightly_unclean, std::sync::atomic::Ordering::Relaxed);
+            if let Some((notice, unclean_shown)) =
+                start_notice::notice(start == backend_fallback::Start::OpenGl, previous_nightly_unclean, session_health_warning)
+            {
+                app.banner = Some(notice);
+                notice_shown_in_window.store(unclean_shown, std::sync::atomic::Ordering::Relaxed);
             }
             let tablet = craft_tablet::egui::Tablet::start(&cc.egui_ctx, cc.winit_window().cloned(), craft_tablet::egui::Options::new("texturecraft"));
             Ok(Box::new(Shell {

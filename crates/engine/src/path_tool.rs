@@ -26,8 +26,11 @@ use crate::stroke_view::{StrokeView, visible_bvh};
 use crate::tool_cmds::{points_param, set_tool, viewport_of};
 use crate::{Document, EngineError, Result, Session, cmd};
 
+mod archive;
 mod surface_path;
 mod surface_sample;
+
+pub(crate) use archive::stamp_erase_rasters;
 
 use surface_path::SurfacePath;
 pub(crate) use surface_sample::SurfaceSample;

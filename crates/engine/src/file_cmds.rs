@@ -51,6 +51,7 @@ fn prepare_archive<Bytes>(archive: &mut ProjectFile<Bytes, Bytes>, uv_source: Op
     };
     archive.pixels.layers.retain(|(id, _), img| size_of(*id) == Some((img.width(), img.height())));
     archive.pixels.masks.retain(|id, img| size_of(*id) == Some((img.width(), img.height())));
+    crate::path_tool::stamp_erase_rasters(project, &archive.pixels);
 
     // Recorded strokes describe the pixels the archive keeps
     archive.stroke_replay = replays.archive(&archive.project, &archive.pixels, mesh);
@@ -336,12 +337,13 @@ impl Session {
         )?;
 
         let cache_time = Instant::now();
+        session.sync_images();
+        session.restore_erase_rasters()?;
         let (stroke_replays, ignored_replays) = project_file
             .stroke_replay
             .map(|data| crate::stroke_replay::StrokeReplays::load(&data, &session.doc.project, &session.doc.pixels, &session.mesh))
             .unwrap_or_default();
         session.doc.stroke_replays = stroke_replays;
-        session.sync_images();
         session.load_bake_meshes(project_file.high_poly, project_file.cage);
         session.load_bake_paint(project_file.bake_paint);
         session.log.performance(format!(

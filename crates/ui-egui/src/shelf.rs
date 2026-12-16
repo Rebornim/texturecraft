@@ -496,7 +496,15 @@ pub(crate) fn scan_library(app: &mut TextureCraftApp) {
         .collect();
     files.sort();
     files.dedup();
+    app.library_stamps = files.iter().map(|path| (path.clone(), std::fs::metadata(path).map_or(0, |metadata| file_stamp(&metadata)))).collect();
     app.library = Some(files);
+}
+
+/// A number that changes when a file is written again: its modified time and length, mixed
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn file_stamp(metadata: &std::fs::Metadata) -> u64 {
+    let modified = metadata.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |since| since.as_nanos() as u64);
+    modified ^ metadata.len().rotate_left(32)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -677,6 +685,7 @@ fn big_preview(ui: &Ui, thumbs: &mut Thumbs, preview: impl FnOnce() -> ShelfPrev
     let on_the_orb = matches!(
         &preview,
         ShelfPreview::SmartMask(_)
+            | ShelfPreview::SavedSmart { .. }
             | ShelfPreview::Generator(_)
             | ShelfPreview::Curvature { .. }
             | ShelfPreview::GeneratorSet { .. }

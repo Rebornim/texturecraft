@@ -1888,6 +1888,65 @@ fn eyedropper_pointer_snapshots() {
     }
 }
 
+/// A saved copy of a built-in smart material, and a saved smart mask, drawn on the ball beside the built-in tile they came from
+#[test]
+#[ignore]
+fn saved_smart_material_tiles_snapshot() {
+    use serde_json::json;
+    use texturecraft_engine::execute;
+
+    let Some(output_dir) = std::env::var_os("TC_UI_SNAPSHOTS").map(PathBuf::from) else { return };
+    std::fs::create_dir_all(&output_dir).unwrap();
+    let library = std::env::temp_dir().join(format!("tc_saved_tiles_{}", std::process::id()));
+    std::fs::create_dir_all(&library).unwrap();
+
+    let mut source = texturecraft_engine::sample_session(256, 64).unwrap();
+    let steel = execute(&mut source, "material.apply", &json!({"material": "steel_painted_worn"})).unwrap()["layer"].clone();
+    execute(&mut source, "material.save", &json!({"layer": steel, "path": library.join("Steel painted worn (my copy).tcmat").display().to_string()})).unwrap();
+    let fill = execute(&mut source, "layer.add.fill", &json!({"color": [0.8, 0.1, 0.08]})).unwrap()["layer"].clone();
+    execute(&mut source, "mask.smart.apply", &json!({"name": "edges_sharp", "layer": fill})).unwrap();
+    execute(&mut source, "mask.smart.create", &json!({"layer": fill, "path": library.join("Edges sharp (my copy).tcmask").display().to_string()})).unwrap();
+
+    let session = texturecraft_engine::sample_session(256, 64).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 960.0))
+        .with_pixels_per_point(1.0)
+        .wgpu()
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|context| TextureCraftApp::new(context, session));
+    let app = harness.state_mut();
+    app.ui.prefs.libraries.push(texturecraft_ui_egui::state::LibraryLocation { name: "mine".into(), path: library.display().to_string() });
+    app.library = None;
+
+    for (shelf_type, search, name) in [(1, "steel painted worn", "smart-material-saved-tile"), (2, "edges sharp", "smart-mask-saved-tile")] {
+        harness.state_mut().ui.shelf_tab = shelf_type;
+        harness.state_mut().ui.shelf_filter = search.into();
+        let started = std::time::Instant::now();
+        loop {
+            harness.run_steps(1);
+            let tiles: Vec<egui::Rect> = harness
+                .query_all_by(|node| node.role() == egui::Role::Button && node.label().is_some_and(|label| label.to_lowercase().starts_with(search)))
+                .map(|node| node.rect())
+                .collect();
+            let drawn = |tile: &egui::Rect| {
+                harness
+                    .output()
+                    .shapes
+                    .iter()
+                    .any(|clipped| clipped.shape.texture_id() != egui::TextureId::default() && tile.contains_rect(clipped.shape.visual_bounding_rect()))
+            };
+            if tiles.len() == 2 && tiles.iter().all(drawn) {
+                break;
+            }
+
+            assert!(started.elapsed() < std::time::Duration::from_secs(180), "{name}: the two tiles did not draw their balls");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        save(&mut harness, &output_dir, name);
+    }
+    std::fs::remove_dir_all(&library).ok();
+}
+
 /// Gives the shelf thumbnails rendered off the UI thread time to arrive
 fn settle_thumbnails(h: &mut Harness<'_, TextureCraftApp>) {
     for _ in 0..100 {

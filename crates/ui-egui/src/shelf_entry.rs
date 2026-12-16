@@ -60,6 +60,8 @@ pub(crate) enum ShelfEntry {
     Saved {
         path: PathBuf,
         mask: bool,
+        /// The file's [`crate::shelf::file_stamp`] when the library was read
+        stamp: u64,
     },
     /// A picture, environment or brush in a library added in Settings > Libraries
     LibraryFile(crate::shelf_library::LibraryFile),
@@ -92,7 +94,11 @@ impl ShelfEntry {
             .keys()
             .filter(|name| app.session.images.contains_key(*name))
             .map(|name| ShelfEntry::Image(name.clone(), folders.get(name).cloned().unwrap_or_default()));
-        let saved_files = app.library.iter().flatten().map(|path| ShelfEntry::Saved { path: path.clone(), mask: crate::shelf::is_saved_mask(path) });
+        let saved_files = app.library.iter().flatten().map(|path| ShelfEntry::Saved {
+            path: path.clone(),
+            mask: crate::shelf::is_saved_mask(path),
+            stamp: app.library_stamps.get(path).copied().unwrap_or_default(),
+        });
         let library_files = app.library_files.files().iter().cloned().map(ShelfEntry::LibraryFile);
         let fonts = app.library_files.fonts().iter().cloned().map(ShelfEntry::Font);
         let entries = built_in.chain(saved).chain(saved_files).chain(images).chain(library_files).chain(fonts);
@@ -134,7 +140,7 @@ impl ShelfEntry {
             ShelfEntry::Procedural(kind) => ("procedural", kind.label()),
             ShelfEntry::Environment(name) => ("environment", name),
             ShelfEntry::Image(name, _) => ("image", name),
-            ShelfEntry::Saved { path, mask } => (if *mask { "saved-mask" } else { "saved-material" }, path.to_str().unwrap_or_default()),
+            ShelfEntry::Saved { path, mask, .. } => (if *mask { "saved-mask" } else { "saved-material" }, path.to_str().unwrap_or_default()),
             ShelfEntry::LibraryFile(file) => ("library-file", file.file.to_str().unwrap_or(&file.name)),
             // A family's style names one face, even in a collection file
             ShelfEntry::Font(font) => ("font", &font.label),
@@ -263,8 +269,8 @@ impl ShelfEntry {
                 let image = session.images.get(name)?;
                 Some(thumbs.image(ctx, name, image))
             }
-            // A saved file has no rendered picture: its tile shows [`Self::glyph`], or its custom preview
-            ShelfEntry::Saved { .. } => None,
+            // Drawn on the orb from the file; [`Self::glyph`] shows while it draws or when the file doesn't read
+            ShelfEntry::Saved { .. } => thumbs.saved_smart(ctx, self.preview(session)?),
             ShelfEntry::LibraryFile(file) if file.tab == Tab::Brushes => thumbs.saved_brush(ctx, &file.file, &session.images),
             ShelfEntry::LibraryFile(file) => thumbs.library_file(ctx, &file.file),
             ShelfEntry::Font(font) => thumbs.font(ctx, &font.file, font.index),
@@ -287,7 +293,7 @@ impl ShelfEntry {
             ShelfEntry::Procedural(kind) => ShelfPreview::Procedural(*kind),
             ShelfEntry::Environment(name) => ShelfPreview::Environment(name),
             ShelfEntry::Image(name, _) => ShelfPreview::Image(name.clone(), session.images.get(name).cloned()?),
-            ShelfEntry::Saved { .. } => return None,
+            ShelfEntry::Saved { path, mask, stamp } => ShelfPreview::SavedSmart { path: path.clone(), mask: *mask, stamp: *stamp },
             ShelfEntry::LibraryFile(file) if file.tab == Tab::Brushes => ShelfPreview::saved_brush(&file.file, &session.images),
             ShelfEntry::LibraryFile(file) => ShelfPreview::LibraryFile(file.file.clone()),
             ShelfEntry::Font(font) => ShelfPreview::Font(font.file.clone(), font.index),
@@ -302,8 +308,8 @@ impl ShelfEntry {
             ShelfEntry::Filter(filter) => Some(Asset::Filter(filter.id)),
             ShelfEntry::Alpha(alpha) => Some(Asset::Alpha(&alpha.id)),
             ShelfEntry::Image(name, _) => Some(Asset::Texture(name.clone())),
-            ShelfEntry::Saved { path, mask: true } => Some(Asset::SavedMask(path.display().to_string())),
-            ShelfEntry::Saved { path, mask: false } => Some(Asset::Library(path.display().to_string())),
+            ShelfEntry::Saved { path, mask: true, .. } => Some(Asset::SavedMask(path.display().to_string())),
+            ShelfEntry::Saved { path, mask: false, .. } => Some(Asset::Library(path.display().to_string())),
             // A library file is imported by its click and a font makes a text image; they don't drag
             ShelfEntry::Brush(_)
             | ShelfEntry::SavedBrush { .. }
@@ -314,9 +320,9 @@ impl ShelfEntry {
         }
     }
 
-    /// The glyph a tile without a picture shows instead of the loading sign: a saved smart mask, a smart material sent from MaterialCraft (a graph) or saved here
+    /// The glyph a tile without a picture shows instead of the loading sign, while its picture draws or when its file doesn't read: a saved smart mask, a smart material sent from MaterialCraft (a graph) or saved here
     pub(crate) fn glyph(&self) -> Option<&'static str> {
-        let ShelfEntry::Saved { path, mask } = self else { return None };
+        let ShelfEntry::Saved { path, mask, .. } = self else { return None };
         Some(if *mask {
             ic::CIRCLE_HALF
         } else if path.extension().is_some_and(|extension| extension == texturecraft_engine::formats::mcmat::MCMAT_EXT) {

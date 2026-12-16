@@ -28,6 +28,9 @@ pub enum ShelfPreview {
     SmartMaterial(&'static str),
     /// Smart mask rendering requires the worker's baked orb
     SmartMask(&'static str),
+    /// A smart material (or, `mask`, a smart mask) the user saved, read from its file onto the worker's baked orb
+    /// `stamp` is the file's [`crate::shelf::file_stamp`]: an edited file renders again
+    SavedSmart { path: PathBuf, mask: bool, stamp: u64 },
     /// A mask generator at its defaults, rendered like a smart mask on the worker's baked orb
     Generator(GeneratorKind),
     /// A Curvature generator in `mode`, with only detail size `solo` (finest first) when given, rendered like [`ShelfPreview::Generator`]
@@ -110,6 +113,7 @@ impl ShelfPreview {
             ShelfPreview::Material(id) => format!("mat:{id}"),
             ShelfPreview::SmartMaterial(id) => format!("smart-mat:{id}"),
             ShelfPreview::SmartMask(id) => format!("mask:{id}"),
+            ShelfPreview::SavedSmart { path, mask, stamp } => format!("saved-smart:{}:{}#{stamp:x}", if *mask { "mask" } else { "material" }, path.display()),
             ShelfPreview::Generator(kind) => format!("generator:{kind:?}"),
             ShelfPreview::Curvature { mode, solo } => format!("curvature:{mode:?}:{solo:?}"),
             ShelfPreview::GeneratorSet { generator, images } => format!("generator-set:{:016x}", settings_hash(generator, images)),
@@ -132,6 +136,7 @@ impl ShelfPreview {
         match self {
             ShelfPreview::Material(id) => Some(sphere_image(size, &preview::material(id, size)?)),
             ShelfPreview::SmartMask(_)
+            | ShelfPreview::SavedSmart { .. }
             | ShelfPreview::Generator(_)
             | ShelfPreview::Curvature { .. }
             | ShelfPreview::GeneratorSet { .. }

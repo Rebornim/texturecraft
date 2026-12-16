@@ -24,6 +24,15 @@ const TILE_GAP: f32 = 2.0;
 const SECTION_GAP: f32 = 6.0;
 /// The gap between the type row and asset grid, in points
 const TYPE_GRID_GAP: f32 = 4.0;
+/// The empty list's magnifier size, its message's size, the Reset query button's height and the air between them, in points
+const NO_RESULTS_ICON_SIZE: f32 = 28.0;
+const NO_RESULTS_TEXT_SIZE: f32 = 12.0;
+const NO_RESULTS_BUTTON_HEIGHT: f32 = 24.0;
+const NO_RESULTS_GAP: f32 = 8.0;
+/// The Reset query button's side padding, in points
+const NO_RESULTS_BUTTON_PADDING: f32 = 12.0;
+/// A text row's height for its font size, to centre the empty list's block
+const LINE_HEIGHT_FACTOR: f32 = 1.4;
 /// The saved material hint's font size, in points
 #[cfg(not(target_arch = "wasm32"))]
 const HINT_SIZE: f32 = 10.0;
@@ -368,6 +377,11 @@ fn grid(app: &mut TextureCraftApp, ui: &mut Ui, entries: &[(ShelfEntry, Option<u
     let ctx = ui.ctx().clone();
     let view = app.ui.shelf_view;
     let selected: Option<(String, String)> = ctx.data(|data| data.get_temp(egui::Id::unique(SELECTED_TILE)));
+    if nothing_listed(app, entries, saved, show_user_brushes, filter) {
+        no_results(app, ui, height);
+        return;
+    }
+
     egui::ScrollArea::vertical()
         .id_salt("shelf_scroll")
         .auto_shrink([false, false])
@@ -391,6 +405,38 @@ fn grid(app: &mut TextureCraftApp, ui: &mut Ui, entries: &[(ShelfEntry, Option<u
                 }
             });
         });
+}
+
+/// Whether the list would be empty: no tile, and no rows of saved brushes, smart materials or smart masks
+fn nothing_listed(app: &TextureCraftApp, entries: &[(ShelfEntry, Option<usize>)], saved: [bool; 2], show_user_brushes: bool, filter: &str) -> bool {
+    let brush_rows = show_user_brushes && (filter.is_empty() || app.session.brush_presets.list.iter().any(|preset| matches(filter, &[&preset.name])));
+    let saved_rows = cfg!(not(target_arch = "wasm32"))
+        && saved.into_iter().zip([false, true]).any(|(shown, masks)| shown && (filter.is_empty() || saved_matching(app, filter, masks) > 0));
+    entries.is_empty() && !brush_rows && !saved_rows
+}
+
+/// The empty list: a dim magnifier, "No results" and Reset query, centred in the list's place
+fn no_results(app: &mut TextureCraftApp, ui: &mut Ui, height: f32) {
+    let tokens = Tokens::get(ui.ctx());
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(vec2(width, height), egui::Layout::top_down(egui::Align::Center), |ui| {
+        ui.set_min_size(vec2(width, height));
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let block = NO_RESULTS_ICON_SIZE + NO_RESULTS_TEXT_SIZE * LINE_HEIGHT_FACTOR + NO_RESULTS_BUTTON_HEIGHT + NO_RESULTS_GAP * 2.0;
+        ui.add_space(((height - block) * 0.5).max(0.0));
+        crate::widgets::decorative_icon(ui, ic::MAGNIFYING_GLASS, egui::FontId::proportional(NO_RESULTS_ICON_SIZE), tokens.text_dim);
+        ui.add_space(NO_RESULTS_GAP);
+        ui.label(RichText::new(tr("No results")).font(crate::theme::semibold(NO_RESULTS_TEXT_SIZE)).color(tokens.text));
+        ui.add_space(NO_RESULTS_GAP);
+        ui.spacing_mut().button_padding.x = NO_RESULTS_BUTTON_PADDING;
+        let reset = egui::Button::new(RichText::new(tr("Reset query")).size(NO_RESULTS_TEXT_SIZE))
+            .fill(tokens.button)
+            .stroke(Stroke::new(1.0, tokens.button_border))
+            .min_size(vec2(0.0, NO_RESULTS_BUTTON_HEIGHT));
+        if ui.add(reset).clicked() {
+            crate::shelf_toolbar::reset_query(app);
+        }
+    });
 }
 
 /// Whether a library file is a saved smart mask (not a smart material)

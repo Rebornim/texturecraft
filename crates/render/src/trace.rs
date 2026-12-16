@@ -1564,6 +1564,31 @@ mod tests {
 
     /// Mean radiance of the center ray from +z at the unit sphere, with an environment that is
     /// bright only behind the sphere (toward -z).
+    #[test]
+    fn visibility_applies_to_shadow_and_camera_rays() {
+        let env = Arc::new(EnvImage { width: 8, height: 4, data: vec![[1.0; 3]; 32] });
+        let mut scene = material_scene(env, &[(Channel::Opacity, [0.5; 3])]);
+        scene.visibility.cutout = true;
+        let outside = Vec3::new(0.1, 0.1, 4.0);
+        let check = |scene: &TraceScene, origin: Vec3, visible: bool| {
+            let mut rng = Rng::new(4, 2, 1);
+            let d = Vec3::NEG_Z;
+            let sample = trace(scene, origin, d, &TraceSettings { bounces: 0 }, scene.env_rotation.sin_cos(), &mut rng);
+            assert_eq!(sample.is_some(), visible, "camera ray");
+            assert_eq!(occluded(scene, origin, d, &mut rng), visible, "shadow ray");
+        };
+        scene.visibility.threshold = 0.501;
+        check(&scene, outside, true);
+        scene.visibility.threshold = 0.75;
+        check(&scene, outside, false);
+        scene.visibility.threshold = 0.25;
+        check(&scene, outside, true);
+        check(&scene, Vec3::ZERO, true);
+        scene.visibility.single_sided = true;
+        check(&scene, outside, true);
+        check(&scene, Vec3::ZERO, false);
+    }
+
     fn behind_mean(values: &[(Channel, [f32; 3])]) -> Vec3 {
         let (w, h) = (64u32, 32u32);
         let data = (0..w * h)

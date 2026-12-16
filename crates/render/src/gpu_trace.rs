@@ -1258,6 +1258,7 @@ mod tests {
         scene.visibility.cutout = true;
         let mut cam = camera();
         for (threshold, softness, single_sided, distance, expected) in [
+            (0.501, 0.0, false, 4.0, 250..=255),
             (0.75, 0.0, false, 4.0, 0..=0),
             (0.25, 0.0, false, 4.0, 250..=255),
             (0.5, 0.5, true, 4.0, 100..=235),

@@ -88,9 +88,15 @@ pub(crate) fn symmetry_section(app: &mut TextureCraftApp, sheet: &mut PropertySh
 
     sheet.check(tr("Show fill symmetry in 3D"), &mut app.ui.show_fill_symmetry);
     if app.ui.show_fill_symmetry {
-        let pick = sheet.color_bar(tr("Guide color"), app.ui.fill_symmetry_color, app.picking_color, &app.session.doc.project.swatches);
+        let pick = sheet.color_bar_led(tr("Guide color"), app.ui.fill_symmetry_color, app.picking_color, &app.session.doc.project.swatches);
         if let Some(color) = crate::fill_material_panel::take_color_pick(app, pick) {
             app.ui.fill_symmetry_color = color;
+        }
+        if pick.eyedropper
+            && app.picking_color == Some(pick.id)
+            && let Some(layer) = app.session.selected_layer()
+        {
+            app.fill_guide_pick = Some((pick.id, layer, app.session.target));
         }
     }
 }

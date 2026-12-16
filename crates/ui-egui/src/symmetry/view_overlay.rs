@@ -2,7 +2,7 @@
 
 use egui::{Color32, PointerButton, Pos2, Rect, Response, Stroke, Ui};
 use texturecraft_engine::StackTarget;
-use texturecraft_engine::core::{EffectKind, LayerKind, SymmetryKind};
+use texturecraft_engine::core::{EffectKind, FillSymmetry, LayerKind, SymmetryKind};
 use texturecraft_engine::geom::glam::Vec3;
 use texturecraft_render::OverlayQuad;
 
@@ -72,8 +72,8 @@ fn mirror_plane(origin: Vec3, axis: usize, lo: Vec3, hi: Vec3, color: [f32; 3]) 
     OverlayQuad { corners, color, opacity: PLANE_OPACITY }
 }
 
-/// Use the same mesh frame and normalized offsets as the fill compositor
-fn fill_guide(app: &TextureCraftApp, rect: Rect) -> Option<OverlayQuad> {
+/// The selected fill has a guide only while 3D symmetry is enabled
+pub(crate) fn guide_symmetry(app: &TextureCraftApp) -> Option<FillSymmetry> {
     if !app.ui.show_fill_symmetry || app.ui.mode != crate::state::Mode::Painting || !app.session.project_open {
         return None;
     }
@@ -91,14 +91,18 @@ fn fill_guide(app: &TextureCraftApp, rect: Rect) -> Option<OverlayQuad> {
         },
         StackTarget::Mask => return None,
     };
-    if !symmetry.on || !projection.takes_symmetry() {
-        return None;
-    }
+    (symmetry.on && projection.takes_symmetry()).then_some(symmetry)
+}
 
+/// Use the same mesh frame and normalized offsets as the fill compositor
+fn fill_guide(app: &TextureCraftApp, rect: Rect) -> Option<OverlayQuad> {
+    let symmetry = guide_symmetry(app)?;
     let (lo, hi) = app.viewport_mesh_bounds.get(&app.session.mesh);
     let (center, radius) = texturecraft_engine::compose::pattern::mesh_frame((lo, hi));
     let axis = symmetry.axis_index();
-    let mut origin = center + Vec3::from(symmetry.position) * radius;
+    let reach = FillSymmetry::REACH;
+    let position = symmetry.position.map(|value| if value.is_finite() { value.clamp(-reach, reach) } else { 0.0 });
+    let mut origin = center + Vec3::from(position) * radius;
     let color = app.ui.fill_symmetry_color.map(|value| value.clamp(0.0, 1.0));
     Some(match symmetry.kind {
         SymmetryKind::Mirror => {

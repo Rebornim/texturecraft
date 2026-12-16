@@ -17,7 +17,7 @@ use texturecraft_engine::paint::Symmetry;
 
 pub(crate) use plane_pick::input as plane_pick_input;
 pub use symmetry_display::SymmetryDisplay;
-pub(crate) use view_overlay::{manipulator_hovered, manipulator_input, overlay, scene_overlay};
+pub(crate) use view_overlay::{guide_symmetry, manipulator_hovered, manipulator_input, overlay, scene_overlay};
 
 use crate::TextureCraftApp;
 use crate::i18n::tr;
@@ -131,16 +131,21 @@ mod tests {
         let ctx = egui::Context::default();
         let draw = |app: &TextureCraftApp| {
             let mut quads = Vec::new();
-            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut frame = ctx.run_ui(egui::RawInput::default(), |ui| {
                 quads = scene_overlay(app, ui, ui.max_rect());
             });
+            frame.textures_delta.clear();
             quads
         };
         let app = h.state_mut();
         let layer = app.run("layer.add.fill", json!({})).unwrap()["layer"].as_u64().unwrap();
-        app.run("layer.fill.projection", json!({
-            "layer": layer, "projection": "planar", "symmetry": true, "symmetryAxis": "x", "axisPosition": [0.25, 0.3, -0.5]
-        })).unwrap();
+        app.run(
+            "layer.fill.projection",
+            json!({
+                "layer": layer, "projection": "planar", "symmetry": true, "symmetryAxis": "x", "axisPosition": [0.25, 0.3, -0.5]
+            }),
+        )
+        .unwrap();
         assert!(draw(app).is_empty());
         let color = [0.2_f32, 0.4, 0.9];
         crate::control::handle(app, &ctx, "ui.set", &json!({"show_fill_symmetry": true, "fill_symmetry_color": color}));
@@ -158,6 +163,17 @@ mod tests {
         assert!((middle.x - center.x - 0.25 * radius).abs() < 1e-5);
         assert!((middle.z - center.z + 0.5 * radius).abs() < 1e-5);
         assert!((b.y - a.y - 2.0 * radius).abs() < 1e-5);
+        // An older file can contain offsets that exceed the command's accepted range
+        let texturecraft_engine::core::LayerKind::Fill(fill) = &mut app.session.doc.project.layer_mut(texturecraft_engine::core::LayerId(layer)).unwrap().kind
+        else {
+            unreachable!()
+        };
+        fill.sampling.symmetry.position = [2.0, 0.0, f32::NAN];
+        let [a, b, c, d] = draw(app)[0].corners;
+        let middle = (a + b + c + d) * 0.25;
+        assert!((middle.x - center.x - radius).abs() < 1e-5);
+        assert!((middle.z - center.z).abs() < 1e-5);
+        app.run("layer.fill.projection", json!({"layer": layer, "axisPosition": [0, 0, 0]})).unwrap();
         app.run("layer.fill.projection", json!({"layer": layer, "symmetry": false})).unwrap();
         assert!(draw(app).is_empty());
     }

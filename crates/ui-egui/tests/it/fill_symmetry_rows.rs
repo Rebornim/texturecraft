@@ -45,10 +45,13 @@ fn count_at(harness: &Harness<'_, TextureCraftApp>, count: f32) -> egui::Pos2 {
 #[test]
 fn fill_guide_resets_only_the_requested_values_in_one_step() {
     let (mut h, layer) = app_with_radial();
-    h.state_mut().run("layer.fill.projection", json!({
-        "layer": layer, "symmetryAxis": "y", "flipCopy": [true, false],
-        "axisPosition": [0.2, 0.3, -0.5], "symmetryCount": 11, "angleSpan": 140
-    }));
+    h.state_mut().run(
+        "layer.fill.projection",
+        json!({
+            "layer": layer, "symmetryAxis": "y", "flipCopy": [true, false],
+            "axisPosition": [0.2, 0.3, -0.5], "symmetryCount": 11, "angleSpan": 140
+        }),
+    );
     h.run_steps(SETTLE_FRAMES);
     let initial = symmetry(&h, layer);
     let depth = undo_depth(&h);
@@ -85,6 +88,19 @@ fn fill_guide_is_a_display_preference_independent_of_brush_symmetry() {
     assert_eq!(h.state().ui.symmetry, brush);
     assert_eq!(symmetry(&h, layer), before);
     assert_eq!(undo_depth(&h), depth);
+}
+
+#[test]
+fn fill_guide_hiding_the_color_bar_cancels_its_pick() {
+    let (mut h, _) = app_with_radial();
+    click_node(&mut h, Role::CheckBox, "Show fill symmetry in 3D");
+    let bar = h.get_by_role_and_label(Role::Button, "Guide color").rect();
+    let pick = h.get_all_by_role_and_label(Role::Button, "Pick color").find(|node| bar.y_range().contains(node.rect().center().y)).unwrap().rect();
+    click_at(&mut h, pick.center());
+    h.run_steps(SETTLE_FRAMES);
+    assert!(h.state().picking_color.is_some());
+    click_node(&mut h, Role::CheckBox, "Show fill symmetry in 3D");
+    assert!(h.state().picking_color.is_none(), "a hidden guide must not consume the next viewport click");
 }
 
 #[test]

@@ -63,6 +63,16 @@ pub(crate) fn sync(app: &mut TextureCraftApp, ctx: &egui::Context) {
         app.eyedropper_project_id = app.session.project_id;
     }
 
+    if let Some((id, layer, target)) = app.fill_guide_pick {
+        if app.picking_color != Some(id) {
+            app.fill_guide_pick = None;
+        } else if app.session.selected_layer() != Some(layer) || app.session.target != target || crate::symmetry::guide_symmetry(app).is_none() {
+            app.fill_guide_pick = None;
+            app.picking_color = None;
+            ColorPick::delivered(ctx, id);
+        }
+    }
+
     let Some(bar) = app.picking_color else {
         app.screen_pick = None;
         return;

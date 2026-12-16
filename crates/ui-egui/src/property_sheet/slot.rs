@@ -87,15 +87,7 @@ impl PropertySheet<'_> {
         self.slot_row(thumbnail, name, source, SlotEnds { on: None, clear: true, reset: Some(changed), pickable: true })
     }
 
-    /// A slot card whose one source can't be swapped (a brush's uniform channel): the row picks nothing, its ⟲ is faint and inert while at the defaults (`changed` false)
-    pub(crate) fn slot_fixed(&mut self, thumbnail: &dyn Fn(&Painter, Rect), name: &str, source: &str, changed: bool) -> SlotResponse {
-        self.open_card();
-        self.scope = self.named_id("slot", name);
-        self.space(SLOT_CARD_TOP);
-        self.slot_row(thumbnail, name, source, SlotEnds { on: None, clear: false, reset: Some(changed), pickable: false })
-    }
-
-    /// [`Self::slot_fixed`] whose row opens the source list (a brush channel that can take a picture or procedural)
+    /// A brush channel's slot card: the row opens the source list, its ⟲ is faint and inert while at the defaults (`changed` false)
     pub(crate) fn slot_pickable(&mut self, thumbnail: &dyn Fn(&Painter, Rect), name: &str, source: &str, changed: bool) -> SlotResponse {
         self.open_card();
         self.scope = self.named_id("slot", name);

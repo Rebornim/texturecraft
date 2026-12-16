@@ -62,7 +62,7 @@ impl Default for ToolExtras {
 }
 
 fn id() -> egui::Id {
-    egui::Id::new("tool_extras")
+    egui::Id::unique("tool_extras")
 }
 
 /// The settings now

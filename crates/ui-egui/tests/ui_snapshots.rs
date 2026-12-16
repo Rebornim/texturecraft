@@ -3756,7 +3756,7 @@ fn painting_tools_sweep_snapshots() {
     let combo = |harness: &Harness<'_, TextureCraftApp>, part: &str| {
         harness
             .get_all_by_role(Role::ComboBox)
-            .find(|node| node.label().is_some_and(|label| label.contains(part)) || node.value().is_some_and(|value| value.contains(part)))
+            .find(|node| node.accesskit_node().label().is_some_and(|label| label.contains(part)) || node.value().is_some_and(|value| value.contains(part)))
             .map(|node| node.rect())
             .unwrap()
     };

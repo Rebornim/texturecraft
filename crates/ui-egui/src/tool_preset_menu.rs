@@ -12,7 +12,7 @@ const NAME_FIELD_WIDTH: f32 = 180.0;
 
 /// The page's background: right-clicks no control takes
 pub(crate) fn background(ui: &mut Ui) -> Response {
-    ui.interact(ui.clip_rect(), ui.id().with("tool_preset_menu"), Sense::click())
+    ui.interact(ui.clip_rect(), ui.scope_id().with("tool_preset_menu"), Sense::click())
 }
 
 /// The menu on `background`: the three Create … preset… rows, then the picked one's name field with Save and Cancel

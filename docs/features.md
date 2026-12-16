@@ -136,11 +136,11 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   Linked MaterialCraft packages appear without a source file. Re-cooking a linked fill layer refreshes
   its cooked maps.
 - **Your own library:** right-click a layer or folder, choose *Create smart material*, and it
-  appears under *My smart materials*, pixels and images included. *Create smart mask* in the same
-  menu saves just the layer's mask (all its effects, painted pixels and images); it appears under
-  *My smart masks* and applies to any layer like a built-in smart mask.
+  appears as a tile among the smart materials, pixels and images included. *Create smart mask* in the same
+  menu saves just the layer's mask (all its effects, painted pixels and images); it appears as a
+  tile among the smart masks and applies to any layer like a built-in smart mask.
 - **MaterialCraft materials:** *File › Import material*, a drop on the window, or MaterialCraft's
-  *File › Send to TextureCraft* (it lands under *My smart materials*) adds a `.mcmat` portable
+  *File › Send to TextureCraft* (it lands among the smart materials) adds a `.mcmat` portable
   material, or a `.mcraft` package, as a fill layer. Its exposed graph inputs (numbers, vectors,
   toggles, options, colors) and presets appear in the layer's properties. Editing them re-cooks
   the maps through MaterialCraft's command line at the selected resolution, on a worker

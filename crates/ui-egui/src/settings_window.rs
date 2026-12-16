@@ -35,6 +35,10 @@ const YOUR_ASSETS: &str = "your_assets";
 const STARTER_ASSETS: &str = "starter_assets";
 /// The width of the Libraries page's Default column, in points
 const DEFAULT_COLUMN_WIDTH: f32 = 76.0;
+/// The least width of the starter assets' Hide/Show button, in points, so the row doesn't shift between the two words
+const HIDE_BUTTON_WIDTH: f32 = 48.0;
+/// The hover line of a library's Default choice: what being the default means.
+pub const DEFAULT_LIBRARY_HOVER: &str = n_("New smart materials, smart masks and imported resources go to this library");
 /// The Baking options' note when there is no GPU to trace rays on.
 pub const GPU_RAYTRACING_UNAVAILABLE: &str = n_("GPU raytracing not available for your hardware.");
 /// The footer's text while two shortcuts share a key combination.
@@ -897,16 +901,24 @@ fn libraries(ui: &mut Ui, draft: &mut SettingsDraft, project_open: bool, #[cfg(n
                     if radio.clicked() {
                         new_default = Some(name.clone());
                     }
-                    if !writable {
+                    if writable {
+                        radio.on_hover_text(tr(DEFAULT_LIBRARY_HOVER));
+                    } else {
                         let reason = if missing { tr("Folder not found") } else { tr("New assets can't be saved to built-in libraries") };
                         radio.on_disabled_hover_text(reason);
                     }
                 });
 
+                // A worded button: its name starts with the word it shows, then says which library
                 if hideable {
-                    let (icon, label) =
-                        if hidden { (ic::PLUS, trf("Show {name} again", &[("name", &name)])) } else { (ic::MINUS, trf("Hide {name}", &[("name", &name)])) };
-                    if icon_button(ui, icon, &label, false, 20.0).clicked() {
+                    let (word, label, hover) = if hidden {
+                        (tr("Show"), trf("Show {name}", &[("name", &name)]), tr("List the starter assets in the Assets panel again"))
+                    } else {
+                        (tr("Hide"), trf("Hide {name}", &[("name", &name)]), tr("Leave the starter assets out of the Assets panel; they stay installed"))
+                    };
+                    let button = ui.add(egui::Button::new(word).min_size(vec2(HIDE_BUTTON_WIDTH, 20.0)));
+                    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    if button.on_hover_text(hover).clicked() {
                         hide = Some(!hidden);
                     }
                     return;

@@ -151,7 +151,7 @@ const WRITES_OWN_FILE: [&str; 2] = ["file.save", "ui.saveReduced"];
 
 /// Commands that write, rename or remove files in the person's libraries (brush presets, saved smart materials and masks, export presets, project templates), outside the agent folders
 #[cfg(not(target_arch = "wasm32"))]
-const WRITES_LIBRARY: [&str; 11] = [
+const WRITES_LIBRARY: [&str; 12] = [
     "brush.preset.store",
     "brush.preset.rename",
     "brush.preset.delete",
@@ -163,6 +163,7 @@ const WRITES_LIBRARY: [&str; 11] = [
     "export.preset.save",
     "export.preset.remove",
     "project.template.save",
+    "text.font.import",
 ];
 
 /// Why an agent may not change the person's libraries.
@@ -326,6 +327,8 @@ fn refresh_draft_preferences(draft: &mut Prefs, previous: &Prefs, current: &Pref
         wheel_inverse,
         gpu_raytracing,
         libraries,
+        default_library,
+        hidden_libraries,
         background,
         show_world_axes,
         show_keyboard_helper,

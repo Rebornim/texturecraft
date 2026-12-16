@@ -43,6 +43,7 @@ mod filters;
 mod flatten_device;
 mod flatten_folder;
 mod folder_contents;
+mod font_import;
 mod frame_selection;
 mod generator_custom_grunge;
 mod generator_inputs;

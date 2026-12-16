@@ -650,6 +650,9 @@ pub struct Project {
     /// How each SVG image resource is drawn, by resource name; the SVG file is saved beside the resources
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub svg_resources: BTreeMap<String, crate::SvgSettings>,
+    /// How each text image resource is drawn, by resource name; older text resources have none and stay as drawn
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub text_resources: BTreeMap<String, crate::TextSettings>,
 }
 
 impl Project {
@@ -671,6 +674,7 @@ impl Project {
             resource_sources: BTreeMap::new(),
             resource_folders: BTreeMap::new(),
             svg_resources: BTreeMap::new(),
+            text_resources: BTreeMap::new(),
         }
     }
 
@@ -679,6 +683,7 @@ impl Project {
         self.resource_sources.remove(name);
         self.resource_folders.remove(name);
         self.svg_resources.remove(name);
+        self.text_resources.remove(name);
     }
 
     /// The on-disk version that preserves the project's UV layout when read back.

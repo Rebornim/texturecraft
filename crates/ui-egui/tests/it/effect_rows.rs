@@ -70,7 +70,13 @@ fn only_a_plain_double_click_renames_an_effect() {
 
         assert_eq!(h.state().ui.rename.is_some(), modifiers.is_none());
         let selected = h.state().session.selected_effects().into_iter().map(|effect| effect.0).collect::<Vec<_>>();
-        let expected = if modifiers.command { vec![c] } else if modifiers.shift { vec![a, b, c] } else { vec![a] };
+        let expected = if modifiers.command {
+            vec![c]
+        } else if modifiers.shift {
+            vec![a, b, c]
+        } else {
+            vec![a]
+        };
         assert_eq!(selected, expected);
     }
 }

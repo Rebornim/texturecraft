@@ -354,6 +354,12 @@ impl Headless {
         self.require_project()?;
         let bytes = self.read(path)?;
 
+        // An SVG is drawn at the project's resolution, saying what the drawing left out
+        if matches!(ext_of(path).as_str(), "svg" | "svgz") {
+            let (name, warnings) = self.session.import_svg_bytes(path, bytes, Default::default())?;
+            return Ok(json!({ "name": name, "warnings": warnings }));
+        }
+
         // The same share of RAM as the app's resource.import
         let budget = texturecraft_engine::formats::configured_ram_budget();
 
@@ -635,6 +641,25 @@ mod tests {
 
         assert_eq!(result["name"], "dust.png");
         assert_eq!(client.session.doc.project.resource_folders.get("dust.png").map(String::as_str), Some("metal/rust"));
+    }
+
+    #[test]
+    fn an_svg_within_the_read_root_imports_as_a_drawn_image() {
+        let root = std::env::temp_dir().join(format!("tc-headless-import-svg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#00ff00"/><text>x</text></svg>"##;
+        std::fs::write(root.join("logo.svg"), svg).unwrap();
+        let workspace = crate::workspace::AuthorizedWorkspace::new(Some(&root), None).unwrap();
+        let session = Session::new_project("Test", primitives::plane(2.0, 1), "plane", None, 128).unwrap();
+        let mut client = Headless::new(session, Filesystem::Workspace(workspace));
+
+        let result = client.import_resource("logo.svg", "").unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+
+        let image = &client.session.images[result["name"].as_str().unwrap()];
+        assert_eq!((image.width, image.height), (128, 64), "drawn at the project's resolution, not decoded as a picture");
+        assert!(result["warnings"].to_string().contains("<text>"), "{result}");
     }
 
     #[test]

@@ -125,6 +125,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, response: &Response, entry: &Shelf
                     app.run("resource.remove", json!({"name": name}));
                     ui.close();
                 }
+                if let Some(settings) = app.session.doc.project.svg_resources.get(name).cloned() {
+                    separator(ui, &tokens);
+                    svg_rows(app, ui, width, name, &settings, &tokens);
+                }
                 separator(ui, &tokens);
                 if row(ui, width, tr("Export resource..."), true, &tokens).clicked() {
                     export_image(app, name);
@@ -263,7 +267,15 @@ fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
         tr("Close"),
     ];
     match entry {
-        ShelfEntry::Image(..) => labels.extend([tr("Reload"), tr("Find the file..."), tr("Delete"), tr("Add as decal (view center)")]),
+        ShelfEntry::Image(..) => labels.extend([
+            tr("Reload"),
+            tr("Find the file..."),
+            tr("Delete"),
+            tr("Add as decal (view center)"),
+            // An SVG's drawing rows
+            tr("Drawn at the texture size"),
+            tr("Cropped to the drawing"),
+        ]),
         ShelfEntry::SavedBrush { .. } => labels.extend([tr("Replace with the current brush"), tr("Delete")]),
         ShelfEntry::Saved { .. } => labels.push(tr("Delete")),
         _ => {}
@@ -511,6 +523,38 @@ fn row(ui: &mut Ui, width: f32, label: &str, enabled: bool, tokens: &Tokens) -> 
     let color = if enabled { tokens.text } else { tokens.text_dim };
     painter.text(pos2(rect.left() + TEXT_X, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(TEXT_SIZE), color);
     if enabled { response } else { response.on_hover_cursor(egui::CursorIcon::NotAllowed) }
+}
+
+/// An SVG image's drawing choices, the current ones ticked: how large it is drawn, then what part of the page it keeps
+fn svg_rows(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, name: &str, settings: &texturecraft_engine::core::SvgSettings, tokens: &Tokens) {
+    use texturecraft_engine::core::{SvgCrop, SvgResolution};
+
+    let sizes = [
+        (tr("Drawn at the texture size"), SvgResolution::Auto, json!("auto")),
+        (tr("Drawn at the file's size"), SvgResolution::File, json!("file")),
+        (tr("Drawn at 2048 px"), SvgResolution::Pixels(2048), json!(2048)),
+        (tr("Drawn at 4096 px"), SvgResolution::Pixels(4096), json!(4096)),
+    ];
+    let crops = [
+        (tr("The whole page"), SvgCrop::Page, json!("page")),
+        (tr("Cropped to the drawing"), SvgCrop::Bounds, json!("bounds")),
+        (tr("Cropped to a square"), SvgCrop::Square, json!("square")),
+    ];
+    let choices = sizes
+        .into_iter()
+        .map(|(label, value, param)| (label, settings.resolution == value, json!({"name": name, "resolution": param})))
+        .chain(crops.into_iter().map(|(label, value, param)| (label, settings.crop == value, json!({"name": name, "crop": param}))));
+    for (label, ticked, params) in choices {
+        // Ticked rows say so in words too, not only with the mark
+        let shown = if ticked { format!("✔ {label}") } else { format!("   {label}") };
+        let response = row(ui, width, &shown, !ticked, tokens);
+        if ticked {
+            response.on_hover_text(tr("Chosen"));
+        } else if response.clicked() {
+            app.run("resource.svg.set", params);
+            ui.close();
+        }
+    }
 }
 
 /// Asks where to save image resource `name`, then writes it there as imported

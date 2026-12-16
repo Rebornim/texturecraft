@@ -10,7 +10,14 @@ use crate::brush_preset_cmds::UserBrush;
 #[derive(Clone, Debug)]
 pub enum TrashedAsset {
     /// A project image: its bytes (shared with the undo history, not copied) and where it was imported from
-    ProjectImage { name: String, bytes: Arc<Vec<u8>>, source: Option<ResourceSource>, folder: Option<String> },
+    ProjectImage {
+        name: String,
+        bytes: Arc<Vec<u8>>,
+        source: Option<ResourceSource>,
+        folder: Option<String>,
+        /// An SVG resource's settings and file
+        svg: Option<(texturecraft_core::SvgSettings, Arc<Vec<u8>>)>,
+    },
     /// A saved brush that was deleted, or `replaced` by another under its name, and its place in the list
     SavedBrush { brush: Box<UserBrush>, index: usize, replaced: bool },
     /// A saved smart material or smart mask file that was deleted: where it was and what it held

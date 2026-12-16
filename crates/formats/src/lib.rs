@@ -54,7 +54,7 @@ pub use export::{
     SourceRef, VirtualMap, list_outputs, render_maps, skip_repeated_names,
 };
 pub use image_res::{
-    DecodedImage, coverage_png, decode_cooked_image, decode_image, decode_image_within, gray16_png, gray16_resource, image_dimensions, image_file_dimensions,
+    DecodedImage, coverage_png, decode_cooked_image, decode_image, decode_image_within, gray16_png, gray16_resource, rgba8_png, image_dimensions, image_file_dimensions,
     image_pixel_bytes, rgba16_resource,
 };
 pub use mesh_export::{

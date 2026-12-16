@@ -57,6 +57,18 @@ fn dialog_for_project(app: &mut TextureCraftApp) -> &mut ImportResources {
     dialog.get_or_insert_with(|| ImportResources { project, opening_id: NEXT_OPENING_ID.fetch_add(1, Ordering::Relaxed), ..ImportResources::default() })
 }
 
+/// Import an SVG file drawn at the project's resolution; what the drawing left out is said in an error toast
+pub(crate) fn import_svg(app: &mut TextureCraftApp, path: &str) {
+    let Some(result) = app.run("resource.svg", json!({ "path": path })) else { return };
+    if let Some(name) = result["name"].as_str() {
+        app.ui.dock.focus(crate::docking::Panel::Assets);
+        app.toast(trf("Imported {name}", &[("name", &name)]), false);
+    }
+    for warning in result["warnings"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str) {
+        app.toast(warning.to_string(), true);
+    }
+}
+
 /// Queue loose desktop images, announcing at most one rejection across the drop's image groups
 pub(crate) fn queue_dropped_images(app: &mut TextureCraftApp, paths: Vec<PathBuf>, rejection_announced: &mut bool) {
     if paths.is_empty() {

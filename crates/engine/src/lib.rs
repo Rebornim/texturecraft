@@ -126,6 +126,7 @@ mod solo;
 mod stylized_lighting_params;
 pub mod swatch_cmds;
 pub mod template_cmds;
+pub mod svg_cmds;
 pub mod text_cmds;
 pub mod thumbs;
 mod tile_demand;

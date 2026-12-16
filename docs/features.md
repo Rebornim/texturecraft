@@ -48,8 +48,8 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   one layer alone in the 3D and 2D views, optionally without its mask (Alt+Shift+click, or
   **Solo layer without its mask**), to judge a material hidden behind a mask. It is only a view:
   the document, the undo history, saving, exporting and baking never see it.
-- **Pick a layer on the model.** In **Edit → Settings → Shortcuts**, assign a key to
-  **Hold and click to pick a layer**. This action has no default key. Hold your key over
+- **Pick a layer on the model.** Hold Shift+R (**Hold and click to pick a layer** in
+  **Edit → Settings → Shortcuts**, where you can change the key) over
   the 3D view with any tool to see the top layer contributing at the pointer and how
   many other layers contribute. In a single-channel view, only that channel counts.
   Click to select the only layer or choose from a list with thumbnails, names and

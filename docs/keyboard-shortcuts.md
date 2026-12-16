@@ -57,6 +57,7 @@ on Mac. Use Fn if the keyboard sends media keys instead of function keys.
 | Texture sets | Alt+Q | Show just the active set, then show all |
 | Export | Mod+Shift+E | Open texture export |
 | Layers | Mod+C, Mod+X, Mod+V, Delete, Mod+D, Mod+G | Copy, cut, paste, remove, duplicate, group |
+| Layers | Hold Shift+R, click the model | List the layers painting that spot and pick one |
 
 ## Pointer checks
 

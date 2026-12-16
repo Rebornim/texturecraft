@@ -306,7 +306,10 @@ fn yields_to_saved(id: &str) -> bool {
         || id.starts_with("ui.hold.")
         || id.starts_with("viewport.quickMask.")
         || id.starts_with("tool.clone.")
-        || matches!(id, "ui.soloTextureSet" | "ui.toggleSymmetry" | "ui.toggleLazy" | "ui.brush.smaller" | "ui.brush.larger" | "file.close" | "ui.quit")
+        || matches!(
+            id,
+            "ui.pickLayer" | "ui.soloTextureSet" | "ui.toggleSymmetry" | "ui.toggleLazy" | "ui.brush.smaller" | "ui.brush.larger" | "file.close" | "ui.quit"
+        )
 }
 
 /// The catalog for craft-keymap in `bindings()` order. The first listed command wins a shared shortcut.
@@ -1251,6 +1254,7 @@ mod tests {
             "ui.hold.clone",
             "ui.hold.ignoreStencil",
             "ui.hold.resume",
+            "ui.pickLayer",
             "tool.clone.relative",
             "tool.clone.absolute",
         ];
@@ -1295,6 +1299,16 @@ mod tests {
         input.modifiers = modifiers;
         input.events = events;
         bindings.dispatch(&mut input)
+    }
+
+    #[test]
+    fn shift_r_held_picks_a_layer_by_default_and_r_alone_does_not() {
+        let keys = bindings_for(&Keymap::new());
+        let mut input = egui::InputState::default();
+        input.keys_down.insert(Key::R);
+        assert!(!keys.holding(Hold::PickLayer, &input), "R scales with the transform handles");
+        input.modifiers = Modifiers::SHIFT;
+        assert!(keys.holding(Hold::PickLayer, &input));
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod launch_profile;
 mod nightly_session;
 mod process_identity;
 mod profile_root;
+mod saved_window;
 mod start_watch;
 mod window_frame;
 #[cfg(target_os = "linux")]
@@ -264,6 +265,8 @@ fn saved_prefs(ui_file: Option<&std::path::Path>, persistence_path: Option<&std:
 struct Shell {
     app: TextureCraftApp,
     window_frame: Option<window_frame::WindowFrameFn>,
+    /// Keeps the saved window size one the window can be restored to
+    saved_window: saved_window::SavedWindow,
     /// Runs once when the window closes. On macOS that is the only place a clean quit is handled:
     /// Cmd+Q ends the process inside AppKit's terminate, after eframe's `on_exit` and before
     /// `eframe::run_native` returns, so the Nightly session record is finished here, not there.
@@ -306,6 +309,7 @@ impl eframe::App for Shell {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.app.save(storage);
+        self.saved_window.keep(storage);
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -565,6 +569,7 @@ fn main() {
         let _ = ui_state_store::FILE.set(file.clone());
     }
     let prefs = saved_prefs(ui_file.as_deref(), persistence_path.as_deref());
+    let saved_window = saved_window::SavedWindow::open(persistence_path.as_deref());
 
     // The worker pool's size can only be set before its first job
     prefs.apply_work_threads();
@@ -702,6 +707,7 @@ fn main() {
             Ok(Box::new(Shell {
                 app,
                 window_frame: frame_guard,
+                saved_window,
                 exit_hook: Some(Box::new(finish_at_exit)),
                 tablet: Some(tablet),
                 #[cfg(windows)]
@@ -972,6 +978,7 @@ mod tests {
         let mut harness = builder.build_eframe(|cc| Shell {
             app: TextureCraftApp::new(cc, session),
             window_frame: None,
+            saved_window: saved_window::SavedWindow::open(None),
             exit_hook: None,
             tablet: None,
             #[cfg(windows)]

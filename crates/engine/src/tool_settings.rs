@@ -37,6 +37,7 @@ impl ToolSettings {
     pub fn of(tool: &ToolState) -> ToolSettings {
         let mut brush = tool.brush.clone();
         brush.alpha_image = None;
+        brush.alpha_variation.retain_images(|_| false);
         ToolSettings {
             brush,
             stencil: tool.stencil.as_ref().map_or(tool.stencil_look, |stencil| stencil.look()),

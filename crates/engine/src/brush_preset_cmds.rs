@@ -174,6 +174,7 @@ fn apply(session: &mut Session, params: &Value) -> Result<Value> {
     if brush.alpha_image.as_ref().is_some_and(|image_name| !session.images.contains_key(image_name)) {
         brush.alpha_image = None;
     }
+    brush.alpha_variation.retain_images(|image_name| session.images.contains_key(image_name));
 
     if let Some(channels) = user_preset.channels {
         session.tool.enabled = channels;
@@ -310,6 +311,7 @@ fn load(session: &mut Session, params: &Value) -> Result<Value> {
     if loaded_brush.alpha_image.as_ref().is_some_and(|image_name| !session.images.contains_key(image_name)) {
         loaded_brush.alpha_image = None;
     }
+    loaded_brush.alpha_variation.retain_images(|image_name| session.images.contains_key(image_name));
 
     set(session, with_stroke_of(&session.tool.brush, &loaded_brush))
 }

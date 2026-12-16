@@ -410,6 +410,7 @@ impl Session {
             && canvas.pickup.is_none()
             && !settings.symmetry.any()
             && settings.alpha_image.is_none()
+            && !settings.alpha_variation.varies()
             && !matches!((target, &mask_gray), (Some(PaintTarget::Mask(_)), MaskGray::Image { .. }))
             && target.is_some_and(|target| StrokeReplays::can_record(&self.doc.project, target, ts));
         let replay = if !can_record {
@@ -434,7 +435,9 @@ impl Session {
         let mut channel_alphas = smudge.as_ref().is_some_and(|source| source.coverage.is_some());
 
         // Only the owner surface supplies the stencil sample on shared UVs
+        let varies = settings.alpha_variation.varies();
         let device = if gpu_tool
+            && !varies
             && (canvas.pickup.is_none() || clone.is_some() || smudge.is_some())
             && let Some(backend) = &self.brush_device
             && let Some(cache) = self.caches.get(ts)
@@ -508,6 +511,11 @@ impl Session {
 
         // The device generates library tips itself: only a CPU stroke renders the CPU image
         let library_alpha = if device.is_none() && image_alpha.is_none() { settings.stroke_alpha_image(size) } else { None };
+        if varies && self.brush_device.is_some() && gpu_tool {
+            self.log.performance("Brush: CPU (the alpha varies along the stroke)");
+        }
+        let varied = crate::varied_alphas::VariedAlphas::new(settings, &self.images, size, self.tool.strokes_started);
+        self.tool.strokes_started = self.tool.strokes_started.wrapping_add(1);
         if device.is_some() {
             let detail = if stencil.is_some() { "stroke coverage, stencil sampling and live paint" } else { "stroke coverage and live paint" };
             self.log.performance(format!("Brush: GPU ({detail})"));
@@ -526,6 +534,7 @@ impl Session {
             stroke,
             image_alpha,
             library_alpha,
+            varied,
             canvas,
             bvh,
             depth,
@@ -722,6 +731,7 @@ impl Session {
             if mixed_smudge {
                 for &stamp in batch.iter() {
                     let parts = crate::uv_stroke_state::dab_parts(layout, stamp);
+                    let shape = active.varied.as_ref().map_or(shape, |varied| varied.shape(stamp.seed, settings.alpha_params));
                     texturecraft_paint::rasterize_uv_smudge(&mut active.canvas, &cache.gbuf, shape, stamp.source, parts);
                 }
 
@@ -740,6 +750,10 @@ impl Session {
                             active.device_error = Some(format!("GPU brush failed: {error}"));
                             return Err(());
                         }
+                    }
+                } else if let Some(varied) = &active.varied {
+                    for (shape, run) in varied.runs(batch, |stamp| stamp.seed, settings.alpha_params) {
+                        texturecraft_paint::rasterize_uv(&mut active.canvas, &cache.gbuf, shape, run);
                     }
                 } else {
                     texturecraft_paint::rasterize_uv(&mut active.canvas, &cache.gbuf, shape, batch);
@@ -805,6 +819,11 @@ impl Session {
             }
         } else if active.device_error.is_some() {
             return hit;
+        } else if let Some(varied) = &active.varied {
+            for (shape, run) in varied.runs(&stamps, |stamp| stamp.seed, active.stroke.settings.alpha_params) {
+                let context = RasterCtx { shape, ..raster_context };
+                texturecraft_paint::raster::rasterize_with_stencil(&mut active.canvas, &context, run, active.stencil.as_mut());
+            }
         } else {
             texturecraft_paint::raster::rasterize_with_stencil(&mut active.canvas, &raster_context, &stamps, active.stencil.as_mut());
         }
@@ -924,8 +943,8 @@ impl Session {
                 }
             }
 
-            // The rest of the stroke rasterizes on the CPU, which needs the library tip's image
-            if stroke.image_alpha.is_none() {
+            // The rest of the stroke rasterizes on the CPU, which needs the library tip's image unless it stamps its listed alphas
+            if stroke.image_alpha.is_none() && stroke.varied.is_none() {
                 let set = (stroke.canvas.alpha.width(), stroke.canvas.alpha.height());
                 stroke.library_alpha = stroke.stroke.settings.stroke_alpha_image(set);
             }

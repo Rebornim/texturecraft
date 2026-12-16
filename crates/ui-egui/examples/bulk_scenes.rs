@@ -337,13 +337,12 @@ fn smart(sc: &mut Scene) {
         sc.shot("menu");
         sc.escape();
     }
-    let folder = sc.layer("material.apply", json!({"material": "concrete_dirty", "top": true}));
+    let folder = sc.layer("material.apply", json!({"material": "iron_rusted", "top": true}));
     sc.note("folder", json!(folder));
     sc.note("before_stack", json!(before));
     let after = sc.stack();
     sc.note("after_stack", json!(after));
     sc.shot("after");
-
 }
 
 /// One fill layer takes nine values at once from a material.

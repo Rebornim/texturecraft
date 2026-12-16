@@ -55,7 +55,7 @@ pub use export::{
 };
 pub use image_res::{
     DecodedImage, coverage_png, decode_cooked_image, decode_image, decode_image_within, gray16_png, gray16_resource, image_dimensions, image_file_dimensions,
-    image_pixel_bytes, rgba16_resource,
+    image_pixel_bytes, rgba8_png, rgba16_resource,
 };
 pub use mesh_export::{
     GlbTextures, NamedFiles, UsdExport, UsdFormat, UsdTextureBinding, glb_bytes, glb_export_options, obj_bytes, obj_with_mtl, usd_bytes, usd_export_options,

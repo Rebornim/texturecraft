@@ -189,3 +189,60 @@ opt-level = 3
 opt-level = 3
 [profile.wasm-release.package.glam]
 opt-level = 3
+
+# TEST BUILD ONLY (not for the PR): craft-libs with the corner-grip hit order, from the fork
+[patch."https://github.com/storytold/craft-libs"]
+craft-appkit = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-atomic = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-automation = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-behavior = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-cloud-ui = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-cms = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-codepage = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-control = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-control-protocol = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-dds = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-dialogs = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-docpath = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-flags = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-font-catalog = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-fonts-build = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-geom = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-host = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-i18n = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-image-codecs = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-jpeg = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-keymap = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-materialx = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-mcmat = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-menu = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-mesh = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-metadata = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-nightly = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-pathops = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-pdf = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-platform = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-psd = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-quit = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-settings = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-svg = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-tablet = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-tcraft = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-theme = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-tiff = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-tracked = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui-canvas = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui-contract = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui-macros = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui-panels = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui-patterns = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui-shell = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-ui-widgets = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-update = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-usd = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-wayland = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-win32 = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-window = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-xml = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }
+craft-zip = { git = "https://github.com/Rebornim/craft-libs", rev = "d41e3c4c2dbb8963e7c7dbb0ea808b79035bc3cc" }

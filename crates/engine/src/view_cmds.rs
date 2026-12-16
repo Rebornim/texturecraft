@@ -80,7 +80,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "List environments",
             [],
             None,
-            "{} → {environments: [{name, kind: drawn|starter (an image file in the install's starter folder), available (false: its file is missing, so its fallback shows), fallback? (starter: the drawn environment shown instead)}]}, drawn ones first, in menu order",
+            "{} → {environments: [{name, kind: drawn|starter (an image file in assets/hdr), available (false: its file is missing, so its fallback shows), fallback? (starter: the drawn environment shown instead)}]}, drawn ones first, in menu order",
             always,
             |s, _| Ok(environments(s))
         ),
@@ -700,12 +700,10 @@ mod tests {
     fn display_set_accepts_starter_environment() {
         let mut s = sphere_session();
         let dir = tempfile::tempdir().unwrap();
-        let environments = dir.path().join("environments");
-        std::fs::create_dir_all(&environments).unwrap();
         let mut hdr = Vec::new();
         let sky = image::Rgb32FImage::from_fn(16, 8, |_, y| image::Rgb([if y < 2 { 20.0 } else { 0.25 }; 3]));
         image::DynamicImage::ImageRgb32F(sky).write_to(&mut std::io::Cursor::new(&mut hdr), image::ImageFormat::Hdr).unwrap();
-        std::fs::write(environments.join("satara_night_4k.hdr"), hdr).unwrap();
+        std::fs::write(dir.path().join("satara_night_4k.hdr"), hdr).unwrap();
         s.starter_dir = Some(dir.path().to_path_buf());
 
         let r = execute(&mut s, "display.set", &json!({"environment": "Satara Night"})).unwrap();

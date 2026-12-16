@@ -88,9 +88,8 @@ mod tests {
         };
         assert!(request.render(&mut OrbShape::default(), || None, None).is_none(), "no file, no picture");
 
-        std::fs::create_dir_all(folder.path().join("environments")).unwrap();
         let sky = image::Rgb32FImage::from_fn(64, 32, |_, y| image::Rgb([if y < 16 { 10.0 } else { 0.05 }; 3]));
-        image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join("environments").join(entry.file_name), image::ImageFormat::Hdr).unwrap();
+        image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join(entry.file_name), image::ImageFormat::Hdr).unwrap();
         let picture = request.render(&mut OrbShape::default(), || None, None).unwrap();
 
         let red = |row: usize| picture.pixels[row * SIZE + SIZE / 2].r();

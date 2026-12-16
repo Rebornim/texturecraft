@@ -944,8 +944,9 @@ tracers and F0 map export. Path-traced transmission uses its own Fresnel calcula
 interfaces. The setting defaults to false and is saved with the project and its templates.
 
 Besides the six drawn environments, `display.set {environment}` takes the built-in environments that ship
-as image files in the install's starter folder (`starter_assets/environments` beside the executable, or
-the folder in `TEXTURECRAFT_STARTER_ASSETS`). A project saves only the name. When the file is missing,
+as image files in `assets/hdr`: the folder in `TEXTURECRAFT_STARTER_ASSETS` when set, else the install's
+(`assets/hdr` beside the executable, `../share/texturecraft/assets/hdr` or a macOS bundle's
+`../Resources/assets/hdr`), else the source checkout's. A project saves only the name. When the file is missing,
 the name is kept, a drawn environment stands in, and `display.set`, `file.open` and the CLI reply with a
 `warning` naming it. `display.environments` lists every built-in environment with its `kind` (`drawn` or
 `starter`), whether it is `available` and, for a starter one, its `fallback`.

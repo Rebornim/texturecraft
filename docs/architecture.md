@@ -163,10 +163,11 @@ Debug views show any channel, any baked mesh map or a UV checker. The 2D view dr
 with the material and a wireframe. The drawing passes support Vulkan, Metal, DX12, WebGPU and
 WebGL2. `render::headless` renders without a window for the CLI, MCP and tests.
 
-Besides the drawn environments, built-in environments ship as Radiance images in the install's
-starter folder: `starter_assets/environments` beside the executable, or the folder named by
-`TEXTURECRAFT_STARTER_ASSETS` in a development checkout (`engine::starter_environment_loader`; the
-list is `core::starter_environment`). A project saves only the name; a missing file is drawn as the
+Besides the drawn environments, built-in environments ship as Radiance images in `assets/hdr`
+(committed, CC0 photographs and our own studio rigs from `cargo xtask studio-rigs`). The app reads the
+folder named by `TEXTURECRAFT_STARTER_ASSETS`, else the install's copy beside the executable (or its
+`../share/texturecraft` or macOS `../Resources`), else the checkout's, so `cargo run` needs no setup
+(`engine::starter_environment_loader`; the list is `core::starter_environment`). A project saves only the name; a missing file is drawn as the
 entry's drawn fallback with a warning. Installed starter environments replace the drawn ones in the
 picker and the Assets panel, and a new project starts with Three-Point Studio. A loaded image sits in a small shared registry
 (`compose::starter_registry`, last three), so the viewport, the headless renderer and Environment

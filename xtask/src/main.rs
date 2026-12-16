@@ -23,8 +23,8 @@ commands:
                   pack square PNGs (<= 256 px) into a Windows .ico (see packaging/icons.sh)
   icns <out.icns> <in.png>...
                   pack square PNGs (16-1024 px) into a macOS .icns (see packaging/icons.sh)
-  studio-rigs <dir> [rig ...]
-                  generate our own studio light rigs as <dir>/<rig>_4k.hdr (xtask/src/studio_rigs/rigs.json)
+  studio-rigs [--out <dir>] [rig ...]
+                  generate our own studio light rigs as assets/hdr/<rig>_4k.hdr, or in <dir> (xtask/src/studio_rigs/rigs.json)
 ";
 
 fn main() -> ExitCode {

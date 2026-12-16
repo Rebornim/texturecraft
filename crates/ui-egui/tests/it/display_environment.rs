@@ -234,13 +234,11 @@ fn the_environment_picker_starts_from_the_default_query_each_time_it_opens() {
     assert!(h.get_all_by_role(Role::TextInput).any(|node| node.value().as_deref() == Some("environment ")), "the query is the reference's default again");
 }
 
-/// A starter folder holding only the first starter environment's file, a small sky bright above and dim below
+/// A folder holding only the first starter environment's file, a small sky bright above and dim below
 fn starter_folder() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
-    let environments = folder.path().join("environments");
-    std::fs::create_dir_all(&environments).unwrap();
     let sky = image::Rgb32FImage::from_fn(8, 4, |_, y| image::Rgb([if y < 2 { 10.0 } else { 0.5 }; 3]));
-    image::DynamicImage::ImageRgb32F(sky).save_with_format(environments.join(STARTER_ENVIRONMENTS[0].file_name), image::ImageFormat::Hdr).unwrap();
+    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join(STARTER_ENVIRONMENTS[0].file_name), image::ImageFormat::Hdr).unwrap();
     folder
 }
 
@@ -268,9 +266,8 @@ fn a_starter_environment_picked_in_the_panel_is_loaded() {
     // Registered in the process-wide registry by this binary's tests only here
     let picked = texturecraft_engine::core::starter_environment::StarterEnvironment::find("Ring Light").unwrap();
     let folder = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(folder.path().join("environments")).unwrap();
     let sky = image::Rgb32FImage::from_pixel(8, 4, image::Rgb([10.0; 3]));
-    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join("environments").join(picked.file_name), image::ImageFormat::Hdr).unwrap();
+    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join(picked.file_name), image::ImageFormat::Hdr).unwrap();
     let mut h = app();
     h.state_mut().session.starter_dir = Some(folder.path().to_path_buf());
     h.run_steps(SETTLE);

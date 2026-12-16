@@ -1,13 +1,13 @@
-//! Built-in environments shipped as image files in the install's starter folder, not drawn in code
+//! Built-in environments shipped as image files in `assets/hdr`, not drawn in code
 
 use crate::starter_key_light::StarterKeyLight;
 
-/// A built-in environment read from an image file in the starter folder
+/// A built-in environment read from an image file in `assets/hdr`
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StarterEnvironment {
     /// The name shown and saved in `display.environment` (the source's own title, a proper name)
     pub name: &'static str,
-    /// The file in the starter folder's `environments` directory
+    /// The file in `assets/hdr`
     pub file_name: &'static str,
     /// Exposure the loader applies to the texels once, in stops, so every map sits near the same brightness
     pub exposure_ev: f32,

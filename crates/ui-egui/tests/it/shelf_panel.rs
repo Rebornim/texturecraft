@@ -292,9 +292,8 @@ fn shelf_lists_starter_environments_with_thumbnails() {
     let mut harness = shelf(REFERENCE_WINDOW);
     let folder = tempfile::tempdir().unwrap();
     let installed = &STARTER_ENVIRONMENTS[0];
-    std::fs::create_dir_all(folder.path().join("environments")).unwrap();
     let sky = image::Rgb32FImage::from_fn(8, 4, |_, y| image::Rgb([if y < 2 { 10.0 } else { 0.5 }; 3]));
-    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join("environments").join(installed.file_name), image::ImageFormat::Hdr).unwrap();
+    image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join(installed.file_name), image::ImageFormat::Hdr).unwrap();
     harness.state_mut().session.starter_dir = Some(folder.path().to_path_buf());
     harness.state_mut().ui.shelf_tab = ENVIRONMENTS_TYPE;
     harness.run_steps(3);

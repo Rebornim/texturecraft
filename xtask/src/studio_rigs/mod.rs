@@ -1,4 +1,5 @@
-//! `cargo xtask studio-rigs <dir> [rig ...]`: our own studio light rigs as 4096x2048 Radiance `.hdr` maps
+//! `cargo xtask studio-rigs [--out <dir>] [rig ...]`: our own studio light rigs as 4096x2048 Radiance `.hdr` maps, in `assets/hdr`
+//! unless `--out` names another folder
 //!
 //! Each rig is a small scene ray-traced from the ball's position (metres, ball at the origin)
 //! - real-size softboxes, strips, octas, a ring light, a window grid, a curved gradient scrim, a fresnel spot or a beauty dish
@@ -7,7 +8,7 @@
 //!
 //! The layouts are in `rigs.json` beside this file. Every map is scaled so a white Lambert ball's brightest side gets the
 //! rig's `exposure`, so all of them sit at one brightness; the output is the same on every run and machine. The app reads
-//! the files from the starter folder like the photographed maps (`texturecraft-core` `starter_environment`)
+//! the files from `assets/hdr` like the photographed maps (`texturecraft-core` `starter_environment`)
 
 mod arc_scrim;
 mod blackbody;
@@ -42,24 +43,29 @@ const DEFAULT_EXPOSURE: f64 = 1.2;
 const SCALE_SETTLED: f64 = 0.03;
 const MAX_PASSES: usize = 4;
 
-pub const USAGE: &str = "studio-rigs <dir> [rig ...]";
+pub const USAGE: &str = "studio-rigs [--out <dir>] [rig ...]";
 
-/// Writes `<dir>/<rig>_4k.hdr` for the named rigs, or all of them
+/// Writes `<dir>/<rig>_4k.hdr` for the named rigs, or all of them; `dir` is the checkout's `assets/hdr` unless `--out` names one
 pub fn run(args: &[&str]) -> Result<(), String> {
-    let (dir, names) = args.split_first().ok_or_else(|| format!("usage: cargo xtask {USAGE}"))?;
+    let (dir, names) = match args {
+        ["--out", dir, names @ ..] => (std::path::PathBuf::from(dir), names),
+        ["--out"] => return Err(format!("usage: cargo xtask {USAGE}")),
+        names => (crate::root().join("assets").join("hdr"), names),
+    };
+    let dir = dir.as_path();
     let rigs = rigs()?;
     let chosen: Vec<&String> = if names.is_empty() {
         rigs.keys().collect()
     } else {
         names.iter().map(|name| rigs.keys().find(|rig| rig == name).ok_or(format!("unknown rig `{name}`"))).collect::<Result<_, _>>()?
     };
-    std::fs::create_dir_all(dir).map_err(|error| format!("{dir}: {error}"))?;
+    std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
 
     let grid = Equirect::new(MAP_W, MAP_H);
     for name in chosen {
         let spec = rigs.get(name).and_then(Value::as_object).ok_or(format!("rig `{name}` is not an object"))?;
         let (map, scale, passes) = generate(&Spec::new(spec), &grid);
-        let path = std::path::Path::new(dir).join(format!("{name}_4k.hdr"));
+        let path = dir.join(format!("{name}_4k.hdr"));
         write_hdr(&path, &map, MAP_W, MAP_H)?;
         let peak = map.iter().flat_map(|texel| texel.iter()).fold(0.0_f64, |brightest, value| brightest.max(*value));
         println!("{name}: peak {peak:.1}, scale {scale:.4}, passes {passes}, {}", path.display());

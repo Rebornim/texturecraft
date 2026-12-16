@@ -1,5 +1,6 @@
-//! Reading the built-in environments that ship as image files in the install's starter folder
+//! Reading the built-in environments that ship as image files in `assets/hdr`
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -9,14 +10,14 @@ use texturecraft_core::starter_environment::{NEW_PROJECT_ENVIRONMENT, StarterEnv
 
 use crate::Session;
 
-/// Environment variable naming the starter folder of a development checkout
+/// Environment variable naming the folder of environment images, ahead of the installed and checkout folders
 pub const STARTER_ASSETS_VARIABLE: &str = "TEXTURECRAFT_STARTER_ASSETS";
 
-/// The starter folder's name beside the executable
-const STARTER_ASSETS_DIR: &str = "starter_assets";
+/// Where an install keeps the environment images, from the executable's folder: beside it, a Linux `share` folder, a macOS bundle's resources
+const INSTALLED_DIRS: [&str; 3] = ["assets/hdr", "../share/texturecraft/assets/hdr", "../Resources/assets/hdr"];
 
-/// The directory in the starter folder that holds environment images
-const ENVIRONMENTS_DIR: &str = "environments";
+/// The checkout's environment images, so a development build finds them with no setup
+const CHECKOUT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/hdr");
 
 /// Largest starter environment read: a 4K equirect image
 const MAX_TEXELS: u64 = 4096 * 2048;
@@ -24,22 +25,28 @@ const MAX_TEXELS: u64 = 4096 * 2048;
 /// Largest file read: an uncompressed Radiance image at the texel limit (4 bytes a texel) plus room for its header
 const MAX_FILE_BYTES: u64 = MAX_TEXELS * 4 + (1 << 16);
 
-/// The starter folder: the development path in [`STARTER_ASSETS_VARIABLE`], else `starter_assets` beside the executable
+/// The folder of environment images: the one in [`STARTER_ASSETS_VARIABLE`], else the install's, else the checkout's
 pub fn starter_assets_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os(STARTER_ASSETS_VARIABLE).filter(|dir| !dir.is_empty()) {
+    let executable = std::env::current_exe().ok();
+    find_starter_dir(std::env::var_os(STARTER_ASSETS_VARIABLE), executable.as_deref().and_then(Path::parent), Path::new(CHECKOUT_DIR))
+}
+
+/// `variable` when set (even to a folder that doesn't exist), else the first installed folder under `executable_dir` that exists, else `checkout` when it exists
+fn find_starter_dir(variable: Option<OsString>, executable_dir: Option<&Path>, checkout: &Path) -> Option<PathBuf> {
+    if let Some(dir) = variable.filter(|dir| !dir.is_empty()) {
         return Some(PathBuf::from(dir));
     }
 
-    let executable = std::env::current_exe().ok()?;
-    Some(executable.parent()?.join(STARTER_ASSETS_DIR))
+    let installed = executable_dir.into_iter().flat_map(|dir| INSTALLED_DIRS.map(|relative| dir.join(relative)));
+    installed.chain(std::iter::once(checkout.to_path_buf())).find(|dir| dir.is_dir())
 }
 
-/// Where starter folder `dir` keeps the image of `entry`
+/// Where folder `dir` keeps the image of `entry`
 pub fn environment_path(dir: &Path, entry: &StarterEnvironment) -> PathBuf {
-    dir.join(ENVIRONMENTS_DIR).join(entry.file_name)
+    dir.join(entry.file_name)
 }
 
-/// The image of `entry` read from starter folder `dir`: linear radiance with the entry's exposure applied, unusable values as 0
+/// The image of `entry` read from folder `dir`: linear radiance with the entry's exposure applied, unusable values as 0
 pub fn load(dir: &Path, entry: &StarterEnvironment) -> Result<Arc<ImageRes>, String> {
     let path = environment_path(dir, entry);
     let failed = |reason: String| format!("{}: {reason}", path.display());
@@ -69,7 +76,7 @@ pub fn ensure_loaded(registry: &StarterRegistry, dir: Option<&Path>, name: &str)
 
     let loaded = match dir {
         Some(dir) => load(dir, entry),
-        None => Err("the starter folder is not installed".into()),
+        None => Err("the environment images (assets/hdr) are not installed".into()),
     };
     match loaded {
         Ok(image) => {
@@ -86,7 +93,7 @@ impl Session {
         ensure_loaded(StarterRegistry::global(), self.starter_dir.as_deref(), &self.doc.project.display.environment)
     }
 
-    /// A new project starts lit by [`NEW_PROJECT_ENVIRONMENT`] when the starter folder has it, else keeps the drawn default
+    /// A new project starts lit by [`NEW_PROJECT_ENVIRONMENT`] when its image is found, else keeps the drawn default
     pub fn start_with_starter_environment(&mut self) {
         let (Some(entry), Some(dir)) = (StarterEnvironment::find(NEW_PROJECT_ENVIRONMENT), self.starter_dir.as_deref()) else { return };
         if !environment_path(dir, entry).is_file() {
@@ -120,6 +127,61 @@ mod tests {
         let mut bytes = Vec::new();
         image::codecs::hdr::HdrEncoder::new(&mut bytes).encode(&texels, width, height).unwrap();
         std::fs::write(path, bytes).unwrap();
+    }
+
+    /// The variable's folder comes first, then an installed folder, then the checkout's; a folder that doesn't exist is skipped
+    #[test]
+    fn the_variable_wins_then_the_install_then_the_checkout() {
+        let root = tempfile::tempdir().unwrap();
+        let (bin, checkout, chosen) = (root.path().join("bin"), root.path().join("checkout"), root.path().join("chosen"));
+        let installed = bin.join("assets").join("hdr");
+        std::fs::create_dir_all(&installed).unwrap();
+        std::fs::create_dir_all(&checkout).unwrap();
+
+        assert_eq!(find_starter_dir(Some(chosen.clone().into()), Some(&bin), &checkout), Some(chosen), "even when it doesn't exist");
+        assert_eq!(find_starter_dir(None, Some(&bin), &checkout), Some(installed.clone()));
+        assert_eq!(find_starter_dir(Some(OsString::new()), Some(&bin), &checkout), Some(installed.clone()), "an empty variable is unset");
+        std::fs::remove_dir(&installed).unwrap();
+        assert_eq!(find_starter_dir(None, Some(&bin), &checkout), Some(checkout.clone()));
+        assert_eq!(find_starter_dir(None, None, &checkout), Some(checkout.clone()));
+        std::fs::remove_dir(&checkout).unwrap();
+        assert_eq!(find_starter_dir(None, Some(&bin), &checkout), None);
+    }
+
+    /// A Linux package's `share` folder and a macOS bundle's resources are installed folders too
+    #[test]
+    fn packaged_folders_are_found_from_the_executable() {
+        let root = tempfile::tempdir().unwrap();
+        let checkout = root.path().join("no checkout");
+        for (bin, images) in [("usr/bin", "usr/share/texturecraft/assets/hdr"), ("App.app/Contents/MacOS", "App.app/Contents/Resources/assets/hdr")] {
+            let (bin, images) = (root.path().join(bin), root.path().join(images));
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::create_dir_all(&images).unwrap();
+
+            let found = find_starter_dir(None, Some(&bin), &checkout).unwrap();
+
+            assert_eq!(found.canonicalize().unwrap(), images.canonicalize().unwrap());
+        }
+    }
+
+    /// A development build lights its projects with no setup: the checkout's `assets/hdr` holds every built-in environment
+    #[test]
+    fn the_checkout_holds_every_starter_environment() {
+        let checkout = Path::new(CHECKOUT_DIR);
+        let missing: Vec<_> = STARTER_ENVIRONMENTS.iter().filter(|entry| !environment_path(checkout, entry).is_file()).map(|entry| entry.file_name).collect();
+
+        assert!(missing.is_empty(), "not in {}: {missing:?}", checkout.display());
+    }
+
+    /// Venice Sunset ships re-encoded without run-length compression (a scanner read its compressed bytes as a token): it still loads whole
+    #[test]
+    fn the_uncompressed_checkout_image_loads_whole() {
+        let venice = STARTER_ENVIRONMENTS.iter().find(|entry| entry.file_name == "venice_sunset_4k.hdr").unwrap();
+
+        let image = load(Path::new(CHECKOUT_DIR), venice).unwrap();
+
+        assert_eq!((image.width, image.height), (4096, 2048));
+        assert!(image.rgba.iter().any(|texel| texel[0] > 1.0));
     }
 
     /// An entry's exposure offset scales the image once at load, so every reader sees the same light; other entries load as stored

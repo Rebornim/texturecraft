@@ -647,7 +647,7 @@ pub struct Session {
     pub mask_clipboard: Option<crate::copied_mask::CopiedMask>,
     /// Decoded image resources (rebuilt from `doc.resources` by `Session::sync_images`).
     pub images: texturecraft_compose::ImageStore,
-    /// The install's starter folder, read for built-in environments that ship as files (None: none installed)
+    /// The folder of built-in environment images (`assets/hdr`: installed, the checkout's or the one a test names; None: none found)
     pub starter_dir: Option<std::path::PathBuf>,
     /// Resource names whose decoded pixels match a library alpha.
     pub(crate) library_alphas: BTreeSet<String>,

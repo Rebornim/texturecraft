@@ -651,6 +651,7 @@ fn a_file_that_is_not_a_picture_is_marked_and_left_out_of_the_import() {
 
     let marked = h.query_by_label_contains("notes.png").expect("the bad row");
     assert!(marked.accesskit_node().description().is_some_and(|reason| reason.contains("not a picture")), "the reason is in the row's description");
+    assert!(marked.accesskit_node().label().is_some_and(|label| label.starts_with("notes.png")), "read out by its file name, not the warning sign");
 
     click(&mut h, "Import");
 
@@ -672,4 +673,39 @@ fn an_svg_file_is_listed_unmarked_and_imports_as_a_drawn_image() {
     assert!(!is_open(&h));
     let session = &h.state().session;
     assert!(resources(&h).iter().any(|name| session.doc.svg_sources.contains_key(name)), "imported as an SVG image that keeps its file");
+}
+
+#[test]
+fn tile_files_group_with_count() {
+    let dir = TempDir::new("import-resources-tiles");
+    let files = [png(&dir, "wood.1001.png"), png(&dir, "wood.1002.png"), png(&dir, "scratch.png")];
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &files);
+
+    assert!(h.query_by_label("wood (2 UV tiles)").is_some(), "the set shows as one row with its tile count");
+    assert!(h.query_by_label("wood.1002.png").is_none(), "its other tiles hide under it");
+
+    click(&mut h, "Import");
+    let session = &h.state().session;
+    assert_eq!(session.doc.project.image_tile_sets["wood"].len(), 2, "the tiles import as one set");
+    assert_eq!(session.doc.resources.len(), files.len(), "each tile and the loose image are images");
+}
+
+#[test]
+fn keep_separate_toggle() {
+    let dir = TempDir::new("import-resources-tiles-apart");
+    let files = [png(&dir, "wood.1001.png"), png(&dir, "wood.1002.png")];
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &files);
+
+    h.get_by_role_and_label(Role::CheckBox, "Keep UV tiles as separate images").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("wood.1001.png").is_some() && h.query_by_label("wood.1002.png").is_some(), "each tile has its own row again");
+
+    click(&mut h, "Import");
+    let session = &h.state().session;
+    assert!(session.doc.project.image_tile_sets.is_empty(), "no set is kept");
+    assert_eq!(session.doc.resources.len(), files.len());
 }

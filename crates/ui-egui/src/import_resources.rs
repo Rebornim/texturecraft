@@ -2,7 +2,7 @@
 //! together. Images become project resources; saved smart materials and smart masks join Your
 //! assets, other materials load as smart materials and MaterialX documents as fill layers
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -21,6 +21,7 @@ use texturecraft_engine::formats::mcmat::MCMAT_EXT;
 use texturecraft_engine::material_lib::SMART_MATERIAL_EXT;
 use texturecraft_engine::smart_masks::SMART_MASK_EXT;
 use texturecraft_engine::text_cmds::FONT_EXTENSIONS;
+use texturecraft_engine::tile_set_cmds::tile_sets;
 
 type PrefixEditors = egui::cache::FramePublisher<egui::Id, TextEditState>;
 
@@ -187,6 +188,18 @@ fn is_svg_extension(extension: &str) -> bool {
     crate::web_files::SVG_EXTS.iter().any(|svg_extension| extension.eq_ignore_ascii_case(svg_extension))
 }
 
+/// Why a file that is not a picture has no prefix, worded for its kind
+fn keeps_name_reason(row: &ImportRow) -> &'static str {
+    let extension = extension_of(row).unwrap_or_default();
+    if is_svg_extension(extension) {
+        tr("SVG drawings keep their file's name")
+    } else if is_font_extension(extension) {
+        tr("Fonts keep their family name")
+    } else {
+        tr("Materials keep their own name")
+    }
+}
+
 fn file_name(row: &ImportRow) -> String {
     row.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| row.path.display().to_string())
 }
@@ -220,15 +233,17 @@ fn click_row(window: &mut ImportResources, visible: &[u64], id: u64, modifiers: 
     }
 }
 
-fn show_prefix(ui: &mut egui::Ui, opening_id: u64, row: &mut ImportRow, material: bool) {
+/// The row's prefix field; `keeps_name` says why a row that keeps its own name has none
+fn show_prefix(ui: &mut egui::Ui, opening_id: u64, row: &mut ImportRow, keeps_name: Option<&str>) {
     let problem = row.problem.clone();
+
     // Keep prefix focus with the row when the filter changes its position
     let id = egui::Id::unique(("import_resource_prefix", opening_id, row.id));
     if let Some(state) = ui.memory_mut(|memory| memory.caches.cache::<PrefixEditors>().get(&id).cloned()) {
         state.store(ui.ctx(), id);
     }
 
-    let prefix = ui.add_enabled(!material && problem.is_none(), |ui: &mut egui::Ui| {
+    let prefix = ui.add_enabled(keeps_name.is_none() && problem.is_none(), |ui: &mut egui::Ui| {
         let output = egui::TextEdit::singleline(&mut row.prefix).id(id).hint_text(tr("Optional prefix/path...")).desired_width(PREFIX_WIDTH_POINTS).show(ui);
 
         // Keep cursor and undo state only while the prefix field is drawn
@@ -241,13 +256,41 @@ fn show_prefix(ui: &mut egui::Ui, opening_id: u64, row: &mut ImportRow, material
 
     if let Some(problem) = problem {
         prefix.on_disabled_hover_text(problem);
-    } else if material {
-        prefix.on_disabled_hover_text(tr("Materials keep their own name"));
+    } else if let Some(reason) = keeps_name {
+        prefix.on_disabled_hover_text(reason);
     } else {
         prefix.on_hover_text(tr(
             "Put in front of the resource's name (characters other than letters, digits and _ . - become _); with a / (metal/rust) it is the folder the image is filed under in the Assets panel",
         ));
     }
+}
+
+/// A UV tile set among the rows: its name and its rows' ids, tile 1001's first
+struct TileGroup {
+    name: String,
+    rows: Vec<u64>,
+}
+
+/// The UV tile sets among the picture rows that read
+fn tile_groups(window: &ImportResources) -> Vec<TileGroup> {
+    let rows: Vec<&ImportRow> = window.rows.iter().filter(|row| row.problem.is_none() && !is_not_picture(row)).collect();
+    let names: Vec<String> = rows.iter().map(|row| file_name(row)).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    tile_sets(&names).into_iter().map(|set| TileGroup { name: set.name, rows: set.tiles.values().map(|index| rows[*index].id).collect() }).collect()
+}
+
+/// Import each UV tile set of the window as one; returns the ids of the rows imported
+fn import_tile_groups(app: &mut TextureCraftApp, window: &ImportResources, groups: &[TileGroup]) -> HashSet<u64> {
+    let mut imported = HashSet::new();
+    for group in groups {
+        let files: Vec<_> = window.rows.iter().filter(|row| group.rows.contains(&row.id)).map(|row| json!({ "path": row.path.to_string_lossy() })).collect();
+        let Some(result) = app.run("resource.importTiles", json!({ "files": files })) else { continue };
+
+        let name = result["name"].as_str().unwrap_or(&group.name);
+        app.toast(trf("Imported {name} ({count} UV tiles)", &[("name", &name), ("count", &group.rows.len())]), false);
+        imported.extend(group.rows.iter().copied());
+    }
+    imported
 }
 
 pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
@@ -269,6 +312,13 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     if window.filter.is_some_and(|usage| !window.rows.iter().any(|row| row.usage == usage)) {
         window.filter = None;
     }
+
+    // A set shows as the row of its tile 1001, the others hide under it
+    let found_tile_sets = tile_groups(&window);
+    let groups = if window.keep_tiles_separate { &[][..] } else { &found_tile_sets[..] };
+    let set_heads: HashMap<u64, (&str, usize)> =
+        groups.iter().filter_map(|group| Some((*group.rows.first()?, (group.name.as_str(), group.rows.len())))).collect();
+    let set_tails: HashSet<u64> = groups.iter().flat_map(|group| group.rows.iter().skip(1).copied()).collect();
 
     let mut open = true;
     let (mut import, mut cancel, mut add) = (std::mem::take(&mut window.confirm), false, false);
@@ -313,6 +363,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                         });
                     });
                     ui.add_space(CONTROL_GAP_POINTS);
+                    if !found_tile_sets.is_empty() {
+                        ui.checkbox(&mut window.keep_tiles_separate, tr("Keep UV tiles as separate images"))
+                            .on_hover_text(tr("Files named like wood.1001.png, wood.1002.png import as one set, which a fill reads one UV tile at a time"));
+                        ui.add_space(CONTROL_GAP_POINTS);
+                    }
 
                     let all_label = trf("All files ({count})", &[("count", &window.rows.len())]);
                     let filter_text = match window.filter {
@@ -346,27 +401,40 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                     egui::ScrollArea::both().min_scrolled_width(0.0).min_scrolled_height(0.0).max_height(list_height).auto_shrink([false, false]).show(
                         ui,
                         |ui| {
-                            for row in window.rows.iter_mut().filter(|row| visible(row)) {
-                                let material = is_not_picture(row);
+                            for row in window.rows.iter_mut().filter(|row| visible(row) && !set_tails.contains(&row.id)) {
+                                let tile_set = set_heads.get(&row.id).copied();
+                                let not_picture = is_not_picture(row);
+                                let no_usage = not_picture || tile_set.is_some();
+                                let keeps_name = if tile_set.is_some() {
+                                    Some(tr("A set of UV tiles keeps its files' shared name"))
+                                } else {
+                                    not_picture.then(|| keeps_name_reason(row))
+                                };
                                 let selected = window.selected.contains(&row.id);
 
                                 ui.horizontal(|ui| {
                                     let tokens = crate::theme::Tokens::get(ui.ctx());
                                     let name_width = (ui.available_width() - PREFIX_WIDTH_POINTS - USAGE_WIDTH_POINTS - 2.0 * ui.spacing().item_spacing.x)
                                         .max(MIN_NAME_WIDTH_POINTS);
-                                    let label = crate::import_check::row_label(row, file_name(row), &tokens, ui.style());
+                                    let shown_name = match tile_set {
+                                        Some((name, count)) => trf("{name} ({count} UV tiles)", &[("name", &name), ("count", &count)]),
+                                        None => file_name(row),
+                                    };
+                                    let label = crate::import_check::row_label(row, shown_name.clone(), &tokens, ui.style());
                                     let name = ui.add_sized([name_width, ui.spacing().interact_size.y], egui::Button::selectable(selected, label).truncate());
                                     if let Some(problem) = &row.problem {
+                                        // Read out by its file name, not the warning sign drawn before it
+                                        name.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &shown_name));
                                         ui.ctx().accesskit_node_builder(name.id, |node| node.set_description(problem.clone()));
                                     }
                                     if name.on_hover_text(crate::import_check::row_hover(row)).clicked() {
                                         clicked_row = Some(row.id);
                                     }
 
-                                    show_prefix(ui, window.opening_id, row, material);
+                                    show_prefix(ui, window.opening_id, row, keeps_name);
 
                                     let problem = row.problem.clone();
-                                    ui.add_enabled_ui(!material && problem.is_none(), |ui| {
+                                    ui.add_enabled_ui(!no_usage && problem.is_none(), |ui| {
                                         egui::ComboBox::from_id_salt(("import_usage", row.id))
                                             .width(USAGE_WIDTH_POINTS)
                                             .selected_text(row.usage.name())
@@ -389,7 +457,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                                             });
                                     })
                                     .response
-                                    .on_disabled_hover_text(problem.as_deref().unwrap_or(tr("Materials need no usage")));
+                                    .on_disabled_hover_text(problem.as_deref().unwrap_or(if tile_set.is_some() {
+                                        tr("UV tiles import as textures")
+                                    } else {
+                                        tr("Materials need no usage")
+                                    }));
                                 });
                             }
                         },
@@ -418,6 +490,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     }
 
     if remove {
+        // A selected set takes its hidden tiles with it
+        let set_rows: Vec<u64> =
+            groups.iter().filter(|group| group.rows.first().is_some_and(|head| window.selected.contains(head))).flat_map(|group| group.rows.clone()).collect();
+        window.selected.extend(set_rows);
         window.rows.retain(|row| !window.selected.contains(&row.id));
         window.selected.clear();
         window.anchor = None;
@@ -439,7 +515,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
     if import && app.session.project_open && !window.rows.is_empty() {
         crate::import_check::log_skipped(&mut app.session.log, &window.rows, file_name);
-        window.rows.retain(|row| row.problem.is_none() && !import_row(app, row));
+        let groups = if window.keep_tiles_separate { Vec::new() } else { tile_groups(&window) };
+        let in_set: HashSet<u64> = groups.iter().flat_map(|group| group.rows.iter().copied()).collect();
+        let imported = import_tile_groups(app, &window, &groups);
+        window.rows.retain(|row| if in_set.contains(&row.id) { !imported.contains(&row.id) } else { row.problem.is_none() && !import_row(app, row) });
         if window.rows.is_empty() {
             app.ui.dock.focus(crate::docking::Panel::Assets);
             return;

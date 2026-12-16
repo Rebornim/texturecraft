@@ -145,6 +145,27 @@ fn cage_drag_from_another_material_starts_on_the_active_set() {
 #[test]
 fn narrow_cage_stroke_crosses_a_continuous_triangle_edge() {
     let square = b"v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf 1/1 2/2 3/3 4/4\n";
+    check_narrow_stroke(square);
+}
+
+#[test]
+fn narrow_cage_stroke_crosses_multiple_triangles_per_pixel() {
+    use std::fmt::Write as _;
+    let mut strip = String::new();
+    const COLUMNS: usize = 512;
+    for i in 0..=COLUMNS {
+        let u = i as f32 / COLUMNS as f32;
+        let x = u * 2.0 - 1.0;
+        writeln!(strip, "v {x} -1 0\nv {x} 1 0\nvt {u} 0\nvt {u} 1").unwrap();
+    }
+    for i in 0..COLUMNS {
+        let [a, b, c, d] = [1, 2, 3, 4].map(|j| 2 * i + j);
+        writeln!(strip, "f {a}/{a} {c}/{c} {d}/{d} {b}/{b}").unwrap();
+    }
+    check_narrow_stroke(strip.as_bytes());
+}
+
+fn check_narrow_stroke(square: &[u8]) {
     let mut h = with_mesh(BakePaintTarget::Cage, square);
     h.state_mut().session.camera.distance *= 7.0;
     h.state_mut().ui.bake_paint_brush.radius = 0.002;
@@ -179,7 +200,7 @@ fn a_straight_drag_uses_the_same_soft_edge_as_the_uv_brush() {
     s.undo().unwrap();
     texturecraft_engine::execute(s, "bake.cage.paint", &serde_json::json!({"points": points, "value":0.25, "radius":0.08, "hardness":0.0})).unwrap();
     let expected = &s.doc.bake_paint[&key];
-    assert!(on_model.values.iter().zip(&expected.values).all(|(a,b)| (a-b).abs() < 0.001), "extra dabs changed brush hardness");
+    assert!(on_model.values.iter().zip(&expected.values).all(|(a, b)| (a - b).abs() < 0.001), "extra dabs changed brush hardness");
 }
 
 #[test]

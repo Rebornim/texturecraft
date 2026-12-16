@@ -65,11 +65,14 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
         for i in 0..=steps {
             let at = start.lerp(end, i as f32 / steps.max(1) as f32);
             let local = at - rect.min;
-            let hit = rect.contains(at).then(|| app.session.pick(Vec2::new(local.x, local.y), app.session.viewport)).flatten()
+            let hit = rect
+                .contains(at)
+                .then(|| app.session.pick(Vec2::new(local.x, local.y), app.session.viewport))
+                .flatten()
                 .filter(|hit| app.session.texture_set_of_material(hit.material) == Some(set));
-            let joined = last.zip(hit.as_ref()).is_some_and(|((tri, uv), hit)| {
-                tri == hit.tri || grid(hit.uv).distance(uv) <= brush.radius || shared_uv_edge(&app.session.mesh, tri, hit.tri)
-            });
+            let joined = last
+                .zip(hit.as_ref())
+                .is_some_and(|((tri, uv), hit)| tri == hit.tri || grid(hit.uv).distance(uv) <= brush.radius || shared_uv_edge(&app.session.mesh, tri, hit.tri));
             if !joined && !points.is_empty() {
                 if !paint(app, &points, painted) {
                     return;

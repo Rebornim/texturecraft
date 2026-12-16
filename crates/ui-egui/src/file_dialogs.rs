@@ -164,6 +164,7 @@ impl TextureCraftApp {
                 Answer::Saved { path, .. } => vec![path],
                 Answer::Unavailable(why) => {
                     self.toast(trf("The file dialog couldn't be shown: {error}", &[("error", &why)]), true);
+                    self.announce_latest_toast();
                     Vec::new()
                 }
                 Answer::Cancelled | Answer::Message(_) => Vec::new(),
@@ -171,6 +172,7 @@ impl TextureCraftApp {
             let moved_on = key.project.is_some_and(|project| project != self.session.project_id);
             if moved_on && !paths.is_empty() {
                 self.toast(tr("The project changed while the dialog was open, so nothing was done"), true);
+                self.announce_latest_toast();
             }
             then(self, if moved_on { Vec::new() } else { paths });
         }

@@ -74,6 +74,7 @@ fn apply_picked(app: &mut TextureCraftApp, picked: Vec<(String, Vec<u8>, Pick)>)
             // A late project-bound pick must not modify the placeholder or a replacement project
             Pick::Environment(_) | Pick::HighPoly(_) | Pick::Cage(_) | Pick::ShaderSettings(_) if !app.session.project_open => {
                 app.toast(tr("No project is open"), true);
+                app.announce_latest_toast();
                 continue;
             }
 
@@ -81,6 +82,7 @@ fn apply_picked(app: &mut TextureCraftApp, picked: Vec<(String, Vec<u8>, Pick)>)
                 if project_id != app.session.project_id =>
             {
                 app.toast(tr("The project changed while the dialog was open, so nothing was done"), true);
+                app.announce_latest_toast();
                 continue;
             }
 
@@ -521,6 +523,33 @@ mod tests {
     use super::*;
 
     use egui_kittest::Harness;
+
+    #[test]
+    fn shader_picker_announces_parsing_command_and_project_errors() {
+        use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+        let session = texturecraft_engine::sample_session(128, 32).unwrap();
+        let mut h = Harness::builder().with_context_setup(crate::framework::install_headless).build_eframe(|context| TextureCraftApp::new(context, session));
+        h.run_steps(3);
+        let id = h.state().session.project_id;
+        for (project, bytes, message) in [
+            (id, "{", "invalid shader settings JSON"),
+            (id, "{}", "expected exactly one shader"),
+            (id + 1, "{}", "The project changed"),
+            (id, "", "No project is open"),
+        ] {
+            if bytes.is_empty() {
+                h.state_mut().run("file.close", serde_json::Value::Null).unwrap();
+            }
+
+            apply_picked(h.state_mut(), vec![("shader.json".into(), bytes.as_bytes().to_vec(), Pick::ShaderSettings(project))]);
+            h.run_steps(3);
+
+            let toast = h.state().toasts.last().unwrap();
+            assert!(toast.error && toast.text.contains(message), "{}", toast.text);
+            assert_eq!(h.get_by_label(toast.text.as_str()).accesskit_node().live(), egui::accesskit::Live::Polite);
+        }
+    }
 
     #[test]
     fn mesh_picks_only_update_the_current_new_project_request() {

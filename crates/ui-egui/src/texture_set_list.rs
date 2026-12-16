@@ -271,6 +271,7 @@ pub(crate) fn load_shader_settings(app: &mut TextureCraftApp, result: texturecra
         }
         Err(error) => app.toast(error.to_string(), true),
     }
+    app.announce_latest_toast();
 }
 
 /// One texture set: eye, fold caret for UV tiles, name (or its field), size and shader dropdowns, description line

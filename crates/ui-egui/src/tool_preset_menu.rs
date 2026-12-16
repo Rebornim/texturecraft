@@ -1,6 +1,6 @@
 //! The paint tools' Properties right-click menu: save the whole tool, its material or its brush as a preset, named in the menu before it is saved
 
-use egui::{Key, Pos2, Rect, Ui};
+use egui::{Id, Key, Modifiers, Pos2, Rect, Ui};
 use serde_json::json;
 use texturecraft_engine::brush_preset_cmds::PresetKind;
 
@@ -10,7 +10,7 @@ use crate::i18n::{n_, tr, trf};
 /// Width of the menu's name field
 const NAME_FIELD_WIDTH: f32 = 180.0;
 
-/// The menu, opened by a right-click anywhere in `area` (the page): the three Create … preset… rows, then the picked one's name field with Save and Cancel
+/// The menu, opened by a right-click anywhere in `area` (the page), or by Shift+F10 or the Menu key on a focused control of the page: the three Create … preset… rows, then the picked one's name field with Save and Cancel
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
     let actions = [
         (PresetKind::Tool, n_("Create tool preset…"), n_("Tool preset name")),
@@ -21,12 +21,31 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
     let menu_id = ui.make_persistent_id("tool_preset_menu");
     let at_id = menu_id.with("at");
     let naming_id = menu_id.with("naming");
+    let return_focus_id = menu_id.with("return_focus");
+    let focus_first_id = menu_id.with("focus_first");
     let mut naming: Option<(PresetKind, String)> = ctx.data(|data| data.get_temp(naming_id));
 
     // Every right-click on the page opens the menu at its rows, where it was clicked
     let clicked = ui.input(|input| if input.pointer.secondary_clicked() { input.pointer.interact_pos() } else { None }).filter(|at| area.contains(*at));
     if let Some(at) = clicked {
-        ctx.data_mut(|data| data.insert_temp(at_id, at));
+        ctx.data_mut(|data| {
+            data.insert_temp(at_id, at);
+            data.remove_temp::<Id>(return_focus_id);
+        });
+        naming = None;
+    }
+
+    // The keyboard opens it below the focused control, on its first row, and gives the focus back when it closes
+    let closed = ctx.data(|data| data.get_temp::<Pos2>(at_id)).is_none();
+    let focused = ctx.memory(|memory| memory.focused()).and_then(|id| ctx.read_response(id)).filter(|control| closed && area.intersects(control.rect));
+    if let Some(control) = focused
+        && ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::F10) || input.consume_key(Modifiers::NONE, Key::Menu))
+    {
+        ctx.data_mut(|data| {
+            data.insert_temp(at_id, control.rect.left_bottom());
+            data.insert_temp(return_focus_id, control.id);
+            data.insert_temp(focus_first_id, true);
+        });
         naming = None;
     }
     let Some(at) = ctx.data(|data| data.get_temp::<Pos2>(at_id)) else { return };
@@ -40,8 +59,13 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| match naming.clone() {
             None => {
-                for (kind, row, _) in actions {
-                    if ui.button(tr(row)).clicked() {
+                let focus_first = ui.data_mut(|data| data.remove_temp::<bool>(focus_first_id)).unwrap_or_default();
+                for (index, (kind, row, _)) in actions.into_iter().enumerate() {
+                    let button = ui.button(tr(row));
+                    if focus_first && index == 0 {
+                        button.request_focus();
+                    }
+                    if button.clicked() {
                         naming = Some((kind, String::new()));
                     }
                 }
@@ -79,6 +103,9 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
 
     if close || clicked.is_none() && shown.is_none_or(|menu| menu.response.should_close()) {
         ctx.data_mut(|data| data.remove_temp::<Pos2>(at_id));
+        if let Some(control) = ctx.data_mut(|data| data.remove_temp::<Id>(return_focus_id)) {
+            ctx.memory_mut(|memory| memory.request_focus(control));
+        }
         naming = None;
     }
     ctx.data_mut(|data| match naming {

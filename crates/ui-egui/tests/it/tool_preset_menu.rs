@@ -74,3 +74,30 @@ fn the_name_field_keeps_tool_keys_and_escape_closes_only_the_prompt() {
     assert!(harness.state().session.brush_presets.list.is_empty(), "nothing saved");
     assert!(harness.query_by_role_and_label(Role::Button, "Parameters").is_some(), "Properties stays");
 }
+
+#[test]
+fn the_keyboard_opens_the_menu_on_a_focused_control_and_gives_the_focus_back() {
+    let mut harness = app();
+    harness.get_by_role_and_label(Role::Button, "Parameters").scroll_to_me();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Parameters").focus();
+    harness.run_steps(SETTLE_FRAMES);
+
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, Key::F10);
+    harness.run_steps(SETTLE_FRAMES);
+    assert!(harness.get_by_role_and_label(Role::Button, "Create tool preset…").is_focused(), "Shift+F10 opens the menu on its first row");
+
+    harness.key_press(Key::Enter);
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::TextInput, "Tool preset name").type_text("Keyed");
+    harness.run_steps(SETTLE_FRAMES);
+    harness.key_press(Key::Enter);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert_eq!(saved_kind(&harness, "Keyed"), Some(PresetKind::Tool));
+    assert!(harness.get_by_role_and_label(Role::Button, "Parameters").is_focused(), "the focus goes back to the control");
+
+    harness.key_press(Key::Menu);
+    harness.run_steps(SETTLE_FRAMES);
+    assert!(harness.query_by_role_and_label(Role::Button, "Create material preset…").is_some(), "the Menu key opens it too");
+}

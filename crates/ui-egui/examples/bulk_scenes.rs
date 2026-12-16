@@ -87,7 +87,7 @@ impl Scene {
         // The fill's Material tab needs room below the layers: the scenes that show it get a taller window
         let size = match id {
             "preset" => egui::vec2(W, 1160.0),
-            "fills" => egui::vec2(W, 1080.0),
+            "fills" | "fail" => egui::vec2(W, 1080.0),
             _ => egui::vec2(W, HT),
         };
         Self { id, out: out.to_path_buf(), h: window(session, size), shots: Vec::new(), log: Vec::new(), info: Map::new(), size }
@@ -221,6 +221,34 @@ impl Scene {
     fn escape(&mut self) {
         self.h.key_press(egui::Key::Escape);
         self.settle(4);
+    }
+
+    /// Clicks a place with the primary button, as a person does.
+    fn press(&mut self, at: Pos2) {
+        self.h.event(egui::Event::PointerMoved(at));
+        self.h.step();
+        self.h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        self.h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        self.h.remove_cursor();
+        self.settle(6);
+    }
+
+    /// Turns the mouse wheel over a place, as a person scrolls a list: `dy` points down the list.
+    fn wheel(&mut self, at: Pos2, dy: f32) {
+        self.h.event(egui::Event::PointerMoved(at));
+        self.h.step();
+        self.h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -dy),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        self.settle(40);
+        self.h.remove_cursor();
+        self.settle(6);
     }
 
     /// The clickable control whose name starts with `name`, below `below`.
@@ -629,11 +657,196 @@ fn instance(sc: &mut Scene) {
     sc.shot_after("after_runs", 60);
 }
 
+const NAMES_40: [&str; 40] = [
+    "Base metal", "Primer", "Paint", "Chips", "Edge wear", "Rust", "Grime", "Dust", "Leaks", "Scratches",
+    "Decal", "Highlights", "Cavity dirt", "Soot", "Oil", "Water stains", "Fingerprints", "Bolts", "Seams", "Rivets",
+    "Panel lines", "Dents", "Weld marks", "Peeling", "Fade", "Sun bleach", "Mud", "Moss", "Bird marks", "Cracks",
+    "Burns", "Polish", "Wax", "Labels", "Numbers", "Hazard stripes", "Tape", "Paint drips", "Overspray", "Clear coat",
+];
+
+/// Rename 40 layers: more than the Layers panel shows, so the list scrolls (with the wheel) to reach them.
+fn many(sc: &mut Scene) {
+    sc.tall_layers();
+    let mut ids = Vec::new();
+    for k in 0..40 {
+        let id = if k % 4 == 0 {
+            let id = sc.layer("layer.add.fill", json!({"name": format!("Layer {}", k + 2), "color": TINTS[(k / 4) % TINTS.len()]}));
+            sc.run("layer.blend", json!({"layer": id, "opacity": 0.2}));
+            id
+        } else {
+            sc.layer("layer.add.paint", json!({"name": format!("Layer {}", k + 2)}))
+        };
+        ids.push(id);
+    }
+    let top_first: Vec<u64> = sc.stack().into_iter().filter(|id| ids.contains(id)).collect();
+    sc.note("targets", json!(top_first));
+    sc.note("names", json!(NAMES_40));
+    // The list opens at its top
+    sc.settle(10);
+    let first = sc.row_part(top_first[0], 0);
+    let at = first.map_or(egui::pos2(W - 200.0, 400.0), |r| r.center());
+    sc.note("wheelAt", json!([at.x, at.y]));
+    sc.wheel(at, -100_000.0);
+    sc.shot("b0");
+    const STEP: f32 = 300.0;
+    sc.note("step", json!(STEP));
+    let mut rolls = 0;
+    for k in 1..=8 {
+        if sc.row_part(*top_first.last().unwrap_or(&0), 0).is_some() {
+            break;
+        }
+        sc.wheel(at, STEP);
+        rolls = k;
+        sc.shot(&format!("b{k}"));
+    }
+    sc.note("rolls", json!(rolls));
+    for (id, name) in top_first.iter().zip(NAMES_40) {
+        sc.run("layer.rename", json!({"layer": id, "name": name}));
+    }
+    sc.wheel(at, -100_000.0);
+    sc.shot("a0");
+    for k in 1..=rolls {
+        sc.wheel(at, STEP);
+        sc.shot(&format!("a{k}"));
+    }
+}
+
+/// Hide 4 layers when 2 of them sit in a closed folder: the folder is opened to reach them.
+fn folder(sc: &mut Scene) {
+    sc.tall_layers();
+    // Bottom up: each new layer lands on top
+    let order = ["Tint 1", "Shadow", "Tint 2", "Rust", "Scratches", "Edge wear", "Dust", "Tint 3", "Gloss", "Tint 4"];
+    let mut by_name = Map::new();
+    for (k, name) in order.iter().enumerate() {
+        let id = sc.layer("layer.add.fill", json!({"name": name, "color": TINTS[k % TINTS.len()]}));
+        sc.run("layer.blend", json!({"layer": id, "opacity": 0.3}));
+        by_name.insert((*name).to_owned(), json!(id));
+    }
+    let id = |name: &str| by_name.get(name).and_then(Value::as_u64).unwrap_or(0);
+    let inside = [id("Dust"), id("Edge wear"), id("Scratches"), id("Rust")];
+    let folder = sc.layer("layer.group", json!({"layers": inside}));
+    sc.run("layer.rename", json!({"layer": folder, "name": "Wear"}));
+    let targets = [id("Gloss"), id("Dust"), id("Scratches"), id("Shadow")];
+    sc.note("folder", json!(folder));
+    sc.note("inside", json!(inside));
+    sc.note("targets", json!(targets));
+    sc.run("layer.select", json!({"layer": id("Tint 4")}));
+    sc.settle(10);
+    // The folder's caret sits after the eye column (dock.rs: row padding 7, eye column 20, caret centre 6)
+    let caret = sc.row_part(folder, 0).map(|r| egui::pos2(r.left() + 33.0, r.center().y));
+    sc.note("caret", json!(caret.map(|c| [c.x, c.y])));
+    let rows_open = sc.stack().len();
+    if let Some(at) = caret {
+        sc.press(at);
+    }
+    let closed = sc.row_part(inside[0], 0).is_none();
+    println!("[folder] closed by the caret: {closed} ({rows_open} top rows)");
+    sc.note("closedByCaret", json!(closed));
+    sc.shot("before");
+    if let Some(at) = caret {
+        sc.press(at);
+    }
+    sc.note("openedByCaret", json!(sc.row_part(inside[0], 0).is_some()));
+    sc.shot("open");
+    for (k, layer) in targets.iter().enumerate() {
+        let params = if k == 0 { json!({"layer": layer}) } else { json!({"layer": layer, "toggle": true}) };
+        sc.run("layer.select", params);
+    }
+    sc.shot("sel");
+    sc.run("layer.visible", json!({"visible": false}));
+    sc.shot("after_sel");
+    sc.run("edit.undo", json!({}));
+    sc.run("layer.select", json!({"layer": id("Tint 4")}));
+    sc.run("layer.visible", json!({"layers": targets, "visible": false}));
+    sc.shot("after");
+}
+
+/// Recolour 5 layers when one of them is a paint layer: its command fails and the run goes on.
+fn fail(sc: &mut Scene) {
+    sc.click("Close Texture Sets", 0.0);
+    sc.split(430.0, 600.0);
+    let mut fills = Vec::new();
+    let mut paint = 0;
+    for k in 0..8 {
+        if [0, 2, 5, 7].contains(&k) {
+            let id = sc.layer("layer.add.fill", json!({"name": format!("Fill {}", fills.len() + 1), "color": TINTS[k]}));
+            sc.run("layer.blend", json!({"layer": id, "opacity": 0.45}));
+            fills.push(id);
+        } else {
+            let id = sc.layer("layer.add.paint", json!({"name": format!("Paint {}", k + 1)}));
+            if k == 4 {
+                paint = id;
+            }
+        }
+    }
+    let top_first: Vec<u64> = sc.stack().into_iter().filter(|id| fills.contains(id) || *id == paint).collect();
+    let fail_at = top_first.iter().position(|id| *id == paint).unwrap_or(0);
+    sc.note("targets", json!(top_first));
+    sc.note("failAt", json!(fail_at));
+    sc.note("color", json!("#3D7EA6"));
+    sc.run("layer.select", json!({"layer": sc.stack()[0]}));
+    sc.shot("before");
+    for (k, id) in top_first.iter().enumerate() {
+        sc.run("layer.select", json!({"layer": id}));
+        sc.shot(&if k == 0 { "pick0".to_owned() } else { format!("f{k}") });
+        if *id == paint {
+            // A paint layer has no fill to set: the command is refused
+            sc.run("layer.fill.set", json!({"layer": id, "channel": "baseColor", "color": "#3D7EA6"}));
+            sc.shot(&format!("x{k}"));
+            continue;
+        }
+        if !sc.press_node(egui::Role::Tab, "Material") {
+            sc.click("Material", 560.0);
+        }
+        sc.shot(&format!("p{k}"));
+        sc.run("layer.fill.set", json!({"layer": id, "channel": "baseColor", "color": "#3D7EA6"}));
+        sc.shot(&format!("s{k}"));
+    }
+    sc.shot("after");
+}
+
+/// Undo 12 renames: Ctrl+Z twelve times, or one click on the History panel's step before them.
+fn undo(sc: &mut Scene) {
+    sc.tall_layers();
+    let mut ids = Vec::new();
+    for k in 0..12 {
+        let id = if k % 2 == 0 {
+            let id = sc.layer("layer.add.fill", json!({"name": format!("Layer {}", k + 2), "color": TINTS[k % TINTS.len()]}));
+            sc.run("layer.blend", json!({"layer": id, "opacity": 0.25}));
+            id
+        } else {
+            sc.layer("layer.add.paint", json!({"name": format!("Layer {}", k + 2)}))
+        };
+        ids.push(id);
+    }
+    let names = ["Base metal", "Primer", "Paint", "Chips", "Edge wear", "Rust", "Grime", "Dust", "Leaks", "Scratches", "Decal", "Highlights"];
+    let top_first: Vec<u64> = sc.stack().into_iter().filter(|id| ids.contains(id)).collect();
+    for (id, name) in top_first.iter().zip(names) {
+        sc.run("layer.rename", json!({"layer": id, "name": name}));
+    }
+    sc.note("targets", json!(top_first));
+    // The renames ran in stack order, top first, so the undo takes them back bottom first
+    sc.note("names", json!(names));
+    // History floats over the right-hand column when it first opens: it is moved over the 3D view, by its title bar
+    let opened = sc.click("History", 0.0);
+    sc.settle(10);
+    if opened {
+        sc.drag(egui::pos2(1060.0, 200.0), egui::pos2(520.0, 200.0));
+    }
+    sc.shot("before");
+    for k in 1..=12 {
+        sc.run("edit.undo", json!({}));
+        sc.shot(&format!("u{k}"));
+    }
+    sc.shot("after");
+}
+
 fn main() {
     let out = PathBuf::from(std::env::args().nth(1).expect("output folder"));
-    let only = std::env::args().nth(2);
+    // One scene by name, or several in BULK_ONLY (comma separated), so a rerun pictures only what changed
+    let only: Option<Vec<String>> = std::env::args().nth(2).or_else(|| std::env::var("BULK_ONLY").ok()).map(|v| v.split(',').map(|s| s.trim().to_owned()).collect());
     std::fs::create_dir_all(&out).unwrap();
-    let scenes: [(&'static str, fn(&mut Scene), fn() -> Session); 7] = [
+    let scenes: [(&'static str, fn(&mut Scene), fn() -> Session); 11] = [
         ("smart", smart, || texturecraft_engine::sample_session(512, 64).expect("sample")),
         ("preset", preset, || texturecraft_engine::sample_session(512, 64).expect("sample")),
         ("hide", hide, plain_project),
@@ -641,10 +854,14 @@ fn main() {
         ("delEmpty", delete_empty, plain_project),
         ("fills", fills, plain_project),
         ("inst", instance, figure_project),
+        ("many", many, plain_project),
+        ("folder", folder, plain_project),
+        ("fail", fail, plain_project),
+        ("undo", undo, plain_project),
     ];
     let mut index = Vec::new();
     for (id, build, project) in scenes {
-        if only.as_deref().is_some_and(|only| only != id) {
+        if only.as_ref().is_some_and(|only| !only.iter().any(|o| o == id)) {
             continue;
         }
         let start = std::time::Instant::now();

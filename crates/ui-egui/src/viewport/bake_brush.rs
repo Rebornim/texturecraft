@@ -69,28 +69,31 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
                 .flatten()
                 .filter(|hit| app.session.texture_set_of_material(hit.material) == Some(set));
 
-            trace.crossings.clear();
-            if last.zip(hit).is_some_and(|(a, b)| trace.between(&app.session, a, b, MAX_SUBDIVISIONS)) {
-                for &uv in &trace.crossings {
-                    push_point(&mut points, uv);
-                }
-            } else if !points.is_empty() {
-                if !paint(app, &points, painted) {
-                    return;
-                }
-                painted = true;
-                points.clear();
+            // Inside a triangle the screen line is straight in UV space. Keep just
+            // the ends and the edge crossings, without noisy intermediate picks.
+            match (last, hit) {
+                (Some(a), Some(b)) => trace.between(&app.session, a, b, MAX_SUBDIVISIONS),
+                (None, Some(b)) => trace.crossings.push(Some(b.uv)),
+                (Some(a), None) => trace.crossings.extend([Some(a.uv), None]),
+                (None, None) => {}
             }
-            if let Some(hit) = hit {
-                push_point(&mut points, hit.uv);
+            if i == steps
+                && let Some(b) = hit
+            {
+                trace.crossings.extend([Some(b.uv), None]);
+            }
+            for crossing in trace.crossings.drain(..) {
+                if let Some(uv) = crossing {
+                    push_point(&mut points, uv);
+                } else if !points.is_empty() {
+                    if !paint(app, &points, painted) {
+                        return;
+                    }
+                    painted = true;
+                    points.clear();
+                }
             }
             last = hit;
-        }
-        if !points.is_empty() {
-            if !paint(app, &points, painted) {
-                return;
-            }
-            painted = true;
         }
     }
     if response.dragged_by(primary) {
@@ -115,10 +118,10 @@ fn push_point(points: &mut Vec<[f32; 2]>, uv: Vec2) {
 }
 
 /// A hard normal can split vertices without splitting their UVs.
-fn shared_uv_edge(mesh: &Mesh, a: u32, b: u32) -> Option<[usize; 2]> {
+fn shared_uv_vertices(mesh: &Mesh, a: u32, b: u32) -> Option<(usize, Option<usize>)> {
     let (a, b) = (mesh.tri(a as usize)?, mesh.tri(b as usize)?);
     let mut shared = a.into_iter().filter(|&i| b.iter().any(|&j| mesh.positions[i] == mesh.positions[j] && mesh.uvs[i] == mesh.uvs[j]));
-    Some([shared.next()?, shared.next()?])
+    Some((shared.next()?, shared.next()))
 }
 
 // Bound the depth of a subpixel search and the total extra ray casts per pointer update.
@@ -128,32 +131,39 @@ const MAX_EXTRA_PICKS: usize = 16_384;
 struct Trace {
     projection: Mat4,
     picks: usize,
-    crossings: Vec<Vec2>,
+    /// UV corners of the line, with a break at each unconnected interval.
+    crossings: Vec<Option<Vec2>>,
 }
 
 impl Trace {
     /// Resolve a chain of adjacent triangles. Never infer connectivity from brush size.
-    fn between(&mut self, session: &Session, a: SurfaceHit, b: SurfaceHit, depth: u8) -> bool {
+    fn between(&mut self, session: &Session, a: SurfaceHit, b: SurfaceHit, depth: u8) {
         if a.tri == b.tri {
-            return true;
+            return;
         }
-        if let Some(edge) = shared_uv_edge(&session.mesh, a.tri, b.tri) {
-            let Some(uv) = self.crossing(session, a.screen, b.screen, edge) else { return false };
-            self.crossings.push(uv);
-            return true;
+        if let Some(vertices) = shared_uv_vertices(&session.mesh, a.tri, b.tri)
+            && let Some(uv) = self.crossing(session, a.screen, b.screen, vertices)
+        {
+            self.crossings.push(Some(uv));
+            return;
         }
         let screen = a.screen.lerp(b.screen, 0.5);
-        if depth == 0 || self.picks == 0 || screen == a.screen || screen == b.screen {
-            return false;
+        if depth > 0 && self.picks > 0 && screen != a.screen && screen != b.screen {
+            self.picks -= 1;
+            if let Some(mid) = session.pick(screen, session.viewport).filter(|mid| mid.material == a.material) {
+                self.between(session, a, mid, depth - 1);
+                self.between(session, mid, b, depth - 1);
+                return;
+            }
         }
-        self.picks -= 1;
-        let Some(mid) = session.pick(screen, session.viewport) else { return false };
-        mid.material == a.material && self.between(session, a, mid, depth - 1) && self.between(session, mid, b, depth - 1)
+
+        // Keep both pieces up to their last known surface points without bridging the gap.
+        self.crossings.extend([Some(a.uv), None, Some(b.uv)]);
     }
 
     /// Intersect the screen line with the edge in homogeneous coordinates. The parameter
     /// along the edge then interpolates the UV correctly even with perspective.
-    fn crossing(&self, session: &Session, start: Vec2, end: Vec2, [i, j]: [usize; 2]) -> Option<Vec2> {
+    fn crossing(&self, session: &Session, start: Vec2, end: Vec2, (i, other): (usize, Option<usize>)) -> Option<Vec2> {
         let direction = end - start;
         let relative = |index: usize| {
             let p = self.projection * session.mesh.positions[index].extend(1.0);
@@ -161,6 +171,12 @@ impl Trace {
             (xy, p.w)
         };
         let (a, wa) = relative(i);
+        // At a fan's centre the next face may share only the vertex itself.
+        // Accept it only if the pointer segment actually passes through it.
+        let Some(j) = other else {
+            let along = (a / wa).dot(direction) / direction.length_squared();
+            return (wa > 0.0 && (0.0..=1.0).contains(&along) && (a / wa - direction * along).length() <= 0.0001).then_some(session.mesh.uvs[i]);
+        };
         let (b, wb) = relative(j);
         let t = direction.perp_dot(a) / direction.perp_dot(a - b);
         if !(0.0..=1.0).contains(&t) {

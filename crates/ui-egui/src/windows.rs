@@ -246,11 +246,25 @@ fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
     }
 }
 
-/// Takes an Escape pressed while the control with the keyboard is in tool window `id` and no list is open (the shortcuts leave a focused control's keys alone)
-pub(crate) fn take_escape_in(ctx: &egui::Context, id: &str) -> bool {
-    let in_window =
-        crate::framework::focused_widget(ctx).and_then(|focused| ctx.read_response(focused)).is_some_and(|widget| widget.layer_id.id == egui::Id::unique(id));
-    in_window && !egui::Popup::is_any_open(ctx) && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+/// Where whether tool window `id` has the keyboard is kept from one frame to the next
+fn keyboard_memory(id: &str) -> egui::Id {
+    egui::Id::unique((id, "has_keyboard"))
+}
+
+/// Notes at the end of tool window `id`'s frame whether the control with the keyboard is in it; a closed window has none
+pub(crate) fn note_keyboard(ctx: &egui::Context, id: &str, open: bool) {
+    let inside = open
+        && crate::framework::focused_widget(ctx)
+            .and_then(|focused| ctx.read_response(focused))
+            .is_some_and(|widget| widget.layer_id.id == egui::Id::unique(id));
+    if inside != had_keyboard(ctx, id) {
+        ctx.data_mut(|data| data.insert_temp(keyboard_memory(id), inside));
+    }
+}
+
+/// Whether tool window `id` had the keyboard last frame: egui lets go of the focus as an Escape comes in, before the shortcuts read it
+pub(crate) fn had_keyboard(ctx: &egui::Context, id: &str) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(keyboard_memory(id))).unwrap_or(false)
 }
 
 /// A titled tool window; `id` keeps its place across UI languages.

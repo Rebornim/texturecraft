@@ -1,7 +1,7 @@
 //! An SVG image's right-click menu changes how it is drawn: the kept file is drawn again
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use texturecraft_ui_egui::TextureCraftApp;
 
 /// The Textures type's position in the shelf's type row (its table is crate-private)

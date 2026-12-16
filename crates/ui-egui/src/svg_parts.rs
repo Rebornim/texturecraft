@@ -92,10 +92,10 @@ fn draw_pictures(_: Arc<Vec<u8>>, _: Vec<SvgElement>, _: &egui::Context) -> Opti
 /// The open parts window, if any: closed by its ×, by Escape while it has the keyboard, and when its image is gone
 pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let Some(mut window) = app.svg_parts.take() else { return };
-    if crate::windows::take_escape_in(ctx, WINDOW_ID) {
+    let Some(settings) = app.session.doc.project.svg_resources.get(&window.name).cloned() else {
+        crate::windows::note_keyboard(ctx, WINDOW_ID, false);
         return;
-    }
-    let Some(settings) = app.session.doc.project.svg_resources.get(&window.name).cloned() else { return };
+    };
 
     if let Some(drawing) = &window.drawing {
         for (index, picture) in drawing.try_iter() {
@@ -146,9 +146,15 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         let element = element.map(|element| json!({ "index": element.index, "class": element.class }));
         app.run("resource.svg.set", json!({ "name": window.name, "element": element }));
     }
+    crate::windows::note_keyboard(ctx, WINDOW_ID, open);
     if open {
         app.svg_parts = Some(window);
     }
+}
+
+/// Whether Escape closes the window: it had the keyboard, the search field included
+pub(crate) fn escape_closes(app: &TextureCraftApp, ctx: &egui::Context) -> bool {
+    app.svg_parts.is_some() && crate::windows::had_keyboard(ctx, WINDOW_ID)
 }
 
 /// A part's shown name: its place in the file, counted from 1 as the drawing's warnings count it

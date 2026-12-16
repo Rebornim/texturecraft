@@ -311,7 +311,8 @@ mod tests {
             session.target = StackTarget::Content;
             let fill = json!({"uvPoints": [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55]], "closed": true, "fill": true, "commit": true});
             execute(&mut session, "tool.path", &fill).unwrap();
-            execute(&mut session, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.8, 0.5]], "closed": false, "fill": false, "erase": false, "commit": true})).unwrap();
+            execute(&mut session, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.8, 0.5]], "closed": false, "fill": false, "erase": false, "commit": true}))
+                .unwrap();
             let reply = execute(&mut session, "tool.path", &json!({"uvPoints": [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8]], "erase": true, "commit": true})).unwrap();
             let effect = LayerId(reply["committed"]["effect"].as_u64().unwrap());
             for path in session.paths(effect).unwrap() {

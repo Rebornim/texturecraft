@@ -222,13 +222,7 @@ fn run(app: &mut TextureCraftApp, dialog_state: &PbrDialog) -> bool {
 fn save_to_library(app: &mut TextureCraftApp, layer: u64, name: &str) {
     let stem = texturecraft_engine::formats::export::sanitize_file_stem(name);
     let dir = crate::library_dir();
-    let mut path = dir.join(format!("{stem}.{}", texturecraft_engine::material_lib::SMART_MATERIAL_EXT));
-    let mut suffix_index = 2;
-
-    while path.exists() {
-        path = dir.join(format!("{stem} {suffix_index}.{}", texturecraft_engine::material_lib::SMART_MATERIAL_EXT));
-        suffix_index += 1;
-    }
+    let path = crate::library_file_name::free_library_path(&dir, &stem, texturecraft_engine::material_lib::SMART_MATERIAL_EXT);
 
     if app.run("material.save", json!({ "layer": layer, "path": path.display().to_string(), "name": name })).is_some() {
         app.library = None;

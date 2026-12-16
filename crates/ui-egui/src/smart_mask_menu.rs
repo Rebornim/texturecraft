@@ -6,16 +6,12 @@ use texturecraft_engine::smart_masks::SMART_MASK_EXT;
 
 use crate::TextureCraftApp;
 use crate::i18n::trf;
+use crate::library_file_name::free_library_path;
 
 /// Save `layer`'s mask into `dir` under the layer's name (a number is added when the name is taken, so no earlier file is overwritten)
 pub(crate) fn save(app: &mut TextureCraftApp, layer: &Layer, dir: &std::path::Path) {
     let stem = texturecraft_engine::formats::sanitize_resource_name(&layer.name);
-    let mut file = dir.join(format!("{stem}.{SMART_MASK_EXT}"));
-    let mut number = 2;
-    while file.exists() {
-        file = dir.join(format!("{stem} {number}.{SMART_MASK_EXT}"));
-        number += 1;
-    }
+    let file = free_library_path(dir, &stem, SMART_MASK_EXT);
 
     if let Some(saved) = app.run("mask.smart.create", json!({"layer": layer.id.0, "path": file.display().to_string(), "name": layer.name})) {
         let path = saved.get("path").and_then(|path| path.as_str()).unwrap_or_default().to_string();

@@ -1,25 +1,16 @@
 //! The alphas a stroke varies between (Alpha › Variation), ready to stamp, and which one each stamp takes
 
-use std::sync::Arc;
-
-use texturecraft_compose::{ImageRes, ImageStore};
+use texturecraft_compose::ImageStore;
 use texturecraft_paint::alpha_variation::{AlphaVariation, MAX_VARIATION_SIDE, VariationAlpha};
-use texturecraft_paint::alphas::{self, AlphaImage, LibraryAlphaParams};
-use texturecraft_paint::{AlphaParams, BrushAlpha, BrushSettings, Shape};
-
-/// One listed alpha with its pixels
-struct VariedAlpha {
-    shape: BrushAlpha,
-    image: Option<Arc<ImageRes>>,
-    library: Option<Arc<AlphaImage>>,
-}
+use texturecraft_paint::alphas::{self, LibraryAlphaParams};
+use texturecraft_paint::{AlphaParams, BrushAlpha, BrushSettings, Shape, StrokeTip};
 
 /// A stroke's listed alphas and the order its stamps take them in
 pub(crate) struct VariedAlphas {
     variation: AlphaVariation,
     /// The strokes painted before this one, which a per-stroke order picks by
     stroke: u32,
-    alphas: Vec<VariedAlpha>,
+    tips: Vec<StrokeTip>,
 }
 
 impl VariedAlphas {
@@ -32,37 +23,47 @@ impl VariedAlphas {
         }
 
         let side = settings.alpha_resolution.cpu_side(settings.size, set).min(MAX_VARIATION_SIDE) as usize;
-        let alphas = variation
+        let tips = variation
             .alphas
             .iter()
             .map(|alpha| match alpha {
-                VariationAlpha::Shape(shape) => VariedAlpha { shape: *shape, image: None, library: None },
-                VariationAlpha::Library(id) => VariedAlpha {
-                    shape: BrushAlpha::Round,
-                    image: None,
-                    library: alphas::find(id).map(|alpha| alpha.configured_image(&LibraryAlphaParams::new(), side)),
-                },
-                VariationAlpha::Image(name) => VariedAlpha { shape: BrushAlpha::Round, image: images.get(name).cloned(), library: None },
+                VariationAlpha::Shape(shape) => StrokeTip::Shape(*shape),
+                VariationAlpha::Library(id) => alphas::find(id)
+                    .map_or(StrokeTip::Shape(BrushAlpha::Round), |alpha| StrokeTip::Library(alpha.configured_image(&LibraryAlphaParams::new(), side))),
+                VariationAlpha::Image(name) => images.get(name).cloned().map_or(StrokeTip::Shape(BrushAlpha::Round), StrokeTip::Image),
             })
             .collect();
-        Some(VariedAlphas { variation, stroke, alphas })
+        Some(VariedAlphas { variation, stroke, tips })
+    }
+
+    /// The listed alphas in the list's order, for a device stroke to hold
+    pub(crate) fn tips(&self) -> &[StrokeTip] {
+        &self.tips
     }
 
     /// The shape the stamp with `seed` takes, under the brush's alpha `params`
     pub(crate) fn shape(&self, seed: u32, params: AlphaParams) -> Shape<'_> {
-        let alpha = self.alphas.get(self.variation.pick(self.stroke, seed));
-        let shape = alpha.map_or(BrushAlpha::Round, |alpha| alpha.shape);
-        Shape::new(shape, alpha.and_then(|alpha| alpha.image.as_deref()), alpha.and_then(|alpha| alpha.library.as_deref()), params)
+        match self.tips.get(self.variation.pick(self.stroke, seed)) {
+            Some(StrokeTip::Shape(shape)) => Shape::new(*shape, None, None, params),
+            Some(StrokeTip::Library(library)) => Shape::new(BrushAlpha::Round, None, Some(library), params),
+            Some(StrokeTip::Image(image)) => Shape::new(BrushAlpha::Round, Some(image), None, params),
+            None => Shape::new(BrushAlpha::Round, None, None, params),
+        }
     }
 
-    /// `stamps` in runs of consecutive stamps that take the same alpha (`seed` reads a stamp's seed), each with its shape: painting run by run keeps the stamps' order
+    /// `stamps` in runs of consecutive stamps that take the same alpha (`seed` reads a stamp's seed), each with that alpha's index in [`Self::tips`]: painting run by run keeps the stamps' order
+    pub(crate) fn indexed_runs<'s, T>(&'s self, stamps: &'s [T], seed: impl Fn(&T) -> u32 + Copy + 's) -> impl Iterator<Item = (usize, &'s [T])> {
+        let index = move |stamp: &T| self.variation.pick(self.stroke, seed(stamp));
+        stamps.chunk_by(move |a, b| index(a) == index(b)).filter_map(move |run| Some((index(run.first()?), run)))
+    }
+
+    /// [`Self::indexed_runs`] with each run's shape, under the brush's alpha `params`
     pub(crate) fn runs<'s, T>(
         &'s self,
         stamps: &'s [T],
         seed: impl Fn(&T) -> u32 + Copy + 's,
         params: AlphaParams,
     ) -> impl Iterator<Item = (Shape<'s>, &'s [T])> {
-        let index = move |stamp: &T| self.variation.pick(self.stroke, seed(stamp));
-        stamps.chunk_by(move |a, b| index(a) == index(b)).filter_map(move |run| Some((self.shape(seed(run.first()?), params), run)))
+        self.indexed_runs(stamps, seed).filter_map(move |(_, run)| Some((self.shape(seed(run.first()?), params), run)))
     }
 }

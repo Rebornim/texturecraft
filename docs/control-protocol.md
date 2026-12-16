@@ -224,7 +224,8 @@ settings, `{image}` an image resource); `order` takes them `randomPerStroke`, `r
 `inOrderPerStroke` or `inOrderPerStamp` (`single`, the default, keeps the brush's own alpha), and
 `seed` changes the random orders. The brush's size, angle, hardness and alpha parameters apply to
 every listed alpha. Library alphas in the list render at one side, at most 2048 texels. While the
-alpha varies, strokes paint on the CPU and are not kept for repainting after a texture set resize.
+alpha varies, the GPU brush holds every listed alpha (a clone or smudge stroke varies on the CPU),
+and strokes are not kept for repainting after a texture set resize.
 
 `tool.channel.source {channel, source}` makes the brush paint a picture (`{Image: {name}}`, an image
 resource) or a procedural (`{Procedural: {pattern, low, high}}`) on one channel instead of its

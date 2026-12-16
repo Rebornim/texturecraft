@@ -529,6 +529,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                 toast.show_log = true;
             }
         }
+
         let groups = if window.keep_tiles_separate { Vec::new() } else { tile_groups(&window) };
         let in_set: HashSet<u64> = groups.iter().flat_map(|group| group.rows.iter().copied()).collect();
         let imported = import_tile_groups(app, &window, &groups);

@@ -48,6 +48,24 @@ fn effect_rows() -> (Harness<'static, TextureCraftApp>, LayerId, [u64; 3]) {
 }
 
 #[test]
+fn only_a_plain_double_click_renames_an_effect() {
+    use super::layer_multi_select::click;
+    use egui::Modifiers;
+
+    for modifiers in [Modifiers::COMMAND, Modifiers::SHIFT, Modifiers::NONE] {
+        let (mut h, _, [a, b, c]) = effect_rows();
+        click(&mut h, "Effect C", Modifiers::NONE);
+        click(&mut h, "Effect A", modifiers);
+        click(&mut h, "Effect A", modifiers);
+
+        assert_eq!(h.state().ui.rename.is_some(), modifiers.is_none());
+        let selected = h.state().session.selected_effects().into_iter().map(|effect| effect.0).collect::<Vec<_>>();
+        let expected = if modifiers.command { vec![c] } else if modifiers.shift { vec![a, b, c] } else { vec![a] };
+        assert_eq!(selected, expected);
+    }
+}
+
+#[test]
 fn toolbar_trash_removes_only_the_selected_effect() {
     let (mut h, layer, [a, _, c]) = effect_rows();
     super::layer_multi_select::click(&mut h, "Effect B", egui::Modifiers::NONE);

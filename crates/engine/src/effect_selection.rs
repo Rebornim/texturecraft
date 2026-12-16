@@ -69,7 +69,7 @@ pub(crate) fn extend(s: &mut Session, ts: usize, layer: LayerId, id: LayerId, ra
     let mut anchor = id;
     let mut active = id;
     if let Some(old) = previous {
-        let start = s.effect_group().map_or(old, |group| group.anchor);
+        let start = s.effect_group().map(|group| group.anchor).filter(|anchor| effects.iter().any(|e| e.id == *anchor)).unwrap_or(old);
         if range {
             let from = effects.iter().position(|e| e.id == start);
             let to = effects.iter().position(|e| e.id == id);

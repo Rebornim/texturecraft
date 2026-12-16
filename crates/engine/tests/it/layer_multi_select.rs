@@ -586,6 +586,23 @@ fn clipboard_keeps_folder_children_once_and_pastes_the_block_in_order() {
 }
 
 #[test]
+fn effect_ranges_restart_at_the_active_row_after_removing_the_anchor() {
+    for command in ["effect.remove", "effect.cut"] {
+        let mut s = session();
+        let layer = add(&mut s, "Paint");
+        let mut add_filter = || id(execute(&mut s, "effect.add.filter", &json!({"target":"content","filter":"invert"})).unwrap(), "effect");
+        let (a, b, c) = (add_filter(), add_filter(), add_filter());
+        execute(&mut s, "layer.select", &json!({"layer":layer.0,"target":a.0})).unwrap();
+        execute(&mut s, "layer.select", &json!({"layer":layer.0,"target":c.0,"range":true})).unwrap();
+        execute(&mut s, command, &json!({"effect":a.0})).unwrap();
+
+        execute(&mut s, "layer.select", &json!({"layer":layer.0,"target":b.0,"range":true})).unwrap();
+
+        assert_eq!(s.selected_effects(), [b, c], "{command}");
+    }
+}
+
+#[test]
 fn mask_effect_selection_steps_cuts_and_pastes_in_application_order() {
     let mut s = session();
     let layer = add(&mut s, "Paint");

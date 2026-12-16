@@ -1047,15 +1047,15 @@ fn effect_row(
         }
     }
 
+    let modifiers = ui.input(|input| input.modifiers);
     if eye_response.clicked() {
         app.run("effect.set", json!({"effect": effect_id.0, "visible": !visible}));
     } else if remove_response.clicked() {
         app.run("effect.remove", if selected { Value::Null } else { json!({"effect": effect_id.0}) });
         return;
-    } else if row.double_clicked() && !renaming {
+    } else if row.double_clicked() && !renaming && !modifiers.shift && !modifiers.command {
         app.ui.rename = Some((effect_id.0, effect.name.clone()));
     } else if row.clicked() {
-        let modifiers = ui.input(|input| input.modifiers);
         app.run("layer.select", json!({"layer": layer.id.0, "target": effect_id.0, "toggle": modifiers.command, "range": modifiers.shift}));
     }
 

@@ -1232,7 +1232,7 @@ fn view_3d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
         && !symmetry_handle
         && !gizmo_handle
         && !DecalDrop::blocks_input(ui.ctx());
-    bake_brush::on_model(app, ui, &response, brush_free && !navigating && !holding);
+    bake_brush::on_model(app, ui, &response, brush_free && !navigating && !holding && !focus_lost(ui.ctx()));
     let painting = brush_free && tool_acts(app);
     let path_tool = app.session.tool.tool == Tool::Path;
     let viewport = app.session.viewport;

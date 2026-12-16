@@ -4,7 +4,10 @@ use egui::{PointerButton, Pos2, Response, Ui};
 use serde_json::json;
 use texturecraft_engine::Session;
 use texturecraft_engine::core::BakePaintTarget;
-use texturecraft_engine::geom::{Mesh, glam::Vec2};
+use texturecraft_engine::geom::{
+    Mesh,
+    glam::{Mat4, Vec2},
+};
 use texturecraft_engine::paint::SurfaceHit;
 
 use crate::TextureCraftApp;
@@ -19,22 +22,20 @@ pub(super) fn paint(app: &mut TextureCraftApp, points: &[[f32; 2]], merge: bool)
     app.run(command, json!({"points": points, "radius": brush.radius, "value": brush.value, "hardness": brush.hardness, "continue": merge})).is_some()
 }
 
-/// Keep the last screen point and whether this drag has already made an undo step
+/// Keep the last screen point only until another edit, focus loss or a change of brush target.
 pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, free: bool) {
     let brush = app.ui.bake_paint_brush;
-    if app.ui.mode != Mode::Baking || !brush.on {
-        return;
-    }
-    let set = app.session.ts();
-    let key = response.id.with(("bake_drag", app.session.log_id, set, brush.target as u8));
-    let previous = ui.data_mut(|d| d.remove_temp::<(Pos2, bool)>(key));
-    if !free || super::bake_visualization(app).is_some_and(|view| !view.low_poly.shown) {
+    let key = response.id.with("bake_drag");
+    let previous = ui.data_mut(|d| d.remove_temp::<(egui::Id, Pos2, bool)>(key));
+    if app.ui.mode != Mode::Baking || !brush.on || !free || super::bake_visualization(app).is_some_and(|view| !view.low_poly.shown) {
         return;
     }
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
 
+    let set = app.session.ts();
+    let owner = |s: &Session| key.with((s.log_id, set, brush.target as u8, s.steps_added(), s.document_revision()));
     let primary = PointerButton::Primary;
     let Some(end) = response.interact_pointer_pos() else { return };
     let (start, mut painted) = if response.clicked_by(primary) {
@@ -42,38 +43,38 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
     } else if response.drag_started_by(primary) {
         (ui.input(|i| i.pointer.press_origin()).unwrap_or(end), false)
     } else if response.dragged_by(primary) || response.drag_stopped_by(primary) {
-        let Some(last) = previous else { return };
-        last
+        let Some((id, start, painted)) = previous else { return };
+        if id != owner(&app.session) {
+            return;
+        }
+        (start, painted)
     } else {
         return;
     };
 
     let rect = response.rect;
     if start != end || previous.is_none() {
-        // Measure the spacing in the same full grid as the bake brush, including smaller tiles
-        let layout = app.session.doc.project.texture_sets[set].block_scales();
-        let (_, columns, scales) = layout.layout();
-        let aspect = if scales.is_empty() { 1.0 } else { columns as f32 / (scales.len() as u32 / columns) as f32 };
-        let grid = |uv: Vec2| {
-            let [u, v] = layout.view_uv(uv.to_array(), uv.to_array());
-            Vec2::new(u, v / aspect)
-        };
-
-        // Pick along the screen segment to detect gaps, but let the brush set its own dab spacing
+        // Pick along the screen segment to detect gaps, but let the brush set its own dab spacing.
         let steps = start.distance(end).min(rect.size().length()).ceil() as usize;
         let mut points = Vec::new();
         let mut last: Option<SurfaceHit> = None;
-        let mut triangle_start = 0;
+        let viewport = app.session.viewport;
+        let mut trace = Trace { projection: app.session.camera.view_proj(viewport.x / viewport.y), picks: MAX_EXTRA_PICKS, crossings: Vec::new() };
         for i in 0..=steps {
             let at = start.lerp(end, i as f32 / steps.max(1) as f32);
             let local = at - rect.min;
             let hit = rect
                 .contains(at)
-                .then(|| app.session.pick(Vec2::new(local.x, local.y), app.session.viewport))
+                .then(|| app.session.pick(Vec2::new(local.x, local.y), viewport))
                 .flatten()
                 .filter(|hit| app.session.texture_set_of_material(hit.material) == Some(set));
-            let joined = last.zip(hit).is_some_and(|(a, b)| continuous(&app.session, a, b, &grid, brush.radius, MAX_SUBDIVISIONS));
-            if !joined && !points.is_empty() {
+
+            trace.crossings.clear();
+            if last.zip(hit).is_some_and(|(a, b)| trace.between(&app.session, a, b, MAX_SUBDIVISIONS)) {
+                for &uv in &trace.crossings {
+                    push_point(&mut points, uv);
+                }
+            } else if !points.is_empty() {
                 if !paint(app, &points, painted) {
                     return;
                 }
@@ -81,13 +82,7 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
                 points.clear();
             }
             if let Some(hit) = hit {
-                // A straight screen segment inside one triangle is straight in UV space too
-                if last.is_none_or(|previous| previous.tri != hit.tri) {
-                    triangle_start = points.len();
-                } else if points.len() > triangle_start + 1 {
-                    points.pop();
-                }
-                points.push(hit.uv.to_array());
+                push_point(&mut points, hit.uv);
             }
             last = hit;
         }
@@ -99,26 +94,85 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
         }
     }
     if response.dragged_by(primary) {
-        ui.data_mut(|d| d.insert_temp(key, (end, painted)));
+        ui.data_mut(|d| d.insert_temp(key, (owner(&app.session), end, painted)));
     }
 }
 
-/// A hard normal can split vertices without splitting their UVs
-fn shared_uv_edge(mesh: &Mesh, a: u32, b: u32) -> bool {
-    let (Some(a), Some(b)) = (mesh.tri(a as usize), mesh.tri(b as usize)) else { return false };
-    a.into_iter().filter(|&i| b.iter().any(|&j| mesh.positions[i] == mesh.positions[j] && mesh.uvs[i] == mesh.uvs[j])).count() >= 2
+/// Each segment ends in a dab. Keep bends and reversals but remove straight subdivisions,
+/// allowing for rounding when consecutive triangles share the same UV line.
+fn push_point(points: &mut Vec<[f32; 2]>, uv: Vec2) {
+    if points.last() == Some(&uv.to_array()) {
+        return;
+    }
+    if let [.., start, end] = points.as_mut_slice() {
+        let (a, b) = (Vec2::from(*start), Vec2::from(*end));
+        if (b - a).dot(uv - b) >= 0.0 && (b - a).perp_dot(uv - b).abs() <= 1e-6 * (uv - a).length() {
+            *end = uv.to_array();
+            return;
+        }
+    }
+    points.push(uv.to_array());
 }
 
-/// Resolve up to 64 subintervals when a screen point spans several small triangles
-const MAX_SUBDIVISIONS: u8 = 6;
+/// A hard normal can split vertices without splitting their UVs.
+fn shared_uv_edge(mesh: &Mesh, a: u32, b: u32) -> Option<[usize; 2]> {
+    let (a, b) = (mesh.tri(a as usize)?, mesh.tri(b as usize)?);
+    let mut shared = a.into_iter().filter(|&i| b.iter().any(|&j| mesh.positions[i] == mesh.positions[j] && mesh.uvs[i] == mesh.uvs[j]));
+    Some([shared.next()?, shared.next()?])
+}
 
-fn continuous(session: &Session, a: SurfaceHit, b: SurfaceHit, grid: &impl Fn(Vec2) -> Vec2, radius: f32, depth: u8) -> bool {
-    if a.tri == b.tri || grid(a.uv).distance(grid(b.uv)) <= radius || shared_uv_edge(&session.mesh, a.tri, b.tri) {
-        return true;
+// Bound the depth of a subpixel search and the total extra ray casts per pointer update.
+const MAX_SUBDIVISIONS: u8 = 12;
+const MAX_EXTRA_PICKS: usize = 16_384;
+
+struct Trace {
+    projection: Mat4,
+    picks: usize,
+    crossings: Vec<Vec2>,
+}
+
+impl Trace {
+    /// Resolve a chain of adjacent triangles. Never infer connectivity from brush size.
+    fn between(&mut self, session: &Session, a: SurfaceHit, b: SurfaceHit, depth: u8) -> bool {
+        if a.tri == b.tri {
+            return true;
+        }
+        if let Some(edge) = shared_uv_edge(&session.mesh, a.tri, b.tri) {
+            let Some(uv) = self.crossing(session, a.screen, b.screen, edge) else { return false };
+            self.crossings.push(uv);
+            return true;
+        }
+        let screen = a.screen.lerp(b.screen, 0.5);
+        if depth == 0 || self.picks == 0 || screen == a.screen || screen == b.screen {
+            return false;
+        }
+        self.picks -= 1;
+        let Some(mid) = session.pick(screen, session.viewport) else { return false };
+        mid.material == a.material && self.between(session, a, mid, depth - 1) && self.between(session, mid, b, depth - 1)
     }
-    if depth == 0 {
-        return false;
+
+    /// Intersect the screen line with the edge in homogeneous coordinates. The parameter
+    /// along the edge then interpolates the UV correctly even with perspective.
+    fn crossing(&self, session: &Session, start: Vec2, end: Vec2, [i, j]: [usize; 2]) -> Option<Vec2> {
+        let direction = end - start;
+        let relative = |index: usize| {
+            let p = self.projection * session.mesh.positions[index].extend(1.0);
+            let xy = Vec2::new(p.w + p.x, p.w - p.y) * session.viewport * 0.5 - start * p.w;
+            (xy, p.w)
+        };
+        let (a, wa) = relative(i);
+        let (b, wb) = relative(j);
+        let t = direction.perp_dot(a) / direction.perp_dot(a - b);
+        if !(0.0..=1.0).contains(&t) {
+            return None;
+        }
+
+        // Overlapping projected faces can share an edge outside the pointer segment.
+        let w = wa + t * (wb - wa);
+        let distance = a.lerp(b, t).dot(direction.normalize()) / w;
+        if w <= 0.0 || !(-0.001..=direction.length() + 0.001).contains(&distance) {
+            return None;
+        }
+        Some(session.mesh.uvs[i].lerp(session.mesh.uvs[j], t))
     }
-    let Some(mid) = session.pick(a.screen.lerp(b.screen, 0.5), session.viewport) else { return false };
-    mid.material == a.material && continuous(session, a, mid, grid, radius, depth - 1) && continuous(session, mid, b, grid, radius, depth - 1)
 }

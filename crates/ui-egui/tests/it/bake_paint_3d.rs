@@ -61,6 +61,110 @@ fn picked(app: &TextureCraftApp, pos: Pos2) -> Vec2 {
     app.session.pick(Vec2::new(at.x, at.y), app.session.viewport).unwrap().uv
 }
 
+fn start_cage_drag() -> Harness<'static, TextureCraftApp> {
+    let mut h = harness(BakePaintTarget::Cage);
+    let center = h.state().viewport_rect.center();
+    pointer(&mut h, center - vec2(95.0, 0.0), Some(true));
+    pointer(&mut h, center - vec2(60.0, 0.0), None);
+    assert!(h.state().session.doc.bake_paint.contains_key(&(0, BakePaintTarget::Cage)));
+    h
+}
+
+fn finish_drag_without_another_edit(h: &mut Harness<'_, TextureCraftApp>) {
+    let center = h.state().viewport_rect.center();
+    let before = h.state().session.doc.bake_paint.clone();
+    pointer(h, center + vec2(40.0, 0.0), None);
+    pointer(h, center + vec2(80.0, 0.0), Some(false));
+    assert_eq!(h.state().session.doc.bake_paint.len(), before.len());
+    for (key, map) in before {
+        assert!(map == h.state().session.doc.bake_paint[&key], "a cancelled stroke changed the map");
+    }
+}
+
+fn command(h: &mut Harness<'_, TextureCraftApp>, id: &str, params: serde_json::Value) {
+    let context = h.ctx.clone();
+    let request = serde_json::json!({"id": id, "params": params});
+    let reply = texturecraft_ui_egui::control::handle(h.state_mut(), &context, "command.run", &request);
+    assert_eq!(reply["ok"], true, "{reply}");
+}
+
+#[test]
+fn losing_focus_requires_a_fresh_bake_brush_press() {
+    let mut h = start_cage_drag();
+    h.input_mut().events.push(Event::WindowFocused(false));
+    h.step();
+    h.input_mut().events.push(Event::WindowFocused(true));
+    finish_drag_without_another_edit(&mut h);
+}
+
+#[test]
+fn undo_during_a_drag_preserves_redo_even_after_release() {
+    let mut h = start_cage_drag();
+    command(&mut h, "edit.undo", serde_json::json!({}));
+    finish_drag_without_another_edit(&mut h);
+    command(&mut h, "edit.redo", serde_json::json!({}));
+    assert!(h.state().session.doc.bake_paint.contains_key(&(0, BakePaintTarget::Cage)));
+}
+
+#[test]
+fn undo_and_redo_cannot_revive_a_drag_on_the_same_history_entry() {
+    let mut h = start_cage_drag();
+    command(&mut h, "edit.undo", serde_json::json!({}));
+    command(&mut h, "edit.redo", serde_json::json!({}));
+    finish_drag_without_another_edit(&mut h);
+}
+
+#[test]
+fn a_second_cage_command_keeps_its_own_undo_step() {
+    let mut h = start_cage_drag();
+    let key = (0, BakePaintTarget::Cage);
+    let before = h.state().session.doc.bake_paint[&key].clone();
+    command(&mut h, "bake.cage.paint", serde_json::json!({"points":[[0.9,0.1]], "value":0.0}));
+    finish_drag_without_another_edit(&mut h);
+    command(&mut h, "edit.undo", serde_json::json!({}));
+    assert_eq!(h.state().session.doc.bake_paint[&key].sample(Vec2::new(0.9, 0.1)), before.sample(Vec2::new(0.9, 0.1)));
+    command(&mut h, "edit.undo", serde_json::json!({}));
+    assert!(!h.state().session.doc.bake_paint.contains_key(&key));
+}
+
+#[test]
+fn a_gap_smaller_than_the_brush_does_not_get_a_connecting_dab() {
+    let obj = std::str::from_utf8(LOW).unwrap().replace("0.3", "0.48").replace("0.7", "0.52");
+    let mut h = with_mesh(BakePaintTarget::Cage, obj.as_bytes());
+    h.state_mut().ui.bake_paint_brush.radius = 0.05;
+    h.state_mut().ui.bake_paint_brush.hardness = 1.0;
+    let center = h.state().viewport_rect.center();
+    let to = center + vec2(20.5, 0.0);
+    pointer(&mut h, center - vec2(20.5, 0.0), Some(true));
+    pointer(&mut h, to, None);
+    pointer(&mut h, to, Some(false));
+    let map = &h.state().session.doc.bake_paint[&(0, BakePaintTarget::Cage)];
+    assert!(map.sample(Vec2::new(0.48, 0.5)) < 0.5);
+    assert!(map.sample(Vec2::new(0.52, 0.5)) < 0.5);
+    assert_eq!(map.sample(Vec2::new(0.5, 0.548)), 1.0, "outside both endpoint footprints");
+}
+
+#[test]
+fn a_bend_inside_one_pixel_follows_the_uv_edge_instead_of_the_chord() {
+    let vertices = std::str::from_utf8(LOW).unwrap().split_once("vt ").unwrap().0;
+    let obj = format!("{vertices}vt 0 0.8\nvt 0.5 0.1\nvt 1 0.8\nvt 0 0.9\nvt 0.5 0.2\nvt 1 0.9\nf 1/1 2/2 5/5 4/4\nf 2/2 3/3 6/6 5/5\n");
+    let mut h = with_mesh(BakePaintTarget::Cage, obj.as_bytes());
+    h.state_mut().session.camera.distance *= 20.0;
+    h.state_mut().ui.bake_paint_brush.radius = 0.002;
+    h.state_mut().ui.bake_paint_brush.hardness = 1.0;
+    let center = h.state().viewport_rect.center();
+    let tip = picked(h.state(), center);
+    let chord = picked(h.state(), center - vec2(0.5, 0.0)).lerp(picked(h.state(), center + vec2(0.5, 0.0)), 0.5);
+    assert!(tip.distance(chord) > 0.01);
+    let to = center + vec2(8.5, 0.0);
+    pointer(&mut h, center - vec2(8.5, 0.0), Some(true));
+    pointer(&mut h, to, None);
+    pointer(&mut h, to, Some(false));
+    let map = &h.state().session.doc.bake_paint[&(0, BakePaintTarget::Cage)];
+    assert!(map.sample(tip) < 0.5, "the shared edge must be painted");
+    assert_eq!(map.sample(chord), 1.0, "the straight shortcut must stay clear");
+}
+
 #[test]
 fn cage_drag_crosses_the_model_without_painting_between_uv_islands() {
     let mut h = harness(BakePaintTarget::Cage);
@@ -150,6 +254,10 @@ fn narrow_cage_stroke_crosses_a_continuous_triangle_edge() {
 
 #[test]
 fn narrow_cage_stroke_crosses_multiple_triangles_per_pixel() {
+    check_narrow_stroke(dense_strip().as_bytes());
+}
+
+fn dense_strip() -> String {
     use std::fmt::Write as _;
     let mut strip = String::new();
     const COLUMNS: usize = 512;
@@ -162,7 +270,7 @@ fn narrow_cage_stroke_crosses_multiple_triangles_per_pixel() {
         let [a, b, c, d] = [1, 2, 3, 4].map(|j| 2 * i + j);
         writeln!(strip, "f {a}/{a} {c}/{c} {d}/{d} {b}/{b}").unwrap();
     }
-    check_narrow_stroke(strip.as_bytes());
+    strip
 }
 
 fn check_narrow_stroke(square: &[u8]) {
@@ -184,7 +292,15 @@ fn check_narrow_stroke(square: &[u8]) {
 
 #[test]
 fn a_straight_drag_uses_the_same_soft_edge_as_the_uv_brush() {
-    let mut h = harness(BakePaintTarget::Cage);
+    check_soft_stroke(harness(BakePaintTarget::Cage));
+}
+
+#[test]
+fn a_dense_strip_does_not_add_dabs_to_a_straight_uv_line() {
+    check_soft_stroke(with_mesh(BakePaintTarget::Cage, dense_strip().as_bytes()));
+}
+
+fn check_soft_stroke(mut h: Harness<'static, TextureCraftApp>) {
     h.state_mut().ui.bake_paint_brush.radius = 0.08;
     h.state_mut().ui.bake_paint_brush.hardness = 0.0;
     let center = h.state().viewport_rect.center();

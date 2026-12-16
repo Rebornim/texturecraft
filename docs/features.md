@@ -201,7 +201,8 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   (`ao.1001.png`, `ao.1002.png`…): drop or pick any one of them.
 - **Paint Cage and Paint Skew Correction** in Common Settings work on the low-poly model in the 3D view
   and in the 2D UV view. Both use the same UV radius, hardness and value. The 3D brush follows the visible
-  surface of the active texture set. A drag across separate UV islands leaves the space between them alone.
+  surface of the active texture set. Dabs can extend past a UV island's edge, but the brush does not draw
+  a line between islands. Losing focus, undoing, redoing or editing the document elsewhere ends a 3D drag.
   Overlapping UVs still share the same paint. A cage value of 1 keeps the original distance and 0 pulls it in.
 - **Bake presets:** Mesh Map Bakers > Presets saves the active texture set's bake settings under a
   name, loads one back into the active set (its Include in Bake choice stays) and deletes it.

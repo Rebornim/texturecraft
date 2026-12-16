@@ -120,7 +120,7 @@ fn add_paths(window: &mut ImportResources, paths: Vec<PathBuf>, usage: ResourceU
 }
 
 fn push_row(window: &mut ImportResources, path: PathBuf, usage: ResourceUsage) {
-    window.rows.push(ImportRow { id: window.next_row, path, prefix: String::new(), usage });
+    window.rows.push(ImportRow { id: window.next_row, path, prefix: String::new(), usage, checked: false, problem: None });
     window.next_row += 1;
 }
 
@@ -195,13 +195,14 @@ fn click_row(window: &mut ImportResources, visible: &[u64], id: u64, modifiers: 
 }
 
 fn show_prefix(ui: &mut egui::Ui, opening_id: u64, row: &mut ImportRow, material: bool) {
+    let problem = row.problem.clone();
     // Keep prefix focus with the row when the filter changes its position
     let id = egui::Id::unique(("import_resource_prefix", opening_id, row.id));
     if let Some(state) = ui.memory_mut(|memory| memory.caches.cache::<PrefixEditors>().get(&id).cloned()) {
         state.store(ui.ctx(), id);
     }
 
-    let prefix = ui.add_enabled(!material, |ui: &mut egui::Ui| {
+    let prefix = ui.add_enabled(!material && problem.is_none(), |ui: &mut egui::Ui| {
         let output = egui::TextEdit::singleline(&mut row.prefix).id(id).hint_text(tr("Optional prefix/path...")).desired_width(PREFIX_WIDTH_POINTS).show(ui);
 
         // Keep cursor and undo state only while the prefix field is drawn
@@ -212,10 +213,14 @@ fn show_prefix(ui: &mut egui::Ui, opening_id: u64, row: &mut ImportRow, material
         output.response.response
     });
 
-    if material {
+    if let Some(problem) = problem {
+        prefix.on_disabled_hover_text(problem);
+    } else if material {
         prefix.on_disabled_hover_text(tr("Materials keep their own name"));
     } else {
-        prefix.on_hover_text(tr("Put in front of the resource's name. Characters other than letters, digits and _ . - become _"));
+        prefix.on_hover_text(tr(
+            "Put in front of the resource's name (characters other than letters, digits and _ . - become _); with a / (metal/rust) it is the folder the image is filed under in the Assets panel",
+        ));
     }
 }
 
@@ -231,6 +236,8 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     if window.project != app.session.project_id {
         return;
     }
+
+    crate::import_check::check_new_rows(&mut window, ctx, is_material);
 
     // A filter whose rows are gone shows everything again
     if window.filter.is_some_and(|usage| !window.rows.iter().any(|row| row.usage == usage)) {
@@ -318,17 +325,22 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                                 let selected = window.selected.contains(&row.id);
 
                                 ui.horizontal(|ui| {
+                                    let tokens = crate::theme::Tokens::get(ui.ctx());
                                     let name_width = (ui.available_width() - PREFIX_WIDTH_POINTS - USAGE_WIDTH_POINTS - 2.0 * ui.spacing().item_spacing.x)
                                         .max(MIN_NAME_WIDTH_POINTS);
-                                    let name =
-                                        ui.add_sized([name_width, ui.spacing().interact_size.y], egui::Button::selectable(selected, file_name(row)).truncate());
-                                    if name.on_hover_text(row.path.display().to_string()).clicked() {
+                                    let label = crate::import_check::row_label(row, file_name(row), &tokens, ui.style());
+                                    let name = ui.add_sized([name_width, ui.spacing().interact_size.y], egui::Button::selectable(selected, label).truncate());
+                                    if let Some(problem) = &row.problem {
+                                        ui.ctx().accesskit_node_builder(name.id, |node| node.set_description(problem.clone()));
+                                    }
+                                    if name.on_hover_text(crate::import_check::row_hover(row)).clicked() {
                                         clicked_row = Some(row.id);
                                     }
 
                                     show_prefix(ui, window.opening_id, row, material);
 
-                                    ui.add_enabled_ui(!material, |ui| {
+                                    let problem = row.problem.clone();
+                                    ui.add_enabled_ui(!material && problem.is_none(), |ui| {
                                         egui::ComboBox::from_id_salt(("import_usage", row.id))
                                             .width(USAGE_WIDTH_POINTS)
                                             .selected_text(row.usage.name())
@@ -351,7 +363,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                                             });
                                     })
                                     .response
-                                    .on_disabled_hover_text(tr("Materials need no usage"));
+                                    .on_disabled_hover_text(problem.as_deref().unwrap_or(tr("Materials need no usage")));
                                 });
                             }
                         },
@@ -398,7 +410,8 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     }
 
     if import && app.session.project_open && !window.rows.is_empty() {
-        window.rows.retain(|row| !import_row(app, row));
+        crate::import_check::log_skipped(&mut app.session.log, &window.rows, file_name);
+        window.rows.retain(|row| row.problem.is_none() && !import_row(app, row));
         if window.rows.is_empty() {
             app.ui.dock.focus(crate::docking::Panel::Assets);
             return;

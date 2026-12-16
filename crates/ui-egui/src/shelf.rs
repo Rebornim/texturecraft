@@ -628,7 +628,7 @@ fn library(_: &mut TextureCraftApp, _: &mut Ui, _: &str, _: bool) {}
 /// The tile of `entry`, outlined when `selected`: a click applies it, a right-click opens its menu
 fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry: &ShelfEntry, view: ShelfView, selected: bool, favorite: bool) {
     // An image removed this frame has nothing to show
-    if let ShelfEntry::Image(name) = entry
+    if let ShelfEntry::Image(name, _) = entry
         && !app.session.images.contains_key(name)
     {
         return;
@@ -659,7 +659,7 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
     if entry.includes_randomness() {
         randomness_badge(ui.painter(), view.thumbnail_rect(response.rect));
     }
-    if let ShelfEntry::Image(name) = entry
+    if let ShelfEntry::Image(name, _) = entry
         && file_missing(app, ctx, name)
     {
         missing_badge(ui.painter(), view.thumbnail_rect(response.rect), &Tokens::get(ctx));

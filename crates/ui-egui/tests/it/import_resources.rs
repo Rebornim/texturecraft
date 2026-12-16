@@ -17,7 +17,7 @@ mod dropped_path;
 
 const TITLE: &str = "Import Resources";
 /// The prefix field's tooltip, which is its accessible label.
-const PREFIX_HINT: &str = "Put in front of the resource's name. Characters other than letters, digits and _ . - become _";
+const PREFIX_HINT: &str = "Put in front of the resource's name (characters other than letters, digits and _ . - become _); with a / (metal/rust) it is the folder the image is filed under in the Assets panel";
 
 fn app() -> Harness<'static, TextureCraftApp> {
     let session = Session::new_project("Test", texturecraft_engine::geom::primitives::cube(1.0), "builtin:cube", None, 128).unwrap();
@@ -200,7 +200,7 @@ fn typing_edits_the_same_prefix_after_a_drop_clears_the_filter() {
     h.input_mut().dropped_files = vec![dropped_path::handle(new_image)];
     h.run_steps(3);
     assert!(combos(&h, "All files (3)").next().is_some());
-    h.event(egui::Event::Text("edited/".into()));
+    h.event(egui::Event::Text("edited_".into()));
     h.run_steps(2);
     click(&mut h, "Import");
 
@@ -471,7 +471,7 @@ fn a_prefix_goes_in_front_of_the_resource_name() {
 
     h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).click();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).type_text("wear/");
+    h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).type_text("wear_");
     h.run_steps(3);
     click(&mut h, "Import");
 
@@ -523,7 +523,7 @@ fn the_engine_command_still_imports_a_path_with_an_optional_prefix() {
 
     let plain = texturecraft_engine::execute(&mut session, "resource.import", &serde_json::json!({"path": file.display().to_string()})).unwrap();
     let prefixed =
-        texturecraft_engine::execute(&mut session, "resource.import", &serde_json::json!({"path": file.display().to_string(), "prefix": "a/b/"})).unwrap();
+        texturecraft_engine::execute(&mut session, "resource.import", &serde_json::json!({"path": file.display().to_string(), "prefix": "a_b_"})).unwrap();
 
     assert_eq!(plain["name"], "tile.png");
     assert_eq!(prefixed["name"], "a_b_tile.png");
@@ -620,4 +620,40 @@ fn import_resources_snapshot() {
 
     std::fs::create_dir_all(&output_dir).unwrap();
     h.render().unwrap().save(output_dir.join("import-resources.png")).unwrap();
+}
+
+#[test]
+fn a_prefix_with_a_slash_files_the_image_in_that_folder() {
+    let dir = TempDir::new("import-resources-folder");
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &[png(&dir, "dust.png")]);
+
+    h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::TextInput, PREFIX_HINT).type_text("metal/rust");
+    h.run_steps(3);
+    click(&mut h, "Import");
+
+    assert_eq!(resources(&h), ["dust.png"]);
+    let folders = &h.state().session.doc.project.resource_folders;
+    assert_eq!(folders.get("dust.png").map(String::as_str), Some("metal/rust"));
+}
+
+#[test]
+fn a_file_that_is_not_a_picture_is_marked_and_left_out_of_the_import() {
+    let dir = TempDir::new("import-resources-bad-row");
+    let bad = dir.join("notes.png");
+    std::fs::write(&bad, "not a picture").unwrap();
+    let mut h = app();
+    invoke(&mut h);
+    add(&mut h, &[png(&dir, "dust.png"), bad]);
+
+    let marked = h.query_by_label_contains("notes.png").expect("the bad row");
+    assert!(marked.accesskit_node().description().is_some_and(|reason| reason.contains("not a picture")), "the reason is in the row's description");
+
+    click(&mut h, "Import");
+
+    assert_eq!(resources(&h), ["dust.png"], "the good file is imported, the bad one skipped");
+    assert!(h.state().session.log.entries().iter().any(|entry| entry.message.contains("notes.png")), "the skipped file is listed in the log");
 }

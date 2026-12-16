@@ -713,6 +713,9 @@ Brush preset operations are engine commands. Send each through `command.run` wit
 | `brush.preset.store` | `{name, overwrite?}`: saves the current brush and painted channels as a user preset (desktop and trusted local CLI: a `.tcbrush` file in the data folder's `brushes` folder; browser and untrusted headless MCP/RPC: current session only); an existing name needs `overwrite: true`, built-in names are read-only |
 | `brush.preset.rename` | `{name, to}` |
 | `brush.preset.delete` | `{name}` |
+| `library.restore` | `{}` → `{name}`: the user preset deleted last (`brush.preset.delete`) is saved again, under its name or the first free `<name> 2`, `<name> 3`...; the one replaced last (`brush.preset.store` with `overwrite`) goes back over the preset that replaced it |
+| `resource.restore` | `{}` → `{name, alreadyBack}`: the image `resource.remove` took last comes back under its name, so the fills that name it draw it again (one undo step); refused while another image has that name; `alreadyBack: true` when undo had brought it back already |
+| `asset.forget` | `{}`: the asset deleted last can no longer be restored (the next delete, a restore or another project also replaces it) |
 | `brush.preset.save` / `brush.preset.load` | `{path}`: save the brush as a loose `.tcbrush` file; load a loose or named preset's stroke, keeping the current size and painted channels |
 
 ```sh

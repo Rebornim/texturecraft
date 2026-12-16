@@ -53,6 +53,7 @@ fn an_agent_opens_and_saves_only_in_its_folders() {
         ("brush.preset.store", json!({"name": "Agent ink"})),
         ("brush.preset.rename", json!({"name": "Agent ink", "to": "Other"})),
         ("brush.preset.delete", json!({"name": "Agent ink"})),
+        ("library.restore", json!({})),
         ("export.preset.save", json!({"preset": {"name": "Agent preset", "maps": []}})),
         ("export.preset.remove", json!({"name": "Agent preset"})),
         ("project.template.save", json!({"name": "Agent template"})),

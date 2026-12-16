@@ -584,7 +584,7 @@ struct Panels<'a> {
 }
 
 /// Room between a panel's edges and its contents
-const PANEL_BODY_MARGIN: Margin = Margin::symmetric(8, 4);
+pub(crate) const PANEL_BODY_MARGIN: Margin = Margin::symmetric(8, 4);
 
 /// Room around a panel of full-width list rows: none at the sides
 pub(crate) const LIST_PANEL_MARGIN: Margin = Margin::symmetric(0, 4);

@@ -102,8 +102,6 @@ mod levels_display;
 mod levels_editor;
 mod levels_handle;
 mod levels_properties;
-#[cfg(not(target_arch = "wasm32"))]
-mod library_file_name;
 mod library_theme;
 mod line_snap;
 mod list_action;

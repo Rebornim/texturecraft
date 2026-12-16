@@ -36,6 +36,11 @@ const LINE_HEIGHT_FACTOR: f32 = 1.4;
 /// The saved material hint's font size, in points
 #[cfg(not(target_arch = "wasm32"))]
 const HINT_SIZE: f32 = 10.0;
+/// A saved row's custom preview, and the space from the row's end to its favorite star's centre, in points
+#[cfg(not(target_arch = "wasm32"))]
+const ROW_ICON_SIZE: f32 = 16.0;
+#[cfg(not(target_arch = "wasm32"))]
+const ROW_STAR_SPACE: f32 = 8.0;
 /// The name of a saved material whose file name isn't text
 const SAVED_MATERIAL_NAME: &str = "material";
 /// Corner radius of a tile's hover and selection highlights, in points
@@ -317,7 +322,7 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     // Saved smart materials and masks count toward their tabs even without tiles; they can't be favorites yet
     let favorites_only = app.ui.shelf_favorites_only;
-    let in_user_library = !favorites_only && folder.len() <= 1 && folder.first().is_none_or(|library| library == crate::shelf_entry::USER);
+    let in_user_library = folder.len() <= 1 && folder.first().is_none_or(|library| library == crate::shelf_entry::USER);
     let saved_materials_matching = saved_matching(app, &filter, false);
     let saved_masks_matching = saved_matching(app, &filter, true);
     for (tab, saved) in [(Tab::Smart, saved_materials_matching), (Tab::Masks, saved_masks_matching)] {
@@ -415,7 +420,10 @@ fn grid(app: &mut TextureCraftApp, ui: &mut Ui, entries: &[(ShelfEntry, Option<u
 fn nothing_listed(app: &TextureCraftApp, entries: &[(ShelfEntry, Option<usize>)], saved: [bool; 2], show_user_brushes: bool, filter: &str) -> bool {
     let brush_rows = show_user_brushes && (filter.is_empty() || app.session.brush_presets.list.iter().any(|preset| matches(filter, &[&preset.name])));
     let saved_rows = cfg!(not(target_arch = "wasm32"))
-        && saved.into_iter().zip([false, true]).any(|(shown, masks)| shown && (filter.is_empty() || saved_matching(app, filter, masks) > 0));
+        && saved
+            .into_iter()
+            .zip([false, true])
+            .any(|(shown, masks)| shown && ((filter.is_empty() && !app.ui.shelf_favorites_only) || saved_matching(app, filter, masks) > 0));
     entries.is_empty() && !brush_rows && !saved_rows
 }
 
@@ -450,7 +458,15 @@ pub(crate) fn is_saved_mask(path: &std::path::Path) -> bool {
 
 /// How many of the user's saved smart masks (`masks`) or smart materials match `filter` (none until the library is read)
 fn saved_matching(app: &TextureCraftApp, filter: &str, masks: bool) -> usize {
-    app.library.iter().flatten().filter(|path| is_saved_mask(path) == masks && matches(filter, &[saved_material_name(path)])).count()
+    app.library.iter().flatten().filter(|path| saved_listed(app, path, masks, filter)).count()
+}
+
+/// Whether library file `path` is listed with the saved smart masks (`masks`) or smart materials: it matches `filter`, and is a favorite while only favorites show
+fn saved_listed(app: &TextureCraftApp, path: &std::path::Path, masks: bool, filter: &str) -> bool {
+    is_saved_mask(path) == masks
+        && matches(filter, &[saved_material_name(path)])
+        && (!app.ui.shelf_favorites_only
+            || crate::shelf_favorite::rank(&app.ui.shelf_favorites, &ShelfEntry::Saved { path: path.to_path_buf(), mask: masks }).is_some())
 }
 
 /// The search field: a live filter on names (and categories) with a clear button while it has text
@@ -524,9 +540,9 @@ pub(crate) fn saved_material_name(path: &std::path::Path) -> &str {
 #[cfg(not(target_arch = "wasm32"))]
 fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str, masks: bool) {
     let tokens = Tokens::get(ui.ctx());
-    let mut paths = app.library.iter().flatten().filter(|path| is_saved_mask(path) == masks && matches(filter, &[saved_material_name(path)])).peekable();
-    let has_rows = paths.peek().is_some();
-    if !filter.is_empty() && !has_rows {
+    let paths: Vec<std::path::PathBuf> = app.library.iter().flatten().filter(|path| saved_listed(app, path, masks, filter)).cloned().collect();
+    let has_rows = !paths.is_empty();
+    if (!filter.is_empty() || app.ui.shelf_favorites_only) && !has_rows {
         return;
     }
 
@@ -541,9 +557,16 @@ fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str, masks: bool) {
         ui.label(RichText::new(hint).size(HINT_SIZE).color(tokens.text_dim));
     }
 
+    // Favorites first, most recently starred first, as on the tiles
+    let favorites = &app.ui.shelf_favorites;
+    let mut rows: Vec<(std::path::PathBuf, Option<usize>)> =
+        paths.into_iter().map(|path| (path.clone(), crate::shelf_favorite::rank(favorites, &ShelfEntry::Saved { path, mask: masks }))).collect();
+    rows.sort_by_key(|(_, rank)| rank.unwrap_or(usize::MAX));
+
     let mut selected = Vec::new();
-    for path in paths {
+    for (path, rank) in &rows {
         let label = saved_material_name(path);
+        let entry = ShelfEntry::Saved { path: path.clone(), mask: masks };
 
         // MaterialCraft materials (sent from MaterialCraft) show a graph
         let glyph = if masks {
@@ -553,7 +576,13 @@ fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str, masks: bool) {
         } else {
             ic::SPHERE
         };
-        let response = ui.add(egui::Button::selectable(false, format!("{glyph}  {label}")).sense(Sense::click_and_drag())).on_hover_ui(|ui| {
+        // A custom preview takes the glyph's place
+        let custom = crate::shelf_custom_preview::file_for(&app.ui.shelf_custom_previews, &entry).and_then(|file| app.thumbs.custom_preview(ui.ctx(), file));
+        let button = match &custom {
+            Some(texture) => egui::Button::selectable(false, (egui::Image::new(texture).fit_to_exact_size(vec2(ROW_ICON_SIZE, ROW_ICON_SIZE)), label)),
+            None => egui::Button::selectable(false, format!("{glyph}  {label}")),
+        };
+        let response = ui.add(button.sense(Sense::click_and_drag())).on_hover_ui(|ui| {
             let hover = if masks {
                 "{file}: replace the selected layer's mask (or drag it onto a layer in the stack)"
             } else {
@@ -561,6 +590,12 @@ fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str, masks: bool) {
             };
             ui.label(crate::i18n::trf(hover, &[("file", &path.display())]));
         });
+        if rank.is_some() {
+            // The star just after the name
+            crate::shelf_favorite::star_at(ui.painter(), egui::pos2(response.rect.right() + ROW_STAR_SPACE, response.rect.center().y), tokens.warning);
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(tr("Favorite")));
+        }
+        crate::shelf_menu::show(app, &response, &entry);
         if response.drag_started() || response.clicked() {
             let location = path.display().to_string();
             let asset = if masks { Asset::SavedMask(location) } else { Asset::Library(location) };

@@ -132,6 +132,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(crate::tool_cmds::specs());
         v.extend(crate::brush_preset_cmds::specs());
         v.extend(crate::asset_trash_cmds::specs());
+        v.extend(crate::library_cmds::specs());
         v.extend(crate::path_tool::specs());
         v.extend(crate::view_cmds::specs());
         v.extend(crate::solo::specs());
@@ -184,6 +185,12 @@ fn works_without_project(id: &str) -> bool {
             | "export.preset.save"
             | "export.preset.remove"
             | "brush.preset.list"
+            | "library.add"
+            | "library.rename"
+            | "library.delete"
+            | "library.export"
+            | "library.restore"
+            | "asset.forget"
             | "alpha.list"
             | "filter.list"
             | "material.list"

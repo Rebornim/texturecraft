@@ -1970,8 +1970,7 @@ fn tool_header(app: &mut TextureCraftApp, ui: &mut Ui) {
 
 /// The tool's sections, one page under the panel's jump tabs
 fn tool_properties(app: &mut TextureCraftApp, ui: &mut Ui) {
-    // Registered under the page, so a right-click where no control takes it opens the save menu
-    let background = crate::tool_preset_menu::background(ui);
+    let page = ui.clip_rect();
     legacy_body(ui, |ui| tool_header(app, ui));
     PropertySheet::show(ui, "tool_sheet", |sheet| {
         for section in tool_sections(app) {
@@ -1986,7 +1985,7 @@ fn tool_properties(app: &mut TextureCraftApp, ui: &mut Ui) {
             }
         }
     });
-    crate::tool_preset_menu::show(app, &background);
+    crate::tool_preset_menu::show(app, ui, page);
 }
 
 /// The sections of [`tool_properties`]: Stencil for the brush tools it shapes, except while they paint the quick mask

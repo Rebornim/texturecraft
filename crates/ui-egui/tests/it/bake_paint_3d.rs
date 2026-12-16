@@ -196,6 +196,8 @@ fn mixed_tile_stroke(u: f32, tile: u32, resolution: u32, from: Vec2, to: Vec2) -
         format!("v -1 -1 0\nv 1 -1 0\nv 0 1 0\nv -1 1 0\nvt {u} 0.8\nvt 1.6 0.8\nvt 1.4 0.1\nvt 0 0\nvt 0.5 0\nvt 0 0.5\nf 1/1 2/2 3/3\nf 1/4 3/5 4/6\n");
     let mut h = with_mesh(BakePaintTarget::Cage, mesh.as_bytes());
     command(&mut h, "textureSet.tile.resolution", serde_json::json!({"tile":tile, "resolution":resolution}));
+    // Keep the triangle's lower corner inside the paintable viewport.
+    h.state_mut().session.camera.distance *= 2.0;
     h.state_mut().ui.bake_paint_brush.radius = 0.004;
     h.state_mut().ui.bake_paint_brush.hardness = 1.0;
     h.run_steps(3);
@@ -212,6 +214,7 @@ fn mixed_tile_stroke(u: f32, tile: u32, resolution: u32, from: Vec2, to: Vec2) -
         app.viewport_rect.center() + vec2(ndc.x * session.viewport.x, -ndc.y * session.viewport.y) * 0.5
     };
     let (start, end) = (screen(from), screen(to));
+    assert!(app.viewport_rect.contains(start) && app.viewport_rect.contains(end));
     assert!(picked(app, start).distance(from) < 0.0001);
     assert!(picked(app, end).distance(to) < 0.0001);
     pointer(&mut h, start, Some(true));

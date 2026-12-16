@@ -186,7 +186,10 @@ fn a_straight_drag_uses_the_same_soft_edge_as_the_uv_brush() {
 fn a_map_preview_paints_the_visible_low_poly_even_if_hidden_in_setup() {
     let mut h = harness(BakePaintTarget::Cage);
     h.state_mut().ui.bake_visualization.project_mesh.shown = false;
-    h.state_mut().session.bake_preview_begin(vec![(0, vec![texturecraft_engine::core::BakedMap::Normal])]);
+    h.state_mut().ui.bake_visualization.map_preview = true;
+    h.state_mut().ui.bake_visualization.map_preview_size = texturecraft_engine::core::BakeResolution::R256;
+    h.state_mut().ui.dock.focus(texturecraft_ui_egui::docking::Panel::MeshMapSettings);
+    h.run_steps(3);
     let at = h.state().viewport_rect.center() - vec2(32.0, 0.0);
     pointer(&mut h, at, Some(true));
     assert!(h.state().session.bake_preview_active());

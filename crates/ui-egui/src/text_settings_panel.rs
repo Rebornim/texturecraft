@@ -174,17 +174,12 @@ pub(crate) fn open(app: &mut TextureCraftApp, name: &str) {
 /// The open settings window, if any, whose Words field takes the keyboard when it opens: closed by its ×, by Escape while it has the keyboard, and when its image is gone or is no longer text
 pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
     // The image the window was drawn for last frame, so a new one is known
-    let shown_key = Id::new(WINDOW_ID).with("shown");
+    let shown_key = Id::unique((WINDOW_ID, "shown"));
     let Some(name) = app.text_settings.take().filter(|name| app.session.doc.project.text_resources.contains_key(name)) else {
         ctx.data_mut(|data| data.remove::<String>(shown_key));
+        crate::windows::note_keyboard(ctx, WINDOW_ID, false);
         return;
     };
-
-    if crate::windows::take_escape_in(ctx, WINDOW_ID) {
-        app.text_settings = Some(name);
-        close(app, ctx);
-        return;
-    }
 
     let mut open = true;
     let mut words = None;
@@ -198,10 +193,16 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         }
         ctx.data_mut(|data| data.insert_temp(shown_key, name.clone()));
     }
+    crate::windows::note_keyboard(ctx, WINDOW_ID, open);
     app.text_settings = Some(name);
     if !open {
         close(app, ctx);
     }
+}
+
+/// Whether Escape closes the window: it had the keyboard, the Words field included
+pub(crate) fn escape_closes(app: &TextureCraftApp, ctx: &egui::Context) -> bool {
+    app.text_settings.is_some() && crate::windows::had_keyboard(ctx, WINDOW_ID)
 }
 
 /// Closes the window, drawing what was typed so far: a field still being typed in holds its words as a draft

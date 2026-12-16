@@ -582,6 +582,7 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let popup_open = egui::Popup::is_any_open(ctx) || app.ui.export.pending_drop.is_some();
     let point_pick_armed = crate::generator_point_pick::armed(ctx).is_some();
     let mut cancel_point_pick = false;
+    let mut close_text_settings = false;
     let picker_open = crate::color_picker::open_window(ctx).is_some();
 
     let nothing_focused = !crate::framework::widget_has_keyboard(ctx);
@@ -595,7 +596,8 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let mut set_list_keys = (false, false);
     let log_copies = crate::log_panel::takes_copy(app, ctx);
     let recovery_takes_escape = recovery_takes_escape(app, ctx);
-    // An SVG image's parts window closes on Escape while it has the keyboard
+    // A text image's settings or an SVG image's parts window closes on Escape while it has the keyboard
+    let text_settings_escape = crate::text_settings_panel::escape_closes(app, ctx);
     let svg_parts_escape = crate::svg_parts::escape_closes(app, ctx);
     let commands_to_invoke = ctx.input_mut(|input| {
         // egui's label selection copies on these events at the end of the frame
@@ -677,6 +679,8 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
             cancel_point_pick = true;
         } else if !escape_is_free {
             // The picker window handles the key
+        } else if text_settings_escape && input.consume_key(Modifiers::NONE, Key::Escape) {
+            close_text_settings = true;
         } else if svg_parts_escape && input.consume_key(Modifiers::NONE, Key::Escape) {
             app.svg_parts = None;
         } else if app.properties_popup.is_some() && input.consume_key(Modifiers::NONE, Key::Escape) {
@@ -697,6 +701,9 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
     if cancel_point_pick {
         crate::generator_point_pick::set(ctx, None);
+    }
+    if close_text_settings {
+        crate::text_settings_panel::close(app, ctx);
     }
     crate::texture_set_list::take_keys(ctx, set_list_keys.0, set_list_keys.1);
 

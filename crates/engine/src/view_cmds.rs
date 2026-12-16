@@ -323,8 +323,13 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
         let options = value.as_object().ok_or_else(|| bad("display.set", "visibility must be an object"))?;
         for (key, value) in options {
             let boolean = || value.as_bool().ok_or_else(|| bad("display.set", format!("visibility.{key} must be a boolean")));
-            let amount = || value.as_f64().filter(|v| (0.0..=1.0).contains(v)).map(|v| v as f32)
-                .ok_or_else(|| bad("display.set", format!("visibility.{key} must be a number from 0 to 1")));
+            let amount = || {
+                value
+                    .as_f64()
+                    .filter(|v| (0.0..=1.0).contains(v))
+                    .map(|v| v as f32)
+                    .ok_or_else(|| bad("display.set", format!("visibility.{key} must be a number from 0 to 1")))
+            };
             match key.as_str() {
                 "cutout" => visibility.cutout = boolean()?,
                 "singleSided" => visibility.single_sided = boolean()?,
@@ -405,8 +410,9 @@ fn display(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
 
-    let saved_settings_changed =
-        visibility_changed || settings.ior_specular != ior_specular_before || (settings.ior_specular && (settings.ior != ior_before || settings.spec_gloss != spec_gloss_before));
+    let saved_settings_changed = visibility_changed
+        || settings.ior_specular != ior_specular_before
+        || (settings.ior_specular && (settings.ior != ior_before || settings.spec_gloss != spec_gloss_before));
 
     // The field of view applies to the view only when set (a saved camera keeps its own)
     if f32p(p, "fov").is_some() {

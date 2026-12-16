@@ -16,5 +16,5 @@ fn surface_hidden(alpha: f32, front: bool, noise: f32, visibility: vec4<f32>) ->
         return true;
     }
     let coverage = material_coverage(alpha, visibility);
-    return coverage < noise || (visibility.x > 0.5 && coverage <= 0.0);
+    return coverage < noise || ((visibility.x > 0.5 || visibility.w > 0.5) && coverage <= 0.0);
 }

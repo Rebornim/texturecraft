@@ -1067,8 +1067,10 @@ fn clamp_firefly(c: Vec3) -> Vec3 {
 
 fn hidden(scene: &TraceScene, s: &Surface, noise: f32) -> bool {
     let v = scene.visibility;
-    let coverage = v.coverage(s.opacity);
-    (v.single_sided && !s.front) || coverage < noise || (v.cutout && coverage <= 0.0)
+    // Match the display texture's high byte at hard cutout boundaries
+    let opacity = if v.cutout { f32::from(texturecraft_texel::to_u16(s.opacity) >> 8) / 255.0 } else { s.opacity };
+    let coverage = v.coverage(opacity);
+    (v.single_sided && !s.front) || coverage < noise || ((v.cutout || v.single_sided) && coverage <= 0.0)
 }
 
 /// Follow a shadow ray through holes with the same bound as the camera ray
@@ -1587,6 +1589,10 @@ mod tests {
         scene.visibility.single_sided = true;
         check(&scene, outside, true);
         check(&scene, Vec3::ZERO, false);
+
+        let mut clear = material_scene(scene.env.clone(), &[(Channel::Opacity, [0.0; 3])]);
+        clear.visibility.single_sided = true;
+        check(&clear, outside, false);
     }
 
     fn behind_mean(values: &[(Channel, [f32; 3])]) -> Vec3 {

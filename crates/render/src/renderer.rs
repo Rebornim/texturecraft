@@ -733,7 +733,7 @@ struct ShadowMap {
     view: wgpu::TextureView,
     size: u32,
     /// What the map was rendered for: mesh id, light direction bits, displacement
-    /// and coverage parameters, content revision for displacement or cutouts, visible sets.
+    /// and coverage parameters, content revision for displacement or opacity, visible sets.
     key: Option<(u64, [u32; 3], [[u32; 4]; 2], u64)>,
     visible: Vec<bool>,
     vp: Mat4,
@@ -1223,11 +1223,20 @@ impl Renderer {
         let shader = |label: &str, source: &str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(source.into()) })
         };
-        let module =
-            shader("tc_mesh", concat!(include_str!("shaders/coverage.wgsl"), include_str!("shaders/displace.wgsl"), include_str!("shaders/mesh.wgsl"), "\n", include_str!("shaders/bake_view.wgsl")));
+        let module = shader(
+            "tc_mesh",
+            concat!(
+                include_str!("shaders/coverage.wgsl"),
+                include_str!("shaders/displace.wgsl"),
+                include_str!("shaders/mesh.wgsl"),
+                "\n",
+                include_str!("shaders/bake_view.wgsl")
+            ),
+        );
         let util_module = shader("tc_util", include_str!("shaders/util.wgsl"));
         let post_module = shader("tc_post", concat!(include_str!("shaders/util.wgsl"), include_str!("shaders/post.wgsl"), include_str!("shaders/fx.wgsl")));
-        let shadow_module = shader("tc_shadow", concat!(include_str!("shaders/coverage.wgsl"), include_str!("shaders/displace.wgsl"), include_str!("shaders/shadow.wgsl")));
+        let shadow_module =
+            shader("tc_shadow", concat!(include_str!("shaders/coverage.wgsl"), include_str!("shaders/displace.wgsl"), include_str!("shaders/shadow.wgsl")));
 
         let bind_group_layout = |label: &str, entries: &[wgpu::BindGroupLayoutEntry]| {
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
@@ -3766,7 +3775,7 @@ impl Renderer {
             }
         }
         let displacing = disp[0] > 0.5;
-        let revision = if displacing || visibility[0] > 0.5 { self.content_rev } else { 0 };
+        let revision = if displacing || visibility[0] > 0.5 || visibility[3] > 0.5 { self.content_rev } else { 0 };
         let key = (id, l.to_array().map(f32::to_bits), [disp.map(f32::to_bits), visibility.map(f32::to_bits)], revision);
         if self.shadow.key == Some(key) && self.shadow.visible == visible {
             return Some(self.shadow.vp);
@@ -3925,8 +3934,11 @@ impl Renderer {
         };
         let visibility = if s.view_mode == 0 && frame.kind == ViewKind::Scene && s.bake.is_none() { visibility_uniform(s.visibility) } else { [0.0; 4] };
         let shadow_disp = [disp[0], disp[1] * s.height_strength, disp[2], 0.0];
-        let shadow_vp =
-            if !data && s.shadows && lw > 0.0 { self.update_shadow(device, queue, encoder, light, shadow_disp, visibility, &frame.visible, s.shadow_size) } else { None };
+        let shadow_vp = if !data && s.shadows && lw > 0.0 {
+            self.update_shadow(device, queue, encoder, light, shadow_disp, visibility, &frame.visible, s.shadow_size)
+        } else {
+            None
+        };
         let radius = self.mesh.as_ref().map_or(1.0, |m| m.radius);
 
         // Perspective background rays prevent flat color in orthographic views

@@ -346,7 +346,11 @@ impl GpuTracer {
         let module =
             |label, src: &str| device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(src.into()) });
         let set_capacity = uniform_set_capacity(&device.limits());
-        let trace_source = format!("const SET_ENTRIES: u32 = {set_capacity}u;\n{}\n{}", include_str!("shaders/rays.wgsl"), concat!(include_str!("shaders/coverage.wgsl"), include_str!("shaders/trace.wgsl")));
+        let trace_source = format!(
+            "const SET_ENTRIES: u32 = {set_capacity}u;\n{}\n{}",
+            include_str!("shaders/rays.wgsl"),
+            concat!(include_str!("shaders/coverage.wgsl"), include_str!("shaders/trace.wgsl"))
+        );
         let trace_module = module("tc_trace", &trace_source);
         let post_module = module("tc_trace_post", include_str!("shaders/trace_post.wgsl"));
 

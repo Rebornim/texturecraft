@@ -28,10 +28,7 @@ fn vs_shadow(@location(0) pos: vec3<f32>, @location(1) nrm: vec3<f32>, @location
 
 @fragment
 fn fs_shadow(i: ShadowVertex, @builtin(front_facing) front: bool) {
-    if (sp.visibility.w > 0.5 && !front) {
-        discard;
-    }
-    if (sp.visibility.x > 0.5) {
+    if (sp.visibility.x > 0.5 || sp.visibility.w > 0.5) {
         let alpha = textureSampleLevel(t_base, samp, i.uv, 0.0).a;
         let noise = fract(52.982 * fract(dot(i.clip.xy, vec2<f32>(0.06711, 0.00584))));
         if (surface_hidden(alpha, front, noise, sp.visibility)) {

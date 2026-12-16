@@ -160,6 +160,7 @@ impl RecordedPaint {
             limit: None,
             clone: None,
             smudge: None,
+            variation: Vec::new(),
         };
         match brush.start_for_view(surface, matches!(self.placement, PaintPlacement::Uv { .. })) {
             Ok(stroke) => Ok(ReplayPainter::Device { stroke, tiles: BrushTiles::new() }),

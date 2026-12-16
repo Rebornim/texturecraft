@@ -26,6 +26,7 @@ pub mod raster;
 mod stamp_blending;
 pub mod stamp_source;
 pub mod stroke;
+mod stroke_tip;
 pub mod text;
 pub mod visibility;
 
@@ -40,4 +41,5 @@ pub use raster::{
 };
 pub use stamp_source::StampSource;
 pub use stroke::{PickCtx, Stamp, Stroke, SurfaceHit, nearest_surface_filtered, pick, pick_filtered};
+pub use stroke_tip::StrokeTip;
 pub use visibility::{DepthRaster, EyeDepth, screen_point};

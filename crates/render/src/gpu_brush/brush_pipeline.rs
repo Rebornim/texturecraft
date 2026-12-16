@@ -365,6 +365,7 @@ impl BrushPipeline {
             smudge,
             clone_source,
             release_inputs: None,
+            alphas: Vec::new(),
         })
     }
 }

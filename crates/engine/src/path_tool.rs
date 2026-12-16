@@ -128,7 +128,8 @@ impl PathState {
 
     /// The same curve (points, open or closed, filled, view) as `other`
     fn same_curve(&self, other: &PathState) -> bool {
-        (&self.points, self.corner_flags(), self.closed, self.fill, self.erase, self.uv) == (&other.points, other.corner_flags(), other.closed, other.fill, other.erase, other.uv)
+        (&self.points, self.corner_flags(), self.closed, self.fill, self.erase, self.uv)
+            == (&other.points, other.corner_flags(), other.closed, other.fill, other.erase, other.uv)
     }
 
     /// Empty the tool for the next path: no points, open, nothing selected or edited
@@ -405,7 +406,9 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
     let path = &s.tool.path;
     let editing = path.editing.map(|(e, i)| json!({ "effect": e.0, "index": i }));
 
-    Ok(json!({ "points": path.points.len(), "uv": path.uv, "closed": path.closed, "fill": path.fill, "erase": path.erase, "editing": editing, "committed": committed }))
+    Ok(
+        json!({ "points": path.points.len(), "uv": path.uv, "closed": path.closed, "fill": path.fill, "erase": path.erase, "editing": editing, "committed": committed }),
+    )
 }
 
 /// Make a control point a corner or smooth (a toggle by default) as one undoable point edit

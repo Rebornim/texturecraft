@@ -1624,7 +1624,9 @@ fn view_context(
     } else if response.secondary_clicked() || !response.context_menu_opened() {
         return;
     }
-    if app.session.tool.tool == Tool::Path && let Some(hit) = ui.data(|d| d.get_temp::<PathHit>(menu_id)) {
+    if app.session.tool.tool == Tool::Path
+        && let Some(hit) = ui.data(|d| d.get_temp::<PathHit>(menu_id))
+    {
         let target = if let PathHit::Stored(eid, index) = hit { Some((eid, index)) } else { app.session.tool.path.editing };
         response.context_menu(|ui| crate::toolbar::path_strokes(app, ui, target));
     }

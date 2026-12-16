@@ -794,6 +794,10 @@ pub(crate) fn user_brushes(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str)
                 });
             });
         }
+        // Saving the current brush sits under the saved brushes
+        if group.kind == PresetKind::Brush {
+            save_brush_row(app, ui);
+        }
     }
 
     ui.data_mut(|data| match renaming {
@@ -805,6 +809,11 @@ pub(crate) fn user_brushes(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str)
         }
     });
 
+    ui.add_space(6.0);
+}
+
+/// The field and button that save the current brush under a new name
+fn save_brush_row(app: &mut TextureCraftApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         let name_id = ui.make_persistent_id("brush_preset_name");
         let mut new_name: String = ui.data_mut(|data| data.get_temp(name_id)).unwrap_or_default();
@@ -816,7 +825,6 @@ pub(crate) fn user_brushes(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str)
         }
         ui.data_mut(|data| data.insert_temp(name_id, new_name));
     });
-    ui.add_space(6.0);
 }
 
 #[cfg(test)]

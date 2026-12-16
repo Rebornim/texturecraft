@@ -496,7 +496,8 @@ fn hide(sc: &mut Scene) {
     // One eye at a time, so a sweep can show each row's eye shut on the ball as it passes
     for (k, id) in targets.iter().enumerate() {
         sc.run("layer.visible", json!({"layers": [id], "visible": false}));
-        sc.shot(&format!("step{}", k + 1));
+        // The ball and the 2D view compose in the background: wait long enough for each step to land whole
+        sc.shot_after(&format!("step{}", k + 1), 240);
     }
     for _ in 0..targets.len() {
         sc.run("edit.undo", json!({}));

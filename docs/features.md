@@ -23,6 +23,16 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   Erasing cuts through earlier paths in the same path sublayer. Older builds preserve the erase
   setting when saving untouched paths, but replay them as brush strokes. If that changes a
   sublayer's pixels, reopening it here rebuilds the sublayer from its saved paths before export.
+  A size change alone keeps the resampled pixels when the archive records the previous dimensions
+  and all the saved paths still match. Earlier checkpoints without dimensions cannot distinguish
+  resizing from repainting. A resize and a repaint that leave all path settings unchanged also
+  look like a resize alone.
+  Automatic recovery shares one work allowance across all sublayers needing a rebuild, equal to
+  the project open limit (8 GiB by default). It counts allocated raster tiles and tables, up to
+  1,024 samples per curve segment at stamp size including symmetry copies, camera depth for 3D
+  strokes and an alpha pass per control segment for fills. This estimates work, not peak memory
+  or elapsed time. Above the limit, opening stops before repainting. Use the original copy or
+  raise the project open limit if the machine can handle the extra work.
   Editing an eraser path in an older build can remove the setting permanently. Keep a separate
   copy for those builds and export from a build that supports erasing), **lasso fill**,
   **smudge** (drags paint from the selected paint layer or sublayer before its filters and mask;

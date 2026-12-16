@@ -1,54 +1,139 @@
 //! Older writers keep an untouched path's paint settings but can redraw it as a brush.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use texturecraft_compose::{PaintTarget, PixelStore};
-use texturecraft_core::{Channel, EffectKind, LayerId, Project};
+use texturecraft_core::{Channel, EffectKind, LayerId, PathShape, Project, fingerprint};
 
+use super::{paint_view, read_paint, sublayer_images};
 use crate::{EngineError, Result, Session};
 
 const ERASE_RASTER: &str = "eraseRaster";
+const ERASE_LAYOUT: &str = "eraseLayout";
 
-/// One checkpoint per sublayer, inside the first eraser's opaque paint settings.
-fn erase_rasters(project: &mut Project, pixels: &PixelStore, mut visit: impl FnMut(LayerId, LayerId, &mut Map<String, Value>, Value)) {
+type Layout = ((u32, u32), u64);
+
+/// Include edits to neighbouring paths. Read typed paint so floats compare at the precision
+/// used for painting even after another writer has serialized the opaque JSON again
+fn path_key(paths: &[PathShape]) -> Option<u64> {
+    let mut key = 0u64;
+    for shape in paths {
+        let paint = read_paint(shape).ok()?;
+        let data = (&shape.points, &shape.corners, shape.uv, shape.closed, shape.fill, shape.viewport, paint);
+        key = fingerprint(&serde_json::to_vec(&(key, data)).ok()?);
+    }
+    Some(key)
+}
+
+/// One checkpoint per sublayer, inside the first eraser's opaque paint settings
+fn erase_rasters(project: &mut Project, pixels: &PixelStore, mut visit: impl FnMut(LayerId, LayerId, &mut [PathShape], usize, Value, Option<(u32, u32)>)) {
     for layer in project.layers.values_mut() {
         let masks = layer.mask.iter_mut().flat_map(|mask| &mut mask.effects).map(|effect| (PaintTarget::Mask(effect.id), effect));
         let content = layer.content_effects.iter_mut().map(|effect| (PaintTarget::Layer(effect.id), effect));
         for (target, effect) in masks.chain(content) {
             let EffectKind::Path(paths) = &mut effect.kind else { continue };
-            let Some(paint) = paths.iter_mut().find(|path| path.erases()).and_then(|path| path.paint.as_object_mut()) else { continue };
+            let Some(index) = paths.iter().position(PathShape::erases) else { continue };
             let raster = crate::stroke_replay::raster_fingerprints(target, pixels).collect::<Vec<_>>();
-            visit(layer.id, effect.id, paint, json!(raster));
+            let size = raster.first().and_then(|(channel, _)| match channel {
+                Some(channel) => pixels.layer(effect.id, *channel),
+                None => pixels.masks.get(&effect.id),
+            }).map(|image| (image.width(), image.height()));
+            visit(layer.id, effect.id, paths, index, json!(raster), size);
         }
     }
 }
 
-/// Only the archive copy carries the checkpoint. Live paths compare by their paint settings.
+/// Only the archive copy carries the checkpoint. Live paths compare by their paint settings
 pub(crate) fn stamp_erase_rasters(project: &mut Project, pixels: &PixelStore) {
-    erase_rasters(project, pixels, |_, _, paint, raster| {
-        paint.insert(ERASE_RASTER.into(), raster);
+    erase_rasters(project, pixels, |_, _, paths, index, raster, size| {
+        let layout = size.and_then(|size| path_key(paths).map(|key| (size, key)));
+        if let Some(paint) = paths[index].paint.as_object_mut() {
+            paint.insert(ERASE_RASTER.into(), raster);
+            if let Some(layout) = layout {
+                paint.insert(ERASE_LAYOUT.into(), json!(layout));
+            }
+        }
     });
+}
+
+/// Work in byte equivalents, not a prediction of resident memory. A fill tests every
+/// covered texel against the sampled edges of each segment. Count one alpha pass per
+/// control segment, in addition to the samples themselves
+fn path_work(path: &PathShape, (width, height): (u32, u32)) -> Result<u64> {
+    let paint = read_paint(path)?;
+    let segments = path.points.len().saturating_sub(usize::from(!path.closed)) as u64;
+    let samples = 1u64.saturating_add(segments.saturating_mul(texturecraft_paint::path::MAX_SEGMENT_SAMPLES as u64));
+    let fill = path.fill && path.closed;
+    let copies = if fill && path.uv { 1 } else { paint.brush.symmetry.transforms().len() as u64 };
+    let (sample_bytes, raster) = if fill {
+        let texels = u64::from(width) * u64::from(height);
+        (size_of::<texturecraft_geom::glam::Vec2>(), texels.saturating_mul(segments).saturating_mul(size_of::<u16>() as u64))
+    } else if path.uv {
+        (size_of::<texturecraft_paint::UvStamp>(), 0)
+    } else {
+        let (camera, viewport) = paint_view(path, &paint);
+        let (w, h) = crate::stroke_view::StrokeView::with_hidden_materials(camera, viewport, paint.hidden_materials).size;
+        (size_of::<texturecraft_paint::Stamp>(), u64::from(w) * u64::from(h) * size_of::<f32>() as u64)
+    };
+    let sampled = samples.saturating_mul(sample_bytes as u64).saturating_mul(copies);
+    Ok(sampled.saturating_add(if fill { raster.saturating_mul(copies) } else { raster }))
 }
 
 impl Session {
     /// Run while opening a fresh session, after restoring brush images. Never return an
-    /// inconsistent project for export if a stale sublayer cannot be reconstructed.
+    /// inconsistent project for export if a stale sublayer cannot be reconstructed
     pub(crate) fn restore_erase_rasters(&mut self) -> Result<()> {
+        self.restore_within(u64::from(texturecraft_formats::project_open_limit_gib()) << 30)
+    }
+
+    fn restore_within(&mut self, limit: u64) -> Result<()> {
         let mut stale = Vec::new();
-        erase_rasters(&mut self.doc.project, &self.doc.pixels, |owner, effect, paint, raster| {
-            if paint.remove(ERASE_RASTER) != Some(raster) {
-                stale.push((owner, effect));
+        erase_rasters(&mut self.doc.project, &self.doc.pixels, |owner, effect, paths, index, raster, size| {
+            let Some(paint) = paths[index].paint.as_object_mut() else { return };
+            let previous = paint.remove(ERASE_LAYOUT);
+            if paint.remove(ERASE_RASTER) == Some(raster) {
+                return;
             }
+
+            // A resize resamples the raster without repainting the paths. Keep those pixels
+            // only if the stored instructions still match, including the ordinary paths
+            if let Some(size) = size
+                && let Some((before, key)) = previous.and_then(|value| serde_json::from_value::<Layout>(value).ok())
+                && before != size
+                && path_key(paths) == Some(key)
+            {
+                return;
+            }
+            stale.push((owner, effect));
         });
         if stale.is_empty() {
             return Ok(());
         }
 
-        let selection = (self.active_set, self.selected.clone());
-        let revisions = (self.modified, self.revision, self.save_revision);
+        // Check the whole recovery before the first replay. Clean and resized rasters cost nothing
+        let mut work = 0u64;
+        let mut plan = Vec::with_capacity(stale.len());
         for (owner, effect) in stale {
             let Some((set, _, _)) = self.doc.project.locate(owner) else {
                 return Err(EngineError::Other(format!("Cannot restore erase paths outside a texture set on layer {}", owner.0)));
             };
+            let size = self.doc.project.texture_set(set)?.size();
+            plan.push((set, owner, effect));
+            for image in sublayer_images(&self.doc.pixels, effect).values() {
+                work = work.saturating_add(image.bytes() as u64).saturating_add(image.table_bytes() as u64);
+            }
+            for path in self.paths(effect).unwrap_or_default() {
+                work = work.saturating_add(path_work(path, size)?);
+                if work > limit {
+                    return Err(EngineError::Other(format!(
+                        "Restoring erase paths exceeds the project open limit of {limit} bytes. Open the original copy or raise the project open limit in Settings and try again."
+                    )));
+                }
+            }
+        }
+
+        let selection = (self.active_set, self.selected.clone());
+        let revisions = (self.modified, self.revision, self.save_revision);
+        for (set, owner, effect) in plan {
             self.active_set = set;
             self.select_one(set, owner);
 
@@ -65,7 +150,7 @@ impl Session {
                     project.texture_set_mut(set)?.add_channel(channel);
                 }
             }
-            self.render_paths(effect).map_err(|error| EngineError::Other(format!("Cannot restore erase paths on sublayer {}: {error}", effect.0)))?;
+            self.restore_paths(effect).map_err(|error| EngineError::Other(format!("Cannot restore erase paths on sublayer {}: {error}", effect.0)))?;
             self.doc.project.layer_mut(owner)?.channels = layer_channels;
             self.doc.project.texture_set_mut(set)?.channels = set_channels;
             self.path_cache = None;
@@ -75,5 +160,59 @@ impl Session {
         (self.active_set, self.selected) = selection;
         (self.modified, self.revision, self.save_revision) = revisions;
         self.sync_caches()
+    }
+
+    /// Opening a project never needs snapshots for interactive edits. Keep just the
+    /// current pixels and discard each temporary undo step as soon as the path is done
+    fn restore_paths(&mut self, effect: LayerId) -> Result<()> {
+        let Some(EffectKind::Path(paths)) = self.doc.project.effect_mut(effect).map(|effect| &mut effect.kind) else {
+            return Err(EngineError::Other(format!("Missing path sublayer {}", effect.0)));
+        };
+        let paths = std::mem::take(paths);
+        self.put_snap(effect, &Default::default());
+        let result = self.while_painting_paths(effect, |session| {
+            for path in &paths {
+                session.paint_shape(path)?;
+                session.undo.clear();
+                session.path_tiles.clear();
+            }
+            Ok(())
+        });
+        if let Some(EffectKind::Path(stored)) = self.doc.project.effect_mut(effect).map(|effect| &mut effect.kind) {
+            *stored = paths;
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{StackTarget, execute};
+
+    #[test]
+    fn erase_recovery_charges_all_paths_and_sublayers_before_painting() {
+        let mut session = Session::new_project("paths", texturecraft_geom::primitives::sphere(1.0, 24, 12), "builtin:sphere", None, 128).unwrap();
+        let mut total = 0;
+        for _ in 0..2 {
+            session.target = StackTarget::Content;
+            execute(&mut session, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.8, 0.5]], "erase": false, "commit": true})).unwrap();
+            let reply = execute(&mut session, "tool.path", &json!({"uvPoints": [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8]], "erase": true, "commit": true})).unwrap();
+            let effect = LayerId(reply["committed"]["effect"].as_u64().unwrap());
+            for path in session.paths(effect).unwrap() {
+                total += path_work(path, (128, 128)).unwrap();
+            }
+        }
+
+        // Without archived pixels only the path work counts
+        session.doc.pixels = PixelStore::default();
+        let error = session.restore_within(total - 1).unwrap_err();
+        assert!(error.to_string().contains("project open limit"));
+        assert!(session.doc.pixels.layers.is_empty());
+        session.restore_within(total).unwrap();
+        assert_eq!(session.log.iter().filter(|entry| entry.contains("Rebuilt path sublayer")).count(), 2);
+
+        stamp_erase_rasters(&mut session.doc.project, &session.doc.pixels);
+        session.restore_within(0).unwrap();
     }
 }

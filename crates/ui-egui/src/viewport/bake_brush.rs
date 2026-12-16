@@ -118,59 +118,86 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
     }
 }
 
-/// Cut the packed line before the paint command expands its endpoints into the full UV grid.
-/// A point exactly on a boundary belongs to the block on its right or below it.
+/// Cut each packed segment at grid boundaries before the paint command expands
+/// its endpoints. A block can have unused space to the right and below its tile.
 fn split_tiles(paths: Vec<Vec<[f32; 2]>>, layout: &BlockScales) -> Vec<Vec<[f32; 2]>> {
     let (_, columns, scales) = layout.layout();
     if scales.is_empty() {
         return paths;
     }
 
-    let grid = [columns, scales.len() as u32 / columns];
+    let grid = Vec2::new(columns as f32, (scales.len() as u32 / columns) as f32);
     let mut result = Vec::new();
     let mut cuts = Vec::new();
     for path in paths {
-        let Some(&first) = path.first() else { continue };
-        let mut piece = vec![first];
-        for pair in path.windows(2) {
-            let (a, b) = (Vec2::from(pair[0]), Vec2::from(pair[1]));
+        let mut piece: Vec<[f32; 2]> = Vec::new();
+        // Treat a click as a zero-length segment so padding rejects it too.
+        for pair in path.windows(path.len().clamp(1, 2)) {
+            let (a, b) = (Vec2::from(pair[0]), Vec2::from(pair[pair.len() - 1]));
             cuts.clear();
-            for (axis, count) in grid.into_iter().enumerate() {
-                let cell = |p: Vec2| ((p[axis] * count as f32) as u32).min(count - 1);
+            cuts.extend([0.0, 1.0]);
+            for axis in 0..2 {
+                let cell = |p: Vec2| ((p[axis] * grid[axis]) as u32).min(grid[axis] as u32 - 1);
                 let (from, to) = (cell(a), cell(b));
                 for boundary in from.min(to) + 1..=from.max(to) {
-                    let edge = boundary as f32 / count as f32;
-                    cuts.push((((edge - a[axis]) / (b[axis] - a[axis])).clamp(0.0, 1.0), axis, edge));
+                    let edge = boundary as f32 / grid[axis];
+                    cuts.push(((edge - a[axis]) / (b[axis] - a[axis])).clamp(0.0, 1.0));
                 }
             }
-            cuts.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+            cuts.sort_unstable_by(f32::total_cmp);
+            cuts.dedup_by(|a, b| (*a - *b).abs() <= f32::EPSILON);
 
-            let mut remaining = cuts.as_slice();
-            while let Some(&(t, _, _)) = remaining.first() {
-                let mut before = a.lerp(b, t);
-                let mut after = before;
-                // Handle a corner as one crossing, never visiting a third tile.
-                while let Some(&(at, axis, edge)) = remaining.first()
-                    && (at - t).abs() <= f32::EPSILON
-                {
-                    let lower = edge - f32::EPSILON;
-                    let upper = edge + f32::EPSILON;
-                    (before[axis], after[axis]) = if a[axis] < b[axis] { (lower, upper) } else { (upper, lower) };
-                    remaining = &remaining[1..];
+            for interval in cuts.windows(2) {
+                let (start, end) = (a.lerp(b, interval[0]), a.lerp(b, interval[1]));
+                let Some((from, to)) = clip_tile(start, end, grid, scales) else { continue };
+                if let Some(&previous) = piece.last() {
+                    let expanded = |uv| Vec2::from(layout.view_uv(uv, uv));
+                    // Two adjacent full tiles still form one line. Keep the usual dab spacing.
+                    let tolerance = 4.0 * f32::EPSILON;
+                    if Vec2::from(previous).distance(from) > tolerance || expanded(previous).distance(expanded(from.to_array())) > tolerance {
+                        result.push(std::mem::take(&mut piece));
+                    }
                 }
-
-                let expanded = |p: Vec2| Vec2::from(layout.view_uv(p.to_array(), p.to_array()));
-                if expanded(before).distance(expanded(after)) > 4.0 * f32::EPSILON {
-                    push_point(&mut piece, before);
-                    result.push(std::mem::take(&mut piece));
-                    piece.push(after.to_array());
-                }
+                push_point(&mut piece, from);
+                push_point(&mut piece, to);
             }
-            push_point(&mut piece, b);
         }
-        result.push(piece);
+        if !piece.is_empty() {
+            result.push(piece);
+        }
     }
     result
+}
+
+/// Clip to the occupied square in this block before scaling any brush points.
+fn clip_tile(a: Vec2, b: Vec2, grid: Vec2, scales: &[f32]) -> Option<(Vec2, Vec2)> {
+    let block = (a.lerp(b, 0.5) * grid).floor().clamp(Vec2::ZERO, grid - Vec2::ONE);
+    let scale = scales[block.y as usize * grid.x as usize + block.x as usize];
+    let low = block / grid;
+    let high = (block + Vec2::splat(scale)) / grid;
+    let (mut enter, mut exit) = (0.0_f32, 1.0_f32);
+    for axis in 0..2 {
+        let delta = b[axis] - a[axis];
+        if delta == 0.0 {
+            if a[axis] < low[axis] || a[axis] >= high[axis] {
+                return None;
+            }
+        } else {
+            let first = (low[axis] - a[axis]) / delta;
+            let last = (high[axis] - a[axis]) / delta;
+            enter = enter.max(first.min(last));
+            exit = exit.min(first.max(last));
+        }
+    }
+    if enter > exit {
+        return None;
+    }
+
+    // Sample one-sided limits at block edges. The engine classifies each packed
+    // endpoint independently, and an exact upper edge belongs to the next block.
+    let inset = Vec2::splat(f32::EPSILON);
+    let inside = |t| a.lerp(b, t).clamp(low + inset, high - inset);
+    Some((inside(enter), inside(exit)))
 }
 
 /// Each segment ends in a dab. Keep bends and reversals but remove straight subdivisions,

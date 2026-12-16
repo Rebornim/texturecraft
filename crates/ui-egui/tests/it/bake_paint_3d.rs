@@ -177,10 +177,25 @@ fn a_gap_smaller_than_the_brush_does_not_get_a_connecting_dab() {
 
 #[test]
 fn a_single_triangle_crossing_mixed_tiles_keeps_its_packed_stroke_straight() {
+    let map = mixed_tile_stroke(0.8, 1001, 512, Vec2::new(0.49, 0.07), Vec2::new(0.52, 0.1));
+    assert!(map.sample(Vec2::new(0.51, 0.09)) < 0.5);
+    assert_eq!(map.sample(Vec2::new(0.50875, 0.05875)), 1.0, "the chord between expanded endpoints must stay clear");
+}
+
+#[test]
+fn crossing_a_small_tiles_unused_space_does_not_paint_the_next_tile() {
+    let map = mixed_tile_stroke(0.4, 1002, 256, Vec2::new(0.24, 0.21), Vec2::new(0.52, 0.21));
+    assert!(map.sample(Vec2::new(0.245, 0.21)) < 0.5);
+    assert!(map.sample(Vec2::new(0.51, 0.21)) < 0.5);
+    assert_eq!(map.sample(Vec2::new(0.75, 0.42)), 1.0, "padding expanded into the neighbouring tile");
+}
+
+fn mixed_tile_stroke(u: f32, tile: u32, resolution: u32, from: Vec2, to: Vec2) -> std::sync::Arc<texturecraft_engine::bake::BakePaintMap> {
     // The first face belongs to 1002 but reaches into 1001. The second keeps 1001 active.
-    let mesh = b"v -1 -1 0\nv 1 -1 0\nv 0 1 0\nv -1 1 0\nvt 0.8 0.8\nvt 1.6 0.8\nvt 1.4 0.1\nvt 0 0\nvt 0.5 0\nvt 0 0.5\nf 1/1 2/2 3/3\nf 1/4 3/5 4/6\n";
-    let mut h = with_mesh(BakePaintTarget::Cage, mesh);
-    command(&mut h, "textureSet.tile.resolution", serde_json::json!({"tile":1001, "resolution":512}));
+    let mesh =
+        format!("v -1 -1 0\nv 1 -1 0\nv 0 1 0\nv -1 1 0\nvt {u} 0.8\nvt 1.6 0.8\nvt 1.4 0.1\nvt 0 0\nvt 0.5 0\nvt 0 0.5\nf 1/1 2/2 3/3\nf 1/4 3/5 4/6\n");
+    let mut h = with_mesh(BakePaintTarget::Cage, mesh.as_bytes());
+    command(&mut h, "textureSet.tile.resolution", serde_json::json!({"tile":tile, "resolution":resolution}));
     h.state_mut().ui.bake_paint_brush.radius = 0.004;
     h.state_mut().ui.bake_paint_brush.hardness = 1.0;
     h.run_steps(3);
@@ -196,17 +211,13 @@ fn a_single_triangle_crossing_mixed_tiles_keeps_its_packed_stroke_straight() {
         let ndc = session.camera.project(point, session.viewport.x / session.viewport.y).unwrap();
         app.viewport_rect.center() + vec2(ndc.x * session.viewport.x, -ndc.y * session.viewport.y) * 0.5
     };
-    let from = Vec2::new(0.49, 0.07);
-    let to = Vec2::new(0.52, 0.1);
     let (start, end) = (screen(from), screen(to));
     assert!(picked(app, start).distance(from) < 0.0001);
     assert!(picked(app, end).distance(to) < 0.0001);
     pointer(&mut h, start, Some(true));
     pointer(&mut h, end, None);
     pointer(&mut h, end, Some(false));
-    let map = &h.state().session.doc.bake_paint[&(0, BakePaintTarget::Cage)];
-    assert!(map.sample(Vec2::new(0.51, 0.09)) < 0.5);
-    assert_eq!(map.sample(Vec2::new(0.50875, 0.05875)), 1.0, "the chord between expanded endpoints must stay clear");
+    h.state().session.doc.bake_paint[&(0, BakePaintTarget::Cage)].clone()
 }
 
 #[test]

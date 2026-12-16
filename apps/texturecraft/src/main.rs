@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod backend_fallback;
 #[cfg(test)]
 mod build_channel;
 mod build_flavor;
@@ -15,6 +16,7 @@ mod launch_profile;
 mod nightly_session;
 mod process_identity;
 mod profile_root;
+mod start_watch;
 mod window_frame;
 #[cfg(target_os = "linux")]
 mod xwayland_pen;
@@ -332,12 +334,20 @@ impl eframe::App for Shell {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        // The first frame is on screen: the start watcher can go
+        if ui.ctx().cumulative_frame_nr() > 0 {
+            start_watch::ok();
+        }
+
         texturecraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
         self.app.ui(ui, frame);
         self.restart_after_gpu_reset();
     }
 
     fn on_exit(&mut self) {
+        // A close, even before the first frame, is no failed start
+        start_watch::handled();
+
         // A normal quit: what this run autosaved needs no recovery
         self.app.finish_session();
 
@@ -492,6 +502,11 @@ fn main() {
         std::process::exit(texturecraft_ui_egui::screen_pick::keep_pointer());
     }
 
+    // The start watcher (#1052) is a second run of this program, started before the window
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == start_watch::WATCH_ARG) {
+        std::process::exit(start_watch::run(std::env::args_os().skip(2).collect(), &build_id(), append_line, texturecraft_ui_egui::gpu_reset::relaunch));
+    }
+
     let Some(arguments) = prepare_launch() else {
         return;
     };
@@ -516,8 +531,16 @@ fn main() {
     texturecraft_ui_egui::i18n::set_language(texturecraft_ui_egui::i18n::os_language());
     let previous_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        // A panic in the graphics stack before the first frame is the watcher's: it starts again on OpenGL
+        let graphics = info.location().is_some_and(|at| ["wgpu", "naga"].into_iter().any(|name| at.file().contains(name)));
+        let falls_back = graphics && start_watch::watching();
+        if !falls_back {
+            start_watch::handled();
+        }
+
         // A message box needs the main thread on macOS; other threads' panics are only logged
-        fatal(&format!("internal error: {info}{}", texturecraft_ui_egui::gpu_incident::crash_report()), std::thread::current().name() == Some("main"));
+        let dialog = std::thread::current().name() == Some("main") && !falls_back;
+        fatal(&format!("internal error: {info}{}", texturecraft_ui_egui::gpu_incident::crash_report()), dialog);
         previous_hook(info);
     }));
 
@@ -582,6 +605,11 @@ fn main() {
         eprintln!("texturecraft: {notice}");
     }
 
+    // A start of this build that crashed before its first frame left a record: this one opens on OpenGL
+    let fallback_record = storage_dir().filter(|_| no_prefs_path.is_none()).map(|dir| dir.join(backend_fallback::RECORD));
+    let chosen = backend_fallback::chosen_by_user(args.gpu.is_some() || args.power_pref.is_some(), |name| std::env::var_os(name).is_some());
+    let start = backend_fallback::choose(chosen, args.control.is_some(), fallback_record.as_deref(), !cfg!(target_os = "macos"), &build_id());
+
     if let Err(e) = gpu::configure(&mut options, args.gpu, args.power_pref) {
         fatal(&e.to_string(), true);
         std::process::exit(2);
@@ -591,6 +619,22 @@ fn main() {
     let confined = args.roots;
     let restart_options = launch_options(launch_profile::current(), args.restart_options);
     let restart_host = Box::new(gpu_restart::SystemRestart { controlled: control.is_some() });
+    if start == backend_fallback::Start::OpenGl {
+        gpu::use_opengl(&mut options);
+        log::warn!("starting on OpenGL: a start of this version ended before its first frame (delete {} to try the default again)", backend_fallback::RECORD);
+    }
+    if let (Some(record), Some(log)) = (fallback_record.as_deref(), error_log()) {
+        let launch = gpu_restart::restart_arguments(&restart_options, args.file.as_deref().map(std::path::Path::new));
+        match start {
+            backend_fallback::Start::Watched => {
+                start_watch::begin(start_watch::Mode::Fallback, "the default graphics API", record, &log, &launch);
+            }
+            backend_fallback::Start::OpenGl => {
+                start_watch::begin(start_watch::Mode::Report, "OpenGL", record, &log, &launch);
+            }
+            backend_fallback::Start::AsChosen => {}
+        }
+    }
 
     // Agent discovery applies only to the persistent non-nightly profile
     let agents_dir = (!nightly && no_prefs_path.is_none()).then(storage_dir);
@@ -671,9 +715,15 @@ fn main() {
     // Close the session record on controlled return, including handled startup errors
     nightly_session::finish_once(&nightly_session, unclean_notice_shown.load(std::sync::atomic::Ordering::Relaxed));
     if let Err(e) = result {
-        fatal(&e.to_string(), true);
+        // Before the first frame of a watched start the watcher takes over (OpenGL, or its own message)
+        fatal(&e.to_string(), !start_watch::watching());
         std::process::exit(1);
     }
+}
+
+/// This build, for the OpenGL fallback record: the version and the commit
+fn build_id() -> String {
+    format!("{} {}", build_flavor::BUILT_VERSION, env!("TEXTURECRAFT_BUILD_SHA"))
 }
 
 /// The file startup errors and crashes are appended to, beside the saved settings.

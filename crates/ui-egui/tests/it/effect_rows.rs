@@ -40,6 +40,7 @@ fn effect_rows() -> (Harness<'static, TextureCraftApp>, LayerId, [u64; 3]) {
     execute(&mut session, "layer.select", &json!({"layer": layer.0})).unwrap();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1600.0, 1400.0))
+        .with_step_dt(1.0 / 60.0)
         .with_context_setup(texturecraft_ui_egui::framework::install_headless)
         .build_eframe(|creation_context| TextureCraftApp::new(creation_context, session));
     harness.run_steps(4);
@@ -55,6 +56,9 @@ fn only_a_plain_double_click_renames_an_effect() {
     for modifiers in [Modifiers::COMMAND, Modifiers::SHIFT, Modifiers::NONE] {
         let (mut h, _, [a, b, c]) = effect_rows();
         click(&mut h, "Effect C", Modifiers::NONE);
+
+        // Keep the first selection outside the double-click interval
+        h.run_steps(25);
         let pos = h.get_by_label("Effect A").rect().center();
         h.event(Event::ModifiersChanged(modifiers));
         h.hover_at(pos);

@@ -47,8 +47,8 @@ pub(crate) enum ShelfEntry {
     Procedural(ProceduralKind),
     /// A built-in lighting environment, by name
     Environment(&'static str),
-    /// An image resource of the project, by name
-    Image(String),
+    /// An image resource of the project, by name, and the folder it is filed under ("metal/rust"; empty: Textures)
+    Image(String, String),
     /// A smart material (or, `mask`, a smart mask) the user saved: a file in the library folder or an added library
     Saved {
         path: PathBuf,
@@ -73,7 +73,14 @@ impl ShelfEntry {
             name: preset.name.clone(),
             index,
         });
-        let images = app.session.doc.resources.keys().filter(|name| app.session.images.contains_key(*name)).cloned().map(ShelfEntry::Image);
+        let folders = &app.session.doc.project.resource_folders;
+        let images = app
+            .session
+            .doc
+            .resources
+            .keys()
+            .filter(|name| app.session.images.contains_key(*name))
+            .map(|name| ShelfEntry::Image(name.clone(), folders.get(name).cloned().unwrap_or_default()));
         built_in.chain(saved).chain(images).collect()
     }
 
@@ -88,7 +95,7 @@ impl ShelfEntry {
             ShelfEntry::Alpha(_) => Tab::Alphas,
             ShelfEntry::Procedural(_) => Tab::Textures,
             ShelfEntry::Environment(_) => Tab::Environments,
-            ShelfEntry::Image(_) => Tab::Textures,
+            ShelfEntry::Image(..) => Tab::Textures,
             ShelfEntry::Saved { mask: true, .. } => Tab::Masks,
             ShelfEntry::Saved { mask: false, .. } => Tab::Smart,
         }
@@ -105,13 +112,19 @@ impl ShelfEntry {
             ShelfEntry::Alpha(alpha) => ("alpha", &alpha.id),
             ShelfEntry::Procedural(kind) => ("procedural", kind.label()),
             ShelfEntry::Environment(name) => ("environment", name),
-            ShelfEntry::Image(name) => ("image", name),
+            ShelfEntry::Image(name, _) => ("image", name),
             ShelfEntry::Saved { path, mask } => (if *mask { "saved-mask" } else { "saved-material" }, path.to_str().unwrap_or_default()),
         }
     }
 
     /// Where the asset lives: its library id ([`LIBRARIES`]), its type's folder, then its category if it has one (names in English, shown through `tr`)
     pub(crate) fn path(&self) -> Vec<&str> {
+        if let ShelfEntry::Image(_, folder) = self
+            && !folder.is_empty()
+        {
+            return std::iter::once(PROJECT).chain(folder.split('/')).collect();
+        }
+
         let (library, folder, category) = match self {
             ShelfEntry::Material(material) if material.smart => (STARTER, "Smart materials", Some(material.category)),
             ShelfEntry::Material(material) => (STARTER, "Materials", Some(material.category)),
@@ -122,7 +135,7 @@ impl ShelfEntry {
             ShelfEntry::Alpha(alpha) => (STARTER, "Alphas", Some(alpha.category)),
             ShelfEntry::Procedural(_) => (STARTER, "Procedurals", None),
             ShelfEntry::Environment(_) => (STARTER, "Environments", None),
-            ShelfEntry::Image(_) => (PROJECT, "Textures", None),
+            ShelfEntry::Image(..) => (PROJECT, "Textures", None),
             ShelfEntry::Saved { mask: true, .. } => (USER, "Smart masks", None),
             ShelfEntry::Saved { mask: false, .. } => (USER, "Smart materials", None),
         };
@@ -146,7 +159,7 @@ impl ShelfEntry {
             ShelfEntry::Alpha(_) => n_("alpha"),
             ShelfEntry::Procedural(_) => n_("procedural"),
             ShelfEntry::Environment(_) => n_("environment"),
-            ShelfEntry::Image(_) => n_("texture"),
+            ShelfEntry::Image(..) => n_("texture"),
             ShelfEntry::Saved { mask: true, .. } => n_("smart mask"),
             ShelfEntry::Saved { mask: false, .. } => n_("smart material"),
         }
@@ -163,7 +176,7 @@ impl ShelfEntry {
             ShelfEntry::Alpha(alpha) => &alpha.label,
             ShelfEntry::Procedural(kind) => tr(kind.label()),
             ShelfEntry::Environment(name) => name,
-            ShelfEntry::Image(name) => name,
+            ShelfEntry::Image(name, _) => name,
             ShelfEntry::Saved { path, .. } => crate::shelf::saved_material_name(path),
         }
     }
@@ -179,7 +192,7 @@ impl ShelfEntry {
             ShelfEntry::Alpha(alpha) => &[&alpha.label, alpha.category, &alpha.id],
             ShelfEntry::Procedural(kind) => &[kind.label(), tr(kind.label())],
             ShelfEntry::Environment(name) => &[name],
-            ShelfEntry::Image(name) => &[name],
+            ShelfEntry::Image(name, folder) => &[name, folder],
         };
         crate::shelf::matches(filter, texts)
     }
@@ -199,7 +212,7 @@ impl ShelfEntry {
             ShelfEntry::Alpha(alpha) => thumbs.alpha(ctx, alpha),
             ShelfEntry::Procedural(kind) => thumbs.procedural(ctx, *kind),
             ShelfEntry::Environment(name) => thumbs.environment(ctx, name),
-            ShelfEntry::Image(name) => {
+            ShelfEntry::Image(name, _) => {
                 let image = session.images.get(name)?;
                 Some(thumbs.image(ctx, name, image))
             }
@@ -223,7 +236,7 @@ impl ShelfEntry {
             ShelfEntry::Alpha(alpha) => ShelfPreview::Alpha(alpha),
             ShelfEntry::Procedural(kind) => ShelfPreview::Procedural(*kind),
             ShelfEntry::Environment(name) => ShelfPreview::Environment(name),
-            ShelfEntry::Image(name) => ShelfPreview::Image(name.clone(), session.images.get(name).cloned()?),
+            ShelfEntry::Image(name, _) => ShelfPreview::Image(name.clone(), session.images.get(name).cloned()?),
             ShelfEntry::Saved { .. } => return None,
         })
     }
@@ -235,7 +248,7 @@ impl ShelfEntry {
             ShelfEntry::SmartMask(mask) => Some(Asset::SmartMask(mask.id)),
             ShelfEntry::Filter(filter) => Some(Asset::Filter(filter.id)),
             ShelfEntry::Alpha(alpha) => Some(Asset::Alpha(&alpha.id)),
-            ShelfEntry::Image(name) => Some(Asset::Texture(name.clone())),
+            ShelfEntry::Image(name, _) => Some(Asset::Texture(name.clone())),
             ShelfEntry::Saved { path, mask: true } => Some(Asset::SavedMask(path.display().to_string())),
             ShelfEntry::Saved { path, mask: false } => Some(Asset::Library(path.display().to_string())),
             ShelfEntry::Brush(_) | ShelfEntry::SavedBrush { .. } | ShelfEntry::Procedural(_) | ShelfEntry::Environment(_) => None,
@@ -307,6 +320,16 @@ fn seed_changes(kind: ProceduralKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_image_in_a_folder_lists_under_that_folder_of_the_project() {
+        let filed = ShelfEntry::Image("dust.png".into(), "metal/rust".into());
+        let loose = ShelfEntry::Image("dust.png".into(), String::new());
+
+        assert_eq!(filed.path(), [PROJECT, "metal", "rust"]);
+        assert!(filed.in_folder(&[PROJECT.to_owned(), "metal".to_owned()]));
+        assert!(!loose.in_folder(&[PROJECT.to_owned(), "metal".to_owned()]));
+    }
 
     #[test]
     fn only_seeded_procedurals_include_randomness() {

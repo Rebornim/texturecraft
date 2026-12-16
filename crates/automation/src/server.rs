@@ -103,6 +103,15 @@ pub struct OpenParams {
     pub path: String,
 }
 
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+pub struct ResourceImportParams {
+    /// Forward-slash path relative to the read root
+    pub path: String,
+    /// Put in front of the resource's name; with a `/` ("metal/rust") it is the folder the image is filed under in the Assets panel instead
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+}
+
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 pub struct SaveParams {
     /// Forward-slash path relative to the write root (`.tcraft` is appended if missing). Omit to
@@ -574,8 +583,9 @@ impl TexturecraftMcp {
     }
 
     #[tool(description = "Import an image (png, jpg, tga, tif, bmp, webp, exr, hdr; path relative to the read root) as a project \
-        resource. Returns its name, for command_run layer.add.image {name} or tool.stencil {image}.")]
-    async fn resource_import(&self, Parameters(p): Parameters<OpenParams>) -> Result<CallToolResult, McpError> {
+        resource; `prefix` with a `/` (\"metal/rust\") files it in that folder of the Assets panel. Returns its name, for command_run \
+        layer.add.image {name} or tool.stencil {image}.")]
+    async fn resource_import(&self, Parameters(p): Parameters<ResourceImportParams>) -> Result<CallToolResult, McpError> {
         to_result(self.call("resource.import", params(&p)).await)
     }
 

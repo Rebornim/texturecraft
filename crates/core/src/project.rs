@@ -644,6 +644,9 @@ pub struct Project {
     /// reads them again). Resources made in the app or imported without a file path have none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub resource_sources: BTreeMap<String, crate::ResourceSource>,
+    /// The folder each image resource is filed under in the Assets panel ("metal/rust"), by resource name; resources without one list under Textures
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub resource_folders: BTreeMap<String, String>,
 }
 
 impl Project {
@@ -663,7 +666,14 @@ impl Project {
             cameras: Vec::new(),
             swatches: Vec::new(),
             resource_sources: BTreeMap::new(),
+            resource_folders: BTreeMap::new(),
         }
+    }
+
+    /// Forget what the project records about image resource `name` (its file and its folder), as when it is removed
+    pub fn forget_resource_records(&mut self, name: &str) {
+        self.resource_sources.remove(name);
+        self.resource_folders.remove(name);
     }
 
     /// The on-disk version that preserves the project's UV layout when read back.

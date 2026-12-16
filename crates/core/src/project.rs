@@ -647,6 +647,9 @@ pub struct Project {
     /// The folder each image resource is filed under in the Assets panel ("metal/rust"), by resource name; resources without one list under Textures
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub resource_folders: BTreeMap<String, String>,
+    /// How each SVG image resource is drawn, by resource name; the SVG file is saved beside the resources
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub svg_resources: BTreeMap<String, crate::SvgSettings>,
 }
 
 impl Project {
@@ -667,6 +670,7 @@ impl Project {
             swatches: Vec::new(),
             resource_sources: BTreeMap::new(),
             resource_folders: BTreeMap::new(),
+            svg_resources: BTreeMap::new(),
         }
     }
 
@@ -674,6 +678,7 @@ impl Project {
     pub fn forget_resource_records(&mut self, name: &str) {
         self.resource_sources.remove(name);
         self.resource_folders.remove(name);
+        self.svg_resources.remove(name);
     }
 
     /// The on-disk version that preserves the project's UV layout when read back.

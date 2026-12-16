@@ -30,6 +30,8 @@ pub struct Document {
     pub bake_paint: BTreeMap<(usize, texturecraft_core::BakePaintTarget), Arc<texturecraft_bake::BakePaintMap>>,
     /// Imported image resources by name: original file bytes.
     pub resources: BTreeMap<String, Arc<Vec<u8>>>,
+    /// The SVG files of SVG image resources, by resource name; `resources` holds a PNG of each drawing
+    pub svg_sources: BTreeMap<String, Arc<Vec<u8>>>,
     /// High-definition meshes and cage for baking (saved inside the project)
     pub bake_meshes: crate::BakeMeshes,
     /// Skew and cage paint bounds since each set's last Auto-rebake. Undo restores the bounds
@@ -866,6 +868,7 @@ impl Session {
                 stroke_replays: Default::default(),
                 baked: BTreeMap::new(),
                 resources: BTreeMap::new(),
+                svg_sources: BTreeMap::new(),
                 painted_regions: Default::default(),
             },
             mesh,

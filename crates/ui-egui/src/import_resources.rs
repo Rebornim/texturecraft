@@ -566,6 +566,8 @@ fn import_row(app: &mut TextureCraftApp, row: &ImportRow) -> bool {
 
             let Some(result) = app.run("text.font.import", json!({ "path": path, "dir": dir.display().to_string() })) else { return false };
             app.library_files.rescan();
+            // The Font lists read the fonts again, with this one
+            app.ui.text.fonts.clear();
             let name = result["families"].get(0).and_then(serde_json::Value::as_str).unwrap_or_default();
             app.toast(trf("Added {name} to User fonts", &[("name", &name)]), false);
             return true;

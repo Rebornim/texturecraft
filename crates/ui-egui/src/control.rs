@@ -383,6 +383,14 @@ pub fn handle(app: &mut TextureCraftApp, ctx: &egui::Context, method: &str, para
                         app.thumbs.forget_saved_files();
                     }
 
+                    // The Assets panel lists the user's library files as they are now
+                    if id.starts_with("library.") || id == "text.font.import" {
+                        app.library = None;
+                    }
+                    if id == "text.font.import" {
+                        app.ui.text.fonts.clear();
+                    }
+
                     // Work from the old project must not reach its replacement
                     if matches!(id, "file.open" | "file.new" | "file.close" | "project.new" | "project.sample") {
                         project_replaced(app);

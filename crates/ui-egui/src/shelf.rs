@@ -53,6 +53,10 @@ const BADGE_INSET: f32 = 2.5;
 const BADGE_DOT_FILL: Color32 = Color32::from_gray(205);
 const BADGE_DOT_RIM: f32 = 0.8;
 const BADGE_DOT_RIM_COLOR: Color32 = Color32::from_black_alpha(170);
+/// The hover preview's line about the dots: text size, the dots' box and the gap after it, in points
+const MARK_LINE_SIZE: f32 = 11.0;
+const MARK_BOX: f32 = 12.0;
+const MARK_GAP: f32 = 4.0;
 /// Loading icon size relative to the thumbnail width, and its opacity over the dim text color
 const LOADING_ICON_SCALE: f32 = 0.9;
 const LOADING_ICON_OPACITY: f32 = 0.5;
@@ -607,6 +611,9 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
         view,
     );
 
+    // Stacks under the hover preview's name
+    let response = if entry.includes_randomness() { response.on_hover_ui(|ui| random_line(ui, tr("Changes with the random seed"))) } else { response };
+
     if selected || entry.in_use(app) {
         let tokens = Tokens::get(ctx);
         let width = if selected { SELECTED_OUTLINE_WIDTH } else { IN_USE_OUTLINE_WIDTH };
@@ -755,6 +762,17 @@ fn hover_preview(ui: &mut Ui, small: Option<&egui::TextureHandle>, big: Option<&
         thumbnail(ui.painter(), big.or(small), rect, &tk);
         ui.add_space(BIG_PREVIEW_LABEL_GAP);
         ui.label(label);
+    });
+}
+
+/// The hover preview's line under the name: the tile's dots, then what they mean
+fn random_line(ui: &mut Ui, meaning: &str) {
+    let tokens = Tokens::get(ui.ctx());
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = MARK_GAP;
+        let (mark, _) = ui.allocate_exact_size(vec2(MARK_BOX, MARK_BOX), Sense::hover());
+        randomness_badge(ui.painter(), mark);
+        ui.label(RichText::new(meaning).size(MARK_LINE_SIZE).color(tokens.text_dim));
     });
 }
 

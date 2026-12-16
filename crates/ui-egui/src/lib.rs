@@ -204,6 +204,7 @@ pub mod shelf_drag_verdict;
 mod shelf_entry;
 pub mod shelf_favorite;
 mod shelf_folders;
+mod shelf_library;
 mod shelf_menu;
 pub mod shelf_panes;
 pub mod shelf_preview;
@@ -403,6 +404,8 @@ pub struct TextureCraftApp {
     pub fps: f32,
     /// User smart materials found in the library folder (refreshed on demand).
     pub library: Option<Vec<std::path::PathBuf>>,
+    /// The pictures, environments and brushes of the libraries added in Settings > Libraries
+    pub(crate) library_files: shelf_library::LibraryFiles,
     /// Rendering mode's path tracer.
     pub render: render_mode::RenderView,
     /// Smoothed CPU time spent building the UI per frame (ms).
@@ -636,6 +639,7 @@ impl TextureCraftApp {
             ui_ms: 0.0,
             profiler: profile::Profiler::default(),
             library: None,
+            library_files: shelf_library::LibraryFiles::default(),
             render: render_mode::RenderView::default(),
             last_paint_point: None,
             last_paint_uv: None,

@@ -942,11 +942,18 @@ sets the width of a smooth transition centred on the threshold. Fully transparen
 texels keep their coverage. Export shader settings writes the same object under `parameters.visibility`.
 
 Older builds may ignore the visibility settings and drop them when saving a project. Use a
-separate copy when editing in an older build. Before a batch that depends on visibility,
-run `display.set` separately with the requested `visibility` fields. Check each returned
-`visibility` value against the request, comparing `threshold` and `softness` at 32-bit float
+separate copy when editing in an older build.
+
+Create or open the intended project before setting visibility for a render or export.
+Run `display.set` separately with the requested `visibility` fields. Check each
+returned value against the request, comparing `threshold` and `softness` at 32-bit float
 precision. Stop if a field is missing or differs. An older engine can accept the command
 while ignoring unknown settings.
+
+The check applies only to the current project. Whenever the project changes, repeat
+`display.set` and verify its reply on the new project before any dependent render or export.
+If a batch replaces the project, split the batch immediately after that step (for example,
+after `project.new`) so you can check the settings before continuing.
 
 `display.set` also takes `alignment` (`world` or `camera`: the environment, and the key light with it,
 turns with the camera about the vertical axis), `shadowMode` (`intensive`, `average` or `lightweight`, the

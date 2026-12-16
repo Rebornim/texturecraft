@@ -1125,7 +1125,7 @@ fn view_3d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
     // A dismissing click cannot paint or place a decal through the rail popup
     let rail_popup = crate::rail_popup::blocks_paint_input(app, ui.ctx());
 
-    crate::properties_popup::open_on_right_click(app, ui, &response, rect, stencil_held || clone_held || pick_held);
+    view_context(app, ui, &response, (rect, false), stencil_held || clone_held || pick_held, |app, p| project(app, rect, p));
 
     // Dismissing the colour picker must leave paint and projections untouched
     let picker = crate::color_picker::blocks_view_press(ui.ctx());
@@ -1603,6 +1603,33 @@ fn path_hit(app: &TextureCraftApp, ui: &Ui, (rect, uv): (Rect, bool), at: Pos2, 
     PathHit::Miss
 }
 
+/// A context click on a path offers stroke types. Elsewhere it opens Properties
+fn view_context(
+    app: &mut TextureCraftApp,
+    ui: &Ui,
+    response: &egui::Response,
+    view: (Rect, bool),
+    gesture_key_held: bool,
+    show: impl Fn(&TextureCraftApp, Vec3) -> Option<Pos2>,
+) {
+    let menu_id = response.id.with("path_menu");
+    if let Some(at) = crate::properties_popup::context_click(app, ui, response, gesture_key_held) {
+        let hit = if app.session.tool.tool == Tool::Path && tool_acts(app) { path_hit(app, ui, view, at, &show) } else { PathHit::Miss };
+        if hit == PathHit::Miss {
+            app.properties_popup = Some(crate::properties_popup::PropertiesPopup::Open { at, bounds: view.0 });
+            return;
+        }
+        // Keep the original target while the pointer moves into the menu
+        ui.data_mut(|d| d.insert_temp(menu_id, hit));
+    } else if response.secondary_clicked() || !response.context_menu_opened() {
+        return;
+    }
+    if app.session.tool.tool == Tool::Path && let Some(hit) = ui.data(|d| d.get_temp::<PathHit>(menu_id)) {
+        let target = if let PathHit::Stored(eid, index) = hit { Some((eid, index)) } else { app.session.tool.path.editing };
+        response.context_menu(|ui| crate::toolbar::path_strokes(app, ui, target));
+    }
+}
+
 /// Path tool presses in a view: select and drag a point, insert on the curve, open another path, close on the first point, or add a point
 fn path_input(
     app: &mut TextureCraftApp,
@@ -1612,19 +1639,6 @@ fn path_input(
     place: impl Fn(&TextureCraftApp, Pos2) -> Option<Vec3>,
     show: impl Fn(&TextureCraftApp, Vec3) -> Option<Pos2>,
 ) {
-    // Keep the hit under the original click while the pointer moves into the menu
-    let menu_id = resp.id.with("path_menu");
-    if resp.secondary_clicked() {
-        let hit = resp.interact_pointer_pos().map_or(PathHit::Miss, |at| path_hit(app, ui, (rect, uv), at, &show));
-        ui.data_mut(|d| d.insert_temp(menu_id, hit));
-    }
-    if let Some(hit) = ui.data(|d| d.get_temp::<PathHit>(menu_id))
-        && hit != PathHit::Miss
-    {
-        let target = if let PathHit::Stored(eid, index) = hit { Some((eid, index)) } else { app.session.tool.path.editing };
-        resp.context_menu(|ui| crate::toolbar::path_strokes(app, ui, target));
-    }
-
     let drag_id = resp.id.with("path_drag");
     let clicked = resp.clicked_by(PointerButton::Primary);
     if (clicked || resp.drag_started_by(PointerButton::Primary))
@@ -2558,7 +2572,7 @@ fn view_2d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
         bake_paint_input(app, ui, &response, &to_uv);
     }
 
-    crate::properties_popup::open_on_right_click(app, ui, &response, rect, clone_held);
+    view_context(app, ui, &response, (rect, true), clone_held, show);
 
     // A pending ID color pick takes the next click instead of the brush
     let picking_id_color = app.picking_id_color.is_some();

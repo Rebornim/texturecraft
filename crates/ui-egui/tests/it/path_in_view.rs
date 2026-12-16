@@ -27,6 +27,7 @@ fn harness() -> AppHarness<'static> {
         .with_context_setup(texturecraft_ui_egui::framework::install_headless)
         .build_eframe(|cc| TextureCraftApp::new(cc, session));
     h.state_mut().ui.layout = ViewLayout::Only2D;
+    h.state_mut().ui.prefs.language = "en".into();
     h.run_steps(4);
     h
 }
@@ -77,6 +78,22 @@ fn painted_channels(h: &AppHarness<'_>, eid: LayerId) -> usize {
 }
 
 #[test]
+fn erase_path_from_the_shelf_activates_the_path_tool() {
+    let mut h = harness();
+    h.state_mut().run("tool.select", json!({"tool": "paint"}));
+    h.run_steps(3);
+    h.get_all_by_role(egui::Role::Button)
+        .find(|b| b.rect().left() < 40.0 && b.accesskit_node().label().is_some_and(|label| label.starts_with("Path")))
+        .expect("Path shelf button")
+        .click_secondary();
+    h.run_steps(3);
+    h.get_by_label("Erase path").click();
+    h.run_steps(3);
+    assert_eq!(h.state().session.tool.tool, texturecraft_engine::Tool::Path);
+    assert!(serde_json::to_value(&h.state().session.tool.path).unwrap()["erase"] == true);
+}
+
+#[test]
 fn erase_path_from_the_curve_menu_and_switch_back_in_properties() {
     let mut h = harness();
     click(&mut h, A);
@@ -100,9 +117,10 @@ fn erase_path_from_the_curve_menu_and_switch_back_in_properties() {
     assert!(!erased(&h));
     assert_eq!(h.state().session.tool.path.points, points);
     key(&mut h, Key::Escape);
+    let row = h.get_by_label("Path 1").rect().center();
     h.get_by_label("Path 1").click_secondary();
     h.run_steps(3);
-    h.query_all_by_label("Erase path").min_by_key(|n| n.rect().top() as i32).unwrap().click();
+    h.query_all_by_label("Erase path").find(|n| n.rect().center().distance(row) < 150.0).expect("row menu").click();
     h.run_steps(3);
     assert!(erased(&h));
 }

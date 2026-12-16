@@ -374,6 +374,7 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
     if clear {
         s.cancel_path();
     }
+    let keep_step = placed.is_none() && corners.is_none() && !clear && boolp(p, "commit") != Some(true);
     if let Some((points, uv)) = placed {
         s.tool.path.points = points;
         s.tool.path.corners.clear();
@@ -385,18 +386,9 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(v) = boolp(p, "closed") {
         s.tool.path.closed = v;
     }
-    if let Some(fill) = fill {
-        s.tool.path.fill = fill;
-        if fill {
-            s.tool.path.erase = false;
-        }
-    }
-    if let Some(erase) = erase {
-        s.tool.path.erase = erase;
-        if erase {
-            s.tool.path.fill = false;
-        }
-    }
+    let fill = fill.unwrap_or(s.tool.path.fill) && erase != Some(true);
+    let erase = erase.unwrap_or(s.tool.path.erase) && !fill;
+    s.set_path_mode(fill, erase, keep_step);
     s.revision = s.revision.wrapping_add(1);
 
     let committed = if boolp(p, "commit") == Some(true) {
@@ -666,7 +658,7 @@ impl Session {
         }
 
         let stored = self.tool.path.editing.and_then(|(effect, index)| self.paths(effect)?.get(index));
-        let hidden_materials = self.path_visibility(stored);
+        let shape = self.edited_path_shape(viewport, stored);
         if let Some(draft) = self.path_draft.take() {
             // Changed settings paint again from the document before the preview
             let preview = std::mem::replace(&mut self.doc, draft.base);
@@ -674,7 +666,6 @@ impl Session {
             self.tool.path.editing = None;
         }
 
-        let shape = self.path_shape(self.camera, viewport, hidden_materials);
         let editing = self.tool.path.editing;
         let label =
             editing.map_or(NEW_PATH_LABEL.to_string(), |(_, i)| crate::session::history_label(crate::session::EDIT_PATH_TEMPLATE, &(i + 1).to_string()));
@@ -697,6 +688,23 @@ impl Session {
     /// Repaint the edited path (one merged undo step) or a new path's preview (no step) when its points, brush or material changed; called every frame
     pub fn path_live(&mut self) -> Result<bool> {
         self.path_live_in_view(self.viewport)
+    }
+
+    /// Changing the stroke type keeps the view that defined the screen-space spline
+    fn edited_path_shape(&self, viewport: Vec2, stored: Option<&PathShape>) -> PathShape {
+        let path = &self.tool.path;
+        if let Some(shape) = stored
+            && !shape.uv
+            && (shape.erase != path.erase || shape.fill != path.fill)
+        {
+            let previous = PathState { erase: path.erase, fill: path.fill, ..state_of(shape) };
+            if previous.same_curve(path)
+                && let Ok(paint) = read_paint(shape)
+            {
+                return self.path_shape(paint.camera, Vec2::from_array(shape.viewport), paint.hidden_materials);
+            }
+        }
+        self.path_shape(self.camera, viewport, self.path_visibility(stored))
     }
 
     fn path_visibility(&self, stored: Option<&PathShape>) -> BTreeSet<usize> {
@@ -780,7 +788,7 @@ impl Session {
             return Ok(false);
         }
 
-        let shape = self.path_shape(self.camera, viewport, self.path_visibility(Some(&stored)));
+        let shape = self.edited_path_shape(viewport, Some(&stored));
         let (painted, before) = self.repaint_path(eid, index, shape)?;
         match &mut self.path_draft {
             Some(draft) => draft.painted = painted,
@@ -929,22 +937,20 @@ impl Session {
 
     /// Change whether a closed path fills its interior, with point undo
     pub fn set_path_fill(&mut self, fill: bool) {
-        if self.tool.path.fill != fill {
-            self.path_checkpoint();
-            self.tool.path.fill = fill;
-            if fill {
-                self.tool.path.erase = false;
-            }
-        }
+        self.set_path_mode(fill, !fill && self.tool.path.erase, true);
     }
 
     /// Switch to a brush or eraser stroke without changing points, corners or closure
     pub fn set_path_erase(&mut self, erase: bool) {
-        if self.tool.path.erase != erase || self.tool.path.fill {
-            if !self.tool.path.points.is_empty() {
+        self.set_path_mode(false, erase, true);
+    }
+
+    fn set_path_mode(&mut self, fill: bool, erase: bool, keep_step: bool) {
+        if (self.tool.path.fill, self.tool.path.erase) != (fill, erase) {
+            if keep_step && !self.tool.path.points.is_empty() {
                 self.path_checkpoint();
             }
-            self.tool.path.fill = false;
+            self.tool.path.fill = fill;
             self.tool.path.erase = erase;
         }
     }

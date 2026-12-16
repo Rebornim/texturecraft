@@ -253,6 +253,23 @@ fn narrow_cage_stroke_crosses_a_continuous_triangle_edge() {
 }
 
 #[test]
+fn narrow_cage_stroke_crosses_the_center_of_a_triangle_fan() {
+    use std::fmt::Write as _;
+    let mut fan = String::from("v 0 0 0\nvt 0.5 0.5\n");
+    for k in 0..8 {
+        let angle = ((k % 4) as f32 + 0.5) * std::f32::consts::FRAC_PI_4;
+        let p = Vec2::from_angle(angle) * if k < 4 { 1.0 } else { -1.0 };
+        let uv = p * 0.5 + Vec2::splat(0.5);
+        writeln!(fan, "v {} {} 0\nvt {} {}", p.x, p.y, uv.x, uv.y).unwrap();
+    }
+    for i in 2..10 {
+        let j = if i == 9 { 2 } else { i + 1 };
+        writeln!(fan, "f 1/1 {i}/{i} {j}/{j}").unwrap();
+    }
+    check_narrow_stroke(fan.as_bytes());
+}
+
+#[test]
 fn narrow_cage_stroke_crosses_multiple_triangles_per_pixel() {
     check_narrow_stroke(dense_strip().as_bytes());
 }

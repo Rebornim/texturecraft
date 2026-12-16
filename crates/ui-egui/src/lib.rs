@@ -10,6 +10,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod agents;
 mod alpha_choice;
+mod alpha_shape_pictures;
 mod alpha_sheet;
 mod anchor_properties;
 mod angle_dial;

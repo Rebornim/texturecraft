@@ -51,7 +51,7 @@ pub(crate) fn search_body(app: &mut TextureCraftApp, ui: &mut Ui, id: u32) {
 
 /// Opens `query` in a new tab beside the Assets panel, named `name` (empty: "Assets {n}"), and returns its panel
 pub(crate) fn open(app: &mut TextureCraftApp, name: &str, query: ShelfQuery) -> Panel {
-    let id = app.ui.shelf_search_tabs.iter().map(|tab| tab.id + 1).max().unwrap_or_default();
+    let id = app.ui.shelf_search_tabs.iter().map(|tab| tab.id.saturating_add(1)).max().unwrap_or_default();
     let name = match name.trim() {
         "" => free_tab_name(app),
         name => name.to_owned(),

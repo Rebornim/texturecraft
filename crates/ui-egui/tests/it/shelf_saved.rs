@@ -1,4 +1,4 @@
-//! The right-click menu of a saved smart material or smart mask: rename, delete with Undo, favorites
+//! Saved smart materials and smart masks: tiles in the grid like the built-in ones; their right-click menu renames, deletes with Undo and stars
 
 use egui::{Key, Modifiers, Role};
 use egui_kittest::Harness;
@@ -7,6 +7,8 @@ use texturecraft_ui_egui::TextureCraftApp;
 
 /// The Smart materials type's position in the shelf's type row (its table is crate-private)
 const SMART_TYPE: usize = 1;
+/// The Smart masks type's position
+const MASK_TYPE: usize = 2;
 
 /// The sample project with the shelf on Smart materials and `dir` added as a library location
 fn shelf(dir: &std::path::Path) -> Harness<'static, TextureCraftApp> {
@@ -24,7 +26,7 @@ fn shelf(dir: &std::path::Path) -> Harness<'static, TextureCraftApp> {
     harness
 }
 
-/// Opens the menu of the saved row whose label ends with `name`
+/// Opens the menu of the saved tile whose label ends with `name`
 fn right_click(harness: &mut Harness<'_, TextureCraftApp>, name: &str) {
     harness.get_by(|node| node.role() == Role::Button && node.label().is_some_and(|label| label.ends_with(name))).click_secondary();
     harness.run_steps(3);
@@ -78,14 +80,48 @@ fn a_starred_saved_smart_material_shows_under_favorites_first() {
     harness.get_by_label("Add to favorites").click();
     harness.run_steps(3);
 
-    let top = |harness: &Harness<'_, TextureCraftApp>, name: &str| {
-        harness.get_by(|node| node.role() == Role::Button && node.label().is_some_and(|label| label.ends_with(name))).rect().top()
+    // Reading order: a row above, or further left on the same row
+    let place = |harness: &Harness<'_, TextureCraftApp>, name: &str| {
+        let rect = harness.get_by(|node| node.role() == Role::Button && node.label().is_some_and(|label| label.ends_with(name))).rect();
+        (rect.top(), rect.left())
     };
-    assert!(top(&harness, "Zz last") < top(&harness, "Aa first"), "the favorite comes first");
+    let (favorite, other) = (place(&harness, "Zz last"), place(&harness, "Aa first"));
+    assert!(favorite.0 < other.0 || (favorite.0 == other.0 && favorite.1 < other.1), "the favorite comes first");
 
     harness.state_mut().ui.shelf_favorites_only = true;
     harness.run_steps(3);
 
     assert!(row_shown(&harness, "Zz last"), "Favorites lists the starred file");
     assert!(!row_shown(&harness, "Aa first"));
+}
+
+/// The rect of the tile labelled exactly `name`
+fn tile_rect(harness: &Harness<'_, TextureCraftApp>, name: &str) -> egui::Rect {
+    harness.get_by(|node| node.role() == Role::Button && node.label().as_deref() == Some(name)).rect()
+}
+
+#[test]
+fn saved_smart_materials_and_masks_are_tiles_among_the_built_in_ones_found_by_search() {
+    let dir = super::temp_dir::TempDir::new("shelf-saved-tiles");
+    std::fs::write(dir.join("Zz rust.tcmat"), b"saved").unwrap();
+    std::fs::write(dir.join("Zz grime.tcmask"), b"saved").unwrap();
+    let mut harness = shelf(&dir);
+    let built_in = texturecraft_engine::materials::MATERIALS.iter().find(|material| material.smart).expect("a built-in smart material").label;
+
+    let (saved, starter) = (tile_rect(&harness, "Zz rust"), tile_rect(&harness, built_in));
+    assert!((saved.size() - starter.size()).length() < 0.5, "the saved file is a tile of the built-in tiles' size, not a row");
+    assert!(harness.query_by_label("My smart materials").is_none(), "no separate list of saved files");
+
+    // On Smart masks the saved mask is a tile too
+    harness.state_mut().ui.shelf_tab = MASK_TYPE;
+    harness.run_steps(3);
+    assert!((tile_rect(&harness, "Zz grime").size() - starter.size()).length() < 0.5, "a saved smart mask is a tile as well");
+    assert!(harness.query_by_label("My smart masks").is_none());
+
+    // The search finds the saved tile and leaves the built-in one out
+    harness.state_mut().ui.shelf_tab = SMART_TYPE;
+    harness.state_mut().ui.shelf_filter = "rust zz".into();
+    harness.run_steps(3);
+    assert!(row_shown(&harness, "Zz rust"));
+    assert!(harness.query_by(|node| node.role() == Role::Button && node.label().as_deref() == Some(built_in)).is_none());
 }

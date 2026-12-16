@@ -208,3 +208,18 @@ fn an_element_given_by_index_alone_draws_alone() {
     assert!(alpha_at(&session, name, 0.25, 0.5) < 0.1, "the red square is left out: {result}");
     assert!(!result["warnings"].to_string().contains("whole drawing"), "{result}");
 }
+
+#[test]
+fn a_relinked_svg_resource_is_the_plain_image_it_was_relinked_to() {
+    let mut session = session();
+    let name = import(&mut session, "relink", TWO_SQUARES, json!({"resolution": 64})).unwrap()["name"].as_str().unwrap().to_owned();
+    let png = std::env::temp_dir().join(format!("tc-svg-relink-{}.png", std::process::id()));
+    std::fs::write(&png, texturecraft_engine::formats::rgba8_png(4, 4, [0, 255, 0, 255].repeat(16)).unwrap()).unwrap();
+
+    execute(&mut session, "resource.relink", &json!({"name": name, "path": png.to_str().unwrap()})).unwrap();
+    let redraw = execute(&mut session, "resource.svg.set", &json!({"name": name, "resolution": 32}));
+    std::fs::remove_file(&png).unwrap();
+
+    assert!(redraw.is_err(), "the SVG drawn before never draws over the relinked picture");
+    assert_eq!(size(&session, &name), (4, 4), "the relinked picture stays");
+}

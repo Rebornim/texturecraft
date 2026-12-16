@@ -36,7 +36,7 @@ pub fn specs() -> Vec<CommandSpec> {
 
 fn restore_image(s: &mut Session, _: &Value) -> Result<Value> {
     const CMD: &str = "resource.restore";
-    let Some(TrashedAsset::ProjectImage { name, bytes, source }) = s.asset_trash.clone() else {
+    let Some(TrashedAsset::ProjectImage { name, bytes, source, folder }) = s.asset_trash.clone() else {
         return Err(bad(CMD, "no deleted project image to restore"));
     };
 
@@ -54,6 +54,9 @@ fn restore_image(s: &mut Session, _: &Value) -> Result<Value> {
         s.doc.resources.insert(name.clone(), bytes);
         if let Some(source) = source {
             s.doc.project.resource_sources.insert(name.clone(), source);
+        }
+        if let Some(folder) = folder {
+            s.doc.project.resource_folders.insert(name.clone(), folder);
         }
         Ok(())
     })?;

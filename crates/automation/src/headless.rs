@@ -349,15 +349,15 @@ impl Headless {
         Ok(out.reply(textures))
     }
 
-    /// Import an image file as a project resource (for `layer.add.image`, `tool.stencil`).
-    pub fn import_resource(&mut self, path: &str) -> Result<Value, AutomationError> {
+    /// Import an image file as a project resource (for `layer.add.image`, `tool.stencil`), filed under folder `prefix` when it holds a `/`, else with `prefix` in front of its name
+    pub fn import_resource(&mut self, path: &str, prefix: &str) -> Result<Value, AutomationError> {
         self.require_project()?;
         let bytes = self.read(path)?;
 
         // The same share of RAM as the app's resource.import
         let budget = texturecraft_engine::formats::configured_ram_budget();
 
-        Ok(json!({ "name": self.session.import_resource_bytes_within(path, bytes, budget)? }))
+        Ok(json!({ "name": self.session.import_resource_bytes_within(prefix, path, bytes, budget)? }))
     }
 
     /// Save a layer (default: the selected one) as a smart material file (`.tcmat`).
@@ -618,6 +618,23 @@ mod tests {
 
         assert!(!String::from_utf8_lossy(&mesh.bytes).contains("cHJpdmF0ZQ"), "the linked file outside the mesh folder was inlined");
         assert!(mesh.warnings.iter().any(|w| w.contains("linked.bin is outside the mesh's folder")), "{:?}", mesh.warnings);
+    }
+
+    #[test]
+    fn an_imported_image_with_a_slash_prefix_is_filed_in_that_folder() {
+        let root = std::env::temp_dir().join(format!("tc-headless-import-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("dust.png"), texturecraft_engine::formats::mcmat::mesh_map_png(2, 1, &[0.5; 4]).unwrap()).unwrap();
+        let workspace = crate::workspace::AuthorizedWorkspace::new(Some(&root), None).unwrap();
+        let session = Session::new_project("Test", primitives::plane(2.0, 1), "plane", None, 128).unwrap();
+        let mut client = Headless::new(session, Filesystem::Workspace(workspace));
+
+        let result = client.import_resource("dust.png", "metal/rust").unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+
+        assert_eq!(result["name"], "dust.png");
+        assert_eq!(client.session.doc.project.resource_folders.get("dust.png").map(String::as_str), Some("metal/rust"));
     }
 
     #[test]

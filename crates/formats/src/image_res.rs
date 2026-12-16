@@ -52,6 +52,27 @@ pub fn image_dimensions(bytes: &[u8]) -> Result<(u32, u32)> {
         .map_err(|error| FormatError::Malformed { kind: "image", msg: error.to_string() })
 }
 
+/// [`image_dimensions`] read from an open file: only its header is read, however large the file
+pub fn image_file_dimensions(file: std::fs::File) -> Result<(u32, u32)> {
+    use std::io::{Read as _, Seek as _};
+
+    // A PNG's size is in its first chunk
+    const PNG_HEADER_BYTES: u64 = 64;
+    let mut reader = std::io::BufReader::new(file);
+    let mut start = Vec::new();
+    (&mut reader).take(PNG_HEADER_BYTES).read_to_end(&mut start)?;
+    if craft_image_codecs::detect(&start) == Some(Format::Png) {
+        return image_dimensions(&start);
+    }
+
+    reader.rewind()?;
+    let reader = image::ImageReader::new(reader).with_guessed_format().map_err(|error| crate::malformed("image", error))?;
+    let format = reader.format().unwrap_or(image::ImageFormat::Tga);
+    let mut reader = reader.into_inner();
+    reader.rewind()?;
+    image::ImageReader::with_format(reader, format).into_dimensions().map_err(|error| crate::malformed("image", error))
+}
+
 /// Retained RGBA float bytes and peak pixel-buffer bytes during decode and a subsequent
 /// conversion. These sizes exclude encoded bytes and codec-private scratch.
 pub fn image_pixel_bytes(bytes: &[u8], following_bytes_per_texel: u64) -> Result<(u64, u64)> {

@@ -47,12 +47,14 @@ impl MaterialAssignments {
         let Some(mut dialog) = ctx.data_mut(|data| data.remove_temp::<Option<Self>>(id).flatten()) else {
             if ctx.memory(|memory| memory.top_modal_layer().is_none())
                 && let Some(opener) = ctx.data_mut(|data| data.remove_temp::<Option<Id>>(id.with("opener")).flatten())
+                && ctx.read_response(opener).is_some()
             {
                 ctx.memory_mut(|memory| memory.request_focus(opener));
             }
             return;
         };
         if dialog.mesh != app.session.mesh_id {
+            Self::close(ctx, dialog.opener);
             return;
         }
 
@@ -111,11 +113,15 @@ impl MaterialAssignments {
         let (apply, cancel) = modal.inner;
         let applied = apply && app.run("textureSet.reassign", json!({"sets": dialog.draft.0, "delete": dialog.draft.1})).is_some();
         if applied || cancel || modal.should_close() {
-            ctx.data_mut(|data| data.insert_temp(id.with("opener"), Some(dialog.opener)));
-            ctx.request_repaint();
+            Self::close(ctx, dialog.opener);
         } else {
             ctx.data_mut(|data| data.insert_temp(id, Some(dialog)));
         }
+    }
+
+    fn close(ctx: &Context, opener: Id) {
+        ctx.data_mut(|data| data.insert_temp(Self::id().with("opener"), Some(opener)));
+        ctx.request_repaint();
     }
 
     fn changes(&self, before: &Mapping, session: &Session) -> String {

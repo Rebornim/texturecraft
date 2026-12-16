@@ -98,6 +98,25 @@ fn undock_floats_the_panel_dock_returns_it_to_the_rail_and_the_float_persists() 
 }
 
 #[test]
+fn external_reassignment_discards_the_draft_and_restores_keyboard_focus() {
+    let mut harness = app();
+    let opener = "Texture set list settings";
+    harness.get_by_role_and_label(Role::Button, opener).click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.get_by_role_and_label(Role::Button, "Reassign Texture Sets").click();
+    harness.run_steps(SETTLE_FRAMES);
+    harness.query_all_by_label("Set aside").next().unwrap().click();
+    harness.run_steps(SETTLE_FRAMES);
+
+    texturecraft_engine::execute(&mut harness.state_mut().session, "textureSet.reassign", &serde_json::json!({"sets":[1,0]})).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(harness.query_by_role_and_label(Role::Button, "Apply").is_none());
+    assert_eq!(harness.state().session.texture_set_of_material(0), Some(1));
+    assert!(harness.get_by_role_and_label(Role::Button, opener).is_focused());
+}
+
+#[test]
 fn setting_aside_a_texture_set_keeps_focus_and_announces_the_change() {
     let mut harness = app();
     let material = harness.state().session.mesh.materials[0].clone();

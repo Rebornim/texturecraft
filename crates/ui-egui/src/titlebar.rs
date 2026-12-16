@@ -292,6 +292,34 @@ mod tests {
         }
     }
 
+    /// The caption buttons and the menus share the strip with the grips: the top right corner resizes over the Close
+    /// button, as a system frame's corner does; the rest of each button and the menu titles below the top edge stay theirs
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_caption_buttons_and_menus_share_the_strip_with_grips() {
+        use craft_ui::runtime::windows::{ResizeEdge, WindowHit};
+        use craft_window::Button;
+        let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let h = framed_app(1.0);
+        let regions = WindowHost::of(&h.ctx).caption_regions(egui::ViewportId::ROOT).expect("the window registered its parts");
+        let button = |wanted: Button| regions.buttons.iter().find(|(button, _)| *button == wanted).map(|(_, rect)| *rect);
+        let close = button(Button::Close).expect("the strip has a Close button");
+        let corner = h.ctx.content_rect().right_top() + vec2(-3.0, 3.0);
+        assert!(close.contains(corner), "Close reaches into the window's top right corner: {close:?}");
+        assert_eq!(hit(&h, corner), Some(WindowHit::Resize(ResizeEdge::TopRight)), "the corner resizes over Close: {regions:?}");
+        for wanted in [Button::Minimize, Button::Maximize, Button::Close] {
+            let rect = button(wanted).expect("the strip has the button");
+            assert_eq!(hit(&h, rect.center()), Some(WindowHit::Caption(wanted)), "{wanted:?} keeps its middle");
+        }
+
+        let file = h.get_by_label("File").rect();
+        assert_eq!(hit(&h, file.center()), None, "the File menu's title is the menu's, not the window's");
+        assert!(
+            matches!(hit(&h, pos2(file.center().x, h.ctx.content_rect().top() + 1.0)), Some(WindowHit::Resize(ResizeEdge::Top))),
+            "the top band resizes over it"
+        );
+    }
+
     /// An open menu keeps its presses at the window's edge, and the edge resizes again once it closes
     #[cfg(not(target_arch = "wasm32"))]
     #[test]

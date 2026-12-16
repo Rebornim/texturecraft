@@ -6,6 +6,7 @@ use super::{
 };
 use crate::gpu_alpha::AlphaGenerator;
 use rayon::slice::ParallelSliceMut;
+use texturecraft_paint::alpha_resolution::library_tip_side;
 use texturecraft_paint::alphas::{LibraryAlpha, LibraryAlphaParams};
 
 pub(crate) struct BrushPipeline {
@@ -374,12 +375,4 @@ pub(super) fn clone_offset(offset: [i64; 2], size: [u32; 2]) -> [i32; 2] {
         let side = i64::from(size[axis]);
         i32::try_from(offset[axis].clamp(-side, side)).unwrap_or(0)
     })
-}
-
-/// The side of a library tip for a brush of `size` (radius as a fraction of the mesh diagonal) on
-/// a set of `set` texels: the stamp's diameter in set texels as a power of two, at least the CPU
-/// image's side, at most `max_side`
-pub(super) fn library_tip_side(size: f32, set: (u32, u32), max_side: u32) -> u32 {
-    let diameter = (2.0 * size.max(0.0) * set.0.max(set.1) as f32).ceil().min(u32::MAX as f32) as u32;
-    diameter.max(texturecraft_paint::alphas::BASE as u32).checked_next_power_of_two().unwrap_or(u32::MAX).min(max_side.max(1))
 }

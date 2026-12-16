@@ -765,8 +765,6 @@ mod tests {
         gpu.renderer.start_gpu_brush(&gpu.device, &gpu.queue, input()).unwrap();
 
         assert_eq!(gpu.renderer.library_tip_side(), Some(size.min(gpu.device.limits().max_texture_dimension_2d)));
-        assert_eq!(brush_pipeline::library_tip_side(0.05, (size, size), u32::MAX), 512, "a small brush keeps the CPU image's side");
-        assert_eq!(brush_pipeline::library_tip_side(0.5, (8192, 4096), 4096), 4096, "the device's texture side bounds the tip");
     }
 
     /// A failed start drops the surface covers and the mesh buffers it allocated: the retry allocates them again

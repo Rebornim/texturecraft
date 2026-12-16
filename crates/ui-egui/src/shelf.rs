@@ -34,14 +34,6 @@ const NO_RESULTS_GAP: f32 = 8.0;
 const NO_RESULTS_BUTTON_PADDING: f32 = 12.0;
 /// A text row's height for its font size, to centre the empty list's block
 const LINE_HEIGHT_FACTOR: f32 = 1.4;
-/// The saved material hint's font size, in points
-#[cfg(not(target_arch = "wasm32"))]
-const HINT_SIZE: f32 = 10.0;
-/// A saved row's custom preview, and the space from the row's end to its favorite star's centre, in points
-#[cfg(not(target_arch = "wasm32"))]
-const ROW_ICON_SIZE: f32 = 16.0;
-#[cfg(not(target_arch = "wasm32"))]
-const ROW_STAR_SPACE: f32 = 8.0;
 /// The name of a saved material whose file name isn't text
 const SAVED_MATERIAL_NAME: &str = "material";
 /// Corner radius of a tile's hover and selection highlights, in points
@@ -69,6 +61,8 @@ const MISSING_RECHECK_SECONDS: f64 = 2.0;
 const MARK_LINE_SIZE: f32 = 11.0;
 const MARK_BOX: f32 = 12.0;
 const MARK_GAP: f32 = 4.0;
+/// A saved file's glyph size relative to the thumbnail width
+const GLYPH_SCALE: f32 = 0.55;
 /// Loading icon size relative to the thumbnail width, and its opacity over the dim text color
 const LOADING_ICON_SCALE: f32 = 0.9;
 const LOADING_ICON_OPACITY: f32 = 0.5;
@@ -319,7 +313,7 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     };
 
     let path_pane_open = app.ui.shelf_panes.filter_by_path;
-    let mut applicable = if path_pane_open {
+    let applicable = if path_pane_open {
         crate::shelf_folders::paths(matching.iter().map(|(entry, _)| entry).filter(|entry| crate::shelf_tabs::shows(picked_tab, entry.tab())))
     } else {
         Vec::new()
@@ -330,21 +324,8 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
         matching.retain(|(entry, _)| entry.in_folder(&folder));
     }
 
-    let mut counts: Vec<usize> = TABS.iter().map(|(tab, _, _)| matching.iter().filter(|(entry, _)| entry.tab() == *tab).count()).collect();
-
-    // Saved smart materials and masks count toward their tabs even without tiles; they can't be favorites yet
+    let counts: Vec<usize> = TABS.iter().map(|(tab, _, _)| matching.iter().filter(|(entry, _)| entry.tab() == *tab).count()).collect();
     let favorites_only = app.ui.shelf_favorites_only;
-    let in_user_library = folder.len() <= 1 && folder.first().is_none_or(|library| library == crate::shelf_entry::USER);
-    let saved_materials_matching = saved_matching(app, &filter, false);
-    let saved_masks_matching = saved_matching(app, &filter, true);
-    for (tab, saved) in [(Tab::Smart, saved_materials_matching), (Tab::Masks, saved_masks_matching)] {
-        if in_user_library && let Some(count) = TABS.iter().position(|(shown, _, _)| *shown == tab).and_then(|position| counts.get_mut(position)) {
-            *count += saved;
-        }
-        if path_pane_open && !favorites_only && saved > 0 && crate::shelf_tabs::shows(picked_tab, tab) {
-            applicable.push(vec![crate::shelf_entry::USER.to_string()]);
-        }
-    }
 
     crate::shelf_folders::breadcrumb(app, ui, &paths);
     search_field(app, ui);
@@ -376,10 +357,7 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
             crate::shelf_panes::edge(app, ui, width, grid_rect.width());
         }
 
-        // Saved smart materials are files in the user's library, without folders of their own
-        let saved_materials = in_user_library && crate::shelf_tabs::shows(tab, Tab::Smart);
-        let saved_masks = in_user_library && crate::shelf_tabs::shows(tab, Tab::Masks);
-        grid(app, ui, &entries, grid_rect.height(), [saved_materials, saved_masks], show_user_brushes, &filter);
+        grid(app, ui, &entries, grid_rect.height(), show_user_brushes, &filter);
     });
     ui.scope_builder(egui::UiBuilder::new().max_rect(toolbar_rect), |ui| crate::shelf_toolbar::show(app, ui));
 
@@ -392,20 +370,12 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     crate::shelf_undo::show(app, ui, strip);
 }
 
-/// The tiles of `entries` in a scroll area `height` high, then user brushes, saved smart materials and saved smart masks when selected
-fn grid(
-    app: &mut TextureCraftApp,
-    ui: &mut Ui,
-    entries: &[(ShelfEntry, Option<usize>)],
-    height: f32,
-    saved: [bool; 2],
-    show_user_brushes: bool,
-    filter: &SearchTerms,
-) {
+/// The tiles of `entries` in a scroll area `height` high, then the user's brushes when selected
+fn grid(app: &mut TextureCraftApp, ui: &mut Ui, entries: &[(ShelfEntry, Option<usize>)], height: f32, show_user_brushes: bool, filter: &SearchTerms) {
     let ctx = ui.ctx().clone();
     let view = app.ui.shelf_view;
     let selected: Option<(String, String)> = ctx.data(|data| data.get_temp(egui::Id::unique(SELECTED_TILE)));
-    if nothing_listed(app, entries, saved, show_user_brushes, filter) {
+    if nothing_listed(app, entries, show_user_brushes, filter) {
         no_results(app, ui, height);
         return;
     }
@@ -426,24 +396,14 @@ fn grid(
                 if show_user_brushes {
                     user_brushes(app, ui, filter);
                 }
-                for (shown, masks) in saved.into_iter().zip([false, true]) {
-                    if shown {
-                        library(app, ui, filter, masks);
-                    }
-                }
             });
         });
 }
 
-/// Whether the list would be empty: no tile, and no rows of saved brushes, smart materials or smart masks
-fn nothing_listed(app: &TextureCraftApp, entries: &[(ShelfEntry, Option<usize>)], saved: [bool; 2], show_user_brushes: bool, filter: &SearchTerms) -> bool {
+/// Whether the list would be empty: no tile, and no rows of saved brushes
+fn nothing_listed(app: &TextureCraftApp, entries: &[(ShelfEntry, Option<usize>)], show_user_brushes: bool, filter: &SearchTerms) -> bool {
     let brush_rows = show_user_brushes && (filter.is_empty() || app.session.brush_presets.list.iter().any(|preset| filter.matches([preset.name.as_str()])));
-    let saved_rows = cfg!(not(target_arch = "wasm32"))
-        && saved
-            .into_iter()
-            .zip([false, true])
-            .any(|(shown, masks)| shown && ((filter.is_empty() && !app.ui.shelf_favorites_only) || saved_matching(app, filter, masks) > 0));
-    entries.is_empty() && !brush_rows && !saved_rows
+    entries.is_empty() && !brush_rows
 }
 
 /// The empty list: a dim magnifier, "No results" and Reset query, centred in the list's place
@@ -477,19 +437,6 @@ fn no_results(app: &mut TextureCraftApp, ui: &mut Ui, height: f32) {
 /// Whether a library file is a saved smart mask (not a smart material)
 pub(crate) fn is_saved_mask(path: &std::path::Path) -> bool {
     path.extension().is_some_and(|extension| extension == texturecraft_engine::smart_masks::SMART_MASK_EXT)
-}
-
-/// How many of the user's saved smart masks (`masks`) or smart materials match `filter` (none until the library is read)
-fn saved_matching(app: &TextureCraftApp, filter: &SearchTerms, masks: bool) -> usize {
-    app.library.iter().flatten().filter(|path| saved_listed(app, path, masks, filter)).count()
-}
-
-/// Whether library file `path` is listed with the saved smart masks (`masks`) or smart materials: it matches `filter`, and is a favorite while only favorites show
-fn saved_listed(app: &TextureCraftApp, path: &std::path::Path, masks: bool, filter: &SearchTerms) -> bool {
-    is_saved_mask(path) == masks
-        && filter.matches(saved_texts(path))
-        && (!app.ui.shelf_favorites_only
-            || crate::shelf_favorite::rank(&app.ui.shelf_favorites, &ShelfEntry::Saved { path: path.to_path_buf(), mask: masks }).is_some())
 }
 
 /// The search field: a live filter on names (and categories) with a clear button while it has text
@@ -564,91 +511,6 @@ pub(crate) fn saved_material_name(path: &std::path::Path) -> &str {
     path.file_stem().and_then(|stem| stem.to_str()).unwrap_or(SAVED_MATERIAL_NAME)
 }
 
-/// The user's saved smart materials matching `filter`, as rows under the grid
-#[cfg(not(target_arch = "wasm32"))]
-fn library(app: &mut TextureCraftApp, ui: &mut Ui, filter: &SearchTerms, masks: bool) {
-    let tokens = Tokens::get(ui.ctx());
-    let paths: Vec<std::path::PathBuf> = app.library.iter().flatten().filter(|path| saved_listed(app, path, masks, filter)).cloned().collect();
-    let has_rows = !paths.is_empty();
-    if (!filter.is_empty() || app.ui.shelf_favorites_only) && !has_rows {
-        return;
-    }
-
-    let rescan = ui
-        .horizontal(|ui| {
-            header(ui, if masks { tr("My smart masks") } else { tr("My smart materials") });
-            ui.small_button(ic::ARROW_CLOCKWISE).on_hover_text(tr("Rescan the library folder")).clicked()
-        })
-        .inner;
-    if !has_rows {
-        let hint = if masks { tr("Right-click a layer > Create smart mask") } else { tr("Right-click a layer > Create smart material") };
-        ui.label(RichText::new(hint).size(HINT_SIZE).color(tokens.text_dim));
-    }
-
-    // Favorites first, most recently starred first, as on the tiles
-    let favorites = &app.ui.shelf_favorites;
-    let mut rows: Vec<(std::path::PathBuf, Option<usize>)> =
-        paths.into_iter().map(|path| (path.clone(), crate::shelf_favorite::rank(favorites, &ShelfEntry::Saved { path, mask: masks }))).collect();
-    rows.sort_by_key(|(_, rank)| rank.unwrap_or(usize::MAX));
-
-    let mut selected = Vec::new();
-    for (path, rank) in &rows {
-        let label = saved_material_name(path);
-        let entry = ShelfEntry::Saved { path: path.clone(), mask: masks };
-
-        // MaterialCraft materials (sent from MaterialCraft) show a graph
-        let glyph = if masks {
-            ic::CIRCLE_HALF
-        } else if path.extension().is_some_and(|extension| extension == MCMAT_EXT) {
-            ic::GRAPH
-        } else {
-            ic::SPHERE
-        };
-        // A custom preview takes the glyph's place
-        let custom = crate::shelf_custom_preview::file_for(&app.ui.shelf_custom_previews, &entry).and_then(|file| app.thumbs.custom_preview(ui.ctx(), file));
-        let button = match &custom {
-            Some(texture) => egui::Button::selectable(false, (egui::Image::new(texture).fit_to_exact_size(vec2(ROW_ICON_SIZE, ROW_ICON_SIZE)), label)),
-            None => egui::Button::selectable(false, format!("{glyph}  {label}")),
-        };
-        let response = ui.add(button.sense(Sense::click_and_drag())).on_hover_ui(|ui| {
-            let hover = if masks {
-                "{file}: replace the selected layer's mask (or drag it onto a layer in the stack)"
-            } else {
-                "{file}: add above the selected layer (or drag it into the layer stack or onto the viewport)"
-            };
-            ui.label(crate::i18n::trf(hover, &[("file", &path.display())]));
-        });
-        if rank.is_some() {
-            // The star just after the name
-            crate::shelf_favorite::star_at(ui.painter(), egui::pos2(response.rect.right() + ROW_STAR_SPACE, response.rect.center().y), tokens.warning);
-            ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(tr("Favorite")));
-        }
-        crate::shelf_menu::show(app, &response, &entry);
-        if response.drag_started() || response.clicked() {
-            let location = path.display().to_string();
-            let asset = if masks { Asset::SavedMask(location) } else { Asset::Library(location) };
-            if response.drag_started() {
-                response.dnd_set_drag_payload(ShelfDrag { asset, label: label.to_owned(), thumb: None });
-            } else {
-                selected.push(asset);
-            }
-        }
-    }
-
-    if rescan {
-        app.library = None;
-    }
-
-    for asset in selected {
-        apply(app, &asset);
-    }
-
-    ui.add_space(SECTION_GAP);
-}
-
-#[cfg(target_arch = "wasm32")]
-fn library(_: &mut TextureCraftApp, _: &mut Ui, _: &SearchTerms, _: bool) {}
-
 /// The tile of `entry`, outlined when `selected`: a click applies it, a right-click opens its menu
 fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry: &ShelfEntry, view: ShelfView, selected: bool, favorite: bool) {
     // An image removed this frame has nothing to show
@@ -670,7 +532,7 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
             ShelfEntry::LibraryFile(file) if file.tab == Tab::Brushes => Some(thumbs.saved_brush_preview(&file.file, &session.images)),
             _ => entry.preview(session),
         },
-        TileText { label: entry.label(), note: entry.includes_randomness().then(|| tr("Changes with the random seed")) },
+        TileText { label: entry.label(), note: entry.includes_randomness().then(|| tr("Changes with the random seed")), glyph: entry.glyph() },
         asset.as_ref(),
         view,
     );
@@ -715,13 +577,14 @@ pub(crate) fn tile(
     label: &str,
     drag: Option<&Asset>,
 ) -> egui::Response {
-    tile_in_view(ui, thumbs, texture, |_| Some(preview()), TileText { label, note: None }, drag, ShelfView::Medium)
+    tile_in_view(ui, thumbs, texture, |_| Some(preview()), TileText { label, note: None, glyph: None }, drag, ShelfView::Medium)
 }
 
-/// A tile's name, and a line its hover popup adds about the tile's marks
+/// A tile's name, a line its hover popup adds about the tile's marks, and the glyph it shows without a picture (none: the loading sign)
 struct TileText<'a> {
     label: &'a str,
     note: Option<&'a str>,
+    glyph: Option<&'static str>,
 }
 
 /// [`tile`] at `view`'s size: a grid tile with the name under the thumbnail, or a list row with it beside; `preview` runs on hover
@@ -734,7 +597,7 @@ fn tile_in_view(
     drag: Option<&Asset>,
     view: ShelfView,
 ) -> egui::Response {
-    let TileText { label, note } = text;
+    let TileText { label, note, glyph } = text;
     let tokens = Tokens::get(ui.ctx());
     let sense = if drag.is_some() { Sense::click_and_drag() } else { Sense::click() };
     let (rect, response) = ui.allocate_exact_size(view.tile_size(ui.available_width()), sense);
@@ -758,7 +621,7 @@ fn tile_in_view(
     }
 
     let image_rect = view.thumbnail_rect(rect);
-    thumbnail(painter, texture.as_ref(), image_rect, &tokens);
+    thumbnail(painter, texture.as_ref(), glyph, image_rect, &tokens);
     if view.name_beside() {
         let left = image_rect.right() + crate::shelf_view::LIST_NAME_GAP;
         let galley = painter.layout_job(one_line(label, rect.right() - left - LABEL_MARGIN, tokens.text));
@@ -769,7 +632,7 @@ fn tile_in_view(
     }
 
     let big = if response.hovered() { preview(thumbs).and_then(|preview| big_preview(ui, thumbs, || preview)) } else { None };
-    response.on_hover_ui(|ui| hover_preview(ui, texture.as_ref(), big.as_ref(), label, note, rect))
+    response.on_hover_ui(|ui| hover_preview(ui, texture.as_ref(), big.as_ref(), &TileText { label, note, glyph }, rect))
 }
 
 /// Whether the file project image `name` was imported from is gone; the answer is kept a moment, so the disk isn't asked every frame
@@ -842,27 +705,32 @@ fn big_preview(ui: &Ui, thumbs: &mut Thumbs, preview: impl FnOnce() -> ShelfPrev
 }
 
 /// `texture` drawn into `rect`, or a dim loading icon while it renders
-fn thumbnail(painter: &egui::Painter, texture: Option<&egui::TextureHandle>, rect: egui::Rect, tk: &Tokens) {
-    match texture {
-        Some(texture) => {
+fn thumbnail(painter: &egui::Painter, texture: Option<&egui::TextureHandle>, glyph: Option<&str>, rect: egui::Rect, tokens: &Tokens) {
+    match (texture, glyph) {
+        (Some(texture), _) => {
             painter.image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         }
-        None => {
+        (None, Some(glyph)) => {
+            painter.rect_filled(rect, TILE_ROUNDING, tokens.field);
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(rect.width() * GLYPH_SCALE), tokens.text_dim);
+        }
+        (None, None) => {
             let font = egui::FontId::proportional(rect.width() * LOADING_ICON_SCALE);
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 egui_phosphor::regular::ARROWS_CLOCKWISE,
                 font,
-                tk.text_dim.gamma_multiply(LOADING_ICON_OPACITY),
+                tokens.text_dim.gamma_multiply(LOADING_ICON_OPACITY),
             );
         }
     }
 }
 
-/// Use the thumbnail as a placeholder until the hover preview arrives; `note` goes on the side away from the tile at `tile` (under the name below it, over the picture above it)
-fn hover_preview(ui: &mut Ui, small: Option<&egui::TextureHandle>, big: Option<&egui::TextureHandle>, label: &str, note: Option<&str>, tile: egui::Rect) {
-    let tk = Tokens::get(ui.ctx());
+/// Use the thumbnail as a placeholder until the hover preview arrives; the text's note goes on the side away from the tile at `tile` (under the name below it, over the picture above it)
+fn hover_preview(ui: &mut Ui, small: Option<&egui::TextureHandle>, big: Option<&egui::TextureHandle>, text: &TileText<'_>, tile: egui::Rect) {
+    let &TileText { label, note, glyph } = text;
+    let tokens = Tokens::get(ui.ctx());
     let above_tile = ui.max_rect().top() < tile.top();
     ui.set_max_width(BIG_PREVIEW_SIZE);
     ui.vertical_centered(|ui| {
@@ -871,7 +739,7 @@ fn hover_preview(ui: &mut Ui, small: Option<&egui::TextureHandle>, big: Option<&
             ui.add_space(BIG_PREVIEW_LABEL_GAP);
         }
         let (rect, _) = ui.allocate_exact_size(vec2(BIG_PREVIEW_SIZE, BIG_PREVIEW_SIZE), Sense::hover());
-        thumbnail(ui.painter(), big.or(small), rect, &tk);
+        thumbnail(ui.painter(), big.or(small), glyph, rect, &tokens);
         ui.add_space(BIG_PREVIEW_LABEL_GAP);
         ui.label(label);
         if let Some(note) = note.filter(|_| !above_tile) {

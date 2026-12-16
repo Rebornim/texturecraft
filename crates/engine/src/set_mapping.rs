@@ -97,8 +97,10 @@ pub(crate) fn match_materials(project: &mut Project, old: &Mesh, new: &Mesh, log
     }
 
     if !unassigned.is_empty() {
-        log.warn("Importer", format!("Texture sets without a matching material: {}", unassigned.join(", ")));
-        log.warn("Importer", "Older versions cannot open projects with unused texture sets. Save a separate copy.");
+        log.warn("Importer", format!(
+            "Texture sets without a matching material: {}. Older versions cannot open projects with unused texture sets. Save a separate copy.",
+            unassigned.join(", ")
+        ));
     }
 
     let resolution = project.texture_set(0)?.resolution;
@@ -225,20 +227,23 @@ impl Session {
                 self.active_set = 0;
                 self.target = crate::StackTarget::Content;
             }
-            self.selected = std::mem::take(&mut self.selected).into_iter().filter_map(|(i, layer)| {
-                let set = destination(i)?;
-                if self.doc.project.layers.contains_key(&layer) {
-                    return Some((set, layer));
-                }
+            self.selected = std::mem::take(&mut self.selected)
+                .into_iter()
+                .filter_map(|(i, layer)| {
+                    let set = destination(i)?;
+                    if self.doc.project.layers.contains_key(&layer) {
+                        return Some((set, layer));
+                    }
 
-                // An instance and its detached copy exchange places on undo and redo
-                let (_, parent, position) = before.project.locate(layer)?;
-                let rows = match parent {
-                    Some(group) => self.doc.project.layers.get(&group)?.children(),
-                    None => &sets.get(set)?.stack,
-                };
-                Some((set, *rows.get(position)?))
-            }).collect();
+                    // An instance and its detached copy exchange places on undo and redo
+                    let (_, parent, position) = before.project.locate(layer)?;
+                    let rows = match parent {
+                        Some(group) => self.doc.project.layers.get(&group)?.children(),
+                        None => &sets.get(set)?.stack,
+                    };
+                    Some((set, *rows.get(position)?))
+                })
+                .collect();
             self.quick_mask.masks = std::mem::take(&mut self.quick_mask.masks).into_iter().filter_map(|(i, mask)| Some((destination(i)?, mask))).collect();
             self.quick_mask.revision = self.quick_mask.revision.wrapping_add(1);
             self.multi.clear();

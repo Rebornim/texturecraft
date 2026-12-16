@@ -111,7 +111,8 @@ impl MaterialAssignments {
         });
 
         let (apply, cancel) = modal.inner;
-        let applied = apply && app.run("textureSet.reassign", json!({"sets": dialog.draft.0, "delete": dialog.draft.1, "expectedLayout": dialog.layout})).is_some();
+        let applied =
+            apply && app.run("textureSet.reassign", json!({"sets": dialog.draft.0, "delete": dialog.draft.1, "expectedLayout": dialog.layout})).is_some();
         if applied || cancel || modal.should_close() {
             Self::close(ctx, dialog.opener);
         } else {

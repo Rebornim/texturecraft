@@ -420,9 +420,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                                         Some((name, count)) => trf("{name} ({count} UV tiles)", &[("name", &name), ("count", &count)]),
                                         None => file_name(row),
                                     };
-                                    let label = crate::import_check::row_label(row, shown_name, &tokens, ui.style());
+                                    let label = crate::import_check::row_label(row, shown_name.clone(), &tokens, ui.style());
                                     let name = ui.add_sized([name_width, ui.spacing().interact_size.y], egui::Button::selectable(selected, label).truncate());
                                     if let Some(problem) = &row.problem {
+                                        // Read out by its file name, not the warning sign drawn before it
+                                        name.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &shown_name));
                                         ui.ctx().accesskit_node_builder(name.id, |node| node.set_description(problem.clone()));
                                     }
                                     if name.on_hover_text(crate::import_check::row_hover(row)).clicked() {

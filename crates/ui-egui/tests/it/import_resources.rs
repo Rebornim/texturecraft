@@ -651,6 +651,7 @@ fn a_file_that_is_not_a_picture_is_marked_and_left_out_of_the_import() {
 
     let marked = h.query_by_label_contains("notes.png").expect("the bad row");
     assert!(marked.accesskit_node().description().is_some_and(|reason| reason.contains("not a picture")), "the reason is in the row's description");
+    assert!(marked.accesskit_node().label().is_some_and(|label| label.starts_with("notes.png")), "read out by its file name, not the warning sign");
 
     click(&mut h, "Import");
 

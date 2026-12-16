@@ -246,9 +246,11 @@ fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
     }
 }
 
-/// Whether the control with the keyboard is in tool window `id`
-pub(crate) fn holds_keyboard(ctx: &egui::Context, id: &str) -> bool {
-    crate::framework::focused_widget(ctx).and_then(|focused| ctx.read_response(focused)).is_some_and(|widget| widget.layer_id.id == egui::Id::unique(id))
+/// Takes an Escape pressed while the control with the keyboard is in tool window `id` and no list is open (the shortcuts leave a focused control's keys alone)
+pub(crate) fn take_escape_in(ctx: &egui::Context, id: &str) -> bool {
+    let in_window =
+        crate::framework::focused_widget(ctx).and_then(|focused| ctx.read_response(focused)).is_some_and(|widget| widget.layer_id.id == egui::Id::unique(id));
+    in_window && !egui::Popup::is_any_open(ctx) && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
 /// A titled tool window; `id` keeps its place across UI languages.

@@ -859,6 +859,9 @@ fn top_bar_button(harness: &Harness<'_, TextureCraftApp>, name: &str) -> Option<
 fn baking_keeps_the_view_layout_and_its_shortcuts_and_rendering_greys_the_layout() {
     use texturecraft_ui_egui::state::ViewLayout;
 
+    // Frames past the tooltip delay
+    const TOOLTIP_FRAMES: usize = 60;
+
     let mut harness = harness(Some(BakedMap::AmbientOcclusion));
     harness.state_mut().ui.layout = ViewLayout::Only3D;
     harness.run_steps(3);
@@ -874,4 +877,12 @@ fn baking_keeps_the_view_layout_and_its_shortcuts_and_rendering_greys_the_layout
     harness.state_mut().ui.mode = Mode::Rendering;
     harness.run_steps(4);
     assert_eq!(top_bar_button(&harness, "3D/2D views"), Some(false), "Rendering shows only the 3D view, so its layout is greyed");
+
+    let reason = "Rendering mode shows the 3D view only";
+    assert!(harness.query_by_label_contains(reason).is_none(), "no reason before hovering");
+    let layout = harness.get_all_by_role(Role::Button).find(|button| button.accesskit_node().label().is_some_and(|label| label.starts_with("3D/2D views")));
+    let layout = layout.expect("the greyed layout dropdown").rect();
+    harness.hover_at(layout.center());
+    harness.run_steps(TOOLTIP_FRAMES);
+    assert!(harness.query_by_label_contains(reason).is_some(), "hovering the greyed layout says why");
 }

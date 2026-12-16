@@ -595,6 +595,8 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let mut set_list_keys = (false, false);
     let log_copies = crate::log_panel::takes_copy(app, ctx);
     let recovery_takes_escape = recovery_takes_escape(app, ctx);
+    // A saved search's name field drops the typed name on Escape
+    let rename_takes_escape = crate::shelf_panes::rename_had_keyboard(ctx);
     let commands_to_invoke = ctx.input_mut(|input| {
         // egui's label selection copies on these events at the end of the frame
         let copies: Vec<_> = input.events.iter().filter(|event| matches!(event, egui::Event::Copy | egui::Event::Cut)).cloned().collect();
@@ -675,6 +677,8 @@ pub fn shortcuts(app: &mut TextureCraftApp, ctx: &egui::Context) {
             cancel_point_pick = true;
         } else if !escape_is_free {
             // The picker window handles the key
+        } else if rename_takes_escape && input.key_pressed(Key::Escape) {
+            // The name field reads the key as it draws
         } else if app.properties_popup.is_some() && input.consume_key(Modifiers::NONE, Key::Escape) {
             app.properties_popup = None;
         } else if crate::rail_popup::is_visible(app) && input.consume_key(Modifiers::NONE, Key::Escape) {

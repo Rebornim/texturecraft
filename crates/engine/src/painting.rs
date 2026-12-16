@@ -494,7 +494,7 @@ impl Session {
         }
 
         // The device generates library tips itself: only a CPU stroke renders the CPU image
-        let library_alpha = if device.is_none() && image_alpha.is_none() { settings.library_alpha_image() } else { None };
+        let library_alpha = if device.is_none() && image_alpha.is_none() { settings.stroke_alpha_image(size) } else { None };
         if device.is_some() {
             let detail = if stencil.is_some() { "stroke coverage, stencil sampling and live paint" } else { "stroke coverage and live paint" };
             self.log.performance(format!("Brush: GPU ({detail})"));
@@ -913,7 +913,8 @@ impl Session {
 
             // The rest of the stroke rasterizes on the CPU, which needs the library tip's image
             if stroke.image_alpha.is_none() {
-                stroke.library_alpha = stroke.stroke.settings.library_alpha_image();
+                let set = (stroke.canvas.alpha.width(), stroke.canvas.alpha.height());
+                stroke.library_alpha = stroke.stroke.settings.stroke_alpha_image(set);
             }
             self.log.performance(format!("Brush: CPU ({reason})"));
             self.stroke_painted();

@@ -10,6 +10,7 @@ use texturecraft_texel::noise;
 pub use crate::stamp_blending::StampBlending;
 
 use crate::alpha_params::AlphaParams;
+use crate::alpha_resolution::AlphaResolution;
 use crate::alphas::{self, AlphaImage, LibraryAlpha, LibraryAlphaParams};
 
 /// How the stamp plane is oriented.
@@ -325,6 +326,9 @@ pub struct BrushSettings {
     /// Extent, rotation, roundness, contrast and invert of whichever alpha is used.
     #[serde(default)]
     pub alpha_params: AlphaParams,
+    /// The side the library alpha renders at (settings saved before it existed keep their old sides)
+    #[serde(default = "AlphaResolution::legacy")]
+    pub alpha_resolution: AlphaResolution,
     /// Only paint surfaces facing the camera.
     pub backface_culling: bool,
     /// Half-depth of the stamp volume relative to the radius (thinner = less bleed into folds).
@@ -359,6 +363,7 @@ impl Default for BrushSettings {
             alpha_library: None,
             alpha_library_params: LibraryAlphaParams::new(),
             alpha_params: AlphaParams::default(),
+            alpha_resolution: AlphaResolution::Auto,
             backface_culling: true,
             depth: 1.0,
             symmetry: Symmetry::default(),
@@ -373,7 +378,13 @@ impl BrushSettings {
     }
 
     pub fn library_alpha_image(&self) -> Option<Arc<AlphaImage>> {
-        self.library_alpha().map(|alpha| alpha.configured_image(&self.alpha_library_params))
+        self.library_alpha().map(|alpha| alpha.configured_image(&self.alpha_library_params, alphas::BASE))
+    }
+
+    /// The library alpha's image a CPU stroke stamps on a `set`, at the side [`Self::alpha_resolution`] picks
+    pub fn stroke_alpha_image(&self, set: (u32, u32)) -> Option<Arc<AlphaImage>> {
+        let side = self.alpha_resolution.cpu_side(self.size, set) as usize;
+        self.library_alpha().map(|alpha| alpha.configured_image(&self.alpha_library_params, side))
     }
 
     /// Radius of a 2D (UV) stamp as a fraction of the UV square at pen `pressure` 0..1: twice the brush size, shrunk towards `min_size` by a light pen (shared by painting and the 2D cursor)
@@ -407,6 +418,7 @@ impl BrushSettings {
             jitter_position: clamp_finite(self.jitter_position, 0.0, 4.0, 0.0),
             depth: clamp_finite(self.depth, 0.05, 4.0, 1.0),
             alpha_params: self.alpha_params.sanitized(),
+            alpha_resolution: self.alpha_resolution.sanitized(),
             alpha_library_params: self.library_alpha().map(|alpha| alpha.sanitized_parameters(&self.alpha_library_params)).unwrap_or_default(),
             symmetry: Symmetry {
                 radial: self.symmetry.radial.min(MAX_RADIAL_COPIES),

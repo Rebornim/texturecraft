@@ -3,6 +3,7 @@
 
 mod agent_requests;
 mod alpha_parameters;
+mod alpha_resolution;
 mod alpha_slot;
 mod anchor_point;
 mod auto_rebake;

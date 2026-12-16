@@ -98,6 +98,32 @@ fn losing_focus_requires_a_fresh_bake_brush_press() {
 }
 
 #[test]
+fn a_control_camera_move_ends_the_drag_without_reprojecting_its_last_point() {
+    let mut h = start_cage_drag();
+    let revision = h.state().session.document_revision();
+    let last = h.state().viewport_rect.center() - vec2(60.0, 0.0);
+    let old = picked(h.state(), last);
+    command(&mut h, "camera.set", serde_json::json!({"target":[0.5, 0.0, 0.0]}));
+    assert_eq!(h.state().session.document_revision(), revision);
+    assert!(old.distance(picked(h.state(), last)) > 0.4);
+    finish_drag_without_another_edit(&mut h);
+    command(&mut h, "edit.undo", serde_json::json!({}));
+    assert!(h.state().session.doc.bake_paint.is_empty());
+}
+
+#[test]
+fn a_projection_change_before_the_drag_threshold_requires_a_fresh_press() {
+    let mut h = harness(BakePaintTarget::Cage);
+    let center = h.state().viewport_rect.center();
+    pointer(&mut h, center - vec2(60.0, 0.0), Some(true));
+    command(&mut h, "camera.orthographic", serde_json::json!({}));
+    finish_drag_without_another_edit(&mut h);
+    pointer(&mut h, center, Some(true));
+    pointer(&mut h, center, Some(false));
+    assert!(h.state().session.doc.bake_paint.contains_key(&(0, BakePaintTarget::Cage)));
+}
+
+#[test]
 fn undo_during_a_drag_preserves_redo_even_after_release() {
     let mut h = start_cage_drag();
     command(&mut h, "edit.undo", serde_json::json!({}));

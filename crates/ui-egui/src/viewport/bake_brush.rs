@@ -28,7 +28,7 @@ pub(super) fn paint(app: &mut TextureCraftApp, paths: &[Vec<[f32; 2]>], merge: b
     app.run(command, params).is_some()
 }
 
-/// Keep the last screen point only until another edit, focus loss or a change of brush target.
+/// A saved pointer position belongs to the picking view that produced it.
 pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, free: bool) {
     let brush = app.ui.bake_paint_brush;
     let key = response.id.with("bake_drag");
@@ -40,33 +40,42 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
 
-    let set = app.session.ts();
-    let owner = |s: &Session| key.with((s.log_id, set, brush.target as u8, s.steps_added(), s.document_revision())).value();
     let primary = PointerButton::Primary;
     let Some(end) = response.interact_pointer_pos() else { return };
-    let (start, mut painted) = if response.clicked_by(primary) {
-        (end, false)
-    } else if response.drag_started_by(primary) {
+    let set = app.session.ts();
+    let rect = response.rect;
+    let viewport = app.session.viewport;
+    let projection = app.session.camera.view_proj(viewport.x / viewport.y);
+    let screen = [rect.min.x, rect.min.y, viewport.x, viewport.y].map(f32::to_bits);
+    let view = key.with((screen, projection.to_cols_array().map(f32::to_bits)));
+    let owner = |s: &Session| view.with((s.log_id, set, brush.target as u8, s.steps_added(), s.document_revision())).value();
+    let (origin, mut painted) = if ui.input(|i| i.pointer.button_pressed(primary)) {
         (ui.input(|i| i.pointer.press_origin()).unwrap_or(end), false)
-    } else if response.dragged_by(primary) || response.drag_stopped_by(primary) {
+    } else {
         let Some((id, start, painted)) = previous else { return };
         if id != owner(&app.session) {
             return;
         }
         (start, painted)
-    } else {
-        return;
     };
 
-    let rect = response.rect;
-    if start != end || previous.is_none() {
+    let clicked = response.clicked_by(primary);
+    if !clicked && !response.dragged_by(primary) && !response.drag_stopped_by(primary) {
+        // The camera can also move before the pointer crosses the drag threshold
+        if response.is_pointer_button_down_on() {
+            ui.data_mut(|d| d.insert_temp(key, (owner(&app.session), origin, painted)));
+        }
+        return;
+    }
+
+    let start = if clicked { end } else { origin };
+    if start != end || clicked || response.drag_started_by(primary) {
         // Pick along the screen segment to detect gaps, but let the brush set its own dab spacing.
         let steps = start.distance(end).min(rect.size().length()).ceil() as usize;
         let mut paths = Vec::new();
         let mut points = Vec::new();
         let mut last: Option<SurfaceHit> = None;
-        let viewport = app.session.viewport;
-        let mut trace = Trace::new(&app.session);
+        let mut trace = Trace::new(projection);
         for i in 0..=steps {
             let at = start.lerp(end, i as f32 / steps.max(1) as f32);
             let local = at - rect.min;
@@ -149,17 +158,23 @@ fn split_tiles(paths: Vec<Vec<[f32; 2]>>, layout: &BlockScales) -> Vec<Vec<[f32;
 
             for interval in cuts.windows(2) {
                 let (start, end) = (a.lerp(b, interval[0]), a.lerp(b, interval[1]));
-                let Some((from, to)) = clip_tile(start, end, grid, scales) else { continue };
-                if let Some(&previous) = piece.last() {
-                    let expanded = |uv| Vec2::from(layout.view_uv(uv, uv));
-                    // Two adjacent full tiles still form one line. Keep the usual dab spacing.
-                    let tolerance = 4.0 * f32::EPSILON;
-                    if Vec2::from(previous).distance(from) > tolerance || expanded(previous).distance(expanded(from.to_array())) > tolerance {
-                        result.push(std::mem::take(&mut piece));
+                // A padding interval can end exactly on the next tile's occupied edge
+                let spans = match clip_tile(start, end, grid, scales) {
+                    Some(segment) => [Some(segment), None],
+                    None => [start, end].map(|point| clip_tile(point, point, grid, scales)),
+                };
+                for (from, to) in spans.into_iter().flatten() {
+                    if let Some(&previous) = piece.last() {
+                        let expanded = |uv| Vec2::from(layout.view_uv(uv, uv));
+                        // Two adjacent full tiles still form one line. Keep the usual dab spacing.
+                        let tolerance = 4.0 * f32::EPSILON;
+                        if Vec2::from(previous).distance(from) > tolerance || expanded(previous).distance(expanded(from.to_array())) > tolerance {
+                            result.push(std::mem::take(&mut piece));
+                        }
                     }
+                    push_point(&mut piece, from);
+                    push_point(&mut piece, to);
                 }
-                push_point(&mut piece, from);
-                push_point(&mut piece, to);
             }
         }
         if !piece.is_empty() {
@@ -238,13 +253,8 @@ struct Trace {
 }
 
 impl Trace {
-    fn new(session: &Session) -> Self {
-        Self {
-            projection: session.camera.view_proj(session.viewport.x / session.viewport.y),
-            picks: MAX_EXTRA_PICKS,
-            candidates: MAX_BRIDGE_CANDIDATES,
-            crossings: Vec::new(),
-        }
+    fn new(projection: Mat4) -> Self {
+        Self { projection, picks: MAX_EXTRA_PICKS, candidates: MAX_BRIDGE_CANDIDATES, crossings: Vec::new() }
     }
 
     /// Resolve a chain of adjacent triangles. Never infer connectivity from brush size.
@@ -342,6 +352,26 @@ mod tests {
     use texturecraft_engine::geom::glam::Vec3;
 
     #[test]
+    fn a_valid_tile_edge_touching_only_padding_survives_once() {
+        let mut set = texturecraft_engine::core::TextureSet::new("Mixed", 0, 512);
+        set.uv_tiles = vec![1001, 1002];
+        set.tile_resolutions.insert(1001, 128);
+        let layout = set.block_scales();
+        let split = |path| split_tiles(vec![path], &layout);
+        let edge = [0.5, 0.5];
+        let padding = [0.4, 0.5];
+        let inside = [0.6, 0.5];
+        let click = split(vec![edge]);
+        assert_eq!(click.len(), 1);
+        assert_eq!(click[0].len(), 1);
+        assert!(split(vec![padding]).is_empty());
+        assert_eq!(split(vec![edge, padding]), click);
+        assert_eq!(split(vec![padding, edge]), click);
+        assert_eq!(split(vec![padding, edge, inside]), split(vec![edge, inside]));
+        assert_eq!(split(vec![inside, edge, padding]), split(vec![inside, edge]));
+    }
+
+    #[test]
     fn last_midpoint_keeps_a_thin_connected_face_but_never_bridges_a_uv_gap() {
         for gap in [0.0, 0.02] {
             let left = 0.5 - gap;
@@ -366,7 +396,7 @@ mod tests {
 
             // Four faces cross the pixel. One midpoint leaves one face unsampled.
             for (picks, depth) in [(1, MAX_SUBDIVISIONS), (MAX_EXTRA_PICKS, 1)] {
-                let mut trace = Trace::new(&session);
+                let mut trace = Trace::new(session.camera.view_proj(session.viewport.x / session.viewport.y));
                 trace.picks = picks;
                 trace.between(&session, a, b, depth);
                 assert_eq!(trace.picks, picks - 1);

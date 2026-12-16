@@ -493,6 +493,14 @@ fn hide(sc: &mut Scene) {
     let targets: Vec<u64> = stack.iter().copied().filter(|id| ids.contains(id)).skip(2).take(6).collect();
     sc.note("targets", json!(targets));
     sc.shot("before");
+    // One eye at a time, so a sweep can show each row's eye shut on the ball as it passes
+    for (k, id) in targets.iter().enumerate() {
+        sc.run("layer.visible", json!({"layers": [id], "visible": false}));
+        sc.shot(&format!("step{}", k + 1));
+    }
+    for _ in 0..targets.len() {
+        sc.run("edit.undo", json!({}));
+    }
     sc.run("layer.visible", json!({"layers": targets, "visible": false}));
     sc.shot("after");
     sc.run("edit.undo", json!({}));

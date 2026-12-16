@@ -213,7 +213,6 @@ fn row_labels(entry: &ShelfEntry) -> Vec<&'static str> {
     labels
 }
 
-/// Set custom preview... picks a picture to show on the tile; Remove custom preview, once one is set, shows the asset's own thumbnail again
 /// The row that saves the current tool, brush or material over a saved preset of `kind`, keeping its kind
 pub(crate) fn replace_label(kind: PresetKind) -> &'static str {
     match kind {
@@ -223,6 +222,7 @@ pub(crate) fn replace_label(kind: PresetKind) -> &'static str {
     }
 }
 
+/// Set custom preview... picks a picture to show on the tile; Remove custom preview, once one is set, shows the asset's own thumbnail again
 fn custom_preview_rows(app: &mut TextureCraftApp, ui: &mut Ui, width: f32, entry: &ShelfEntry, tokens: &Tokens) {
     if row(ui, width, tr("Set custom preview..."), true, tokens).clicked() {
         pick_custom_preview(app, entry);

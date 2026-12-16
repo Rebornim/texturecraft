@@ -110,6 +110,7 @@ mod shelf_drop;
 mod shelf_hover_preview;
 mod shelf_menu;
 mod shelf_panel;
+mod shelf_search;
 mod shelf_second;
 mod shelf_undo;
 mod shelf_updates;

@@ -53,6 +53,9 @@ const BADGE_DOT_RIM: f32 = 0.8;
 const BADGE_DOT_RIM_COLOR: Color32 = Color32::from_black_alpha(170);
 /// The missing-file badge's radius, in points
 const MISSING_BADGE_RADIUS: f32 = 8.0;
+/// Text size and side padding of the tile count on the first tile of a UV tile set
+const TILE_COUNT_FONT_SIZE: f32 = 10.0;
+const TILE_COUNT_PADDING: f32 = 3.0;
 /// How long a file's found-or-missing answer is kept before the disk is asked again, in seconds
 const MISSING_RECHECK_SECONDS: f64 = 2.0;
 /// The hover preview's line about the dots: text size, the dots' box and the gap after it, in points
@@ -550,6 +553,10 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
     if entry.includes_randomness() {
         randomness_badge(ui.painter(), view.thumbnail_rect(response.rect));
     }
+    if let Some(count) = first_tile_of_set(app, entry) {
+        tile_count_badge(ui.painter(), view.thumbnail_rect(response.rect), count);
+        ctx.accesskit_node_builder(response.id, |node| node.set_description(trf("UV tile 1001 of a set of {count}", &[("count", &count)])));
+    }
     if let ShelfEntry::Image(name, _) = entry
         && file_missing(app, ctx, name)
     {
@@ -658,6 +665,22 @@ fn missing_badge(painter: &egui::Painter, thumbnail: egui::Rect, tokens: &Tokens
     let center = thumbnail.left_top() + vec2(MISSING_BADGE_RADIUS + BADGE_INSET, MISSING_BADGE_RADIUS + BADGE_INSET);
     painter.circle_filled(center, MISSING_BADGE_RADIUS, BADGE_DOT_RIM_COLOR);
     painter.text(center, egui::Align2::CENTER_CENTER, ic::WARNING, egui::FontId::proportional(MISSING_BADGE_RADIUS * 1.5), tokens.warning);
+}
+
+/// The size of the UV tile set whose tile 1001 `entry` is
+fn first_tile_of_set(app: &TextureCraftApp, entry: &ShelfEntry) -> Option<usize> {
+    let ShelfEntry::Image(name, _) = entry else { return None };
+    let first = texturecraft_engine::core::UDIM_RANGE.start();
+    app.session.doc.project.image_tile_sets.values().find(|tiles| tiles.get(first) == Some(name)).map(|tiles| tiles.len())
+}
+
+/// A dark pill at the thumbnail's bottom-left corner with a tile grid and `count`: the first tile of a UV tile set
+fn tile_count_badge(painter: &egui::Painter, thumbnail: egui::Rect, count: usize) {
+    let galley = painter.layout_no_wrap(format!("{} {count}", ic::SQUARES_FOUR), egui::FontId::proportional(TILE_COUNT_FONT_SIZE), BADGE_DOT_FILL);
+    let size = galley.size() + vec2(2.0 * TILE_COUNT_PADDING, 0.0);
+    let pill = egui::Rect::from_min_size(thumbnail.left_bottom() + vec2(BADGE_INSET, -BADGE_INSET - size.y), size);
+    painter.rect_filled(pill, size.y * 0.5, BADGE_DOT_RIM_COLOR);
+    painter.galley(pill.center() - galley.size() * 0.5, galley, BADGE_DOT_FILL);
 }
 
 /// Three light, dark-rimmed dots at the thumbnail's bottom-right corner: the asset includes randomness

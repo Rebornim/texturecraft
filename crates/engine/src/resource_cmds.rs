@@ -344,6 +344,7 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         let folder = s.doc.project.resource_folders.remove(&name);
         let svg = s.doc.project.svg_resources.remove(&name).zip(s.doc.svg_sources.remove(&name));
         let text = s.doc.project.text_resources.remove(&name).map(Box::new);
+        s.doc.project.forget_tile(&name);
         trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder, svg, text });
         Ok(())
     })?;
@@ -417,6 +418,9 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
         }
         if let Some(settings) = s.doc.project.text_resources.remove(&name) {
             s.doc.project.text_resources.insert(to.clone(), settings);
+        }
+        for tile in s.doc.project.image_tile_sets.values_mut().flat_map(std::collections::BTreeMap::values_mut).filter(|tile| **tile == name) {
+            tile.clone_from(&to);
         }
         rename_references(&mut s.doc.project, &name, &to);
 

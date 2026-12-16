@@ -4,8 +4,8 @@ use egui::{PointerButton, Pos2, Response, Ui};
 use serde_json::json;
 use texturecraft_engine::Session;
 use texturecraft_engine::core::BakePaintTarget;
-use texturecraft_engine::paint::SurfaceHit;
 use texturecraft_engine::geom::{Mesh, glam::Vec2};
+use texturecraft_engine::paint::SurfaceHit;
 
 use crate::TextureCraftApp;
 use crate::state::Mode;
@@ -120,7 +120,5 @@ fn continuous(session: &Session, a: SurfaceHit, b: SurfaceHit, grid: &impl Fn(Ve
         return false;
     }
     let Some(mid) = session.pick(a.screen.lerp(b.screen, 0.5), session.viewport) else { return false };
-    mid.material == a.material
-        && continuous(session, a, mid, grid, radius, depth - 1)
-        && continuous(session, mid, b, grid, radius, depth - 1)
+    mid.material == a.material && continuous(session, a, mid, grid, radius, depth - 1) && continuous(session, mid, b, grid, radius, depth - 1)
 }

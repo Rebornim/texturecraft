@@ -405,6 +405,8 @@ pub struct TextureCraftApp {
     pub fps: f32,
     /// User smart materials found in the library folder (refreshed on demand).
     pub library: Option<Vec<std::path::PathBuf>>,
+    /// Each listed file's [`shelf::file_stamp`] when the library was read, so an edited file's tile renders again
+    pub(crate) library_stamps: std::collections::HashMap<std::path::PathBuf, u64>,
     /// The pictures, environments and brushes of the libraries added in Settings > Libraries
     pub(crate) library_files: shelf_library::LibraryFiles,
     /// The parts window of an SVG image, when open
@@ -642,6 +644,7 @@ impl TextureCraftApp {
             ui_ms: 0.0,
             profiler: profile::Profiler::default(),
             library: None,
+            library_stamps: Default::default(),
             library_files: shelf_library::LibraryFiles::default(),
             svg_parts: None,
             render: render_mode::RenderView::default(),

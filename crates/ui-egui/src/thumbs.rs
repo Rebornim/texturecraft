@@ -389,6 +389,11 @@ impl Thumbs {
         self.worker_rendered(ctx, ShelfPreview::SmartMask(id), SPHERE_PX, false)
     }
 
+    /// A saved smart material's or mask's thumbnail (`preview` a [`ShelfPreview::SavedSmart`]) on the orb; None until the worker returns it, or if the file doesn't read
+    pub(crate) fn saved_smart(&mut self, ctx: &egui::Context, preview: ShelfPreview) -> Option<TextureHandle> {
+        self.worker_rendered(ctx, preview, SPHERE_PX, false)
+    }
+
     /// Generator thumbnail on the smart masks' orb; None until the worker returns it
     pub fn generator(&mut self, ctx: &egui::Context, kind: GeneratorKind) -> Option<TextureHandle> {
         self.worker_rendered(ctx, ShelfPreview::Generator(kind), SPHERE_PX, false)

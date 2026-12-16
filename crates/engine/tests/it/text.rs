@@ -141,3 +141,16 @@ fn lines_of_new_text_keep_the_font_s_own_distance() {
     let plain = texturecraft_engine::paint::text::render_text(epaint_default_fonts::HACK_REGULAR, 0, "A\nB", 32.0).unwrap();
     assert_eq!(size(&session, &name), (plain.width, plain.height), "drawn as two lines of text always were");
 }
+
+#[test]
+fn an_offset_out_of_range_read_from_a_project_draws_without_overflowing() {
+    let mut session = session();
+    let name = add_text(&mut session, "Far", json!({"offset": [2, 0]}));
+    if let Some(settings) = session.doc.project.text_resources.get_mut(&name) {
+        settings.offset = [-1e30, 1e30];
+    }
+
+    let redrawn = execute(&mut session, "resource.text.set", &json!({"name": name, "color": [0.0, 0.0, 1.0]}));
+
+    assert!(redrawn.is_ok(), "{redrawn:?}");
+}

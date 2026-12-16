@@ -15,6 +15,12 @@ use crate::{EngineError, Result, Session, cmd};
 // A text image is imported as a resource image, so it fits the largest one
 const _: () = assert!(texturecraft_paint::text::MAX_TEXT_SIDE == texturecraft_formats::MAX_IMAGE_SIZE);
 
+/// The longest side of a text image with settings: an image's limit, and less in the browser's memory
+#[cfg(not(target_arch = "wasm32"))]
+pub const MAX_SIDE: u32 = MAX_TEXT_SIDE;
+#[cfg(target_arch = "wasm32")]
+pub const MAX_SIDE: u32 = 4096;
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!("text.fonts", "List fonts", [], None, "{} — the installed font families with their styles, and the built-in ones", always, |_, _| Ok(fonts())),
@@ -253,15 +259,17 @@ fn draw(settings: &TextSettings, budget: u64) -> std::result::Result<Vec<u8>, St
         return texturecraft_formats::coverage_png(image.width, image.height, &image.coverage, srgb(settings.color)).map_err(|error| error.to_string());
     }
 
-    let [dx, dy] = settings.offset.map(|offset| offset.round() as i64);
+    // Settings read from a project file were never clamped by `settings_param`
+    let max_offset = MAX_SIDE as f32;
+    let [dx, dy] = settings.offset.map(|offset| offset.clamp(-max_offset, max_offset).round() as i64);
     let (width, height) = match settings.resolution {
         TextResolution::Auto => (image.width as i64 + dx.abs(), image.height as i64 + dy.abs()),
         TextResolution::Pixels([width, height]) => (i64::from(width), i64::from(height)),
     };
-    let (width, height) = (width.clamp(1, i64::from(MAX_TEXT_SIDE)) as u32, height.clamp(1, i64::from(MAX_TEXT_SIDE)) as u32);
+    let (width, height) = (width.clamp(1, i64::from(MAX_SIDE)) as u32, height.clamp(1, i64::from(MAX_SIDE)) as u32);
 
-    // The pixels and the PNG are held at once
-    let needed = u64::from(width) * u64::from(height) * 4 * 2;
+    // The image is decoded again once it is a resource, which holds more than the pixels and the PNG together
+    let needed = u64::from(width) * u64::from(height) * crate::resource_cmds::DECODED_DRAWING_BYTES_PER_TEXEL;
     if needed > budget {
         return Err(format!("a {width} x {height} text image needs more memory than Max RAM allows"));
     }
@@ -380,7 +388,7 @@ fn settings_param(command: &str, p: &Value, mut settings: TextSettings) -> Resul
         }
     }
     if let Some(offset) = p.get("offset") {
-        let max = MAX_TEXT_SIDE as f32;
+        let max = MAX_SIDE as f32;
         let numbers: Vec<f32> =
             offset.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|value| value as f32).filter(|value| value.is_finite()).collect();
         let [x, y] = numbers[..] else {
@@ -395,10 +403,10 @@ fn settings_param(command: &str, p: &Value, mut settings: TextSettings) -> Resul
         Some(value) => {
             let sides: Vec<u32> = value.as_array().into_iter().flatten().filter_map(Value::as_u64).filter_map(|side| u32::try_from(side).ok()).collect();
             match sides[..] {
-                [width, height] if (1..=MAX_TEXT_SIDE).contains(&width) && (1..=MAX_TEXT_SIDE).contains(&height) => {
+                [width, height] if (1..=MAX_SIDE).contains(&width) && (1..=MAX_SIDE).contains(&height) => {
                     settings.resolution = TextResolution::Pixels([width, height]);
                 }
-                _ => return Err(bad(command, format!("`resolution` is \"auto\" or [width, height], 1 to {MAX_TEXT_SIDE} pixels"))),
+                _ => return Err(bad(command, format!("`resolution` is \"auto\" or [width, height], 1 to {MAX_SIDE} pixels"))),
             }
         }
     }
@@ -550,5 +558,19 @@ mod tests {
             crate::execute(&mut session, "resource.text", &json!({"text": "Plan", "name": "plan\\detail/page", "font": "Hack", "size": 16})).unwrap();
 
         assert_eq!(resource["name"], "Text_plan_detail_page.png");
+    }
+
+    #[test]
+    fn a_budget_that_holds_the_pixels_but_not_their_decode_is_refused() {
+        let side = 64;
+        let settings = texturecraft_core::TextSettings {
+            font: Some("Hack".into()),
+            resolution: texturecraft_core::TextResolution::Pixels([side, side]),
+            ..texturecraft_core::TextSettings::new("Hi")
+        };
+        let pixels_and_png = u64::from(side * side) * 4 * 3;
+
+        assert!(super::draw(&settings, pixels_and_png).is_err(), "the image decoded again as a resource needs more");
+        assert!(super::draw(&settings, u64::MAX).is_ok());
     }
 }

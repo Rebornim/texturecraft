@@ -246,6 +246,9 @@ fn import(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "name": name }))
 }
 
+/// Bytes per texel a drawn image (SVG or text) holds at its peak: its PNG decoded to 8-bit RGBA (4 B) and then to float RGBA (16 B)
+pub(crate) const DECODED_DRAWING_BYTES_PER_TEXEL: u64 = 4 + 16;
+
 /// Reject the import before decoding if its file and overlapping pixel buffers exceed the allowance.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn check_decode_budget(file_name: &str, bytes: &[u8], budget: u64, following_bytes_per_texel: u64) -> Result<()> {

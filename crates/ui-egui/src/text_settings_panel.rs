@@ -5,8 +5,8 @@ use std::ops::RangeInclusive;
 use egui::{Id, Role, WidgetInfo};
 use serde_json::Value;
 use texturecraft_engine::core::{TextAlign, TextResolution, TextSettings, TextSize, TextVAlign};
-use texturecraft_engine::paint::text::{MAX_TEXELS_PER_EM, MAX_TEXT_SIDE, MIN_TEXELS_PER_EM, SPACING_EMS};
-use texturecraft_engine::text_cmds::settings_json;
+use texturecraft_engine::paint::text::{MAX_TEXELS_PER_EM, MIN_TEXELS_PER_EM, SPACING_EMS};
+use texturecraft_engine::text_cmds::{MAX_SIDE, settings_json};
 
 use crate::TextureCraftApp;
 use crate::fill_material_panel::take_color_pick;
@@ -97,7 +97,7 @@ fn setting_rows(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, settin
     sheet.signed_slider(tr("Letter spacing"), &mut settings.letter_spacing, SPACING_EMS, 2);
     sheet.signed_slider(tr("Line spacing"), &mut settings.line_spacing, SPACING_EMS, 2);
 
-    let max = MAX_TEXT_SIDE as f32;
+    let max = MAX_SIDE as f32;
     let mut offset = pixel_fields(settings.offset);
     if sheet.number_fields(tr("Offset"), &mut offset, None, true).is_some() {
         settings.offset = [offset[0].value, offset[1].value].map(|pixels| pixels.round().clamp(-max, max));
@@ -144,7 +144,7 @@ fn resolution_rows(sheet: &mut PropertySheet<'_>, settings: &mut TextSettings, s
         fields[0].tag = "W";
         fields[1].tag = "H";
         if sheet.number_fields(tr("Size in pixels"), &mut fields, None, true).is_some() {
-            *sides = [fields[0].value, fields[1].value].map(|side| side.round().clamp(1.0, MAX_TEXT_SIDE as f32) as u32);
+            *sides = [fields[0].value, fields[1].value].map(|side| side.round().clamp(1.0, MAX_SIDE as f32) as u32);
         }
     }
 }

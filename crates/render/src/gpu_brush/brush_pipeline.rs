@@ -6,7 +6,6 @@ use super::{
 };
 use crate::gpu_alpha::AlphaGenerator;
 use rayon::slice::ParallelSliceMut;
-use texturecraft_paint::alpha_resolution::library_tip_side;
 use texturecraft_paint::alphas::{LibraryAlpha, LibraryAlphaParams};
 
 pub(crate) struct BrushPipeline {
@@ -138,7 +137,8 @@ impl BrushPipeline {
 
         // Match full-size brush texel density within the device limit while preserving CPU tip detail
         if let Some(alpha) = input.settings.library_alpha() {
-            let side = library_tip_side(input.settings.size, (input.uv.width, input.uv.height), device.limits().max_texture_dimension_2d);
+            let side =
+                input.settings.alpha_resolution.gpu_side(input.settings.size, (input.uv.width, input.uv.height), device.limits().max_texture_dimension_2d);
             let generator = generator.ok_or("The GPU library brush tip pipelines are unavailable.")?;
             return self.library_tip(device, queue, alpha, &input.settings.alpha_library_params, side, generator);
         }

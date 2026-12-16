@@ -6,8 +6,9 @@ use egui::{Color32, CornerRadius, Painter, Rect, Stroke, Ui, pos2};
 use egui_phosphor::regular as ic;
 use serde_json::{Value, json};
 use texturecraft_engine::Session;
-use texturecraft_engine::core::Channel;
+use texturecraft_engine::core::{Channel, CookResolution};
 use texturecraft_engine::paint::alpha_params::MAX_ALPHA_CONTRAST;
+use texturecraft_engine::paint::alpha_resolution::{AlphaResolution, CUSTOM_FACTORS, MAX_ALPHA_SIDE};
 use texturecraft_engine::paint::{BrushAlpha, BrushSettings, alphas};
 
 use crate::TextureCraftApp;
@@ -18,6 +19,7 @@ use crate::i18n::{n_, tr};
 use crate::picker_group::PickerGroup;
 use crate::picker_tab::PickerTab;
 use crate::property_sheet::{PropertySheet, StackSlider};
+use crate::resolution_band;
 use crate::resource_picker;
 use crate::resource_picker_item::ResourcePickerItem;
 use crate::theme::Tokens;
@@ -31,6 +33,9 @@ const ALPHA_SIZE_PERCENT_RANGE: RangeInclusive<f32> = 5.0..=100.0;
 /// Turn of the alpha inside the stamp, in degrees
 const ALPHA_ROTATION_RANGE: RangeInclusive<f32> = -360.0..=360.0;
 
+/// The factor a Custom resolution starts at: half the texture set
+const DEFAULT_CUSTOM_FACTOR: i8 = -1;
+
 /// Rows the text box shows before it scrolls
 const TEXT_ROWS: usize = 2;
 
@@ -43,13 +48,52 @@ const TEXT_BOX_ROUNDING: u8 = 3;
 /// Width of the text box's outline
 const TEXT_BOX_OUTLINE_WIDTH: f32 = 1.0;
 
-/// The Alpha section: the alpha's slot, its Parameters band and the Text band
+/// The Alpha section: the alpha's slot, its Resolution and Parameters bands and the Text band
 pub(crate) fn alpha_section(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
     alpha_slot(app, sheet);
+    resolution_band(app, sheet);
     parameters_band(app, sheet);
 
     if sheet.band(tr("Text"), false, None, None).open {
         text_rows(app, sheet);
+    }
+}
+
+/// The alpha's Resolution: Auto (follows the brush size), the texture set's, or Custom, a factor of the texture set's
+fn resolution_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
+    let tokens = Tokens::get(sheet.ui.ctx());
+    let resolution = app.session.tool.brush.alpha_resolution;
+    let texture_set = crate::fill_material_panel::texture_set_size(app, crate::fill_material_panel::FALLBACK_TEXTURE_SET_SIZE);
+    let side = |factor: i8| CookResolution::Relative(factor).size(texture_set).min(MAX_ALPHA_SIDE);
+    let (mode, value) = match resolution {
+        AlphaResolution::Auto | AlphaResolution::Legacy => (0, tr("Auto").to_owned()),
+        AlphaResolution::TextureSet => (1, format!("{0} × {0}", side(0))),
+        AlphaResolution::Custom { factor } => (2, format!("{0} × {0}", side(factor))),
+    };
+    if !sheet.band(tr("Resolution"), true, None, Some(value.as_str())).open {
+        return;
+    }
+
+    let modes = [tr("Auto"), tr("Texture Set"), tr("Custom")];
+    let chosen = match sheet.switch(tr("Mode"), &modes, mode) {
+        Some(0) => Some(json!("auto")),
+        Some(1) => Some(json!("textureSet")),
+        Some(_) => Some(json!({ "custom": { "factor": DEFAULT_CUSTOM_FACTOR } })),
+        None => None,
+    };
+    if let Some(chosen) = chosen {
+        app.run("tool.brush", json!({ "alphaResolution": chosen }));
+    }
+    if let AlphaResolution::Custom { factor } = resolution {
+        let factors = || {
+            resolution_band::fitting_factors(texture_set)
+                .filter(|factor| CUSTOM_FACTORS.contains(factor) && CookResolution::Relative(*factor).size(texture_set) <= MAX_ALPHA_SIDE)
+        };
+        let name = |factor: i8| format!("{}  ·  {}", resolution_band::factor_name(factor), side(factor));
+        let draw = |painter: &Painter, rect: Rect, factor: i8| resolution_band::ratio_picture(painter, rect, factor, true, &tokens);
+        if let (Some(factor), _) = sheet.dropdown_built(tr("Size"), factor, factors, name, Some(&draw)) {
+            app.run("tool.brush", json!({ "alphaResolution": { "custom": { "factor": factor } } }));
+        }
     }
 }
 

@@ -213,6 +213,11 @@ still varies stamp size independently.
 `normal` (default) composites each stamp over the existing coverage, `lighten` keeps the strongest
 stamp at each texel, and `add` sums the coverage up to full coverage. Brush presets store this mode.
 
+`tool.brush {alphaResolution}` sets the side a library alpha renders at: `auto` (default) follows
+the stamp's size on the texture, `textureSet` uses the texture set's side, and
+`{custom: {factor}}` uses the texture set's side times 2^factor (factor -3..1). The side is capped
+at 4096 texels. Projects saved before this setting keep their earlier alpha side.
+
 Bake mode applies an edit in Common Settings or Mesh Map Settings to the texture sets sharing that
 group's settings: Common Settings, and each map's settings, are shared by any set of texture sets
 (at first every set shares them). Each set keeps its own enabled mesh-map checkboxes and Include in

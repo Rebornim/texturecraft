@@ -218,6 +218,9 @@ impl Container for WindowEdges {}
 
 /// The window's resize grips, last in the root window's pass so they lie over everything it shows
 pub fn window_edges(ui: &mut Ui) {
+    if std::env::var_os("U5_NO_EDGES").is_some() {
+        return;
+    }
     let ctx = ui.ctx().clone();
     // An open popup keeps its presses: Windows' hit test would answer an edge before the popup saw them
     let edges = if egui::Popup::is_any_open(&ctx) { Resize::edges(ResizeEdges::NONE) } else { Resize::GRIPS };

@@ -90,6 +90,8 @@ mod histogram_cache;
 pub mod i18n;
 pub mod id_color_pick;
 #[cfg(not(target_arch = "wasm32"))]
+mod import_check;
+#[cfg(not(target_arch = "wasm32"))]
 mod import_resources;
 mod inactive_set_hint;
 mod instance_properties;

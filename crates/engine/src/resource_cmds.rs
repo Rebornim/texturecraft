@@ -18,7 +18,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Import resources",
             ["File"],
             None,
-            "{path — an image file (png, jpg, tga, tif, bmp, webp, exr, hdr), prefix?: put in front of the resource name (anything outside A-Z a-z 0-9 _ . - becomes _)}",
+            "{path — an image file (png, jpg, tga, tif, bmp, webp, exr, hdr), prefix?: put in front of the resource name (anything outside A-Z a-z 0-9 _ . - becomes _); with a `/` (\"metal/rust\") it is the folder the image is filed under in the Assets panel instead, and the name stays the file's}",
             always,
             import
         ),
@@ -77,13 +77,27 @@ pub(crate) fn unique_resource_name(base: String, taken: impl Fn(&str) -> bool) -
     }
 }
 
+/// The folder a prefix with a `/` names ("metal / rust/" gives "metal/rust"); None for a plain name prefix
+fn prefix_folder(prefix: &str) -> Result<Option<String>> {
+    if !prefix.contains('/') {
+        return Ok(None);
+    }
+
+    let folder = prefix.split('/').map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>().join("/");
+    if folder.len() > MAX_RESOURCE_NAME_LEN {
+        return Err(bad("resource.import", format!("the folder `prefix` names is longer than {MAX_RESOURCE_NAME_LEN} bytes")));
+    }
+
+    Ok((!folder.is_empty()).then_some(folder))
+}
+
 impl Session {
     /// Add an image resource from bytes (one undo step); returns its unique, sanitized name
     pub fn import_resource_bytes(&mut self, file_name: &str, bytes: Vec<u8>) -> Result<String> {
         self.import_resource_bytes_prefixed("", file_name, bytes)
     }
 
-    /// Like [`Self::import_resource_bytes`], with `prefix` put in front of the resource's name
+    /// Like [`Self::import_resource_bytes`], with `prefix` put in front of the resource's name, or naming the folder the image is filed under when it holds a `/` (as `resource.import`)
     pub fn import_resource_bytes_prefixed(&mut self, prefix: &str, file_name: &str, bytes: Vec<u8>) -> Result<String> {
         self.edit("Import resource", |session| session.add_image_resource_prefixed(prefix, file_name, bytes))
     }
@@ -91,9 +105,9 @@ impl Session {
     /// [`Self::import_resource_bytes`] while the bytes and the decoded pixels fit in `budget` bytes
     /// (Max RAM for file work), checked from the image header before any pixel is decoded
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn import_resource_bytes_within(&mut self, file_name: &str, bytes: Vec<u8>, budget: u64) -> Result<String> {
+    pub fn import_resource_bytes_within(&mut self, prefix: &str, file_name: &str, bytes: Vec<u8>, budget: u64) -> Result<String> {
         check_decode_budget(file_name, &bytes, budget, 0)?;
-        self.import_resource_bytes(file_name, bytes)
+        self.import_resource_bytes_prefixed(prefix, file_name, bytes)
     }
 
     /// Add an image whose working set the caller has checked, inside its edit
@@ -107,9 +121,15 @@ impl Session {
     }
 
     fn add_image_resource_prefixed(&mut self, prefix: &str, file_name: &str, bytes: Vec<u8>) -> Result<String> {
+        let folder = prefix_folder(prefix)?;
         let image = texturecraft_formats::decode_image(&bytes).map_err(|error| EngineError::Other(format!("{file_name}: {error}")))?;
-        let name = self.insert_image_resource_bytes(prefix, file_name, bytes);
+        // A prefix with a slash names a folder, never part of the name
+        let name_prefix = if prefix.contains('/') { "" } else { prefix };
+        let name = self.insert_image_resource_bytes(name_prefix, file_name, bytes);
         self.images.insert(name.clone(), decoded(image));
+        if let Some(folder) = folder {
+            self.doc.project.resource_folders.insert(name.clone(), folder);
+        }
 
         Ok(name)
     }
@@ -321,7 +341,8 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
     s.edit("Remove resource", |s| {
         let bytes = s.doc.resources.remove(&name);
         let source = s.doc.project.resource_sources.remove(&name);
-        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source });
+        let folder = s.doc.project.resource_folders.remove(&name);
+        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder });
         Ok(())
     })?;
     s.asset_trash = trashed;
@@ -380,6 +401,9 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
         // The Resources Updater keeps following the file the image came from
         if let Some(source) = s.doc.project.resource_sources.remove(&name) {
             s.doc.project.resource_sources.insert(to.clone(), source);
+        }
+        if let Some(folder) = s.doc.project.resource_folders.remove(&name) {
+            s.doc.project.resource_folders.insert(to.clone(), folder);
         }
         rename_references(&mut s.doc.project, &name, &to);
 
@@ -466,7 +490,7 @@ fn remove_unused(session: &mut Session, _: &Value) -> Result<Value> {
         session.edit("Remove unused resources", |session| {
             for name in &unused {
                 session.doc.resources.remove(name);
-                session.doc.project.resource_sources.remove(name);
+                session.doc.project.forget_resource_records(name);
             }
 
             Ok(())
@@ -550,8 +574,8 @@ mod tests {
         let png = texturecraft_formats::gray16_png(4, 4, [0.5; 16].into_iter()).unwrap();
         let fits = png.len() as u64 + 16 * (size_of::<[f32; 4]>() + size_of::<u16>()) as u64;
 
-        let refused = session.import_resource_bytes_within("within.png", png.clone(), fits - 1);
-        let imported = session.import_resource_bytes_within("within.png", png, fits);
+        let refused = session.import_resource_bytes_within("", "within.png", png.clone(), fits - 1);
+        let imported = session.import_resource_bytes_within("", "within.png", png, fits);
 
         assert!(refused.is_err(), "16 texels do not fit in one byte less");
         assert!(session.images.contains_key(&imported.unwrap()));

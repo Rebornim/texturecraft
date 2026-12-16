@@ -59,6 +59,7 @@ fn an_agent_opens_and_saves_only_in_its_folders() {
         ("library.rename", json!({"to": "Agent material"})),
         ("library.delete", json!({})),
         ("library.export", json!({"to": "agent.tcmat"})),
+        ("text.font.import", json!({})),
         ("export.preset.save", json!({"preset": {"name": "Agent preset", "maps": []}})),
         ("export.preset.remove", json!({"name": "Agent preset"})),
         ("project.template.save", json!({"name": "Agent template"})),

@@ -10,7 +10,7 @@ use texturecraft_ui_egui::ui_state_store::UiStateStore;
 
 use crate::memory_storage::MemoryStorage;
 
-/// Every type picked (no type): the shelf's type row has eight types
+/// Every type picked: the shelf's no-type value, the type count before Fonts (crate-private)
 const EVERY_TYPE: usize = 8;
 
 /// The sample project at 1600 x 960

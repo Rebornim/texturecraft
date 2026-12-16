@@ -253,6 +253,13 @@ fn rename(session: &mut Session, params: &Value) -> Result<Value> {
         *slot = renamed_preset;
     }
 
+    // A brush this one replaced no longer has it to swap back with: it comes back under a free name
+    if let Some(crate::asset_trash::TrashedAsset::SavedBrush { brush, replaced, .. }) = &mut session.asset_trash
+        && brush.name == current_name
+    {
+        *replaced = false;
+    }
+
     Ok(json!({ "name": new_name }))
 }
 

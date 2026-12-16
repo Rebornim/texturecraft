@@ -148,3 +148,21 @@ fn brush_name_taken_restores_free_name() {
     assert_eq!(restored["name"], "Zebra stroke 2");
     assert_eq!(session.brush_presets.list.iter().filter(|preset| preset.name.starts_with("Zebra stroke")).count(), 2);
 }
+
+#[test]
+fn a_replaced_brush_never_overwrites_a_later_brush_of_its_name() {
+    let (mut session, dir) = session_with_brush_folder("replace-rename");
+    let old_size = session.tool.brush.size;
+    execute(&mut session, "brush.preset.store", &json!({"name": "Zebra stroke"})).unwrap();
+    session.tool.brush.size = old_size * 2.0;
+    execute(&mut session, "brush.preset.store", &json!({"name": "Zebra stroke", "overwrite": true})).unwrap();
+    execute(&mut session, "brush.preset.rename", &json!({"name": "Zebra stroke", "to": "Wide stroke"})).unwrap();
+    session.tool.brush.size = old_size * 3.0;
+    execute(&mut session, "brush.preset.store", &json!({"name": "Zebra stroke"})).unwrap();
+
+    execute(&mut session, "library.restore", &json!({})).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(brush_size(&session, "Zebra stroke"), Some(old_size * 3.0), "the later brush keeps its settings");
+    assert!(session.brush_presets.list.iter().any(|preset| preset.brush.size == old_size), "the replaced brush comes back beside it");
+}

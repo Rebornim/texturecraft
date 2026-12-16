@@ -24,7 +24,11 @@ f 2/5 3/6 6/7 5/8
 ";
 
 fn harness(target: BakePaintTarget) -> Harness<'static, TextureCraftApp> {
-    let mut s = Session::from_mesh_bytes("low.obj", LOW, 128, "Bake brush").unwrap();
+    with_mesh(target, LOW)
+}
+
+fn with_mesh(target: BakePaintTarget, mesh: &[u8]) -> Harness<'static, TextureCraftApp> {
+    let mut s = Session::from_mesh_bytes("low.obj", mesh, 128, "Bake brush").unwrap();
     s.camera.yaw = 0.0;
     s.camera.pitch = 0.0;
     s.add_high_poly_bytes("high.obj", LOW.to_vec()).unwrap();
@@ -107,4 +111,85 @@ fn skew_click_hits_the_low_poly_only_while_visible_and_starts_a_new_undo_step() 
     s.undo().unwrap();
     assert_eq!(s.doc.bake_paint[&key].sample(other), 0.0);
     assert!((s.doc.bake_paint[&key].sample(uv) - 0.25).abs() < 0.01);
+}
+
+#[test]
+fn cage_drag_from_another_material_starts_on_the_active_set() {
+    let obj = std::str::from_utf8(LOW).unwrap().replace("f 1/1", "usemtl Left\nf 1/1").replace("f 2/5", "usemtl Right\nf 2/5");
+    let mut h = with_mesh(BakePaintTarget::Cage, obj.as_bytes());
+    let center = h.state().viewport_rect.center();
+    let a = center - vec2(45.0, 0.0);
+    let b = center + vec2(45.0, 0.0);
+    let app = h.state();
+    let s = &app.session;
+    let active = |at: Pos2| {
+        let local = at - app.viewport_rect.min;
+        s.texture_set_at(Vec2::new(local.x, local.y), s.viewport) == Some(s.ts())
+    };
+    assert_ne!(active(a), active(b));
+    let (from, to) = if active(a) { (b, a) } else { (a, b) };
+    let other = picked(app, from);
+    let here = picked(app, to);
+    pointer(&mut h, from, Some(true));
+    pointer(&mut h, from.lerp(center, 0.5), None);
+    assert!(h.state().session.doc.bake_paint.is_empty());
+    pointer(&mut h, to, None);
+    pointer(&mut h, to, Some(false));
+    let s = &h.state().session;
+    let map = s.doc.bake_paint.get(&(s.ts(), BakePaintTarget::Cage)).expect("a stroke on the active set");
+    assert_eq!(s.doc.bake_paint.len(), 1);
+    assert_eq!(map.sample(other), 1.0);
+    assert!((map.sample(here) - 0.25).abs() < 0.01);
+}
+
+#[test]
+fn narrow_cage_stroke_crosses_a_continuous_triangle_edge() {
+    let square = b"v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf 1/1 2/2 3/3 4/4\n";
+    let mut h = with_mesh(BakePaintTarget::Cage, square);
+    h.state_mut().session.camera.distance *= 7.0;
+    h.state_mut().ui.bake_paint_brush.radius = 0.002;
+    h.state_mut().ui.bake_paint_brush.hardness = 1.0;
+    let center = h.state().viewport_rect.center();
+    let from = center - vec2(12.5, 0.0);
+    let to = center + vec2(12.5, 0.0);
+    let uv = picked(h.state(), center);
+    pointer(&mut h, from, Some(true));
+    pointer(&mut h, to, None);
+    pointer(&mut h, to, Some(false));
+    let s = &h.state().session;
+    let map = &s.doc.bake_paint[&(s.ts(), BakePaintTarget::Cage)];
+    assert!(map.sample(uv) < 0.5, "a continuous edge must stay painted");
+}
+
+#[test]
+fn a_straight_drag_uses_the_same_soft_edge_as_the_uv_brush() {
+    let mut h = harness(BakePaintTarget::Cage);
+    h.state_mut().ui.bake_paint_brush.radius = 0.08;
+    h.state_mut().ui.bake_paint_brush.hardness = 0.0;
+    let center = h.state().viewport_rect.center();
+    let from = center - vec2(65.0, 0.0);
+    let to = center - vec2(12.0, 0.0);
+    let points = [picked(h.state(), from).to_array(), picked(h.state(), to).to_array()];
+    pointer(&mut h, from, Some(true));
+    pointer(&mut h, to, None);
+    pointer(&mut h, to, Some(false));
+    let s = &mut h.state_mut().session;
+    let key = (s.ts(), BakePaintTarget::Cage);
+    let on_model = s.doc.bake_paint[&key].clone();
+    s.undo().unwrap();
+    texturecraft_engine::execute(s, "bake.cage.paint", &serde_json::json!({"points": points, "value":0.25, "radius":0.08, "hardness":0.0})).unwrap();
+    let expected = &s.doc.bake_paint[&key];
+    assert!(on_model.values.iter().zip(&expected.values).all(|(a,b)| (a-b).abs() < 0.001), "extra dabs changed brush hardness");
+}
+
+#[test]
+fn a_map_preview_paints_the_visible_low_poly_even_if_hidden_in_setup() {
+    let mut h = harness(BakePaintTarget::Cage);
+    h.state_mut().ui.bake_visualization.project_mesh.shown = false;
+    h.state_mut().session.bake_preview_begin(vec![(0, vec![texturecraft_engine::core::BakedMap::Normal])]);
+    let at = h.state().viewport_rect.center() - vec2(32.0, 0.0);
+    pointer(&mut h, at, Some(true));
+    assert!(h.state().session.bake_preview_active());
+    pointer(&mut h, at, Some(false));
+    assert!(h.state().session.doc.bake_paint.contains_key(&(0, BakePaintTarget::Cage)));
 }

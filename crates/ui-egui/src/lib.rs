@@ -1724,6 +1724,10 @@ impl eframe::App for TextureCraftApp {
             return;
         }
 
+        // First, under every widget: the grips stack above the rest themselves, but the container drawn last took every press
+        #[cfg(not(target_arch = "wasm32"))]
+        titlebar::window_edges(ui);
+
         let ctx = ui.ctx().clone();
         self.histograms.shown = false;
         let ui_start_ms = now_ms();

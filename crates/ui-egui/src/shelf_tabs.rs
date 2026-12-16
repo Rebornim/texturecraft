@@ -12,22 +12,21 @@ const ICON_GAP_POINTS: f32 = 2.0;
 /// The size of the dot that marks the collapsed row's dropdown while a type is picked, in points
 const FILTER_DOT_RADIUS_POINTS: f32 = 2.5;
 
-/// The tick list's entry after the types, greyed until fonts are assets
-const FONTS: &str = n_("Fonts");
 /// The tick list's last entry: no type picked
 const SHOW_ALL: &str = n_("Show all");
 
-/// `app.ui.shelf_tab` while no type is picked: every type shows
-pub(crate) const NO_TYPE: usize = TABS.len();
-/// Set in `app.ui.shelf_tab` while several types are picked, its low bits then holding them (bit i: `TABS[i]`); one picked type stays its index, so saved values keep their meaning
+/// `app.ui.shelf_tab` while no type is picked: every type shows. It is the type count before Fonts, so values saved then keep their meaning: one picked type below it is its index, any other pick (Fonts too) is [`SEVERAL`] with bits
+pub(crate) const NO_TYPE: usize = 8;
+/// Set in `app.ui.shelf_tab` while several types (or Fonts alone) are picked, its low bits then holding them (bit i: `TABS[i]`)
 const SEVERAL: usize = 1 << 16;
+const _: () = assert!(NO_TYPE < TABS.len() && TABS.len() < 16);
 
 /// The types `tab` picks as bits (bit i: `TABS[i]`; none: every type shows)
 fn picked_types(tab: usize) -> u32 {
     let every_type = (1u32 << TABS.len()) - 1;
     if tab & SEVERAL != 0 {
         u32::try_from(tab & (SEVERAL - 1)).unwrap_or_default() & every_type
-    } else if tab < TABS.len() {
+    } else if tab < NO_TYPE {
         1 << tab
     } else {
         0
@@ -38,7 +37,7 @@ fn picked_types(tab: usize) -> u32 {
 pub(crate) fn from_picked(bits: u32) -> usize {
     match bits.count_ones() {
         0 => NO_TYPE,
-        1 => bits.trailing_zeros() as usize,
+        1 if (bits.trailing_zeros() as usize) < NO_TYPE => bits.trailing_zeros() as usize,
         _ => SEVERAL | bits as usize,
     }
 }
@@ -108,8 +107,6 @@ fn collapsed(ui: &mut Ui, picked: &mut u32, counts: &[usize], size: f32) {
                 *picked ^= bit;
             }
         }
-
-        ui.add_enabled(false, egui::Checkbox::new(&mut false, tr(FONTS))).on_disabled_hover_text(tr(crate::unavailable::NOT_AVAILABLE));
         ui.separator();
 
         if ui.add_enabled(*picked != 0, egui::Button::new(tr(SHOW_ALL))).clicked() {
@@ -148,9 +145,16 @@ mod tests {
 
     #[test]
     fn one_picked_type_keeps_the_value_saved_before_several_types() {
-        for index in 0..TABS.len() {
+        for index in 0..NO_TYPE {
             assert_eq!(from_picked(picked_types(index)), index);
         }
         assert_eq!(from_picked(picked_types(NO_TYPE)), NO_TYPE);
+
+        // A type added after the saved values (Fonts) is picked alone without taking the old "every type" value
+        let fonts = TABS.iter().position(|(tab, _, _)| *tab == Tab::Fonts).expect("a Fonts type");
+        let fonts_alone = from_picked(1 << fonts);
+        assert_ne!(fonts_alone, NO_TYPE);
+        assert!(shows(fonts_alone, Tab::Fonts) && !shows(fonts_alone, Tab::Textures));
+        assert!(shows(NO_TYPE, Tab::Fonts) && shows(NO_TYPE, Tab::Textures), "the old every-type value still shows every type");
     }
 }

@@ -22,8 +22,8 @@ pub(crate) fn paths<'a>(entries: impl IntoIterator<Item = &'a ShelfEntry>) -> Ve
 }
 
 /// `paths` and every library, even one with nothing in it (the picker always lists them all): the built-in ones and the `added` ones (path ids)
-pub(crate) fn with_every_library(mut paths: Vec<Vec<String>>, added: impl IntoIterator<Item = String>) -> Vec<Vec<String>> {
-    paths.extend(LIBRARIES.iter().map(|(id, _)| vec![id.to_string()]));
+pub(crate) fn with_every_library(mut paths: Vec<Vec<String>>, added: impl IntoIterator<Item = String>, hidden: &[String]) -> Vec<Vec<String>> {
+    paths.extend(LIBRARIES.iter().filter(|(id, _)| !hidden.iter().any(|hidden| hidden == id)).map(|(id, _)| vec![id.to_string()]));
     paths.extend(added.into_iter().map(|id| vec![id]));
     paths.sort();
     paths.dedup();
@@ -42,7 +42,13 @@ pub(crate) fn children(paths: &[Vec<String>], prefix: &[String]) -> Vec<String> 
     }
 
     if prefix.is_empty() {
-        children.sort_by_cached_key(|library| (LIBRARIES.iter().position(|(id, _)| id == library).unwrap_or(LIBRARIES.len()), library.to_lowercase()));
+        // The asset libraries, the added ones, then the font libraries
+        let rank = |library: &str| match LIBRARIES.iter().position(|(id, _)| *id == library) {
+            Some(position) if [crate::shelf_library::SYSTEM_FONTS, crate::shelf_library::USER_FONTS].contains(&library) => LIBRARIES.len() + position,
+            Some(position) => position,
+            None => LIBRARIES.len(),
+        };
+        children.sort_by_cached_key(|library| (rank(library), library.to_lowercase()));
     }
     children
 }

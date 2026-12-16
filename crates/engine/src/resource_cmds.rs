@@ -342,7 +342,8 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
         let bytes = s.doc.resources.remove(&name);
         let source = s.doc.project.resource_sources.remove(&name);
         let folder = s.doc.project.resource_folders.remove(&name);
-        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder });
+        let svg = s.doc.project.svg_resources.remove(&name).zip(s.doc.svg_sources.remove(&name));
+        trashed = bytes.map(|bytes| crate::asset_trash::TrashedAsset::ProjectImage { name: name.clone(), bytes, source, folder, svg });
         Ok(())
     })?;
     s.asset_trash = trashed;
@@ -356,7 +357,8 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let command = "resource.export";
     let name = strp(p, "name").ok_or_else(|| bad(command, "`name` is required"))?;
     let path = strp(p, "path").ok_or_else(|| bad(command, "`path` is required"))?;
-    let bytes = s.doc.resources.get(name).ok_or_else(|| bad(command, format!("no resource `{name}`")))?;
+    // An SVG resource exports its SVG file, as imported
+    let bytes = s.doc.svg_sources.get(name).or_else(|| s.doc.resources.get(name)).ok_or_else(|| bad(command, format!("no resource `{name}`")))?;
 
     std::fs::write(path, bytes.as_slice()).map_err(|error| bad(command, format!("cannot write {path}: {error}")))?;
 
@@ -404,6 +406,13 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
         }
         if let Some(folder) = s.doc.project.resource_folders.remove(&name) {
             s.doc.project.resource_folders.insert(to.clone(), folder);
+        }
+        // An SVG resource keeps its file and how it is drawn
+        if let Some(settings) = s.doc.project.svg_resources.remove(&name) {
+            s.doc.project.svg_resources.insert(to.clone(), settings);
+        }
+        if let Some(source) = s.doc.svg_sources.remove(&name) {
+            s.doc.svg_sources.insert(to.clone(), source);
         }
         rename_references(&mut s.doc.project, &name, &to);
 
@@ -490,6 +499,7 @@ fn remove_unused(session: &mut Session, _: &Value) -> Result<Value> {
         session.edit("Remove unused resources", |session| {
             for name in &unused {
                 session.doc.resources.remove(name);
+                session.doc.svg_sources.remove(name);
                 session.doc.project.forget_resource_records(name);
             }
 

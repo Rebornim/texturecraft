@@ -23,6 +23,8 @@ pub const OPEN_EXTS: &[&str] = &[PROJECT_EXT, "glb", "gltf", "fbx", "dae", "usd"
 
 /// Images File › Import resources accepts.
 pub const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "tga", "tif", "tiff", "bmp", "webp", "exr", "hdr"];
+/// Drawings that import as an image drawn at the project's resolution (`resource.svg`)
+pub const SVG_EXTS: &[&str] = &["svg", "svgz"];
 
 /// Equirect HDR images Display settings › Import HDR accepts.
 pub const ENV_EXTS: &[&str] = &["hdr", "exr"];
@@ -148,7 +150,7 @@ pub(crate) fn use_environment(app: &mut TextureCraftApp, name: &str) {
 pub fn load(app: &mut TextureCraftApp, name: &str, bytes: Vec<u8>) {
     let path = std::path::Path::new(name);
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if (IMAGE_EXTS.contains(&ext.as_str()) || MATERIAL_EXTS.contains(&ext.as_str())) && !app.session.project_open {
+    if (IMAGE_EXTS.contains(&ext.as_str()) || SVG_EXTS.contains(&ext.as_str()) || MATERIAL_EXTS.contains(&ext.as_str())) && !app.session.project_open {
         app.toast(tr("No project is open"), true);
         return;
     }
@@ -158,6 +160,21 @@ pub fn load(app: &mut TextureCraftApp, name: &str, bytes: Vec<u8>) {
             Ok(res) => {
                 app.ui.dock.focus(crate::docking::Panel::Assets);
                 app.toast(trf("Imported {name}", &[("name", &res)]), false);
+            }
+            Err(e) => app.toast(trf("Couldn't import {name}: {error}", &[("name", &name), ("error", &e)]), true),
+        }
+        return;
+    }
+
+    if SVG_EXTS.contains(&ext.as_str()) {
+        match app.session.import_svg_bytes(name, bytes, Default::default()) {
+            Ok((res, left_out)) => {
+                app.ui.dock.focus(crate::docking::Panel::Assets);
+                app.toast(trf("Imported {name}", &[("name", &res)]), false);
+                // What the drawing left out is said, never a silent success
+                for warning in left_out {
+                    app.toast(warning, true);
+                }
             }
             Err(e) => app.toast(trf("Couldn't import {name}: {error}", &[("name", &name), ("error", &e)]), true),
         }
@@ -272,6 +289,8 @@ fn dropped_paths(app: &mut TextureCraftApp, paths: impl IntoIterator<Item = std:
         let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or("");
         if MATERIAL_EXTS.iter().any(|material| extension.eq_ignore_ascii_case(material)) {
             app.run("material.load", serde_json::json!({ "path": display_path }));
+        } else if SVG_EXTS.iter().any(|svg| extension.eq_ignore_ascii_case(svg)) {
+            crate::import_resources::import_svg(app, &display_path);
         } else {
             crate::windows::open_path(app, &display_path);
         }

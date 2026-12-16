@@ -402,7 +402,7 @@ pub(crate) fn take_color_pick(app: &mut TextureCraftApp, pick: ColorPick) -> Opt
 }
 
 /// A pattern's Scale and Contrast rows; returns the edit (key, value, whether it continues a drag)
-fn scale_and_contrast(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) -> Option<(&'static str, Value, bool)> {
+pub(crate) fn scale_and_contrast(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) -> Option<(&'static str, Value, bool)> {
     let mut edit = None;
     if let Some(merge) = sheet.slider(tr("Scale"), &mut edited.scale, PATTERN_SCALE, 2) {
         edit = Some(("scale", json!(edited.scale), merge));
@@ -414,7 +414,7 @@ fn scale_and_contrast(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) ->
 }
 
 /// A pattern's Balance and Seed rows; returns the edit like [`scale_and_contrast`]
-fn balance_and_seed(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) -> Option<(&'static str, Value, bool)> {
+pub(crate) fn balance_and_seed(sheet: &mut PropertySheet<'_>, edited: &mut Procedural) -> Option<(&'static str, Value, bool)> {
     let mut edit = None;
     if let Some(merge) = sheet.signed_slider(tr("Balance"), &mut edited.balance, PATTERN_BALANCE, 2) {
         edit = Some(("balance", json!(edited.balance), merge));

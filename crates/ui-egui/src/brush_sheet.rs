@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use egui::{Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui_phosphor::regular as ic;
 use serde_json::json;
 use texturecraft_engine::compose::ImageRes;
 use texturecraft_engine::paint::{Alignment, BrushSettings, StampBlending};
@@ -12,7 +13,7 @@ use crate::TextureCraftApp;
 use crate::brush_pictures::{alignment_picture, dial_ring, jitter_image, stamp_image};
 use crate::brush_stroke_preview::BrushStrokePreview;
 use crate::fill_pictures::backface_picture;
-use crate::i18n::tr;
+use crate::i18n::{n_, tr};
 use crate::property_sheet::{PropertySheet, RowLead, StackSlider};
 use crate::theme::{Tokens, caption};
 use crate::toolbar::{MAX_BRUSH_SIZE, MIN_BRUSH_SIZE};
@@ -255,7 +256,12 @@ fn brush_presets_popover(app: &mut TextureCraftApp, ui: &Ui, menu: Response) {
             }
 
             ui.separator();
-            crate::shelf::user_brushes(app, ui, "");
+            let groups = [
+                (crate::tool_extras::KIND_TOOL, n_("My tools"), ic::WRENCH),
+                (crate::tool_extras::KIND_BRUSH, n_("My brushes"), ic::PAINT_BRUSH_BROAD),
+                (crate::tool_extras::KIND_MATERIAL, n_("My materials"), ic::SPHERE),
+            ];
+            crate::shelf::user_presets(app, ui, "", &groups);
         });
     });
 }

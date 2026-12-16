@@ -6,7 +6,7 @@ use egui::{Color32, CornerRadius, Painter, Rect, Stroke, Ui, pos2};
 use egui_phosphor::regular as ic;
 use serde_json::{Value, json};
 use texturecraft_engine::Session;
-use texturecraft_engine::core::Channel;
+use texturecraft_engine::core::{Channel, CookResolution};
 use texturecraft_engine::paint::alpha_params::MAX_ALPHA_CONTRAST;
 use texturecraft_engine::paint::{BrushAlpha, BrushSettings, alphas};
 
@@ -14,14 +14,16 @@ use crate::TextureCraftApp;
 use crate::alpha_choice::AlphaChoice;
 use crate::brush_pictures::alpha_image;
 use crate::brush_stroke_preview::BrushStrokePreview;
-use crate::i18n::{n_, tr};
+use crate::i18n::{n_, tr, trf};
 use crate::picker_group::PickerGroup;
 use crate::picker_tab::PickerTab;
 use crate::property_sheet::{PropertySheet, StackSlider};
+use crate::resolution_band;
 use crate::resource_picker;
 use crate::resource_picker_item::ResourcePickerItem;
 use crate::theme::Tokens;
 use crate::tile_picture::TilePicture;
+use crate::tool_extras::{self, ToolExtras, VariationAlpha};
 
 /// Hardness, Roundness and Size X / Y, in percent
 const HARDNESS_PERCENT_RANGE: RangeInclusive<f32> = 0.0..=99.9;
@@ -30,6 +32,12 @@ const ALPHA_SIZE_PERCENT_RANGE: RangeInclusive<f32> = 5.0..=100.0;
 
 /// Turn of the alpha inside the stamp, in degrees
 const ALPHA_ROTATION_RANGE: RangeInclusive<f32> = -360.0..=360.0;
+
+/// The texture set's side when no texture set is open
+const DEFAULT_TEXTURE_SET_SIDE: u32 = 2048;
+
+/// The most alphas a stroke can change between
+const MAX_VARIATION_ALPHAS: usize = 8;
 
 /// Rows the text box shows before it scrolls
 const TEXT_ROWS: usize = 2;
@@ -46,6 +54,8 @@ const TEXT_BOX_OUTLINE_WIDTH: f32 = 1.0;
 /// The Alpha section: the alpha's slot, its Parameters band and the Text band
 pub(crate) fn alpha_section(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
     alpha_slot(app, sheet);
+    resolution_band(app, sheet);
+    variation_band(app, sheet);
     parameters_band(app, sheet);
 
     if sheet.band(tr("Text"), false, None, None).open {
@@ -57,30 +67,8 @@ pub(crate) fn alpha_section(app: &mut TextureCraftApp, sheet: &mut PropertySheet
 fn alpha_slot(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
     let ctx = sheet.ui.ctx().clone();
     let current = current_choice(&app.session);
-    let brush = &app.session.tool.brush;
-    let hardness = brush.hardness;
-    let (name, source, texture) = match &current {
-        AlphaChoice::Image(name) => {
-            let texture = app.session.images.get(name).map(|image| app.thumbs.image(&ctx, name, image));
-            (name.clone(), tr("Imported image"), texture)
-        }
-        AlphaChoice::Library(id) => {
-            let alpha = alphas::find(id);
-            let texture = alpha.and_then(|alpha| app.thumbs.configured_alpha(&ctx, alpha, &brush.alpha_library_params));
-            (alpha.map_or_else(|| (*id).to_owned(), |alpha| tr(&alpha.label).to_owned()), tr("Library alpha"), texture)
-        }
-        AlphaChoice::Shape(_) | AlphaChoice::Import => (tr(brush.alpha.label()).to_owned(), tr("Built-in shape"), None),
-    };
-    let shape = brush.alpha;
-    let thumbnail = |painter: &Painter, rect: Rect| {
-        painter.rect_filled(rect, CornerRadius::ZERO, Color32::BLACK);
-        match &texture {
-            Some(texture) => {
-                painter.image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-            }
-            None => crate::thumbs::paint_alpha(painter, rect, shape, hardness),
-        }
-    };
+    let hardness = app.session.tool.brush.hardness;
+    let (name, source, thumbnail) = choice_look(app, &ctx, &current);
 
     // The default Round shape has nothing to clear back to
     let clearable = current != AlphaChoice::Shape(BrushAlpha::default());
@@ -108,6 +96,160 @@ fn alpha_slot(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
         app.run("tool.brush", json!({ "alpha": { "image": name } }));
     }
     sheet.close_card();
+}
+
+/// An alpha's name, where it comes from, and its thumbnail drawn on black (an image's or library alpha's picture, else the shape at the brush's hardness)
+fn choice_look(app: &mut TextureCraftApp, ctx: &egui::Context, choice: &AlphaChoice) -> (String, &'static str, impl Fn(&Painter, Rect) + use<>) {
+    let brush = &app.session.tool.brush;
+    let hardness = brush.hardness;
+    let (name, source, texture) = match choice {
+        AlphaChoice::Image(name) => {
+            let texture = app.session.images.get(name).map(|image| app.thumbs.image(ctx, name, image));
+            (name.clone(), tr("Imported image"), texture)
+        }
+        AlphaChoice::Library(id) => {
+            let alpha = alphas::find(id);
+            let texture = alpha.and_then(|alpha| app.thumbs.configured_alpha(ctx, alpha, &brush.alpha_library_params));
+            (alpha.map_or_else(|| (*id).to_owned(), |alpha| tr(&alpha.label).to_owned()), tr("Library alpha"), texture)
+        }
+        AlphaChoice::Shape(shape) => (tr(shape.label()).to_owned(), tr("Built-in shape"), None),
+        AlphaChoice::Import => (tr(brush.alpha.label()).to_owned(), tr("Built-in shape"), None),
+    };
+    let shape = match choice {
+        AlphaChoice::Shape(shape) => *shape,
+        _ => brush.alpha,
+    };
+    let thumbnail = move |painter: &Painter, rect: Rect| {
+        painter.rect_filled(rect, CornerRadius::ZERO, Color32::BLACK);
+        match &texture {
+            Some(texture) => {
+                painter.image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            }
+            None => crate::thumbs::paint_alpha(painter, rect, shape, hardness),
+        }
+    };
+    (name, source, thumbnail)
+}
+
+/// The alpha's Resolution: Auto (follows the brush size), the texture set's, or Custom, a factor of the texture set's
+fn resolution_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
+    let ctx = sheet.ui.ctx().clone();
+    let tokens = Tokens::get(&ctx);
+    let mut extras = tool_extras::get(&ctx);
+    let texture_set = crate::fill_material_panel::texture_set_size(app, DEFAULT_TEXTURE_SET_SIDE);
+    let side = match extras.resolution {
+        tool_extras::RESOLUTION_AUTO => None,
+        tool_extras::RESOLUTION_CUSTOM => Some(CookResolution::Relative(extras.custom_factor).size(texture_set)),
+        _ => Some(texture_set),
+    };
+    let value = side.map_or_else(|| tr("Auto").to_owned(), |side| format!("{side} × {side}"));
+    let band = sheet.band(tr("Resolution"), true, Some(extras.resolution != tool_extras::RESOLUTION_AUTO), Some(&value));
+    if band.reset {
+        extras.resolution = tool_extras::RESOLUTION_AUTO;
+    }
+    if band.open {
+        let modes = [tr("Auto"), tr("Texture Set"), tr("Custom")];
+        if let Some(mode) = sheet.switch(tr("Mode"), &modes, extras.resolution) {
+            extras.resolution = mode;
+        }
+        if extras.resolution == tool_extras::RESOLUTION_CUSTOM {
+            let factors = || resolution_band::fitting_factors(texture_set);
+            let name = |factor: i8| format!("{}  ·  {}", resolution_band::factor_name(factor), CookResolution::Relative(factor).size(texture_set));
+            let draw = |painter: &Painter, rect: Rect, factor: i8| resolution_band::ratio_picture(painter, rect, factor, true, &tokens);
+            if let (Some(factor), _) = sheet.dropdown_built(tr("Size"), extras.custom_factor, factors, name, Some(&draw)) {
+                extras.custom_factor = factor;
+            }
+        }
+    }
+    tool_extras::set(&ctx, extras);
+}
+
+/// Alphas changing along the stroke: the order, the seed of a random order, then the alphas, each a slot with its picker, and Add alpha
+fn variation_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
+    let ctx = sheet.ui.ctx().clone();
+    let mut extras = tool_extras::get(&ctx);
+    let orders = [n_("Single"), n_("Random per stroke"), n_("Random per stamp"), n_("In order per stroke"), n_("In order per stamp")];
+    let current = tr(orders.get(extras.order).copied().unwrap_or_default()).to_owned();
+    let band = sheet.band(tr("Variation"), true, Some(extras.order != tool_extras::ORDER_SINGLE), Some(&current));
+    if band.reset {
+        extras.order = tool_extras::ORDER_SINGLE;
+        extras.alphas.clear();
+    }
+    if band.open {
+        let indices: Vec<usize> = (0..orders.len()).collect();
+        if let (Some(order), _) =
+            sheet.dropdown(tr("Along stroke"), extras.order, &indices, |index| tr(orders.get(index).copied().unwrap_or_default()).to_owned(), None)
+        {
+            extras.order = order;
+        }
+        if matches!(extras.order, tool_extras::ORDER_RANDOM_PER_STROKE | tool_extras::ORDER_RANDOM_PER_STAMP) {
+            sheet.seed(tr("Seed"), &mut extras.seed);
+        }
+        if extras.order != tool_extras::ORDER_SINGLE {
+            variation_alphas(app, sheet, &mut extras);
+        }
+    }
+    tool_extras::set(&ctx, extras);
+}
+
+/// The Variation's alphas card: one slot per alpha (its row picks another, its × removes it), then Add alpha with the same picker
+fn variation_alphas(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, extras: &mut ToolExtras) {
+    let ctx = sheet.ui.ctx().clone();
+    let hardness = app.session.tool.brush.hardness;
+    sheet.card(&trf("Alphas ({count})", &[("count", &extras.alphas.len())]), None);
+    let mut removed = None;
+    for (index, entry) in extras.alphas.clone().iter().enumerate() {
+        let choice = variation_choice(entry);
+        let (name, source, thumbnail) = choice_look(app, &ctx, &choice);
+        let slot = sheet.slot_in_card(&thumbnail, &name, source, true);
+        if slot.clear {
+            removed = Some(index);
+        }
+        let popup = sheet.ui.make_persistent_id(("variation_alpha", index));
+        if slot.pick.clicked() {
+            resource_picker::toggle(&ctx, popup);
+        }
+        let tabs = || alpha_tabs(&app.session, hardness);
+        if let Some(picked) = resource_picker::show(&slot.pick, popup, &mut app.thumbs, Some(&choice), true, tabs).and_then(|picked| picked_alpha(&picked))
+            && let Some(entry) = extras.alphas.get_mut(index)
+        {
+            *entry = picked;
+        }
+    }
+    if let Some(index) = removed {
+        extras.alphas.remove(index);
+    }
+
+    let full = extras.alphas.len() >= MAX_VARIATION_ALPHAS;
+    let add = sheet.button_enabled(ic::PLUS, tr("Add alpha"), false, !full);
+    let popup = sheet.ui.make_persistent_id("variation_alpha_add");
+    if add.clicked() {
+        resource_picker::toggle(&ctx, popup);
+    }
+    let tabs = || alpha_tabs(&app.session, hardness);
+    if let Some(picked) = resource_picker::show(&add, popup, &mut app.thumbs, None, false, tabs).and_then(|picked| picked_alpha(&picked)) {
+        extras.alphas.push(picked);
+    }
+    sheet.close_card();
+}
+
+/// The picker's tile for a Variation alpha
+fn variation_choice(entry: &VariationAlpha) -> AlphaChoice {
+    match entry {
+        VariationAlpha::Shape(shape) => AlphaChoice::Shape(*shape),
+        VariationAlpha::Library(id) => alphas::find(id).map_or(AlphaChoice::Shape(BrushAlpha::default()), |alpha| AlphaChoice::Library(alpha.id.as_str())),
+        VariationAlpha::Image(name) => AlphaChoice::Image(name.clone()),
+    }
+}
+
+/// The Variation alpha a picked tile is (Import adds none)
+fn picked_alpha(choice: &AlphaChoice) -> Option<VariationAlpha> {
+    match choice {
+        AlphaChoice::Shape(shape) => Some(VariationAlpha::Shape(*shape)),
+        AlphaChoice::Library(id) => Some(VariationAlpha::Library((*id).to_owned())),
+        AlphaChoice::Image(name) => Some(VariationAlpha::Image(name.clone())),
+        AlphaChoice::Import => None,
+    }
 }
 
 /// The picker's choice the brush's alpha is

@@ -10,12 +10,13 @@ use texturecraft_engine::orb_preview::MAX_PREVIEW_SIZE_PX;
 
 use crate::TextureCraftApp;
 use crate::decal_drop::DecalDrop;
-use crate::i18n::{tr, trf};
+use crate::i18n::{n_, tr, trf};
 use crate::shelf_entry::ShelfEntry;
 use crate::shelf_preview::ShelfPreview;
 use crate::shelf_view::ShelfView;
 use crate::theme::Tokens;
 use crate::thumbs::Thumbs;
+use crate::tool_extras;
 use crate::widgets::dnd_release;
 
 /// The gap between tiles in points (their sizes are [`ShelfView`]'s)
@@ -705,56 +706,67 @@ fn hover_preview(ui: &mut Ui, small: Option<&egui::TextureHandle>, big: Option<&
 
 /// Manage the user brush library through engine commands
 pub(crate) fn user_brushes(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str) {
-    let names: Vec<String> = app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).filter(|name| matches(filter, &[name])).collect();
-    if !filter.is_empty() && names.is_empty() {
+    user_presets(app, ui, filter, &[(tool_extras::KIND_BRUSH, n_("My brushes"), ic::PAINT_BRUSH_BROAD)]);
+}
+
+/// The saved presets of each kind in `groups` under its header (a brush, tool or material preset), then the field that saves the current brush
+pub(crate) fn user_presets(app: &mut TextureCraftApp, ui: &mut Ui, filter: &str, groups: &[(usize, &str, &str)]) {
+    let ctx = ui.ctx().clone();
+    let all: Vec<String> = app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).filter(|name| matches(filter, &[name])).collect();
+    if !filter.is_empty() && all.is_empty() {
         return;
     }
 
-    header(ui, tr("My brushes"));
     let rename_id = ui.make_persistent_id("brush_preset_rename");
     let mut renaming: Option<(String, String)> = ui.data_mut(|data| data.get_temp(rename_id));
 
-    for name in names {
-        ui.horizontal(|ui| {
-            if renaming.as_ref().is_some_and(|(old, _)| *old == name) {
-                let Some((old_name, new_name)) = renaming.as_mut() else { return };
+    for (kind, title, glyph) in groups {
+        let names: Vec<String> = all.iter().filter(|name| tool_extras::kind_of(&ctx, name) == *kind).cloned().collect();
+        if names.is_empty() && *kind != tool_extras::KIND_BRUSH {
+            continue;
+        }
+        header(ui, tr(title));
+        for name in names {
+            ui.horizontal(|ui| {
+                if renaming.as_ref().is_some_and(|(old, _)| *old == name) {
+                    let Some((old_name, new_name)) = renaming.as_mut() else { return };
 
-                let edit = ui.add(egui::TextEdit::singleline(new_name).desired_width(120.0));
-                let (confirmed, cancelled) =
-                    (edit.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)), ui.input(|input| input.key_pressed(egui::Key::Escape)));
-                if !edit.has_focus() && !confirmed && !cancelled {
-                    edit.request_focus();
+                    let edit = ui.add(egui::TextEdit::singleline(new_name).desired_width(120.0));
+                    let (confirmed, cancelled) =
+                        (edit.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)), ui.input(|input| input.key_pressed(egui::Key::Escape)));
+                    if !edit.has_focus() && !confirmed && !cancelled {
+                        edit.request_focus();
+                    }
+
+                    if confirmed {
+                        // A failed rename is reported by the command; the row goes back to its name either way
+                        app.run("brush.preset.rename", json!({"name": old_name, "to": new_name}));
+                    }
+                    if confirmed || cancelled {
+                        renaming = None;
+                    }
+
+                    return;
                 }
 
-                if confirmed {
-                    // A failed rename is reported by the command; the row goes back to its name either way
-                    app.run("brush.preset.rename", json!({"name": old_name, "to": new_name}));
-                }
-                if confirmed || cancelled {
-                    renaming = None;
+                let use_button = ui.add(egui::Button::selectable(false, format!("{glyph}  {name}"))).on_hover_text(tr("Use this brush (with its size)"));
+                if use_button.clicked() {
+                    app.run("brush.preset.apply", json!({"preset": name}));
                 }
 
-                return;
-            }
-
-            let use_button =
-                ui.add(egui::Button::selectable(false, format!("{}  {name}", ic::PAINT_BRUSH_BROAD))).on_hover_text(tr("Use this brush (with its size)"));
-            if use_button.clicked() {
-                app.run("brush.preset.apply", json!({"preset": name}));
-            }
-
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button(ic::TRASH).on_hover_text(tr("Delete this brush")).clicked() {
-                    app.run("brush.preset.delete", json!({"name": name}));
-                }
-                if ui.small_button(ic::ARROWS_CLOCKWISE).on_hover_text(tr("Replace with the current brush")).clicked() {
-                    app.run("brush.preset.store", json!({"name": name, "overwrite": true}));
-                }
-                if ui.small_button(ic::PENCIL_SIMPLE).on_hover_text(tr("Rename this brush")).clicked() {
-                    renaming = Some((name.clone(), name.clone()));
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button(ic::TRASH).on_hover_text(tr("Delete this brush")).clicked() {
+                        app.run("brush.preset.delete", json!({"name": name}));
+                    }
+                    if ui.small_button(ic::ARROWS_CLOCKWISE).on_hover_text(tr("Replace with the current brush")).clicked() {
+                        app.run("brush.preset.store", json!({"name": name, "overwrite": true}));
+                    }
+                    if ui.small_button(ic::PENCIL_SIMPLE).on_hover_text(tr("Rename this brush")).clicked() {
+                        renaming = Some((name.clone(), name.clone()));
+                    }
+                });
             });
-        });
+        }
     }
 
     ui.data_mut(|data| match renaming {

@@ -95,6 +95,14 @@ impl PropertySheet<'_> {
         self.slot_row(thumbnail, name, source, SlotEnds { on: None, clear: false, reset: Some(changed), pickable: false })
     }
 
+    /// [`Self::slot_fixed`] whose row opens the source list (a brush channel that can take a picture or procedural)
+    pub(crate) fn slot_pickable(&mut self, thumbnail: &dyn Fn(&Painter, Rect), name: &str, source: &str, changed: bool) -> SlotResponse {
+        self.open_card();
+        self.scope = self.named_id("slot", name);
+        self.space(SLOT_CARD_TOP);
+        self.slot_row(thumbnail, name, source, SlotEnds { on: None, clear: false, reset: Some(changed), pickable: true })
+    }
+
     /// [`Self::slot`]'s row inside the card open now (an input a mode adds, under that mode), not a card of its own
     pub(crate) fn slot_in_card(&mut self, thumbnail: &dyn Fn(&Painter, Rect), name: &str, source: &str, clear: bool) -> SlotResponse {
         self.slot_row(thumbnail, name, source, SlotEnds { on: None, clear, reset: None, pickable: true })

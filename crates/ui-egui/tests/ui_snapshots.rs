@@ -3703,3 +3703,147 @@ fn export_window_snapshots() {
     harness.state_mut().ui.export.tab = 2;
     save(&mut harness, &output_dir, &format!("ep-list-{theme}"));
 }
+
+/// The painting tools sweep's new Properties parts, mid-interaction: the Alpha tab's Resolution and Variation, a picture and a procedural on brush channels, the right-click save menu and the grouped presets list
+#[test]
+#[ignore]
+fn painting_tools_sweep_snapshots() {
+    use egui::{Event, Modifiers, PointerButton, Role};
+    use serde_json::json;
+    use texturecraft_engine::core::{Channel, Procedural, ProceduralKind, Source};
+    use texturecraft_engine::execute;
+    use texturecraft_engine::paint::BrushAlpha;
+    use texturecraft_ui_egui::tool_extras::{self, VariationAlpha};
+
+    let Some(output_dir) = std::env::var_os("TC_UI_SNAPSHOTS").map(PathBuf::from) else { return };
+    std::fs::create_dir_all(&output_dir).unwrap();
+    let mut session = texturecraft_engine::sample_session(2048, 64).unwrap();
+    let stripes = image::RgbaImage::from_fn(64, 64, |x, y| {
+        let value = if ((x + y) / 8) % 2 == 0 { 230 } else { 40 };
+        image::Rgba([value, value, value, 255])
+    });
+    let mut bytes = Vec::new();
+    stripes.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+    let image = session.import_resource_bytes("stripes.png", bytes).unwrap();
+    execute(&mut session, "tool.select", &json!({"tool": "paint"})).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 1400.0))
+        .with_pixels_per_point(2.0)
+        .wgpu()
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    harness.state_mut().ui.prefs.language = "en".into();
+    harness.set_render_cursor(false);
+    harness.run_steps(6);
+
+    let library = texturecraft_engine::paint::alphas::library().first().map(|alpha| alpha.id.clone()).unwrap();
+    tool_extras::edit(&harness.ctx.clone(), |extras| {
+        extras.resolution = tool_extras::RESOLUTION_CUSTOM;
+        extras.order = tool_extras::ORDER_RANDOM_PER_STAMP;
+        extras.seed = 4127;
+        extras.alphas = vec![
+            VariationAlpha::Shape(BrushAlpha::Round),
+            VariationAlpha::Shape(BrushAlpha::Star),
+            VariationAlpha::Library(library),
+            VariationAlpha::Image(image.clone()),
+        ];
+    });
+
+    let tab = |harness: &mut Harness<'_, TextureCraftApp>, tab: &str| {
+        harness.get_by_role_and_label(Role::Tab, tab).click();
+        harness.run_steps(6);
+    };
+    let combo = |harness: &Harness<'_, TextureCraftApp>, part: &str| {
+        harness
+            .get_all_by_role(Role::ComboBox)
+            .find(|node| node.label().is_some_and(|label| label.contains(part)) || node.value().is_some_and(|value| value.contains(part)))
+            .map(|node| node.rect())
+            .unwrap()
+    };
+    let click_at = |harness: &mut Harness<'_, TextureCraftApp>, at: egui::Pos2, button: PointerButton| {
+        harness.hover_at(at);
+        harness.run_steps(2);
+        for pressed in [true, false] {
+            harness.event(Event::PointerButton { pos: at, button, pressed, modifiers: Modifiers::NONE });
+            harness.run_steps(2);
+        }
+        harness.run_steps(6);
+    };
+    let close = |harness: &mut Harness<'_, TextureCraftApp>| {
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(4);
+    };
+
+    // Alpha tab: Resolution (Custom with its size list) and Variation (order list, seed, the alphas and Add alpha's picker)
+    tab(&mut harness, "Alpha");
+    save(&mut harness, &output_dir, "sweep-01-alpha-bands");
+    let along = combo(&harness, "Random per stamp");
+    click_at(&mut harness, along.center(), PointerButton::Primary);
+    let hovered =
+        harness.get_all_by_role(Role::ListBoxOption).find(|node| node.label().as_deref() == Some("In order per stroke")).map(|node| node.rect()).unwrap();
+    harness.hover_at(hovered.center());
+    harness.run_steps(6);
+    save(&mut harness, &output_dir, "sweep-02-along-stroke-open");
+    close(&mut harness);
+    let size = combo(&harness, "1/2");
+    click_at(&mut harness, size.center(), PointerButton::Primary);
+    save(&mut harness, &output_dir, "sweep-03-resolution-size-open");
+    close(&mut harness);
+    harness.get_by_role_and_label(Role::Button, "Add alpha").scroll_to_me();
+    harness.run_steps(4);
+    harness.get_by_role_and_label(Role::Button, "Add alpha").click();
+    harness.run_steps(8);
+    save(&mut harness, &output_dir, "sweep-04-add-alpha-picker");
+    close(&mut harness);
+
+    // Material tab: a picture on Base color, a procedural on Roughness with its Attributes open, the picker on Metallic
+    tool_extras::edit(&harness.ctx.clone(), |extras| {
+        extras.sources.insert(Channel::BaseColor, Source::Image { name: image.clone(), normal_format: Default::default() });
+        let pattern = Procedural::new(ProceduralKind::Clouds);
+        extras.sources.insert(Channel::Roughness, Source::Procedural { pattern, low: [0.0; 3], high: [1.0; 3], ramp: Vec::new() });
+    });
+    tab(&mut harness, "Material");
+    save(&mut harness, &output_dir, "sweep-05-material-sources");
+    if let Some(attributes) = harness.query_all_by_label("Attributes").next().map(|node| node.rect()) {
+        click_at(&mut harness, attributes.center(), PointerButton::Primary);
+    }
+    save(&mut harness, &output_dir, "sweep-06-procedural-attributes");
+    tab(&mut harness, "Material");
+    let metallic = combo(&harness, "Metallic");
+    click_at(&mut harness, metallic.center(), PointerButton::Primary);
+    save(&mut harness, &output_dir, "sweep-07-channel-picker");
+    close(&mut harness);
+
+    // Right-click below the last card: the three save rows, then the name field of Create tool preset…
+    tab(&mut harness, "Material");
+    let x = harness.get_by_role_and_label(Role::Tab, "Material").rect().center().x;
+    click_at(&mut harness, egui::pos2(x, 1350.0), PointerButton::Secondary);
+    let material_row = harness.get_by_label("Create material preset…").rect().center();
+    harness.hover_at(material_row);
+    harness.run_steps(6);
+    save(&mut harness, &output_dir, "sweep-08-right-click-menu");
+    harness.get_by_label("Create tool preset…").click();
+    harness.run_steps(4);
+    harness.event(Event::Text("Worn edges".into()));
+    harness.run_steps(6);
+    save(&mut harness, &output_dir, "sweep-09-name-prompt");
+    close(&mut harness);
+
+    // The Brush ≡ presets list grouped by kind
+    let brush = harness.state().session.tool.brush.clone();
+    let presets = &mut harness.state_mut().session.brush_presets.list;
+    presets.clear();
+    for name in ["Worn edges", "Soft round", "Chipped paint", "Rusty steel"] {
+        presets.push(texturecraft_engine::brush_preset_cmds::UserBrush { name: name.into(), brush: brush.clone(), channels: None, file: None });
+    }
+    tool_extras::edit(&harness.ctx.clone(), |extras| {
+        extras.kinds.insert("Worn edges".into(), tool_extras::KIND_TOOL);
+        extras.kinds.insert("Rusty steel".into(), tool_extras::KIND_MATERIAL);
+    });
+    tab(&mut harness, "Brush");
+    harness.get_by_role_and_label(Role::Button, "Brush presets").click();
+    harness.run_steps(6);
+    harness.get_by_label("Save current brush").scroll_to_me();
+    harness.run_steps(6);
+    save(&mut harness, &output_dir, "sweep-10-presets-grouped");
+}

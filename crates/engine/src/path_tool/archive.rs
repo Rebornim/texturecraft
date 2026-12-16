@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use texturecraft_compose::{PaintTarget, PixelStore};
 use texturecraft_core::{BlockScales, Channel, EffectKind, LayerId, PathShape, Project, fingerprint, fingerprint_words};
+use texturecraft_geom::glam::Vec2;
+use texturecraft_paint::spline_segments_stream;
 
-use super::{paint_view, read_paint, sublayer_images};
+use super::{PathPaint, STEP_PX, STEP_UV, paint_view, read_paint, state_of, sublayer_images, to_pixels};
 use crate::{EngineError, Result, Session};
 
 const ERASE_RASTER: &str = "eraseRaster";
@@ -99,19 +101,66 @@ pub(crate) fn stamp_erase_rasters(project: &mut Project, pixels: &PixelStore) {
     });
 }
 
-/// Work in byte equivalents, not a prediction of resident memory. A fill tests every
-/// covered texel against the sampled edges of each segment. Count one alpha pass per
-/// control segment, in addition to the samples themselves
-fn path_work(path: &PathShape, (width, height): (u32, u32)) -> Result<u64> {
+/// Charge one alpha scan plus one alpha value per 1,024 edge tests. This gives
+/// a full-length sampled segment the weight of the former full-canvas pass.
+/// Stream the same curve as painting without allocating a polygon for the estimate
+fn fill_work(shape: &PathShape, paint: &PathPaint, (width, height): (u32, u32), layout: &BlockScales) -> u64 {
+    const EDGE_TESTS_PER_ALPHA: u64 = 1024;
+    let path = state_of(shape);
+    let (camera, viewport) = paint_view(shape, paint);
+    let aspect = viewport.x / viewport.y;
+    let (points, corners): (Vec<_>, Vec<_>) = path
+        .points
+        .iter()
+        .enumerate()
+        .filter_map(|(i, point)| {
+            let at = if path.uv {
+                let uv = point.truncate().to_array();
+                Vec2::from_array(layout.view_uv(uv, uv))
+            } else {
+                to_pixels(camera.project(*point, aspect)?.truncate(), viewport)
+            };
+            Some((at, path.is_corner(i)))
+        })
+        .unzip();
+    let step = if path.uv { STEP_UV } else { STEP_PX };
+    let samples = spline_segments_stream(&points, &corners, true, step).flatten();
+    let size = Vec2::new(width as f32, height as f32);
+    let (mut lo, mut hi) = (size, Vec2::ZERO);
+    let mut edges = 0u64;
+    for point in points.first().copied().into_iter().chain(samples) {
+        edges += 1;
+        if path.uv {
+            lo = lo.min(point * size);
+            hi = hi.max(point * size);
+        }
+    }
+
+    // Lasso checks a one-texel fringe. A 3D projection has no corresponding UV box
+    let texels = u64::from(width) * u64::from(height);
+    let tested = if path.uv {
+        let span = (hi + Vec2::ONE).ceil().min(size) - (lo - Vec2::ONE).floor().max(Vec2::ZERO);
+        span.x as u64 * span.y as u64
+    } else {
+        texels
+    };
+    let alpha = texels.saturating_add(tested.saturating_mul(edges).div_ceil(EDGE_TESTS_PER_ALPHA));
+    let samples = edges.saturating_mul(size_of::<Vec2>() as u64);
+    samples.saturating_add(alpha.saturating_mul(size_of::<u16>() as u64))
+}
+
+/// Work in byte equivalents, not a prediction of resident memory or elapsed time
+fn path_work(path: &PathShape, size: (u32, u32), layout: &BlockScales) -> Result<u64> {
     let paint = read_paint(path)?;
-    let segments = path.points.len().saturating_sub(usize::from(!path.closed)) as u64;
-    let samples = 1u64.saturating_add(segments.saturating_mul(texturecraft_paint::path::MAX_SEGMENT_SAMPLES as u64));
     let fill = path.fill && path.closed;
     let copies = if fill && path.uv { 1 } else { paint.brush.symmetry.transforms().len() as u64 };
-    let (sample_bytes, raster) = if fill {
-        let texels = u64::from(width) * u64::from(height);
-        (size_of::<texturecraft_geom::glam::Vec2>(), texels.saturating_mul(segments).saturating_mul(size_of::<u16>() as u64))
-    } else if path.uv {
+    if fill {
+        return Ok(fill_work(path, &paint, size, layout).saturating_mul(copies));
+    }
+
+    let segments = path.points.len().saturating_sub(usize::from(!path.closed)) as u64;
+    let samples = 1u64.saturating_add(segments.saturating_mul(texturecraft_paint::path::MAX_SEGMENT_SAMPLES as u64));
+    let (sample_bytes, raster) = if path.uv {
         (size_of::<texturecraft_paint::UvStamp>(), 0)
     } else {
         let (camera, viewport) = paint_view(path, &paint);
@@ -119,17 +168,13 @@ fn path_work(path: &PathShape, (width, height): (u32, u32)) -> Result<u64> {
         (size_of::<texturecraft_paint::Stamp>(), u64::from(w) * u64::from(h) * size_of::<f32>() as u64)
     };
     let sampled = samples.saturating_mul(sample_bytes as u64).saturating_mul(copies);
-    Ok(sampled.saturating_add(if fill { raster.saturating_mul(copies) } else { raster }))
+    Ok(sampled.saturating_add(raster))
 }
 
 impl Session {
     /// Run while opening a fresh session, after restoring brush images. Never return an
     /// inconsistent project for export if a stale sublayer cannot be reconstructed
-    pub(crate) fn restore_erase_rasters(&mut self) -> Result<()> {
-        self.restore_within(u64::from(texturecraft_formats::project_open_limit_gib()) << 30)
-    }
-
-    fn restore_within(&mut self, limit: u64) -> Result<()> {
+    pub(crate) fn restore_erase_rasters(&mut self, limit: u64) -> Result<()> {
         let mut stale = Vec::new();
         erase_rasters(&mut self.doc.project, &self.doc.pixels, |owner, effect, paths, index, (raster, size, scales)| {
             let Some(paint) = paths[index].paint.as_object_mut() else { return };
@@ -161,13 +206,14 @@ impl Session {
             let Some((set, _, _)) = self.doc.project.locate(owner) else {
                 return Err(EngineError::Other(format!("Cannot restore erase paths outside a texture set on layer {}", owner.0)));
             };
-            let size = self.doc.project.texture_set(set)?.size();
+            let texture = self.doc.project.texture_set(set)?;
+            let layout = texture.block_scales();
             plan.push((set, owner, effect));
             for image in sublayer_images(&self.doc.pixels, effect).values() {
                 work = work.saturating_add(image.bytes() as u64).saturating_add(image.table_bytes() as u64);
             }
             for path in self.paths(effect).unwrap_or_default() {
-                work = work.saturating_add(path_work(path, size)?);
+                work = work.saturating_add(path_work(path, texture.size(), &layout)?);
                 if work > limit {
                     return Err(EngineError::Other(format!(
                         "Restoring erase paths exceeds the project open limit of {limit} bytes. Open the original copy or raise the project open limit in Settings and try again."
@@ -236,28 +282,52 @@ mod tests {
     use crate::{StackTarget, execute};
 
     #[test]
+    fn erase_recovery_charges_the_sampled_fill_edges_and_their_uv_box() {
+        let mut session = Session::new_project("paths", texturecraft_geom::primitives::sphere(1.0, 24, 12), "builtin:sphere", None, 128).unwrap();
+        let fill = json!({"uvPoints": [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55]], "closed": true, "fill": true, "commit": true});
+        let reply = execute(&mut session, "tool.path", &fill).unwrap();
+        let effect = LayerId(reply["committed"]["effect"].as_u64().unwrap());
+        let mut shape = session.paths(effect).unwrap()[0].clone();
+        shape.corners = vec![true; 4];
+
+        // Estimate a 4K surface without rendering it. The two rectangles have equal perimeter
+        let work = |shape: &PathShape| path_work(shape, (4096, 4096), &BlockScales::default()).unwrap();
+        let square = work(&shape);
+        shape.points = vec![[0.0, 0.0, 0.0], [0.19, 0.0, 0.0], [0.19, 0.01, 0.0], [0.0, 0.01, 0.0]];
+        assert!(work(&shape) < square);
+
+        shape.points = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+        let full = work(&shape);
+        assert!(square < full && full < 1 << 30);
+        shape.points.swap(1, 2);
+        assert!(work(&shape) > full, "longer diagonals add sampled edges inside the same box");
+    }
+
+    #[test]
     fn erase_recovery_charges_all_paths_and_sublayers_before_painting() {
         let mut session = Session::new_project("paths", texturecraft_geom::primitives::sphere(1.0, 24, 12), "builtin:sphere", None, 128).unwrap();
         let mut total = 0;
         for _ in 0..2 {
             session.target = StackTarget::Content;
-            execute(&mut session, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.8, 0.5]], "erase": false, "commit": true})).unwrap();
+            let fill = json!({"uvPoints": [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55]], "closed": true, "fill": true, "commit": true});
+            execute(&mut session, "tool.path", &fill).unwrap();
+            execute(&mut session, "tool.path", &json!({"uvPoints": [[0.2, 0.5], [0.8, 0.5]], "closed": false, "fill": false, "erase": false, "commit": true})).unwrap();
             let reply = execute(&mut session, "tool.path", &json!({"uvPoints": [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8]], "erase": true, "commit": true})).unwrap();
             let effect = LayerId(reply["committed"]["effect"].as_u64().unwrap());
             for path in session.paths(effect).unwrap() {
-                total += path_work(path, (128, 128)).unwrap();
+                total += path_work(path, (128, 128), &BlockScales::default()).unwrap();
             }
         }
 
         // Without archived pixels only the path work counts
         session.doc.pixels = PixelStore::default();
-        let error = session.restore_within(total - 1).unwrap_err();
+        let error = session.restore_erase_rasters(total - 1).unwrap_err();
         assert!(error.to_string().contains("project open limit"));
         assert!(session.doc.pixels.layers.is_empty());
-        session.restore_within(total).unwrap();
+        session.restore_erase_rasters(total).unwrap();
         assert_eq!(session.log.iter().filter(|entry| entry.contains("Rebuilt path sublayer")).count(), 2);
 
         stamp_erase_rasters(&mut session.doc.project, &session.doc.pixels);
-        session.restore_within(0).unwrap();
+        session.restore_erase_rasters(0).unwrap();
     }
 }

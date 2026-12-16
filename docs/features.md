@@ -30,10 +30,13 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   resizing from repainting. A resize and a repaint that leave all path settings unchanged also
   look like a resize alone.
   Automatic recovery shares one work allowance across all sublayers needing a rebuild, equal to
-  the project open limit (8 GiB by default). It counts allocated raster tiles and tables, up to
-  1,024 samples per curve segment at stamp size including symmetry copies, camera depth for 3D
-  strokes and an alpha pass per control segment for fills. This estimates work, not peak memory
-  or elapsed time. Above the limit, opening stops before repainting. Use the original copy or
+  the project open limit captured when decoding starts (8 GiB by default). It counts allocated
+  raster tiles and tables, up to 1,024 samples per stroke segment at stamp size including symmetry
+  copies, and camera depth for 3D strokes. Fills count the sampled polygon, a full alpha scan and
+  one 16-bit alpha value per 1,024 estimated edge tests. UV fills use the sampled bounding box
+  plus a one-texel fringe. Projected fills use the full texture for each symmetry copy.
+  This estimates work without guaranteeing a runtime or peak memory use.
+  Above the limit, opening stops before repainting. Use the original copy or
   raise the project open limit if the machine can handle the extra work.
   Editing an eraser path in an older build can remove the setting permanently. Keep a separate
   copy for those builds and export from a build that supports erasing), **lasso fill**,

@@ -12,36 +12,39 @@ use crate::{EngineError, Result, Session};
 const ERASE_RASTER: &str = "eraseRaster";
 const ERASE_LAYOUT: &str = "eraseLayout";
 
-type Layout = ((u32, u32), u64, u64);
+type Layout = ((u32, u32), u64, u64, Vec<[f32; 2]>);
+type Raster<'a> = (Value, Option<(u32, u32)>, Option<&'a BlockScales>);
 
-struct Raster<'a> {
-    pixels: Value,
-    size: Option<(u32, u32)>,
-    scales: &'a BlockScales,
+fn scales_key(scales: Option<&BlockScales>) -> u64 {
+    scales.map_or(0, |layout| fingerprint_words(layout.layout().2.iter().map(|scale| u64::from(scale.to_bits()))))
 }
 
-impl Raster<'_> {
-    fn scales_key(&self) -> u64 {
-        fingerprint_words(self.scales.layout().2.iter().map(|scale| u64::from(scale.to_bits())))
-    }
+fn uv_handles(paths: &[PathShape]) -> impl Iterator<Item = [f32; 2]> {
+    paths.iter().filter(|shape| shape.uv).flat_map(|shape| shape.points.iter().map(|&[u, v, _]| [u, v]))
 }
 
-/// Include edits to neighbouring paths. Read typed paint so floats compare at the precision
-/// used for painting even after another writer has serialized the opaque JSON again
-fn path_key(paths: &[PathShape], scales: &BlockScales) -> Option<u64> {
+/// The old writer repacks UV handles from the full grid when a tile changes size
+fn same_handles(paths: &[PathShape], scales: Option<&BlockScales>, saved: Vec<[f32; 2]>) -> bool {
+    let Some(layout) = scales else { return saved.is_empty() };
+
+    // Allow roundoff from successive conversions up to 1/64 of a texel at 16K
+    const UV_TOLERANCE: f32 = 8.0 * f32::EPSILON;
+    let mut actual = uv_handles(paths);
+    saved.into_iter().all(|uv| {
+        let [u, v] = layout.atlas_uv(uv);
+        actual.next().is_some_and(|[x, y]| (x - u).abs() <= UV_TOLERANCE && (y - v).abs() <= UV_TOLERANCE)
+    }) && actual.next().is_none()
+}
+
+/// Compare paint at renderer precision. For tiled UV paths, check the repacked
+/// coordinates separately but still include the point count for each path
+fn path_key(paths: &[PathShape], tiled: bool) -> Option<u64> {
     let mut key = 0u64;
     for shape in paths {
         let paint = read_paint(shape).ok()?;
-        // Layout changes repack UV handles. Compare visible positions at 1/64 of a
-        // texel on a 16K grid to absorb roundoff from moving between atlas blocks
-        const UV_PRECISION: f32 = (1 << 20) as f32;
         let points = fingerprint_words(shape.points.iter().flat_map(|&[x, y, z]| {
-            let [u, v] = if shape.uv {
-                scales.view_uv([x, y], [x, y]).map(|value| (value * UV_PRECISION).round())
-            } else {
-                [x, y]
-            };
-            [u, v, z].map(|value| u64::from(value.to_bits()))
+            let position = if shape.uv && tiled { [0.0, 0.0, z] } else { [x, y, z] };
+            position.map(|value| u64::from(value.to_bits()))
         }));
         let data = (points, &shape.corners, shape.uv, shape.closed, shape.fill, shape.viewport, paint);
         key = fingerprint(&serde_json::to_vec(&(key, data)).ok()?);
@@ -51,9 +54,8 @@ fn path_key(paths: &[PathShape], scales: &BlockScales) -> Option<u64> {
 
 /// One checkpoint per sublayer, inside the first eraser's opaque paint settings
 fn erase_rasters(project: &mut Project, pixels: &PixelStore, mut visit: impl FnMut(LayerId, LayerId, &mut [PathShape], usize, Raster<'_>)) {
-    let uniform = BlockScales::default();
     let mut layouts = BTreeMap::new();
-    for (set, texture) in project.texture_sets.iter().enumerate().filter(|(_, texture)| texture.has_mixed_tile_sizes()) {
+    for (set, texture) in project.texture_sets.iter().enumerate().filter(|(_, texture)| !texture.uv_tiles.is_empty()) {
         let scales = std::sync::Arc::new(texture.block_scales());
         for (layer, _) in project.walk(set) {
             layouts.insert(layer, scales.clone());
@@ -61,7 +63,7 @@ fn erase_rasters(project: &mut Project, pixels: &PixelStore, mut visit: impl FnM
     }
 
     for layer in project.layers.values_mut() {
-        let scales = layouts.get(&layer.id).map_or(&uniform, AsRef::as_ref);
+        let scales = layouts.get(&layer.id).map(AsRef::as_ref);
         let masks = layer.mask.iter_mut().flat_map(|mask| &mut mask.effects).map(|effect| (PaintTarget::Mask(effect.id), effect));
         let content = layer.content_effects.iter_mut().map(|effect| (PaintTarget::Layer(effect.id), effect));
         for (target, effect) in masks.chain(content) {
@@ -75,17 +77,21 @@ fn erase_rasters(project: &mut Project, pixels: &PixelStore, mut visit: impl FnM
                     None => pixels.masks.get(&effect.id),
                 })
                 .map(|image| (image.width(), image.height()));
-            visit(layer.id, effect.id, paths, index, Raster { pixels: json!(raster), size, scales });
+            visit(layer.id, effect.id, paths, index, (json!(raster), size, scales));
         }
     }
 }
 
 /// Only the archive copy carries the checkpoint. Live paths compare by their paint settings
 pub(crate) fn stamp_erase_rasters(project: &mut Project, pixels: &PixelStore) {
-    erase_rasters(project, pixels, |_, _, paths, index, raster| {
-        let layout = raster.size.and_then(|size| path_key(paths, raster.scales).map(|key| (size, raster.scales_key(), key)));
+    erase_rasters(project, pixels, |_, _, paths, index, (raster, size, scales)| {
+        let layout = size.and_then(|size| {
+            let key = path_key(paths, scales.is_some())?;
+            let handles = scales.map(|layout| uv_handles(paths).map(|uv| layout.view_uv(uv, uv)).collect::<Vec<_>>()).unwrap_or_default();
+            Some((size, scales_key(scales), key, handles))
+        });
         if let Some(paint) = paths[index].paint.as_object_mut() {
-            paint.insert(ERASE_RASTER.into(), raster.pixels);
+            paint.insert(ERASE_RASTER.into(), raster);
             if let Some(layout) = layout {
                 paint.insert(ERASE_LAYOUT.into(), json!(layout));
             }
@@ -125,22 +131,23 @@ impl Session {
 
     fn restore_within(&mut self, limit: u64) -> Result<()> {
         let mut stale = Vec::new();
-        erase_rasters(&mut self.doc.project, &self.doc.pixels, |owner, effect, paths, index, raster| {
+        erase_rasters(&mut self.doc.project, &self.doc.pixels, |owner, effect, paths, index, (raster, size, scales)| {
             let Some(paint) = paths[index].paint.as_object_mut() else { return };
             let previous = paint.remove(ERASE_LAYOUT);
-            if paint.remove(ERASE_RASTER).as_ref() == Some(&raster.pixels) {
+            if paint.remove(ERASE_RASTER) == Some(raster) {
                 return;
             }
 
-            // A resize resamples the raster without repainting the paths. Keep those pixels
-            // only if the stored instructions still match, including the ordinary paths
-            if let Some(size) = raster.size
-                && let Some((before, scales, key)) = previous.and_then(|value| serde_json::from_value::<Layout>(value).ok())
-                && (before != size || scales != raster.scales_key())
-                && path_key(paths, raster.scales) == Some(key)
+            // Keep resampled pixels only if the ordinary paths also match
+            if let Some(size) = size
+                && let Some((before, old_scales, key, handles)) = previous.and_then(|value| serde_json::from_value::<Layout>(value).ok())
+                && (before != size || old_scales != scales_key(scales))
+                && path_key(paths, scales.is_some()) == Some(key)
+                && same_handles(paths, scales, handles)
             {
                 return;
             }
+
             stale.push((owner, effect));
         });
         if stale.is_empty() {

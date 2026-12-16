@@ -214,12 +214,12 @@ fn erase_path_preserves_an_older_writers_resize_unless_a_path_changed() {
 fn erase_path_keeps_resampled_mixed_tiles_even_when_atlas_dimensions_stay_fixed() {
     use texturecraft_engine::core::{EffectKind, LayerId};
 
-    for (first_tile, resized) in [(256, 512), (512, 256)] {
-        let mut s = Session::new_project("Paths", primitives::builtin("udim_plane").unwrap(), "builtin:udim_plane", None, 128).unwrap();
+    for (base, first_tile, resized) in [(512, 256, 128), (128, 256, 512), (128, 512, 256)] {
+        let mut s = Session::new_project("Paths", primitives::builtin("udim_plane").unwrap(), "builtin:udim_plane", None, base).unwrap();
         execute(&mut s, "textureSet.tile.resolution", &json!({"tile": 1001, "resolution": first_tile})).unwrap();
         let layout = s.project().texture_sets[0].block_scales();
         let points = |a, b| [layout.atlas_uv(a), layout.atlas_uv(b)];
-        execute(&mut s, "tool.path", &json!({"uvPoints": points([0.6, 0.5], [0.9, 0.5]), "commit": true})).unwrap();
+        execute(&mut s, "tool.path", &json!({"uvPoints": points([0.69, 0.5], [0.9, 0.5]), "commit": true})).unwrap();
         let report = execute(&mut s, "tool.path", &json!({"uvPoints": points([0.75, 0.2], [0.75, 0.8]), "erase": true, "commit": true})).unwrap();
         let effect = LayerId(report["committed"]["effect"].as_u64().unwrap());
         let before = s.project_file();

@@ -136,6 +136,12 @@ fn split_tiles(paths: Vec<Vec<[f32; 2]>>, layout: &BlockScales) -> Vec<Vec<[f32;
     }
 
     let grid = Vec2::new(columns as f32, (scales.len() as u32 / columns) as f32);
+    let same_hit = |a: Vec2, b: Vec2| {
+        let tolerance = 4.0 * f32::EPSILON;
+        let expand = |p: Vec2| Vec2::from(layout.view_uv(p.to_array(), p.to_array()));
+
+        a == b || (a.distance(b) <= tolerance && expand(a).distance(expand(b)) <= tolerance)
+    };
     let mut result = Vec::new();
     let mut cuts = Vec::new();
     for path in paths {
@@ -156,29 +162,26 @@ fn split_tiles(paths: Vec<Vec<[f32; 2]>>, layout: &BlockScales) -> Vec<Vec<[f32;
             cuts.sort_unstable_by(f32::total_cmp);
             cuts.dedup_by(|a, b| (*a - *b).abs() <= f32::EPSILON);
 
-            let tolerance = 4.0 * f32::EPSILON;
             for interval in cuts.windows(2) {
                 let (start, end) = (a.lerp(b, interval[0]), a.lerp(b, interval[1]));
                 let segment = clip_tile(start, end, grid, scales);
 
                 // Padding can separate a valid edge hit from the rest of the interval
                 let isolated = |point: Vec2, retained: Option<Vec2>| {
-                    if retained.is_some_and(|p| p.distance(point) <= tolerance) {
+                    if retained == Some(point) {
                         return None;
                     }
 
-                    clip_tile(point, point, grid, scales)
+                    // Adjacent packed points can expand to different brush positions
+                    clip_tile(point, point, grid, scales).filter(|&(hit, _)| !retained.is_some_and(|p| same_hit(p, hit)))
                 };
                 let first = isolated(start, segment.map(|(from, _)| from));
                 let last = isolated(end, segment.map(|(_, to)| to));
                 for (from, to) in [first, segment, last].into_iter().flatten() {
-                    if let Some(&previous) = piece.last() {
-                        let expanded = |uv| Vec2::from(layout.view_uv(uv, uv));
-
-                        // Two adjacent full tiles still form one line
-                        if Vec2::from(previous).distance(from) > tolerance || expanded(previous).distance(expanded(from.to_array())) > tolerance {
-                            result.push(std::mem::take(&mut piece));
-                        }
+                    if let Some(&previous) = piece.last()
+                        && !same_hit(Vec2::from(previous), from)
+                    {
+                        result.push(std::mem::take(&mut piece));
                     }
                     push_point(&mut piece, from);
                     push_point(&mut piece, to);
@@ -359,16 +362,16 @@ mod tests {
     use super::*;
     use texturecraft_engine::geom::glam::Vec3;
 
-    fn mixed_tiles() -> BlockScales {
+    fn mixed_tiles(smaller_tile: u32) -> BlockScales {
         let mut set = texturecraft_engine::core::TextureSet::new("Mixed", 0, 512);
         set.uv_tiles = vec![1001, 1002];
-        set.tile_resolutions.insert(1001, 128);
+        set.tile_resolutions.insert(smaller_tile, 128);
         set.block_scales()
     }
 
     #[test]
     fn a_valid_tile_edge_touching_only_padding_survives_once() {
-        let layout = mixed_tiles();
+        let layout = mixed_tiles(1001);
         let split = |path| split_tiles(vec![path], &layout);
         let edge = [0.5, 0.5];
         let padding = [0.4, 0.5];
@@ -384,8 +387,24 @@ mod tests {
     }
 
     #[test]
+    fn a_drag_ending_on_a_smaller_tile_keeps_the_click_without_a_connecting_line() {
+        let layout = mixed_tiles(1002);
+        let edge = [0.5, 0.1];
+        let left = [0.4, 0.1];
+        let click = split_tiles(vec![vec![edge]], &layout);
+
+        for (path, edge_index) in [(vec![left, edge], 1), (vec![edge, left], 0)] {
+            let segments = split_tiles(vec![path], &layout);
+
+            assert_eq!(segments.len(), 2);
+            assert_eq!(segments[edge_index], click[0]);
+            assert!(segments[1 - edge_index].iter().all(|p| p[0] < edge[0]));
+        }
+    }
+
+    #[test]
     fn a_partial_segment_keeps_the_isolated_edge_across_padding() {
-        let layout = mixed_tiles();
+        let layout = mixed_tiles(1001);
         let split = |path| split_tiles(vec![path], &layout);
         let left = [0.1, 0.1];
         let padding = [0.4, 0.1];

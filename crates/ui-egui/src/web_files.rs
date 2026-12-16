@@ -13,6 +13,7 @@ use texturecraft_engine::core::PROJECT_EXT;
 use texturecraft_engine::formats::ExportedFile;
 use texturecraft_engine::formats::export::sanitize_file_stem;
 use texturecraft_engine::formats::mesh_import::MESH_EXTENSIONS;
+use texturecraft_engine::tile_set_cmds::tile_sets;
 
 use crate::TextureCraftApp;
 use crate::held_dialogs::HeldDialogs;
@@ -63,7 +64,8 @@ pub fn poll(app: &mut TextureCraftApp) {
     apply_picked(app, picked);
 }
 
-fn apply_picked(app: &mut TextureCraftApp, picked: Vec<(String, Vec<u8>, Pick)>) {
+fn apply_picked(app: &mut TextureCraftApp, mut picked: Vec<(String, Vec<u8>, Pick)>) {
+    import_tile_sets(app, &mut picked);
     for (name, bytes, pick) in picked {
         let done = match pick {
             Pick::Open => {
@@ -103,6 +105,49 @@ fn apply_picked(app: &mut TextureCraftApp, picked: Vec<(String, Vec<u8>, Pick)>)
         };
         if let Err(e) = done {
             app.toast(trf("Couldn't import {name}: {error}", &[("name", &name), ("error", &e)]), true);
+        }
+    }
+}
+
+/// Opened pictures that are the UV tiles of one set (`wood.1001.png`, `wood.1002.png`...) import as that set; the others stay in `picked`
+fn import_tile_sets(app: &mut TextureCraftApp, picked: &mut Vec<(String, Vec<u8>, Pick)>) {
+    if !app.session.project_open {
+        return;
+    }
+
+    let is_picture = |name: &str| {
+        std::path::Path::new(name).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| IMAGE_EXTS.contains(&ext.to_ascii_lowercase().as_str()))
+    };
+    let opened: Vec<usize> =
+        picked.iter().enumerate().filter(|(_, (name, _, pick))| matches!(pick, Pick::Open) && is_picture(name)).map(|(index, _)| index).collect();
+    let names: Vec<&str> = opened.iter().map(|index| picked[*index].0.as_str()).collect();
+    let sets: Vec<Vec<usize>> = tile_sets(&names).into_iter().map(|set| set.tiles.values().map(|position| opened[*position]).collect()).collect();
+    if sets.is_empty() {
+        return;
+    }
+
+    let mut files: Vec<Option<(String, Vec<u8>)>> = Vec::with_capacity(picked.len());
+    let mut kept = Vec::new();
+    let in_set: std::collections::HashSet<usize> = sets.iter().flatten().copied().collect();
+    for (index, (name, bytes, pick)) in std::mem::take(picked).into_iter().enumerate() {
+        if in_set.contains(&index) {
+            files.push(Some((name, bytes)));
+        } else {
+            files.push(None);
+            kept.push((name, bytes, pick));
+        }
+    }
+    *picked = kept;
+
+    for set in sets {
+        let tiles: Vec<(String, Vec<u8>)> = set.iter().filter_map(|index| files.get_mut(*index).and_then(Option::take)).collect();
+        let count = tiles.len();
+        match app.session.import_tile_set_bytes(None, tiles) {
+            Ok((name, _)) => {
+                app.ui.dock.focus(crate::docking::Panel::Assets);
+                app.toast(trf("Imported {name} ({count} UV tiles)", &[("name", &name), ("count", &count)]), false);
+            }
+            Err(error) => app.toast(trf("Couldn't import UV tiles: {error}", &[("error", &error)]), true),
         }
     }
 }
@@ -549,6 +594,22 @@ mod tests {
         assert!(app.ui.new_project.file.is_none());
         assert!(app.ui.new_project.file_bytes.is_none());
         assert!(previous_buffer.upgrade().is_none());
+    }
+
+    #[test]
+    fn dropped_tiles_import_as_one_set() {
+        let session = texturecraft_engine::sample_session(128, 32).unwrap();
+        let mut harness =
+            Harness::builder().with_context_setup(crate::framework::install_headless).build_eframe(|context| TextureCraftApp::new(context, session));
+        let png = texturecraft_engine::formats::gray16_png(1, 1, [0.5].into_iter()).unwrap();
+        let app = harness.state_mut();
+        let images = app.session.doc.resources.len();
+
+        let dropped = ["wood.1001.png", "wood.1002.png", "scratch.png"].map(|name| (name.to_owned(), png.clone(), Pick::Open));
+        apply_picked(app, dropped.to_vec());
+
+        assert_eq!(app.session.doc.project.image_tile_sets["wood"].len(), 2, "the two tiles are one set");
+        assert_eq!(app.session.doc.resources.len(), images + 3, "the loose picture imports on its own");
     }
 
     #[test]

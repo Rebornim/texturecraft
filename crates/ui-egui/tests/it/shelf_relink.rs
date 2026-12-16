@@ -1,7 +1,7 @@
 //! A project image whose file moved: its tile and menu say so, and Find the file... follows it to its new place with every use kept
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texturecraft_engine::execute;
 use texturecraft_ui_egui::TextureCraftApp;
@@ -55,4 +55,28 @@ fn find_the_file_follows_a_moved_image_and_keeps_its_uses() {
     let source = &session.doc.project.resource_sources[&name];
     assert_eq!(std::path::Path::new(&source.path), moved, "the image follows the file to its new place");
     assert_eq!(**session.doc.resources.get(&name).unwrap(), png(200), "under the same name, so every fill using it reads the file found");
+}
+
+#[test]
+fn a_starred_tile_whose_file_is_gone_reads_out_both() {
+    let dir = super::temp_dir::TempDir::new("shelf-relink-badges");
+    let file = dir.join("plate.png");
+    std::fs::write(&file, png(40)).unwrap();
+    let mut session = texturecraft_engine::sample_session(256, 64).unwrap();
+    let name = execute(&mut session, "resource.import", &json!({"path": file.display().to_string()})).unwrap()["name"].as_str().unwrap().to_owned();
+    std::fs::remove_file(&file).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 960.0))
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    harness.state_mut().ui.shelf_tab = TEXTURES_TYPE;
+    harness.run_steps(4);
+
+    harness.get_all_by_label(&name).next().unwrap().click_secondary();
+    harness.run_steps(3);
+    harness.get_by_label("Add to favorites").click();
+    harness.run_steps(4);
+
+    let description = harness.get_all_by_label(&name).next().unwrap().accesskit_node().description().unwrap_or_default().to_owned();
+    assert!(description.contains("File not found") && description.contains("Favorite"), "both badges are read out: {description}");
 }

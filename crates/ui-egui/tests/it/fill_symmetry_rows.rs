@@ -90,17 +90,63 @@ fn fill_guide_is_a_display_preference_independent_of_brush_symmetry() {
     assert_eq!(undo_depth(&h), depth);
 }
 
+fn arm_guide_pick(h: &mut Harness<'_, TextureCraftApp>) {
+    let bar = h.get_by_role_and_label(Role::Button, "Guide color").rect();
+    let pick = h.get_all_by_role_and_label(Role::Button, "Pick color").find(|node| bar.y_range().contains(node.rect().center().y)).unwrap().rect();
+    click_at(h, pick.center());
+    h.run_steps(SETTLE_FRAMES);
+    assert!(h.state().picking_color.is_some());
+}
+
 #[test]
 fn fill_guide_hiding_the_color_bar_cancels_its_pick() {
     let (mut h, _) = app_with_radial();
     click_node(&mut h, Role::CheckBox, "Show fill symmetry in 3D");
-    let bar = h.get_by_role_and_label(Role::Button, "Guide color").rect();
-    let pick = h.get_all_by_role_and_label(Role::Button, "Pick color").find(|node| bar.y_range().contains(node.rect().center().y)).unwrap().rect();
-    click_at(&mut h, pick.center());
-    h.run_steps(SETTLE_FRAMES);
-    assert!(h.state().picking_color.is_some());
+    arm_guide_pick(&mut h);
     click_node(&mut h, Role::CheckBox, "Show fill symmetry in 3D");
     assert!(h.state().picking_color.is_none(), "a hidden guide must not consume the next viewport click");
+}
+
+#[test]
+fn fill_guide_dismissing_properties_releases_the_next_click_without_hiding_the_overlay() {
+    use texturecraft_ui_egui::screen_pick::{PickOutcome, ScreenPick};
+
+    for action in ["ui.hideUi", "ui.view.properties"] {
+        let (mut h, _) = app_with_radial();
+        click_node(&mut h, Role::CheckBox, "Show fill symmetry in 3D");
+        arm_guide_pick(&mut h);
+        let ctx = h.ctx.clone();
+        let bar = h.state().picking_color.unwrap();
+        let color = h.state().ui.fill_symmetry_color;
+        h.state_mut().screen_pick = Some(ScreenPick::ended(bar, PickOutcome::Unavailable));
+        texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, action);
+        h.run_steps(1);
+        assert!(h.state().picking_color.is_none() && h.state().screen_pick.is_none(), "{action} must release both waits");
+        assert!(h.state().ui.show_fill_symmetry);
+        let at = h.state().viewport_rect.center();
+        click_at(&mut h, at);
+        texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, action);
+        h.run_steps(SETTLE_FRAMES);
+        assert_eq!(h.state().ui.fill_symmetry_color, color);
+    }
+}
+
+#[test]
+fn fill_guide_popup_owns_its_pick_with_the_docked_properties_closed() {
+    let (mut h, _) = app_with_radial();
+    let ctx = h.ctx.clone();
+    texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, "ui.view.properties");
+    h.run_steps(SETTLE_FRAMES);
+    let bounds = h.state().viewport_rect;
+    h.state_mut().properties_popup = Some(texturecraft_ui_egui::properties_popup::PropertiesPopup::Open { at: bounds.center(), bounds });
+    h.run_steps(SETTLE_FRAMES);
+    click_node(&mut h, Role::Tab, "Symmetry");
+    click_node(&mut h, Role::CheckBox, "Show fill symmetry in 3D");
+    arm_guide_pick(&mut h);
+    h.state_mut().properties_popup = None;
+    h.run_steps(1);
+    assert!(h.state().picking_color.is_none());
+    assert!(h.state().ui.show_fill_symmetry);
 }
 
 #[test]

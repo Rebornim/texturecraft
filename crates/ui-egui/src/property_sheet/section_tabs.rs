@@ -67,7 +67,7 @@ pub(crate) fn in_scope<R>(ui: &mut Ui, scope: SectionScope, body: impl FnOnce(&m
 }
 
 /// The strip the sections being drawn belong to: the docked panel's unless a caller said otherwise
-fn current_scope(ui: &Ui) -> SectionScope {
+pub(crate) fn current_scope(ui: &Ui) -> SectionScope {
     ui.data(|data| data.get_temp::<SectionScope>(scope_id())).unwrap_or(SectionScope::Docked)
 }
 

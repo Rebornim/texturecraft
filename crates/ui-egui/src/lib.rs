@@ -419,8 +419,8 @@ pub struct TextureCraftApp {
     pub picking_symmetry_plane: bool,
     /// The colour bar whose eyedropper waits for a click on the model or, outside the app, on the screen
     pub picking_color: Option<egui::Id>,
-    /// A fill guide pick belongs to the selected layer and stack target
-    fill_guide_pick: Option<(egui::Id, texturecraft_engine::core::LayerId, texturecraft_engine::StackTarget)>,
+    /// The Properties control that owns the pending fill guide pick
+    fill_guide_pick: Option<fill_symmetry_panel::GuidePick>,
     /// That eyedropper pick's wait for a click outside the app
     pub screen_pick: Option<screen_pick::ScreenPick>,
     eyedropper_project_id: u64,
@@ -1778,6 +1778,7 @@ impl eframe::App for TextureCraftApp {
         }
 
         windows::show(self, &ctx);
+        fill_symmetry_panel::finish_hidden_pick(self, &ctx);
         menus::after_edit(self, &ctx);
         #[cfg(any(target_os = "macos", test))]
         menus::native::sync(self, &ctx);

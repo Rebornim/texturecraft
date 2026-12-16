@@ -11,7 +11,7 @@ use crate::TextureCraftApp;
 use crate::fill_panel::run_projection;
 use crate::fill_pictures::ring_picture;
 use crate::i18n::{n_, tr};
-use crate::property_sheet::{PropertySheet, StackSlider};
+use crate::property_sheet::{PropertySheet, SectionScope, StackSlider, current_scope};
 use crate::theme::{AXIS_COLORS, AXIS_NAMES, Tokens};
 use crate::widgets::press_edit;
 
@@ -23,6 +23,55 @@ const COUNT_TRACK: RangeInclusive<f32> = *FillSymmetry::COUNTS.start() as f32..=
 
 /// What a typed Count may reach
 const COUNT_TYPED: RangeInclusive<f32> = *FillSymmetry::COUNTS.start() as f32..=*FillSymmetry::COUNTS.end() as f32;
+
+/// A pending pick belongs to the bar that started it, even when the other Properties view shows the same fill.
+#[derive(Clone, Copy)]
+pub(crate) struct GuidePick {
+    bar: egui::Id,
+    scope: SectionScope,
+    layer: texturecraft_engine::core::LayerId,
+    target: texturecraft_engine::StackTarget,
+    pass: u64,
+}
+
+impl GuidePick {
+    fn active(self, app: &TextureCraftApp) -> bool {
+        let visible = match self.scope {
+            SectionScope::Docked => !app.ui.hide_ui && app.ui.dock.is_visible(crate::docking::Panel::Properties),
+            SectionScope::Popup => matches!(app.properties_popup, Some(crate::properties_popup::PropertiesPopup::Open { .. })),
+            SectionScope::Shelf => false,
+        };
+        visible && app.session.selected_layer() == Some(self.layer) && app.session.target == self.target && crate::symmetry::guide_symmetry(app).is_some()
+    }
+
+    fn cancel(self, app: &mut TextureCraftApp, ctx: &egui::Context) {
+        app.fill_guide_pick = None;
+        if app.picking_color == Some(self.bar) {
+            app.picking_color = None;
+            app.screen_pick = None;
+        }
+        crate::color_picker::ColorPick::delivered(ctx, self.bar);
+    }
+}
+
+/// Release a dismissed bar before the screen picker or viewport can consume another click.
+pub(crate) fn sync_pick(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    let Some(pick) = app.fill_guide_pick else { return };
+    if !pick.active(app) {
+        pick.cancel(app, ctx);
+    } else if app.picking_color != Some(pick.bar) {
+        app.fill_guide_pick = None;
+    }
+}
+
+/// The panel can also switch pages or close during drawing, after input was synchronized.
+pub(crate) fn finish_hidden_pick(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    if let Some(pick) = app.fill_guide_pick
+        && (pick.pass != ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT) || !pick.active(app))
+    {
+        pick.cancel(app, ctx);
+    }
+}
 
 /// The Symmetry section under the Fill section: its switch on the caption, then Type, Axis, the radial copies beside their picture, Flip copy and Axis position
 pub(crate) fn symmetry_section(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, projection: &Projection, sampling: Sampling, base: &Value) {
@@ -96,7 +145,12 @@ pub(crate) fn symmetry_section(app: &mut TextureCraftApp, sheet: &mut PropertySh
             && app.picking_color == Some(pick.id)
             && let Some(layer) = app.session.selected_layer()
         {
-            app.fill_guide_pick = Some((pick.id, layer, app.session.target));
+            let pass = sheet.ui.ctx().cumulative_pass_nr_for(egui::ViewportId::ROOT);
+            app.fill_guide_pick = Some(GuidePick { bar: pick.id, scope: current_scope(sheet.ui), layer, target: app.session.target, pass });
+        } else if let Some(owner) = &mut app.fill_guide_pick
+            && owner.bar == pick.id
+        {
+            owner.pass = sheet.ui.ctx().cumulative_pass_nr_for(egui::ViewportId::ROOT);
         }
     }
 }

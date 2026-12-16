@@ -150,6 +150,7 @@ mod tests {
         let color = [0.2_f32, 0.4, 0.9];
         crate::control::handle(app, &ctx, "ui.set", &json!({"show_fill_symmetry": true, "fill_symmetry_color": color}));
         let (center, radius) = mesh_frame(app.session.mesh.bounds());
+        app.ui.hide_ui = true;
         let mirror = draw(app);
         assert_eq!(mirror.len(), 1);
         assert_eq!(mirror[0].color, color);

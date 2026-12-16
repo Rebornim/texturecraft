@@ -944,8 +944,9 @@ texels keep their coverage. Export shader settings writes the same object under 
 Older builds may ignore the visibility settings and drop them when saving a project. Use a
 separate copy when editing in an older build. Before a batch that depends on visibility,
 run `display.set` separately with the requested `visibility` fields. Check each returned
-`visibility` value against the request and stop if a field is missing or differs. An older
-engine can accept the command while ignoring unknown settings.
+`visibility` value against the request, comparing `threshold` and `softness` at 32-bit float
+precision. Stop if a field is missing or differs. An older engine can accept the command
+while ignoring unknown settings.
 
 `display.set` also takes `alignment` (`world` or `camera`: the environment, and the key light with it,
 turns with the camera about the vertical axis), `shadowMode` (`intensive`, `average` or `lightweight`, the

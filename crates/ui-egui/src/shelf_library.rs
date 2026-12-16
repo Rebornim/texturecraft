@@ -117,6 +117,7 @@ impl LibraryFiles {
     }
 
     /// Read every library and the fonts again on the next frame
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn rescan(&mut self) {
         self.read_for = None;
     }

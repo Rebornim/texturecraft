@@ -55,3 +55,25 @@ The labels describe the settings in independent wording.
 On 2026-12-16, the review checked these labels against Adobe's published
 trademark list and found none of them there. Trademark registry coverage
 remains open.
+
+- [Adobe's published trademark list](https://www.adobe.com/cc-shared/assets/pdf/legal/documents/adobe-trademark-database-external.pdf)
+
+## Tool and material presets
+
+The Assets panel lists saved **tool presets** (a whole tool) under **My tools**
+and **material presets** (only the brush material) under **My materials**,
+next to **My brushes**. The brush's right-click menu has **Create tool
+preset…** and asks for a **Tool preset name** or **Material preset name**; a
+row's menu has **Replace with the current tool** or **Replace with the current
+material**. The labels describe what is saved in ordinary words.
+
+On 2026-12-16, the review checked "tool preset", "material preset", "My tools"
+and "My materials" against Adobe's published trademark list and found none of
+them there. Two unrelated image editors use "tool preset" for their own saved
+tool settings (GIMP, Pixelmator Pro); Adobe Photoshop uses it too. A third
+unrelated product and the trademark registry searches remain open, so the pull
+request asks a Craft owner whether the label may stay.
+
+- [Adobe's published trademark list](https://www.adobe.com/cc-shared/assets/pdf/legal/documents/adobe-trademark-database-external.pdf)
+- [GIMP Tool Presets dialog](https://docs.gimp.org/3.0/en/gimp-tool-preset-dialog.html)
+- [Pixelmator Pro custom tool presets](https://support.apple.com/guide/pixelmator-pro/aside/fdlnyvpkz4j4/ipados)

@@ -36,6 +36,9 @@ const ALPHA_ROTATION_RANGE: RangeInclusive<f32> = -360.0..=360.0;
 /// The texture set's side when no texture set is open
 const DEFAULT_TEXTURE_SET_SIDE: u32 = 2048;
 
+/// The largest side a Custom alpha resolution offers
+const MAX_ALPHA_SIDE: u32 = 4096;
+
 /// The most alphas a stroke can change between
 const MAX_VARIATION_ALPHAS: usize = 8;
 
@@ -150,7 +153,8 @@ fn resolution_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
             extras.resolution = mode;
         }
         if extras.resolution == tool_extras::RESOLUTION_CUSTOM {
-            let factors = || resolution_band::fitting_factors(texture_set);
+            let factors =
+                || resolution_band::fitting_factors(texture_set).filter(|factor| CookResolution::Relative(*factor).size(texture_set) <= MAX_ALPHA_SIDE);
             let name = |factor: i8| format!("{}  ·  {}", resolution_band::factor_name(factor), CookResolution::Relative(factor).size(texture_set));
             let draw = |painter: &Painter, rect: Rect, factor: i8| resolution_band::ratio_picture(painter, rect, factor, true, &tokens);
             if let (Some(factor), _) = sheet.dropdown_built(tr("Size"), extras.custom_factor, factors, name, Some(&draw)) {

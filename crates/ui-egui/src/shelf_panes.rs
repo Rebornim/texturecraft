@@ -167,7 +167,7 @@ fn filter_by_path(app: &mut TextureCraftApp, ui: &mut Ui, paths: &[Vec<String>],
         if ui.selectable_label(app.ui.shelf_path.is_empty(), tr("All libraries")).clicked() {
             picked = Some(Vec::new());
         }
-        folders(ui, shown_paths, &[], &app.ui.shelf_path, &mut picked);
+        folders(ui, &app.library_files, shown_paths, &[], &app.ui.shelf_path, &mut picked);
 
         // Font libraries contain no matching assets while they are unavailable
         if !hiding {
@@ -182,19 +182,28 @@ fn filter_by_path(app: &mut TextureCraftApp, ui: &mut Ui, paths: &[Vec<String>],
     }
 }
 
-/// The folders below `prefix`: one with folders inside opens and closes, a click on a name picks it
-fn folders(ui: &mut Ui, paths: &[Vec<String>], prefix: &[String], current: &[String], picked: &mut Option<Vec<String>>) {
+/// The folders below `prefix`: one with folders inside opens and closes, a click on a name picks it; an added library whose folder is gone is marked (`files`)
+fn folders(
+    ui: &mut Ui,
+    files: &crate::shelf_library::LibraryFiles,
+    paths: &[Vec<String>],
+    prefix: &[String],
+    current: &[String],
+    picked: &mut Option<Vec<String>>,
+) {
     for child in crate::shelf_folders::children(paths, prefix) {
         let path: Vec<String> = prefix.iter().cloned().chain([child.clone()]).collect();
-        let name = crate::shelf_folders::name(prefix.len(), &child);
+        let name = crate::shelf_folders::label(files, prefix.len(), &child);
         let selected = current == path.as_slice();
         let has_children = paths.iter().any(|candidate| candidate.len() > path.len() && candidate.starts_with(&path));
 
         if !has_children {
             ui.indent(("shelf_path_leaf", &path), |ui| {
-                if ui.selectable_label(selected, name).clicked() {
+                let response = ui.selectable_label(selected, &name);
+                if response.clicked() {
                     *picked = Some(path.clone());
                 }
+                crate::shelf_folders::explain_missing(files, prefix.len(), &child, response);
             });
             continue;
         }
@@ -203,11 +212,13 @@ fn folders(ui: &mut Ui, paths: &[Vec<String>], prefix: &[String], current: &[Str
         let open_by_default = current.starts_with(&path);
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, open_by_default)
             .show_header(ui, |ui| {
-                if ui.selectable_label(selected, name).clicked() {
+                let response = ui.selectable_label(selected, &name);
+                if response.clicked() {
                     *picked = Some(path.clone());
                 }
+                crate::shelf_folders::explain_missing(files, prefix.len(), &child, response);
             })
-            .body(|ui| folders(ui, paths, &path, current, picked));
+            .body(|ui| folders(ui, files, paths, &path, current, picked));
     }
 }
 

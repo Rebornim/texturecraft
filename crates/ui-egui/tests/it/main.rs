@@ -111,6 +111,7 @@ mod shelf_hover_preview;
 mod shelf_menu;
 mod shelf_panel;
 mod shelf_preview;
+mod shelf_relink;
 mod shelf_saved;
 mod shelf_search;
 mod shelf_second;

@@ -3,7 +3,7 @@
 use egui::{PointerButton, Pos2, Response, Ui};
 use serde_json::json;
 use texturecraft_engine::Session;
-use texturecraft_engine::core::BakePaintTarget;
+use texturecraft_engine::core::{BakePaintTarget, BlockScales};
 use texturecraft_engine::geom::{
     Mesh,
     glam::{Mat4, Vec2},
@@ -66,7 +66,7 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
         let mut points = Vec::new();
         let mut last: Option<SurfaceHit> = None;
         let viewport = app.session.viewport;
-        let mut trace = Trace { projection: app.session.camera.view_proj(viewport.x / viewport.y), picks: MAX_EXTRA_PICKS, crossings: Vec::new() };
+        let mut trace = Trace::new(&app.session);
         for i in 0..=steps {
             let at = start.lerp(end, i as f32 / steps.max(1) as f32);
             let local = at - rect.min;
@@ -98,6 +98,13 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
             }
             last = hit;
         }
+        // A straight line on the packed mesh can jump when expanded for the 2D brush.
+        if let Some(set) = app.session.doc.project.texture_sets.get(set)
+            && set.has_mixed_tile_sizes()
+        {
+            paths = split_tiles(paths, &set.block_scales());
+        }
+
         // A single map copy and history edit even when the pointer crosses many islands.
         if !paths.is_empty() {
             if !paint(app, &paths, painted) {
@@ -109,6 +116,61 @@ pub(super) fn on_model(app: &mut TextureCraftApp, ui: &Ui, response: &Response, 
     if response.dragged_by(primary) {
         ui.data_mut(|d| d.insert_temp(key, (owner(&app.session), end, painted)));
     }
+}
+
+/// Cut the packed line before the paint command expands its endpoints into the full UV grid.
+/// A point exactly on a boundary belongs to the block on its right or below it.
+fn split_tiles(paths: Vec<Vec<[f32; 2]>>, layout: &BlockScales) -> Vec<Vec<[f32; 2]>> {
+    let (_, columns, scales) = layout.layout();
+    if scales.is_empty() {
+        return paths;
+    }
+
+    let grid = [columns, scales.len() as u32 / columns];
+    let mut result = Vec::new();
+    let mut cuts = Vec::new();
+    for path in paths {
+        let Some(&first) = path.first() else { continue };
+        let mut piece = vec![first];
+        for pair in path.windows(2) {
+            let (a, b) = (Vec2::from(pair[0]), Vec2::from(pair[1]));
+            cuts.clear();
+            for (axis, count) in grid.into_iter().enumerate() {
+                let cell = |p: Vec2| ((p[axis] * count as f32) as u32).min(count - 1);
+                let (from, to) = (cell(a), cell(b));
+                for boundary in from.min(to) + 1..=from.max(to) {
+                    let edge = boundary as f32 / count as f32;
+                    cuts.push((((edge - a[axis]) / (b[axis] - a[axis])).clamp(0.0, 1.0), axis, edge));
+                }
+            }
+            cuts.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+
+            let mut remaining = cuts.as_slice();
+            while let Some(&(t, _, _)) = remaining.first() {
+                let mut before = a.lerp(b, t);
+                let mut after = before;
+                // Handle a corner as one crossing, never visiting a third tile.
+                while let Some(&(at, axis, edge)) = remaining.first()
+                    && (at - t).abs() <= f32::EPSILON
+                {
+                    let lower = edge - f32::EPSILON;
+                    let upper = edge + f32::EPSILON;
+                    (before[axis], after[axis]) = if a[axis] < b[axis] { (lower, upper) } else { (upper, lower) };
+                    remaining = &remaining[1..];
+                }
+
+                let expanded = |p: Vec2| Vec2::from(layout.view_uv(p.to_array(), p.to_array()));
+                if expanded(before).distance(expanded(after)) > 4.0 * f32::EPSILON {
+                    push_point(&mut piece, before);
+                    result.push(std::mem::take(&mut piece));
+                    piece.push(after.to_array());
+                }
+            }
+            push_point(&mut piece, b);
+        }
+        result.push(piece);
+    }
+    result
 }
 
 /// Each segment ends in a dab. Keep bends and reversals but remove straight subdivisions,
@@ -137,22 +199,34 @@ fn shared_uv_vertices(mesh: &Mesh, a: u32, b: u32) -> Option<(usize, Option<usiz
 // Bound the depth of a subpixel search and the total extra ray casts per pointer update.
 const MAX_SUBDIVISIONS: u8 = 12;
 const MAX_EXTRA_PICKS: usize = 16_384;
+// At the search limit inspect only nearby triangles, sharing this allowance across the drag update.
+const MAX_BRIDGE_CANDIDATES: usize = 1024;
 
 struct Trace {
     projection: Mat4,
     picks: usize,
+    candidates: usize,
     /// UV corners of the line, with a break at each unconnected interval.
     crossings: Vec<Option<Vec2>>,
 }
 
 impl Trace {
+    fn new(session: &Session) -> Self {
+        Self {
+            projection: session.camera.view_proj(session.viewport.x / session.viewport.y),
+            picks: MAX_EXTRA_PICKS,
+            candidates: MAX_BRIDGE_CANDIDATES,
+            crossings: Vec::new(),
+        }
+    }
+
     /// Resolve a chain of adjacent triangles. Never infer connectivity from brush size.
     fn between(&mut self, session: &Session, a: SurfaceHit, b: SurfaceHit, depth: u8) {
         if a.tri == b.tri {
             return;
         }
         if let Some(vertices) = shared_uv_vertices(&session.mesh, a.tri, b.tri)
-            && let Some(uv) = self.crossing(session, a.screen, b.screen, vertices)
+            && let Some((_, uv)) = self.crossing(session, a.screen, b.screen, vertices)
         {
             self.crossings.push(Some(uv));
             return;
@@ -165,15 +239,46 @@ impl Trace {
                 self.between(session, mid, b, depth - 1);
                 return;
             }
+        } else if let Some([enter, leave]) = self.bridge(session, a, b) {
+            self.crossings.extend([Some(enter), Some(leave)]);
+            return;
         }
 
         // Keep both pieces up to their last known surface points without bridging the gap.
         self.crossings.extend([Some(a.uv), None, Some(b.uv)]);
     }
 
+    /// A thin face can fall between the final picks. Accept it only if the pointer
+    /// crosses both of its shared UV edges in order, never just because the UVs are close.
+    fn bridge(&mut self, session: &Session, a: SurfaceHit, b: SurfaceHit) -> Option<[Vec2; 2]> {
+        if self.candidates == 0 {
+            return None;
+        }
+
+        let mesh = &session.mesh;
+        let mut found = None;
+        session.bvh.query_box_until(a.pos.min(b.pos), a.pos.max(b.pos), |tri| {
+            self.candidates -= 1;
+            if tri != a.tri
+                && tri != b.tri
+                && let Some(left @ (_, Some(_))) = shared_uv_vertices(mesh, a.tri, tri)
+                && let Some(right @ (_, Some(_))) = shared_uv_vertices(mesh, tri, b.tri)
+                && let Some((from, enter)) = self.crossing(session, a.screen, b.screen, left)
+                && let Some((to, leave)) = self.crossing(session, a.screen, b.screen, right)
+                && from < to
+                && mesh.material_of(tri as usize) == Some(a.material)
+            {
+                found = Some([enter, leave]);
+                return false;
+            }
+            self.candidates > 0
+        });
+        found
+    }
+
     /// Intersect the screen line with the edge in homogeneous coordinates. The parameter
     /// along the edge then interpolates the UV correctly even with perspective.
-    fn crossing(&self, session: &Session, start: Vec2, end: Vec2, (i, other): (usize, Option<usize>)) -> Option<Vec2> {
+    fn crossing(&self, session: &Session, start: Vec2, end: Vec2, (i, other): (usize, Option<usize>)) -> Option<(f32, Vec2)> {
         let direction = end - start;
         let relative = |index: usize| {
             let p = self.projection * session.mesh.positions[index].extend(1.0);
@@ -185,7 +290,8 @@ impl Trace {
         // Accept it only if the pointer segment actually passes through it.
         let Some(j) = other else {
             let along = (a / wa).dot(direction) / direction.length_squared();
-            return (wa > 0.0 && (0.0..=1.0).contains(&along) && (a / wa - direction * along).length() <= 0.0001).then_some(session.mesh.uvs[i]);
+            return (wa > 0.0 && (0.0..=1.0).contains(&along) && (a / wa - direction * along).length() <= 0.0001)
+                .then_some((along * direction.length(), session.mesh.uvs[i]));
         };
         let (b, wb) = relative(j);
         let t = direction.perp_dot(a) / direction.perp_dot(a - b);
@@ -199,6 +305,51 @@ impl Trace {
         if w <= 0.0 || !(-0.001..=direction.length() + 0.001).contains(&distance) {
             return None;
         }
-        Some(session.mesh.uvs[i].lerp(session.mesh.uvs[j], t))
+        Some((distance, session.mesh.uvs[i].lerp(session.mesh.uvs[j], t)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use texturecraft_engine::geom::glam::Vec3;
+
+    #[test]
+    fn last_midpoint_keeps_a_thin_connected_face_but_never_bridges_a_uv_gap() {
+        for gap in [0.0, 0.02] {
+            let left = 0.5 - gap;
+            let right = 0.5 + gap;
+            let obj = format!(
+                "v -1 -1 0\nv 0 -1 0\nv 1 -1 0\nv -1 1 0\nv 0 1 0\nv 1 1 0\n\
+                vt 0 0\nvt {left} 0\nvt {left} 1\nvt 0 1\nvt {right} 0\nvt 1 0\nvt 1 1\nvt {right} 1\n\
+                f 1/1 2/2 5/3\nf 1/1 5/3 4/4\nf 2/5 3/6 6/7\nf 2/5 6/7 5/8\n"
+            );
+            let mut session = Session::from_mesh_bytes("strip.obj", obj.as_bytes(), 128, "Strip").unwrap();
+            session.camera.yaw = 0.0;
+            session.camera.pitch = 0.0;
+            session.camera.distance = 1500.0;
+            session.viewport = Vec2::splat(500.0);
+            let pick = |x| {
+                let ndc = session.camera.project(Vec3::new(x, 0.0, 0.0), 1.0).unwrap();
+                let screen = (Vec2::ONE + Vec2::new(ndc.x, -ndc.y)) * session.viewport * 0.5;
+                session.pick(screen, session.viewport).unwrap()
+            };
+            let (a, b) = (pick(-0.9), pick(0.7));
+            assert!(a.screen.distance(b.screen) < 1.0);
+
+            // Four faces cross the pixel. One midpoint leaves one face unsampled.
+            for (picks, depth) in [(1, MAX_SUBDIVISIONS), (MAX_EXTRA_PICKS, 1)] {
+                let mut trace = Trace::new(&session);
+                trace.picks = picks;
+                trace.between(&session, a, b, depth);
+                assert_eq!(trace.picks, picks - 1);
+                assert_eq!(trace.crossings.contains(&None), gap > 0.0);
+                if gap == 0.0 {
+                    let edges: Vec<_> = trace.crossings.into_iter().flatten().map(|uv| uv.x).collect();
+                    assert!(edges.windows(2).all(|pair| pair[0] < pair[1]));
+                    assert!(edges.iter().any(|u| (u - 0.5).abs() < 0.001), "the middle edge must survive the search limit");
+                }
+            }
+        }
     }
 }

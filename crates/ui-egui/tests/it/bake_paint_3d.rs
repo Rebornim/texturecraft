@@ -128,6 +128,35 @@ fn a_second_cage_command_keeps_its_own_undo_step() {
 }
 
 #[test]
+fn resuming_a_control_stroke_after_a_viewport_edit_starts_a_separate_undo_step() {
+    let mut h = harness(BakePaintTarget::Cage);
+    let key = (0, BakePaintTarget::Cage);
+    let id = "bake.cage.paint";
+    command(&mut h, id, serde_json::json!({"points":[[0.9,0.1]], "value":0.0}));
+    let first = h.state().session.doc.bake_paint[&key].clone();
+    let center = h.state().viewport_rect.center();
+    pointer(&mut h, center - vec2(95.0, 0.0), Some(true));
+    pointer(&mut h, center - vec2(60.0, 0.0), None);
+    let viewport = h.state().session.doc.bake_paint[&key].clone();
+    assert_ne!(first, viewport);
+
+    for x in [0.8, 0.7] {
+        command(&mut h, id, serde_json::json!({"points":[[x,0.1]], "value":0.0, "continue":true}));
+    }
+    let resumed = h.state().session.doc.bake_paint[&key].clone();
+    assert_ne!(resumed, viewport);
+    finish_drag_without_another_edit(&mut h);
+    command(&mut h, "edit.undo", serde_json::json!({}));
+    assert!(h.state().session.doc.bake_paint[&key] == viewport);
+    command(&mut h, "edit.undo", serde_json::json!({}));
+    assert!(h.state().session.doc.bake_paint[&key] == first);
+    command(&mut h, "edit.redo", serde_json::json!({}));
+    assert!(h.state().session.doc.bake_paint[&key] == viewport);
+    command(&mut h, "edit.redo", serde_json::json!({}));
+    assert!(h.state().session.doc.bake_paint[&key] == resumed);
+}
+
+#[test]
 fn a_gap_smaller_than_the_brush_does_not_get_a_connecting_dab() {
     let obj = std::str::from_utf8(LOW).unwrap().replace("0.3", "0.48").replace("0.7", "0.52");
     let mut h = with_mesh(BakePaintTarget::Cage, obj.as_bytes());
@@ -144,6 +173,40 @@ fn a_gap_smaller_than_the_brush_does_not_get_a_connecting_dab() {
     assert!(map.sample(Vec2::new(0.48, 0.5)) < 0.5);
     assert!(map.sample(Vec2::new(0.52, 0.5)) < 0.5);
     assert_eq!(map.sample(Vec2::new(0.5, 0.548)), 1.0, "outside both endpoint footprints");
+}
+
+#[test]
+fn a_single_triangle_crossing_mixed_tiles_keeps_its_packed_stroke_straight() {
+    // The first face belongs to 1002 but reaches into 1001. The second keeps 1001 active.
+    let mesh = b"v -1 -1 0\nv 1 -1 0\nv 0 1 0\nv -1 1 0\nvt 0.8 0.8\nvt 1.6 0.8\nvt 1.4 0.1\nvt 0 0\nvt 0.5 0\nvt 0 0.5\nf 1/1 2/2 3/3\nf 1/4 3/5 4/6\n";
+    let mut h = with_mesh(BakePaintTarget::Cage, mesh);
+    command(&mut h, "textureSet.tile.resolution", serde_json::json!({"tile":1001, "resolution":512}));
+    h.state_mut().ui.bake_paint_brush.radius = 0.004;
+    h.state_mut().ui.bake_paint_brush.hardness = 1.0;
+    h.run_steps(3);
+
+    let app = h.state();
+    let session = &app.session;
+    let indices = session.mesh.tri(0).unwrap();
+    let [a, b, c] = indices.map(|i| session.mesh.uvs[i]);
+    let [p, q, r] = indices.map(|i| session.mesh.positions[i]);
+    let screen = |uv: Vec2| {
+        let area = (b - a).perp_dot(c - a);
+        let point = p + (q - p) * ((uv - a).perp_dot(c - a) / area) + (r - p) * ((b - a).perp_dot(uv - a) / area);
+        let ndc = session.camera.project(point, session.viewport.x / session.viewport.y).unwrap();
+        app.viewport_rect.center() + vec2(ndc.x * session.viewport.x, -ndc.y * session.viewport.y) * 0.5
+    };
+    let from = Vec2::new(0.49, 0.07);
+    let to = Vec2::new(0.52, 0.1);
+    let (start, end) = (screen(from), screen(to));
+    assert!(picked(app, start).distance(from) < 0.0001);
+    assert!(picked(app, end).distance(to) < 0.0001);
+    pointer(&mut h, start, Some(true));
+    pointer(&mut h, end, None);
+    pointer(&mut h, end, Some(false));
+    let map = &h.state().session.doc.bake_paint[&(0, BakePaintTarget::Cage)];
+    assert!(map.sample(Vec2::new(0.51, 0.09)) < 0.5);
+    assert_eq!(map.sample(Vec2::new(0.50875, 0.05875)), 1.0, "the chord between expanded endpoints must stay clear");
 }
 
 #[test]

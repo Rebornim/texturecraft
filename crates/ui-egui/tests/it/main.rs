@@ -130,6 +130,7 @@ mod template_invert;
 mod templates_681;
 mod tool_availability;
 mod tool_material;
+mod tool_preset_menu;
 mod tool_settings_saved;
 mod toolbar;
 mod user_smart_mask;

@@ -98,6 +98,7 @@ pub(crate) fn match_materials(project: &mut Project, old: &Mesh, new: &Mesh, log
 
     if !unassigned.is_empty() {
         log.warn("Importer", format!("Texture sets without a matching material: {}", unassigned.join(", ")));
+        log.warn("Importer", "Older versions cannot open projects with unused texture sets. Save a separate copy.");
     }
 
     let resolution = project.texture_set(0)?.resolution;
@@ -140,6 +141,13 @@ pub(crate) fn reassign(session: &mut Session, params: &Value) -> Result<Value> {
         }
     }
 
+    if !deleted.is_empty() || params.get("expectedLayout").is_some() {
+        let expected = params["expectedLayout"].as_str().ok_or_else(|| bad(COMMAND, "provide expectedLayout from textureSet.list before deleting sets"))?;
+        if expected != session.assignment_layout() {
+            return Err(bad(COMMAND, "the project changed, read textureSet.list and review the assignment again"));
+        }
+    }
+
     if deleted.is_empty()
         && session.doc.project.texture_sets.iter().enumerate().all(|(index, set)| assignments[index] == set.unused_material.is_none().then_some(set.material))
     {
@@ -170,6 +178,7 @@ pub(crate) fn reassign(session: &mut Session, params: &Value) -> Result<Value> {
         }
 
         if !deleted.is_empty() {
+            doc.set_origins = old_to_new.keys().filter_map(|&index| doc.set_origins.get(index).copied()).collect();
             for source in doc.project.resource_sources.values_mut() {
                 if let Some(mut slot) = source.mesh_map {
                     source.mesh_map = old_to_new.get(&slot.texture_set).map(|&index| {
@@ -189,27 +198,42 @@ pub(crate) fn reassign(session: &mut Session, params: &Value) -> Result<Value> {
 }
 
 impl Session {
-    /// Applying a deletion, undoing it or redoing it shifts the indexes of the surviving stacks
-    pub(crate) fn follow_assignments(&mut self, before: &Project) {
-        let sets = &self.doc.project.texture_sets;
-        if sets.len() != before.texture_sets.len() {
-            let destination = |index: usize| {
-                let old = before.texture_sets.get(index)?;
-                if let Some(id) = old.stack.first() {
-                    return self.doc.project.locate(*id).map(|(index, _, _)| index);
-                }
+    /// A process-local token for the inspected assignment, including edits to the stacks at risk
+    pub fn assignment_layout(&self) -> String {
+        use std::collections::hash_map::RandomState;
+        use std::hash::BuildHasher;
+        use std::sync::OnceLock;
 
-                let mut candidates = sets.iter().enumerate().filter(|(_, set)| set.stack.is_empty() && set.name == old.name);
-                let (index, _) = candidates.next()?;
-                candidates.next().is_none().then_some(index)
-            };
+        static KEYS: OnceLock<RandomState> = OnceLock::new();
+        let token = KEYS.get_or_init(RandomState::new).hash_one((self.mesh_id, self.save_revision));
+        format!("{token:016x}")
+    }
+
+    /// Applying a deletion, undoing it or redoing it shifts the indexes of the surviving stacks
+    pub(crate) fn follow_assignments(&mut self, before: &crate::session::Document) {
+        let sets = &self.doc.project.texture_sets;
+        if sets.len() != before.project.texture_sets.len() {
+            let destination = |index: usize| self.doc.set_origins.binary_search(before.set_origins.get(index)?).ok();
             if let Some(active) = destination(self.active_set) {
                 self.active_set = active;
             } else {
                 self.active_set = 0;
                 self.target = crate::StackTarget::Content;
             }
-            self.selected = std::mem::take(&mut self.selected).into_iter().filter_map(|(i, layer)| Some((destination(i)?, layer))).collect();
+            self.selected = std::mem::take(&mut self.selected).into_iter().filter_map(|(i, layer)| {
+                let set = destination(i)?;
+                if self.doc.project.layers.contains_key(&layer) {
+                    return Some((set, layer));
+                }
+
+                // An instance and its detached copy exchange places on undo and redo
+                let (_, parent, position) = before.project.locate(layer)?;
+                let rows = match parent {
+                    Some(group) => self.doc.project.layers.get(&group)?.children(),
+                    None => &sets.get(set)?.stack,
+                };
+                Some((set, *rows.get(position)?))
+            }).collect();
             self.quick_mask.masks = std::mem::take(&mut self.quick_mask.masks).into_iter().filter_map(|(i, mask)| Some((destination(i)?, mask))).collect();
             self.quick_mask.revision = self.quick_mask.revision.wrapping_add(1);
             self.multi.clear();

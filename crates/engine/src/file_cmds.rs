@@ -83,7 +83,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reimport mesh",
             ["Edit"],
             None,
-            "{path?, preserveStrokes?: bool (painted pixels follow the surface when the UVs changed; default false)} → {preserved?: texels re-projected, unassigned?: set names}",
+            "{path?, preserveStrokes?: bool (painted pixels follow the surface when the UVs changed; default false)} → {preserved?: texels re-projected, unassigned?: set names, preservationSkipped?: returning sets kept at their previous UVs}",
             always,
             reimport
         ),
@@ -92,7 +92,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change mesh",
             [],
             None,
-            "{path: the new mesh file, preserveStrokes?: bool (painted pixels follow the surface where the UVs differ; default true)} → {preserved?: texels re-projected, unassigned?: set names}. Match by material name, using position for blank or duplicate names",
+            "{path: the new mesh file, preserveStrokes?: bool (painted pixels follow the surface where the UVs differ; default true)} → {preserved?: texels re-projected, unassigned?: set names, preservationSkipped?: returning sets kept at their previous UVs}. Match by material name, using position for blank or duplicate names",
             always,
             change_mesh
         ),
@@ -330,6 +330,7 @@ impl Session {
                 baked: project_file.baked,
                 resources,
                 painted_regions: Default::default(),
+                set_origins: Default::default(),
             },
             mesh,
             project_file.mesh,
@@ -982,6 +983,20 @@ impl Session {
         // Keep the stroke counter aligned with the painted regions in the cloned document
         next.painted_strokes = self.painted_strokes;
 
+        let mut skipped = Vec::new();
+        if preserve_strokes {
+            // A returning set keeps its pixels but has no triangles on the previous mesh
+            for (old, new) in self.doc.project.texture_sets.iter().zip(&next.doc.project.texture_sets) {
+                if old.unused_material.is_some() && new.unused_material.is_none() {
+                    skipped.push(new.name.clone());
+                }
+            }
+
+            if !skipped.is_empty() {
+                next.log.warn("Importer", format!("No previous surface to reproject these returning texture sets, kept their old UVs: {}", skipped.join(", ")));
+            }
+        }
+
         let preserved = preserve_strokes.then(|| crate::preserve::preserve_strokes(self, &mut next));
         if next.doc.stroke_replays.discard_for_mesh_change(&self.mesh, &next.mesh)
             || next.doc.stroke_replays.discard_stale(&next.doc.project, &next.doc.pixels, &next.mesh)
@@ -999,6 +1014,9 @@ impl Session {
         let mut reply = preserved.map_or(Value::Null, |n| json!({ "preserved": n }));
         if !unassigned.is_empty() {
             reply["unassigned"] = json!(unassigned);
+        }
+        if !skipped.is_empty() {
+            reply["preservationSkipped"] = json!(skipped);
         }
         Ok(reply)
     }

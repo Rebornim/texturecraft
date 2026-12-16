@@ -98,6 +98,31 @@ fn undock_floats_the_panel_dock_returns_it_to_the_rail_and_the_float_persists() 
 }
 
 #[test]
+fn changing_materials_announces_save_compatibility_and_skipped_reprojection() {
+    let dir = super::temp_dir::TempDir::new("returning-material");
+    let path = dir.join("part.obj");
+    let triangle = |name| format!("v 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl {name}\nf 1 2 3\n");
+    std::fs::write(&path, triangle("Red")).unwrap();
+    let mut harness = app();
+    harness.state_mut().run("file.new", serde_json::json!({"mesh": path, "resolution": 128})).unwrap();
+    let params = serde_json::json!({"path": path, "preserveStrokes": true});
+    std::fs::write(&path, triangle("Blue")).unwrap();
+
+    harness.state_mut().run("file.reimportMesh", params.clone()).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+
+    let notice = harness.get_by_label("Older versions cannot open projects with unused texture sets. Save a separate copy.");
+    assert_eq!(notice.accesskit_node().live(), egui::accesskit::Live::Polite);
+
+    std::fs::write(&path, triangle("Red")).unwrap();
+    harness.state_mut().run("file.reimportMesh", params).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+
+    let warning = harness.get_by_label("No previous surface to reproject these returning texture sets. Check their UVs: Red");
+    assert_eq!(warning.accesskit_node().live(), egui::accesskit::Live::Polite);
+}
+
+#[test]
 fn external_reassignment_discards_the_draft_and_restores_keyboard_focus() {
     let mut harness = app();
     let opener = "Texture set list settings";

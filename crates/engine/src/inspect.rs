@@ -274,6 +274,7 @@ pub fn texture_set(session: &Session, index: usize) -> Value {
         "index": index,
         "name": texture_set.name,
         "originalName": session.original_set_name(index),
+        "layout": session.assignment_layout(),
         "material": texture_set.unused_material.is_none().then_some(texture_set.material),
         "unused": texture_set.unused_material.is_some(),
         "description": texture_set.description,

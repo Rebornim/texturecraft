@@ -22,7 +22,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reassign texture sets",
             [],
             None,
-            "{sets: [texture set index per mesh material, in material order], delete?: [unused set indexes]} → textureSet.list",
+            "{sets: [texture set index per mesh material, in material order], delete?: [unused set indexes], expectedLayout?: layout from textureSet.list (required for deletion)} → textureSet.list",
             always,
             crate::set_mapping::reassign
         ),

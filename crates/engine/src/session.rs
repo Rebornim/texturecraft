@@ -35,6 +35,8 @@ pub struct Document {
     /// Skew and cage paint bounds since each set's last Auto-rebake. Undo restores the bounds
     /// with their maps. The project file omits these bounds.
     pub(crate) painted_regions: BTreeMap<usize, crate::bake::PaintedRegion>,
+    /// Original set indices in this history, shared until a deletion compacts the list
+    pub(crate) set_origins: Arc<[usize]>,
 }
 
 mod display_stroke_end;
@@ -709,6 +711,7 @@ impl Session {
     pub(crate) fn new_for_project(mut doc: Document, mesh: Mesh, mesh_source: Option<(String, Vec<u8>)>, project_id: u64) -> Result<Session> {
         mesh.validate().map_err(|error| EngineError::Other(error.to_string()))?;
         doc.bake_meshes.project_id = project_id;
+        doc.set_origins = (0..doc.project.texture_sets.len()).collect();
 
         let source = Arc::new(mesh);
         let mesh = tiled_mesh(&source, &doc.project);
@@ -865,6 +868,7 @@ impl Session {
                 baked: BTreeMap::new(),
                 resources: BTreeMap::new(),
                 painted_regions: Default::default(),
+                set_origins: Default::default(),
             },
             mesh,
             mesh_source,
@@ -1049,8 +1053,14 @@ impl Session {
 
     /// [`Session::invalidate_changed`] that returns the error when a rebuilt set's cache does not fit in memory
     pub(crate) fn try_invalidate_changed(&mut self, previous_document: &Document) -> Result<()> {
+        let previous_mesh = self.mesh_id;
         self.follow_uv_layouts(&previous_document.project)?;
         self.sync_caches()?;
+        if self.mesh_id != previous_mesh
+            && previous_document.project.texture_sets.iter().map(|set| set.material).ne(self.doc.project.texture_sets.iter().map(|set| set.material))
+        {
+            self.follow_assignments(previous_document);
+        }
 
         // Removed path effects must release their cached painted tiles
         if self.path_cache.as_ref().is_some_and(|cache| self.paths(cache.eid).is_none()) {
@@ -1164,9 +1174,6 @@ impl Session {
         }
 
         if new_layout {
-            if before.texture_sets.iter().map(|set| set.material).ne(self.doc.project.texture_sets.iter().map(|set| set.material)) {
-                self.follow_assignments(before);
-            }
             self.mesh = mesh;
             self.mesh_id = next_mesh_id();
             self.stroke_visibility = None;

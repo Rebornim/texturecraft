@@ -19,6 +19,109 @@ fn project(names: &[&str]) -> Session {
     Session::from_mesh_bytes("parts.obj", &mesh(names).bytes, 128, "Parts").unwrap()
 }
 
+fn inspected_layout(session: &mut Session) -> serde_json::Value {
+    execute(session, "textureSet.list", &json!({})).unwrap()[0]["layout"].clone()
+}
+
+#[test]
+fn stale_deletion_cannot_remove_the_stack_that_shifted_into_the_same_index() {
+    let mut session = project(&["Red", "Blue", "Green"]);
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+    let green = session.doc.project.texture_sets[2].stack.clone();
+    let request = json!({"sets": [0], "delete": [1], "expectedLayout": inspected_layout(&mut session)});
+    execute(&mut session, "textureSet.reassign", &request).unwrap();
+
+    let history = session.history_labels();
+    assert!(execute(&mut session, "textureSet.reassign", &request).is_err());
+    assert_eq!(session.history_labels(), history);
+    assert_eq!(session.doc.project.texture_sets[1].stack, green);
+
+    session.undo().unwrap();
+    assert!(execute(&mut session, "textureSet.reassign", &request).is_err());
+    let restored = json!({"sets": [0], "delete": [1], "expectedLayout": inspected_layout(&mut session)});
+    let mut reopened = Session::from_project_bytes(&session.to_project_bytes().unwrap()).unwrap();
+    assert!(execute(&mut reopened, "textureSet.reassign", &restored).is_err());
+    session.redo().unwrap();
+    assert!(execute(&mut session, "textureSet.reassign", &restored).is_err());
+    assert_eq!(session.doc.project.texture_sets[1].stack, green);
+}
+
+#[test]
+fn deleting_requires_a_current_layout_even_when_only_layers_changed() {
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Red"])), false).unwrap();
+    let request = json!({"sets": [1], "delete": [0], "expectedLayout": inspected_layout(&mut session)});
+    execute(&mut session, "layer.add.paint", &json!({})).unwrap();
+    let layers = session.doc.project.texture_sets[0].stack.clone();
+
+    for invalid in [request, json!({"sets": [1], "delete": [0]}), json!({"sets": [0], "expectedLayout": 1})] {
+        assert!(execute(&mut session, "textureSet.reassign", &invalid).is_err());
+        assert_eq!(session.doc.project.texture_sets[0].stack, layers);
+    }
+}
+
+#[test]
+fn deleting_an_instance_source_preserves_the_surviving_selection_and_quick_mask() {
+    let mut session = project(&["Red"]);
+    session.reimport_mesh(Some(mesh(&["Red", "Blue"])), false).unwrap();
+    let source = session.selected_layer().unwrap();
+    execute(&mut session, "layer.instance", &json!({"layer": source.0, "ts": 1})).unwrap();
+    session.reimport_mesh(Some(mesh(&["Blue"])), false).unwrap();
+    let instance = session.selected_layer().unwrap();
+    execute(&mut session, "viewport.quickMask.toggleEdit", &json!({})).unwrap();
+    session.begin_stroke_uv([0.25, 0.75].into(), 1.0).unwrap();
+    session.end_stroke().unwrap();
+    let mask = session.quick_mask_image(1, (128, 128));
+    assert!(mask.get(32, 96)[0] > 0);
+    let layout = inspected_layout(&mut session);
+
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1], "delete": [0], "expectedLayout": layout})).unwrap();
+
+    let copy = session.selected_layer().unwrap();
+    assert_ne!(copy, instance);
+    assert_eq!(session.quick_mask_image(0, (128, 128)).get(32, 96), mask.get(32, 96));
+    session.undo().unwrap();
+    assert_eq!(session.selected_layer(), Some(instance));
+    assert_eq!(session.quick_mask_image(1, (128, 128)).get(32, 96), mask.get(32, 96));
+    session.redo().unwrap();
+    assert_eq!(session.selected_layer(), Some(copy));
+    assert_eq!(session.quick_mask_image(0, (128, 128)).get(32, 96), mask.get(32, 96));
+}
+
+#[test]
+fn bake_sync_all_includes_parked_sets_without_baking_them() {
+    let mut session = project(&["Red", "Blue"]);
+    session.reimport_mesh(Some(mesh(&["Blue"])), false).unwrap();
+    execute(&mut session, "bake.sync", &json!({"group": "common", "ts": [1]})).unwrap();
+
+    let result = execute(&mut session, "bake.sync", &json!({"group": "common", "ts": "all"})).unwrap();
+
+    assert_eq!(result["ts"], json!([0, 1]));
+    assert!(session.bake_task_only(0, BakedMap::Normal).is_err());
+    session.reimport_mesh(Some(mesh(&["Blue", "Red"])), false).unwrap();
+    execute(&mut session, "bake.settings", &json!({"ts": 1, "dilation": 7})).unwrap();
+    assert_eq!(session.doc.project.texture_sets[0].bake.common.dilation, 7);
+}
+
+#[test]
+fn returning_sets_report_unavailable_reprojection_and_keep_their_paint() {
+    let mut session = project(&["Red", "Blue"]);
+    let layer = session.selected_layer().unwrap();
+    session.begin_stroke_uv([0.25, 0.75].into(), 1.0).unwrap();
+    session.end_stroke().unwrap();
+    let painted = session.doc.pixels.layer(layer, Channel::BaseColor).unwrap().get(32, 96);
+    assert!(painted[3] > 0);
+    session.reimport_mesh(Some(mesh(&["Blue"])), true).unwrap();
+    let mut returning = mesh(&["Red", "Blue"]);
+    returning.bytes = String::from_utf8(returning.bytes).unwrap().replace("vt 1 0", "vt 0.5 0").into_bytes();
+
+    let result = session.reimport_mesh(Some(returning), true).unwrap();
+
+    assert_eq!(result["preservationSkipped"], json!(["Red"]));
+    assert_eq!(session.texture_set_of_material(0), Some(0));
+    assert_eq!(session.doc.pixels.layer(layer, Channel::BaseColor).unwrap().get(32, 96), painted);
+}
+
 #[test]
 fn reordered_materials_keep_their_layers_and_stroke_source_after_a_set_rename() {
     let mut session = project(&["Red", "Blue"]);
@@ -78,7 +181,8 @@ fn deleting_the_active_set_clears_its_effect_target() {
     execute(&mut session, "effect.add.filter", &json!({"target": "content", "filter": "hsl"})).unwrap();
     assert!(matches!(session.target, StackTarget::Effect(_)));
 
-    execute(&mut session, "textureSet.reassign", &json!({"sets": [1], "delete": [0]})).unwrap();
+    let layout = inspected_layout(&mut session);
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1], "delete": [0], "expectedLayout": layout})).unwrap();
 
     assert_eq!(session.target, StackTarget::Content);
 }
@@ -103,7 +207,8 @@ fn renamed_material_can_reuse_the_old_set_and_delete_the_placeholder() {
     assert_eq!(session.texture_set_of_material(1), Some(2));
     assert!(session.doc.project.texture_sets[2].stack.is_empty());
 
-    execute(&mut session, "textureSet.reassign", &json!({"sets": [0, 1], "delete": [2]})).unwrap();
+    let layout = inspected_layout(&mut session);
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [0, 1], "delete": [2], "expectedLayout": layout})).unwrap();
 
     assert_eq!(session.texture_set_of_material(1), Some(1));
     assert_eq!(session.doc.project.texture_sets[1].stack, original);
@@ -123,7 +228,8 @@ fn deleting_a_set_moves_mesh_map_sources_with_the_surviving_layers() {
         session.doc.project.resource_sources.insert(name.into(), ResourceSource { path: name.into(), modified_ms: 0, mesh_map });
     }
 
-    execute(&mut session, "textureSet.reassign", &json!({"sets": [1], "delete": [0]})).unwrap();
+    let layout = inspected_layout(&mut session);
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1], "delete": [0], "expectedLayout": layout})).unwrap();
 
     let sources = &session.doc.project.resource_sources;
     assert!(sources["red.png"].mesh_map.is_none());
@@ -137,7 +243,8 @@ fn pending_resize_cannot_target_a_different_set_after_deletion() {
     let mut session = project(&["Red", "Blue"]);
     session.reimport_mesh(Some(mesh(&["Blue", "Green"])), false).unwrap();
     let pending = session.resize_task(1, 256).unwrap();
-    execute(&mut session, "textureSet.reassign", &json!({"sets": [1, 2], "delete": [0]})).unwrap();
+    let layout = inspected_layout(&mut session);
+    execute(&mut session, "textureSet.reassign", &json!({"sets": [1, 2], "delete": [0], "expectedLayout": layout})).unwrap();
 
     let output = pending.run(&texturecraft_engine::bake::Progress::new()).unwrap();
 

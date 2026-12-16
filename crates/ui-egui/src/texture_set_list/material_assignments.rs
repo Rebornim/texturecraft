@@ -13,7 +13,7 @@ type Mapping = (Vec<Option<usize>>, BTreeSet<usize>);
 
 #[derive(Clone)]
 pub(super) struct MaterialAssignments {
-    mesh: u64,
+    layout: String,
     opener: Id,
     draft: Mapping,
     status: String,
@@ -31,7 +31,7 @@ impl MaterialAssignments {
         let session = &app.session;
         let sets = (0..session.mesh.materials.len().max(1)).map(|material| session.texture_set_of_material(material)).collect();
         let dialog = Self {
-            mesh: session.mesh_id,
+            layout: session.assignment_layout(),
             opener,
             draft: (sets, BTreeSet::new()),
             status: String::new(),
@@ -53,7 +53,7 @@ impl MaterialAssignments {
             }
             return;
         };
-        if dialog.mesh != app.session.mesh_id {
+        if dialog.layout != app.session.assignment_layout() {
             Self::close(ctx, dialog.opener);
             return;
         }
@@ -111,7 +111,7 @@ impl MaterialAssignments {
         });
 
         let (apply, cancel) = modal.inner;
-        let applied = apply && app.run("textureSet.reassign", json!({"sets": dialog.draft.0, "delete": dialog.draft.1})).is_some();
+        let applied = apply && app.run("textureSet.reassign", json!({"sets": dialog.draft.0, "delete": dialog.draft.1, "expectedLayout": dialog.layout})).is_some();
         if applied || cancel || modal.should_close() {
             Self::close(ctx, dialog.opener);
         } else {

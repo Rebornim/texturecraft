@@ -151,6 +151,10 @@ impl Session {
 
     fn bake_task_of(&self, texture_set: usize, only: Option<&[BakedMap]>) -> Result<BakeTask> {
         let set = self.doc.project.texture_set(texture_set)?;
+        if set.unused_material.is_some() {
+            return Err(EngineError::Other(format!("assign texture set {} to a material before baking", set.name)));
+        }
+
         if !set.has_enabled_bake_tiles() {
             return Err(EngineError::Other(format!("texture set {} has no UV tiles selected for baking", set.name)));
         }
@@ -502,9 +506,7 @@ pub(super) fn sets_param(session: &Session, command: &str, params: &Value) -> Re
     };
 
     match params.get("ts") {
-        Some(Value::String(selection)) if selection == "all" => {
-            Ok((0..set_count).filter(|&index| session.doc.project.texture_sets[index].unused_material.is_none()).collect())
-        }
+        Some(Value::String(selection)) if selection == "all" => Ok((0..set_count).collect()),
         Some(Value::String(selection)) if selection == "selected" => Ok(session
             .doc
             .project
@@ -866,8 +868,10 @@ fn updated_settings(session: &Session, params: &Value, command: &str, exact_targ
         }
     }
 
+    // Detached sets still own settings and sync membership, but have no surface to bake
     sets_param(session, command, params)?
         .into_iter()
+        .filter(|&index| command != "bake.run" || session.doc.project.texture_sets.get(index).is_some_and(|set| set.unused_material.is_none()))
         .map(|index| {
             let mut settings = session.doc.project.texture_set(index)?.bake.clone();
             apply_settings(&mut settings, params, command, exact_targets)?;

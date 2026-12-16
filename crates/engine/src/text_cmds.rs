@@ -1,12 +1,16 @@
 //! Text: an image resource drawn from text in an installed font (or a built-in one), to stamp
-//! with the brush as its alpha or to place as a decal.
+//! with the brush as its alpha, place as a decal or fill with. The project keeps the words and
+//! settings, so the text can be changed and drawn again
+
+use std::sync::Arc;
 
 use serde_json::{Value, json};
+use texturecraft_core::{DEFAULT_TEXELS_PER_EM, TextAlign, TextResolution, TextSettings, TextSize, TextVAlign};
 use texturecraft_formats::sanitize_resource_name;
-use texturecraft_paint::text::{MAX_TEXELS_PER_EM, MIN_TEXELS_PER_EM, render_text};
+use texturecraft_paint::text::{MAX_TEXELS_PER_EM, MAX_TEXT_SIDE, MIN_TEXELS_PER_EM, SPACING_EMS, TextImage, TextLayout, render_text_laid_out};
 
 use crate::commands::{CommandSpec, always, bad, color_param, f32p, strp};
-use crate::{Result, Session, cmd};
+use crate::{EngineError, Result, Session, cmd};
 
 // A text image is imported as a resource image, so it fits the largest one
 const _: () = assert!(texturecraft_paint::text::MAX_TEXT_SIDE == texturecraft_formats::MAX_IMAGE_SIZE);
@@ -19,9 +23,27 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add text",
             [],
             None,
-            "{text (lines split at \\n), font?: family (text.fonts; default a common sans-serif), style?: e.g. Bold (default Regular), size?: 8..1024 texels per em (default 256), color?: [r,g,b] linear or \"#rrggbb\" sRGB (default white), name?} — draws the text as an image resource with an alpha (white for tool.brush {alpha: {image}}, colored for layer.add.decal)",
+            "{text (lines split at \\n), font?: family (text.fonts; default a common sans-serif), style?: e.g. Bold (default Regular), size?: 8..1024 texels per em (default 256) or \"auto\" (as large as fits the resolution), color?: [r,g,b] linear or \"#rrggbb\" sRGB (default white), align?: \"left\" | \"center\" | \"right\", valign?: \"top\" | \"middle\" | \"bottom\", letterSpacing?, lineSpacing?: ems added, -0.9..10 (default 0), offset?: [x, y] pixels, background?: color, backgroundOpacity?: 0..1 (default 0), resolution?: \"auto\" (around the text) | [width, height] pixels, name?} — draws the text as an image resource with an alpha (white for tool.brush {alpha: {image}}, colored for layer.add.decal); the project keeps the settings for resource.text.set",
             always,
             add_text
+        ),
+        cmd!(
+            "resource.text.set",
+            "Change text",
+            [],
+            None,
+            "{name, and any setting of resource.text (font: null for the default)} — draws the text resource again, in one undo step; every fill, mask, alpha and decal using it follows → {name, width, height}",
+            always,
+            set_text
+        ),
+        cmd!(
+            "resource.text.get",
+            "Text settings",
+            [],
+            None,
+            "{name} → the words and settings of a text resource, as resource.text takes them",
+            always,
+            get_text
         ),
         cmd!(
             "text.font.import",
@@ -205,33 +227,306 @@ fn font_bytes(family: Option<&str>, style: Option<&str>) -> Result<(std::borrow:
     }
 }
 
-fn add_text(session: &mut Session, params: &Value) -> Result<Value> {
-    const DEFAULT_TEXELS_PER_EM: f32 = 256.0;
-    const MAX_LABEL_CHARS: usize = 32;
+/// The size an automatic size is measured at before it is scaled to fit
+const MEASURE_TEXELS_PER_EM: f32 = 128.0;
 
-    let command = "resource.text";
-    let text = strp(params, "text").ok_or_else(|| bad(command, "`text` is required"))?;
-    let (font, face_index) = font_bytes(strp(params, "font"), strp(params, "style"))?;
-    let texels_per_em = f32p(params, "size").unwrap_or(DEFAULT_TEXELS_PER_EM).clamp(MIN_TEXELS_PER_EM, MAX_TEXELS_PER_EM);
-
-    let image = render_text(&font, face_index, text, texels_per_em).map_err(|error| bad(command, error))?;
+/// Draw `settings` as PNG bytes; `budget` bounds the image's memory
+fn draw(settings: &TextSettings, budget: u64) -> std::result::Result<Vec<u8>, String> {
+    let (font, face_index) = font_bytes(settings.font.as_deref(), settings.style.as_deref()).map_err(|error| error.to_string())?;
+    let layout = TextLayout { letter_spacing: settings.letter_spacing, line_spacing: settings.line_spacing, align: settings.align };
+    let texels_per_em = match (settings.size, settings.resolution) {
+        (TextSize::TexelsPerEm(size), _) => size,
+        (TextSize::Auto, TextResolution::Auto) => DEFAULT_TEXELS_PER_EM,
+        (TextSize::Auto, TextResolution::Pixels([width, height])) => {
+            let measured = render_text_laid_out(&font, face_index, &settings.text, MEASURE_TEXELS_PER_EM, layout)?;
+            MEASURE_TEXELS_PER_EM * (width as f32 / measured.width as f32).min(height as f32 / measured.height as f32)
+        }
+    }
+    .clamp(MIN_TEXELS_PER_EM, MAX_TEXELS_PER_EM);
+    let image = render_text_laid_out(&font, face_index, &settings.text, texels_per_em, layout)?;
     drop(font);
 
-    let srgb_bytes = color_param(command, params, "color")?
-        .unwrap_or([1.0; 3])
-        .map(|channel| (texturecraft_texel::linear_to_srgb(channel.clamp(0.0, 1.0)) * 255.0).round() as u8);
-    let (width, height) = (image.width, image.height);
-    let png_bytes = texturecraft_formats::coverage_png(width, height, &image.coverage, srgb_bytes).map_err(|error| bad(command, error.to_string()))?;
+    let srgb = |color: [f32; 3]| color.map(|channel| (texturecraft_texel::linear_to_srgb(channel.clamp(0.0, 1.0)) * 255.0).round() as u8);
+    let plain = settings.resolution == TextResolution::Auto && settings.offset == [0.0; 2] && settings.background_opacity <= 0.0;
+    if plain {
+        // Just the letters, drawn as text always was
+        return texturecraft_formats::coverage_png(image.width, image.height, &image.coverage, srgb(settings.color)).map_err(|error| error.to_string());
+    }
+
+    let [dx, dy] = settings.offset.map(|offset| offset.round() as i64);
+    let (width, height) = match settings.resolution {
+        TextResolution::Auto => (image.width as i64 + dx.abs(), image.height as i64 + dy.abs()),
+        TextResolution::Pixels([width, height]) => (i64::from(width), i64::from(height)),
+    };
+    let (width, height) = (width.clamp(1, i64::from(MAX_TEXT_SIDE)) as u32, height.clamp(1, i64::from(MAX_TEXT_SIDE)) as u32);
+
+    // The pixels and the PNG are held at once
+    let needed = u64::from(width) * u64::from(height) * 4 * 2;
+    if needed > budget {
+        return Err(format!("a {width} x {height} text image needs more memory than Max RAM allows"));
+    }
+
+    let place = |free: i64, start: bool, middle: bool| {
+        if start {
+            0
+        } else if middle {
+            free / 2
+        } else {
+            free
+        }
+    };
+    let (left, top) = match settings.resolution {
+        TextResolution::Auto => (dx.max(0), dy.max(0)),
+        TextResolution::Pixels(_) => (
+            place(i64::from(width) - i64::from(image.width), settings.align == TextAlign::Left, settings.align == TextAlign::Center) + dx,
+            place(i64::from(height) - i64::from(image.height), settings.valign == TextVAlign::Top, settings.valign == TextVAlign::Middle) + dy,
+        ),
+    };
+    let rgba = compose(&image, (width, height), (left, top), settings)?;
     drop(image);
+    texturecraft_formats::rgba8_png(width, height, rgba).map_err(|error| error.to_string())
+}
 
-    let label: String = strp(params, "name").unwrap_or_else(|| text.lines().next().unwrap_or_default()).chars().take(MAX_LABEL_CHARS).collect();
+/// The letters of `image` at `at` over the background, on an image of `size`: straight sRGB pixels
+fn compose(image: &TextImage, size: (u32, u32), at: (i64, i64), settings: &TextSettings) -> std::result::Result<Vec<u8>, String> {
+    let (width, height) = (size.0 as usize, size.1 as usize);
+    let color = settings.color.map(|channel| channel.clamp(0.0, 1.0));
+    let background = settings.background.map(|channel| channel.clamp(0.0, 1.0));
+    let background_alpha = settings.background_opacity.clamp(0.0, 1.0);
+    let encode = |linear: [f32; 3], alpha: f32| {
+        let [r, g, b] = linear.map(|channel| (texturecraft_texel::linear_to_srgb(channel) * 255.0).round() as u8);
+        [r, g, b, (alpha * 255.0).round() as u8]
+    };
+    let empty = if background_alpha > 0.0 { encode(background, background_alpha) } else { encode(color, 0.0) };
 
-    // Treat the label as text before the importer extracts a basename
-    let file_name = sanitize_resource_name(&format!("Text {}.png", label.trim()));
+    let mut rgba = Vec::new();
+    rgba.try_reserve_exact(width * height * 4).map_err(|_| format!("Not enough memory for a {width} x {height} text image"))?;
+    rgba.extend(std::iter::repeat_n(empty, width * height).flatten());
+    for y in 0..image.height as usize {
+        let Ok(row) = usize::try_from(at.1 + y as i64) else { continue };
+        if row >= height {
+            break;
+        }
 
-    let name = session.import_resource_bytes(&file_name, png_bytes)?;
+        for x in 0..image.width as usize {
+            let coverage = image.coverage[y * image.width as usize + x];
+            let Ok(column) = usize::try_from(at.0 + x as i64) else { continue };
+            if coverage == 0 || column >= width {
+                continue;
+            }
 
+            // The letters over the background, in linear light
+            let ink = f32::from(coverage) / 255.0;
+            let alpha = ink + background_alpha * (1.0 - ink);
+            let mixed = std::array::from_fn(|channel| (color[channel] * ink + background[channel] * background_alpha * (1.0 - ink)) / alpha);
+            let at = (row * width + column) * 4;
+            rgba[at..at + 4].copy_from_slice(&encode(mixed, alpha));
+        }
+    }
+    Ok(rgba)
+}
+
+/// The settings `p` gives over `settings`
+fn settings_param(command: &str, p: &Value, mut settings: TextSettings) -> Result<TextSettings> {
+    if let Some(text) = p.get("text") {
+        let text = text.as_str().filter(|text| !text.trim().is_empty()).ok_or_else(|| bad(command, "`text` is words, not empty"))?;
+        settings.text = text.to_string();
+    }
+    if let Some(font) = p.get("font") {
+        settings.font = font.as_str().map(str::to_string);
+    }
+    if let Some(style) = p.get("style") {
+        settings.style = style.as_str().map(str::to_string);
+    }
+    match p.get("size") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(text)) if text == "auto" => settings.size = TextSize::Auto,
+        Some(_) => match f32p(p, "size").filter(|size| size.is_finite()) {
+            Some(size) => settings.size = TextSize::TexelsPerEm(size.clamp(MIN_TEXELS_PER_EM, MAX_TEXELS_PER_EM)),
+            None => return Err(bad(command, "`size` is \"auto\" or texels per em")),
+        },
+    }
+    if let Some(color) = color_param(command, p, "color")? {
+        settings.color = color;
+    }
+    if let Some(background) = color_param(command, p, "background")? {
+        settings.background = background;
+    }
+    if let Some(opacity) = p.get("backgroundOpacity") {
+        let opacity = opacity.as_f64().filter(|opacity| opacity.is_finite()).ok_or_else(|| bad(command, "`backgroundOpacity` is 0 to 1"))?;
+        settings.background_opacity = (opacity as f32).clamp(0.0, 1.0);
+    }
+    match strp(p, "align") {
+        None => {}
+        Some("left") => settings.align = TextAlign::Left,
+        Some("center") => settings.align = TextAlign::Center,
+        Some("right") => settings.align = TextAlign::Right,
+        Some(_) => return Err(bad(command, "`align` is \"left\", \"center\" or \"right\"")),
+    }
+    match strp(p, "valign") {
+        None => {}
+        Some("top") => settings.valign = TextVAlign::Top,
+        Some("middle") => settings.valign = TextVAlign::Middle,
+        Some("bottom") => settings.valign = TextVAlign::Bottom,
+        Some(_) => return Err(bad(command, "`valign` is \"top\", \"middle\" or \"bottom\"")),
+    }
+    for (key, spacing) in [("letterSpacing", &mut settings.letter_spacing), ("lineSpacing", &mut settings.line_spacing)] {
+        if let Some(value) = p.get(key) {
+            let value = value
+                .as_f64()
+                .filter(|value| value.is_finite())
+                .ok_or_else(|| bad(command, format!("`{key}` is ems, {} to {}", SPACING_EMS.start(), SPACING_EMS.end())))?;
+            *spacing = (value as f32).clamp(*SPACING_EMS.start(), *SPACING_EMS.end());
+        }
+    }
+    if let Some(offset) = p.get("offset") {
+        let max = MAX_TEXT_SIDE as f32;
+        let numbers: Vec<f32> =
+            offset.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|value| value as f32).filter(|value| value.is_finite()).collect();
+        let [x, y] = numbers[..] else {
+            return Err(bad(command, "`offset` is [x, y] in pixels"));
+        };
+
+        settings.offset = [x.clamp(-max, max), y.clamp(-max, max)];
+    }
+    match p.get("resolution") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(text)) if text == "auto" => settings.resolution = TextResolution::Auto,
+        Some(value) => {
+            let sides: Vec<u32> = value.as_array().into_iter().flatten().filter_map(Value::as_u64).filter_map(|side| u32::try_from(side).ok()).collect();
+            match sides[..] {
+                [width, height] if (1..=MAX_TEXT_SIDE).contains(&width) && (1..=MAX_TEXT_SIDE).contains(&height) => {
+                    settings.resolution = TextResolution::Pixels([width, height]);
+                }
+                _ => return Err(bad(command, format!("`resolution` is \"auto\" or [width, height], 1 to {MAX_TEXT_SIDE} pixels"))),
+            }
+        }
+    }
+    Ok(settings)
+}
+
+/// The undo step of a change from `before` to `after`: the one setting changed, or all of them
+fn step_name(before: &TextSettings, after: &TextSettings) -> &'static str {
+    let changed = [
+        (before.text != after.text, "Text: Words"),
+        (before.font != after.font || before.style != after.style, "Text: Font"),
+        (before.size != after.size, "Text: Size"),
+        (before.color != after.color, "Text: Color"),
+        (before.align != after.align || before.valign != after.valign, "Text: Alignment"),
+        (before.letter_spacing != after.letter_spacing || before.line_spacing != after.line_spacing, "Text: Spacing"),
+        (before.offset != after.offset, "Text: Offset"),
+        (before.background != after.background || before.background_opacity != after.background_opacity, "Text: Background"),
+        (before.resolution != after.resolution, "Text: Resolution"),
+    ];
+    let mut names = changed.iter().filter(|(changed, _)| *changed).map(|(_, name)| *name);
+    match (names.next(), names.next()) {
+        (Some(name), None) => name,
+        _ => "Text: Settings",
+    }
+}
+
+/// The settings as `resource.text` and `resource.text.set` take them
+pub fn settings_json(settings: &TextSettings) -> Value {
+    let size = match settings.size {
+        TextSize::Auto => json!("auto"),
+        TextSize::TexelsPerEm(size) => json!(size),
+    };
+    let resolution = match settings.resolution {
+        TextResolution::Auto => json!("auto"),
+        TextResolution::Pixels(sides) => json!(sides),
+    };
+    let align = match settings.align {
+        TextAlign::Left => "left",
+        TextAlign::Center => "center",
+        TextAlign::Right => "right",
+    };
+    let valign = match settings.valign {
+        TextVAlign::Top => "top",
+        TextVAlign::Middle => "middle",
+        TextVAlign::Bottom => "bottom",
+    };
+    json!({
+        "text": settings.text,
+        "font": settings.font,
+        "style": settings.style,
+        "size": size,
+        "color": settings.color,
+        "align": align,
+        "valign": valign,
+        "letterSpacing": settings.letter_spacing,
+        "lineSpacing": settings.line_spacing,
+        "offset": settings.offset,
+        "background": settings.background,
+        "backgroundOpacity": settings.background_opacity,
+        "resolution": resolution,
+    })
+}
+
+impl Session {
+    /// Draw `settings` as a new text resource named after `label`, in one undo step; returns its name
+    pub fn add_text_resource(&mut self, label: &str, settings: TextSettings) -> Result<String> {
+        const MAX_LABEL_CHARS: usize = 32;
+
+        let png = draw(&settings, crate::materialx_cmds::file_work_budget()).map_err(|error| bad("resource.text", error))?;
+
+        let label: String = label.chars().take(MAX_LABEL_CHARS).collect();
+        // Treat the label as text before the importer extracts a basename
+        let file_name = sanitize_resource_name(&format!("Text {}.png", label.trim()));
+        self.edit("Add text", |session| {
+            let name = session.add_image_resource(&file_name, png)?;
+            session.doc.project.text_resources.insert(name.clone(), settings);
+            Ok(name)
+        })
+    }
+
+    /// Draw text resource `name` again with `settings`, in one undo step; the drawing before stays when this one fails
+    pub fn set_text_settings(&mut self, name: &str, settings: TextSettings) -> Result<()> {
+        let before = self.doc.project.text_resources.get(name).ok_or_else(|| EngineError::Other(format!("`{name}` is not a text resource")))?;
+        if *before == settings {
+            return Ok(());
+        }
+
+        let step = step_name(before, &settings);
+        let png = draw(&settings, crate::materialx_cmds::file_work_budget()).map_err(|error| EngineError::Other(format!("{name}: {error}")))?;
+        let png = Arc::new(png);
+        self.edit(step, |session| {
+            session.doc.resources.insert(name.to_string(), png);
+            session.doc.project.text_resources.insert(name.to_string(), settings);
+            Ok(())
+        })?;
+
+        // The new drawing replaces the decoded pixels of the one before
+        self.images.remove(name);
+        self.sync_images();
+        Ok(())
+    }
+}
+
+fn add_text(session: &mut Session, params: &Value) -> Result<Value> {
+    let command = "resource.text";
+    let text = strp(params, "text").ok_or_else(|| bad(command, "`text` is required"))?;
+    let settings = settings_param(command, params, TextSettings::new(text))?;
+    let label = strp(params, "name").unwrap_or_else(|| text.lines().next().unwrap_or_default()).to_string();
+    let name = session.add_text_resource(&label, settings)?;
+    let (width, height) = session.images.get(&name).map(|image| (image.width, image.height)).unwrap_or_default();
     Ok(json!({ "name": name, "width": width, "height": height }))
+}
+
+fn set_text(session: &mut Session, params: &Value) -> Result<Value> {
+    let command = "resource.text.set";
+    let name = strp(params, "name").ok_or_else(|| bad(command, "`name` is required"))?.to_string();
+    let current = session.doc.project.text_resources.get(&name).cloned().ok_or_else(|| bad(command, format!("`{name}` is not a text resource")))?;
+    let settings = settings_param(command, params, current)?;
+    session.set_text_settings(&name, settings).map_err(|error| bad(command, error.to_string()))?;
+    let (width, height) = session.images.get(&name).map(|image| (image.width, image.height)).unwrap_or_default();
+    Ok(json!({ "name": name, "width": width, "height": height }))
+}
+
+fn get_text(session: &mut Session, params: &Value) -> Result<Value> {
+    let command = "resource.text.get";
+    let name = strp(params, "name").ok_or_else(|| bad(command, "`name` is required"))?;
+    let settings = session.doc.project.text_resources.get(name).ok_or_else(|| bad(command, format!("`{name}` is not a text resource")))?;
+    Ok(settings_json(settings))
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ use crate::TextureCraftApp;
 use crate::i18n::{n_, tr};
 use crate::pane_split::{ResizeHandle, ResizeHandleStyle, SplitLayout, split_rect};
 use crate::saved_search::SavedSearch;
+use crate::shelf_query::ShelfQuery;
 use crate::theme::Tokens;
 use crate::unavailable::NOT_AVAILABLE;
 use crate::widgets::icon_button;
@@ -224,7 +225,7 @@ const ALL_ROW: usize = 0;
 const FAVORITES_ROW: usize = 1;
 const FIXED_SEARCH_ROWS: usize = 2;
 
-/// "All", Favorites, then the saved queries; the header's button saves the current one, a right-click deletes one
+/// "All", Favorites, then the saved queries; the header's button saves the current one, a right-click opens one in a new tab, renames or deletes it
 fn saved_searches(app: &mut TextureCraftApp, ui: &mut Ui) {
     let size = ui.spacing().interact_size.y;
     header(ui, tr("Saved searches"), |ui| {
@@ -242,6 +243,9 @@ fn saved_searches(app: &mut TextureCraftApp, ui: &mut Ui) {
     let row_height = ui.spacing().interact_size.y;
     let total_rows = first_saved_row + app.ui.shelf_saved_searches.len();
     let mut deleted_index = None;
+    let mut opened_index = None;
+    let rename_id = ui.make_persistent_id("saved_search_rename");
+    let mut renaming: Option<(usize, String)> = ui.data_mut(|data| data.get_temp(rename_id));
 
     // The fixed entries and saved searches share one scroll area
     egui::ScrollArea::vertical().id_salt("shelf_saved_searches").min_scrolled_height(0.0).auto_shrink([false, true]).show_rows(
@@ -273,6 +277,21 @@ fn saved_searches(app: &mut TextureCraftApp, ui: &mut Ui) {
                 let saved_index = row - first_saved_row;
                 let Some(saved) = app.ui.shelf_saved_searches.get(saved_index) else { continue };
 
+                if let Some((_, text)) = renaming.as_mut().filter(|(index, _)| *index == saved_index) {
+                    match rename_field(ui, text) {
+                        Some(true) => {
+                            let name = text.trim().to_owned();
+                            if let Some(saved) = app.ui.shelf_saved_searches.get_mut(saved_index).filter(|_| !name.is_empty()) {
+                                saved.name = name;
+                            }
+                            renaming = None;
+                        }
+                        Some(false) => renaming = None,
+                        None => {}
+                    }
+                    continue;
+                }
+
                 let selected = saved.favorites_only == favorites_only
                     && saved.filter == app.ui.shelf_filter
                     && saved.tab == app.ui.shelf_tab
@@ -284,6 +303,14 @@ fn saved_searches(app: &mut TextureCraftApp, ui: &mut Ui) {
                 }
 
                 response.context_menu(|ui| {
+                    if ui.button(tr("Open in a new tab")).clicked() {
+                        opened_index = Some(saved_index);
+                        ui.close();
+                    }
+                    if ui.button(tr("Rename")).clicked() {
+                        renaming = Some((saved_index, saved.name.clone()));
+                        ui.close();
+                    }
                     if ui.button(tr("Delete")).clicked() {
                         deleted_index = Some(saved_index);
                         ui.close();
@@ -293,9 +320,37 @@ fn saved_searches(app: &mut TextureCraftApp, ui: &mut Ui) {
         },
     );
 
-    if let Some(index) = deleted_index {
-        app.ui.shelf_saved_searches.remove(index);
+    if let Some(saved) = opened_index.and_then(|index| app.ui.shelf_saved_searches.get(index)).cloned() {
+        let query = ShelfQuery { filter: saved.filter, tab: saved.tab, path: saved.path, favorites_only: saved.favorites_only };
+        crate::shelf_second::open(app, &saved.name, query);
     }
+    if let Some(index) = deleted_index.filter(|index| *index < app.ui.shelf_saved_searches.len()) {
+        app.ui.shelf_saved_searches.remove(index);
+        renaming = None;
+    }
+    ui.data_mut(|data| match renaming {
+        Some(renaming) => {
+            data.insert_temp(rename_id, renaming);
+        }
+        None => {
+            data.remove_temp::<(usize, String)>(rename_id);
+        }
+    });
+}
+
+/// A saved search's name being edited in its row: Some(true) when Enter or a click elsewhere keeps it, Some(false) when Escape drops it
+fn rename_field(ui: &mut Ui, text: &mut String) -> Option<bool> {
+    let response = ui.add(egui::TextEdit::singleline(text).desired_width(ui.available_width()));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tr("Saved search name")));
+    if !response.has_focus() && !response.lost_focus() {
+        response.request_focus();
+    }
+
+    if response.lost_focus() {
+        return Some(!ui.input(|input| input.key_pressed(egui::Key::Escape)));
+    }
+
+    None
 }
 
 /// The shelf's query, named after its search text, else its folder, else Favorites, else its types

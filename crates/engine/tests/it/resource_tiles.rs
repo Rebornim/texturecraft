@@ -64,3 +64,25 @@ fn a_restored_tile_returns_to_its_set() {
 
     assert_eq!(session.doc.project.image_tile_sets["wood"].get(&1002), Some(&second));
 }
+
+#[test]
+fn a_set_with_a_damaged_tile_leaves_no_picture_behind() {
+    let mut session = texturecraft_engine::sample_session(128, 16).unwrap();
+    let (resources, pictures) = (session.doc.resources.len(), session.images.len());
+    let good = texturecraft_engine::formats::rgba8_png(4, 4, [40, 0, 0, 255].repeat(16)).unwrap();
+    let damaged = b"\x89PNG\r\n\x1a\nnot a picture".to_vec();
+
+    let imported = session.import_tile_set_bytes(None, vec![("wood.1001.png".into(), good), ("wood.1002.png".into(), damaged)]);
+
+    assert!(imported.is_err());
+    assert_eq!((session.doc.resources.len(), session.images.len()), (resources, pictures), "no image of the refused set is left");
+}
+
+#[test]
+fn grouping_refuses_names_that_are_not_text() {
+    let mut session = texturecraft_engine::sample_session(128, 16).unwrap();
+
+    let grouped = execute(&mut session, "resource.tiles.group", &json!({"names": [1, "wood.1001.png", "wood.1002.png"]}));
+
+    assert!(grouped.is_err(), "indices would no longer match the caller's list: {grouped:?}");
+}

@@ -95,7 +95,7 @@ impl Session {
         let wanted = name.map(str::trim).filter(|name| !name.is_empty()).map_or(shared, str::to_owned);
 
         let mut files: Vec<Option<(String, Vec<u8>)>> = files.into_iter().map(Some).collect();
-        self.edit("Import UV tiles", |session| {
+        let imported = self.edit("Import UV tiles", |session| {
             let mut imported = BTreeMap::new();
             for (tile, index) in &tiles {
                 let Some((file, bytes)) = files.get_mut(*index).and_then(Option::take) else { continue };
@@ -108,7 +108,13 @@ impl Session {
             let name = free_set_name(&session.doc.project.image_tile_sets, &wanted);
             session.doc.project.image_tile_sets.insert(name.clone(), imported.clone());
             Ok((name, imported))
-        })
+        });
+
+        // A tile that failed undid the edit, but not the decoded pictures of the tiles before it
+        if imported.is_err() {
+            self.sync_images();
+        }
+        imported
     }
 }
 
@@ -119,8 +125,8 @@ fn free_set_name(sets: &BTreeMap<String, BTreeMap<u32, String>>, wanted: &str) -
 }
 
 fn group(_: &mut Session, params: &Value) -> Result<Value> {
-    let names: Vec<&str> =
-        params["names"].as_array().ok_or_else(|| bad("resource.tiles.group", "`names` is a list of file names"))?.iter().filter_map(Value::as_str).collect();
+    let names: Option<Vec<&str>> = params["names"].as_array().and_then(|names| names.iter().map(Value::as_str).collect());
+    let names = names.ok_or_else(|| bad("resource.tiles.group", "`names` is a list of file names"))?;
     let sets = tile_sets(&names);
     let single: Vec<usize> = (0..names.len()).filter(|index| !sets.iter().any(|set| set.tiles.values().any(|tile| tile == index))).collect();
     let sets: Vec<Value> = sets.iter().map(|set| json!({"name": set.name, "tiles": tile_keys(&set.tiles)})).collect();

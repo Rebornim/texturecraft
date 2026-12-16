@@ -101,6 +101,9 @@ impl Scene {
             println!("[{}] NO NODE {role:?} {label:?}", self.id);
         }
         self.settle(6);
+        // The pointer leaves, so the pictures show no cursor or hover
+        self.h.remove_cursor();
+        self.settle(4);
         found
     }
 
@@ -551,14 +554,13 @@ fn fills(sc: &mut Scene) {
     sc.note("color", json!("#3D7EA6"));
     sc.run("layer.select", json!({"layer": sc.stack()[0]}));
     sc.shot("before");
-    sc.run("layer.select", json!({"layer": top_first[0]}));
-    sc.shot("pick0");
-    // The fill's colour is set on its Material tab
-    if !sc.press_node(egui::Role::Tab, "Material") {
-        sc.click("Material", 560.0);
-    }
+    // Each fill opens on its Fill tab; its colour is set on its Material tab
     for (k, id) in top_first.iter().enumerate() {
         sc.run("layer.select", json!({"layer": id}));
+        sc.shot(&if k == 0 { "pick0".to_owned() } else { format!("f{k}") });
+        if !sc.press_node(egui::Role::Tab, "Material") {
+            sc.click("Material", 560.0);
+        }
         sc.shot(&format!("p{k}"));
         sc.run("layer.fill.set", json!({"layer": id, "channel": "baseColor", "color": "#3D7EA6"}));
         sc.shot(&format!("s{k}"));

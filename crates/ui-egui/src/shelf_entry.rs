@@ -181,11 +181,12 @@ impl ShelfEntry {
         }
     }
 
-    /// Whether `filter` (lowercase) matches the asset's name, id or category, in English or translated
-    pub(crate) fn matches(&self, filter: &str) -> bool {
+    /// Whether `filter` matches the asset's name, id, category or folder, in English or translated
+    pub(crate) fn matches(&self, filter: &crate::search_terms::SearchTerms) -> bool {
         let texts: &[&str] = match self {
             ShelfEntry::Material(material) => &[material.label, material.category, material.id],
-            ShelfEntry::SavedBrush { .. } | ShelfEntry::Saved { .. } => &[self.label()],
+            ShelfEntry::SavedBrush { .. } => &[self.label()],
+            ShelfEntry::Saved { path, .. } => &crate::shelf::saved_texts(path),
             ShelfEntry::SmartMask(mask) => &[mask.label, mask.id],
             ShelfEntry::Filter(filter) => &[filter.label, filter.group, filter.id, tr(filter.label), tr(filter.group)],
             ShelfEntry::Brush(preset) => &[preset.label, preset.category, preset.id],
@@ -194,7 +195,7 @@ impl ShelfEntry {
             ShelfEntry::Environment(name) => &[name],
             ShelfEntry::Image(name, folder) => &[name, folder],
         };
-        crate::shelf::matches(filter, texts)
+        filter.matches(texts)
     }
 
     /// The thumbnail, or None while it renders

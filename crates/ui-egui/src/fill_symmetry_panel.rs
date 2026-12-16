@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 
 use egui::{Painter, Rect};
+use egui_phosphor::regular as ic;
 use serde_json::{Value, json};
 use texturecraft_engine::core::{FillSymmetry, Projection, Sampling, SymmetryKind};
 
@@ -71,13 +72,26 @@ pub(crate) fn symmetry_section(app: &mut TextureCraftApp, sheet: &mut PropertySh
         SymmetryKind::Radial => (0..AXIS_NAMES.len()).filter(|other| *other != axis).collect(),
     };
     let mut parts: Vec<(&str, egui::Color32, f32)> = moving.iter().map(|&moved| (AXIS_NAMES[moved], AXIS_COLORS[moved], symmetry.position[moved])).collect();
-    if let Some(merge) = sheet.lettered_sliders(tr("Axis position"), &mut parts, POSITION_RANGE, 2) {
+    let edited = sheet.lettered_sliders(tr("Axis position"), &mut parts, POSITION_RANGE, 2);
+    if sheet.wide_button(ic::CLOCK_COUNTER_CLOCKWISE, tr("Reset axis position"), false).clicked() {
+        if symmetry.position != FillSymmetry::OFF.position {
+            run(app, json!({"axisPosition": FillSymmetry::OFF.position}));
+        }
+    } else if let Some(merge) = edited {
         let mut position = symmetry.position;
         for (axis, (_, _, value)) in moving.into_iter().zip(parts) {
             position[axis] = value;
         }
 
         run(app, json!({"axisPosition": position, "merge": merge}));
+    }
+
+    sheet.check(tr("Show fill symmetry in 3D"), &mut app.ui.show_fill_symmetry);
+    if app.ui.show_fill_symmetry {
+        let pick = sheet.color_bar(tr("Guide color"), app.ui.fill_symmetry_color, app.picking_color, &app.session.doc.project.swatches);
+        if let Some(color) = crate::fill_material_panel::take_color_pick(app, pick) {
+            app.ui.fill_symmetry_color = color;
+        }
     }
 }
 
@@ -110,7 +124,12 @@ fn radial_rows(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, symmetr
     let count_merge = press_edit(sheet.ui, press, count_edit.is_some() && rounded_count != count);
     let count_edit = count_edit.zip(count_merge).map(|(track_merge, count_merge)| track_merge && count_merge);
 
-    if let Some(merge) = [count_edit, span_edit].into_iter().flatten().reduce(|first, second| first && second) {
+    if sheet.wide_button(ic::CLOCK_COUNTER_CLOCKWISE, tr("Reset count and angle span"), false).clicked() {
+        let defaults = FillSymmetry::OFF;
+        if count != defaults.count || symmetry.span != defaults.span {
+            run_projection(app, base, json!({"symmetryCount": defaults.count, "angleSpan": defaults.span}));
+        }
+    } else if let Some(merge) = [count_edit, span_edit].into_iter().flatten().reduce(|first, second| first && second) {
         let mut fields = json!({"merge": merge});
         if count_edit.is_some() {
             fields["symmetryCount"] = json!(rounded_count);

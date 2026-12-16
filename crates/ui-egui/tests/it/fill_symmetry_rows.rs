@@ -43,6 +43,51 @@ fn count_at(harness: &Harness<'_, TextureCraftApp>, count: f32) -> egui::Pos2 {
 }
 
 #[test]
+fn fill_guide_resets_only_the_requested_values_in_one_step() {
+    let (mut h, layer) = app_with_radial();
+    h.state_mut().run("layer.fill.projection", json!({
+        "layer": layer, "symmetryAxis": "y", "flipCopy": [true, false],
+        "axisPosition": [0.2, 0.3, -0.5], "symmetryCount": 11, "angleSpan": 140
+    }));
+    h.run_steps(SETTLE_FRAMES);
+    let initial = symmetry(&h, layer);
+    let depth = undo_depth(&h);
+    click_node(&mut h, Role::Button, "Reset count and angle span");
+    let reset = FillSymmetry { count: 6, span: 360.0, ..initial };
+    assert_eq!(symmetry(&h, layer), reset);
+    assert_eq!(undo_depth(&h), depth + 1);
+
+    h.get_by_role_and_label(Role::Button, "Reset axis position").focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(SETTLE_FRAMES);
+    assert_eq!(symmetry(&h, layer), FillSymmetry { position: [0.0; 3], ..reset });
+    assert_eq!(undo_depth(&h), depth + 2);
+    click_node(&mut h, Role::Button, "Reset axis position");
+    assert_eq!(undo_depth(&h), depth + 2);
+    crate::filter_support::undo(&mut h);
+    assert_eq!(symmetry(&h, layer), reset);
+    crate::filter_support::undo(&mut h);
+    assert_eq!(symmetry(&h, layer), initial);
+}
+
+#[test]
+fn fill_guide_is_a_display_preference_independent_of_brush_symmetry() {
+    let (mut h, layer) = app_with_radial();
+    let before = symmetry(&h, layer);
+    let brush = h.state().ui.symmetry;
+    let depth = undo_depth(&h);
+    assert!(h.query_by_role_and_label(Role::Button, "Guide color").is_none());
+    click_node(&mut h, Role::CheckBox, "Show fill symmetry in 3D");
+    h.get_by_role_and_label(Role::Button, "Guide color");
+    let saved = serde_json::to_value(&h.state().ui).unwrap();
+    assert_eq!(saved["show_fill_symmetry"], true);
+    assert_eq!(h.state().ui.symmetry, brush);
+    assert_eq!(symmetry(&h, layer), before);
+    assert_eq!(undo_depth(&h), depth);
+}
+
+#[test]
 fn the_symmetry_switch_shows_its_rows_and_each_row_changes_the_symmetry() {
     let (mut harness, layer) = app_with_fill("planar");
 

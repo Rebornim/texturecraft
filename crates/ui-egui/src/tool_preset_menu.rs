@@ -37,7 +37,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
     if let Some(at) = clicked {
         ctx.data_mut(|data| {
             data.insert_temp(at_id, at);
-            data.remove_temp::<Id>(return_focus_id);
+            data.remove::<Id>(return_focus_id);
         });
         naming = None;
     }
@@ -110,7 +110,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
 
     if close || clicked.is_none() && shown.is_none_or(|menu| menu.response.should_close()) {
         ctx.data_mut(|data| data.remove_temp::<Pos2>(at_id));
-        if let Some(control) = ctx.data_mut(|data| data.remove_temp::<Id>(return_focus_id)) {
+        if let Some(control) = ctx.data_mut(|data| data.get_temp::<Id>(return_focus_id).inspect(|_| data.remove::<Id>(return_focus_id))) {
             ctx.memory_mut(|memory| memory.request_focus(control));
         }
         naming = None;

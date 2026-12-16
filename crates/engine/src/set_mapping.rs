@@ -97,10 +97,13 @@ pub(crate) fn match_materials(project: &mut Project, old: &Mesh, new: &Mesh, log
     }
 
     if !unassigned.is_empty() {
-        log.warn("Importer", format!(
-            "Texture sets without a matching material: {}. Older versions cannot open projects with unused texture sets. Save a separate copy.",
-            unassigned.join(", ")
-        ));
+        log.warn(
+            "Importer",
+            format!(
+                "Texture sets without a matching material: {}. Older versions cannot open projects with unused texture sets. Save a separate copy.",
+                unassigned.join(", ")
+            ),
+        );
     }
 
     let resolution = project.texture_set(0)?.resolution;

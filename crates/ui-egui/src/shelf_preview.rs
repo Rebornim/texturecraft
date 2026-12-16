@@ -48,6 +48,8 @@ pub enum ShelfPreview {
     Image(String, Arc<ImageRes>),
     /// A built-in lighting environment's panorama
     Environment(&'static str),
+    /// A picture in a library added in Settings > Libraries, read from its file on the worker
+    LibraryFile(PathBuf),
 }
 
 impl ShelfPreview {
@@ -116,6 +118,8 @@ impl ShelfPreview {
             ShelfPreview::SavedBrush { path, .. } => format!("saved-brush:{}", path.display()),
             ShelfPreview::Image(name, _) => format!("image:{name}"),
             ShelfPreview::Environment(name) => format!("environment:{name}"),
+            // "saved-": a rescan reads the file again
+            ShelfPreview::LibraryFile(path) => format!("saved-library-file:{}", path.display()),
         }
     }
 
@@ -143,6 +147,7 @@ impl ShelfPreview {
             }
             ShelfPreview::Image(_, image) => Some(image_preview(image, size)),
             ShelfPreview::Environment(name) => Some(environment_image(name, size)),
+            ShelfPreview::LibraryFile(path) => crate::shelf_library::decode(path).map(|image| image_preview(&image, size)),
         }
     }
 }

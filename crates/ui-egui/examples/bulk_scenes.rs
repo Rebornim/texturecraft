@@ -120,7 +120,12 @@ impl Scene {
 
     /// Pictures the window and notes where everything is.
     fn shot(&mut self, name: &str) {
-        self.settle(40);
+        self.shot_after(name, 40);
+    }
+
+    /// [`Scene::shot`] after `steps` frames: texture sets that are not shown compose a while later.
+    fn shot_after(&mut self, name: &str, steps: usize) {
+        self.settle(steps);
         let picture = match self.h.render() {
             Ok(picture) => picture,
             Err(error) => {
@@ -169,6 +174,76 @@ impl Scene {
     fn escape(&mut self) {
         self.h.key_press(egui::Key::Escape);
         self.settle(4);
+    }
+
+    /// The clickable control whose name starts with `name`, below `below`.
+    fn find(&self, name: &str, below: f32) -> Option<Rect> {
+        let host = WindowHost::of(&self.h.ctx);
+        let tree = host.access_tree_view(egui::ViewportId::ROOT)?;
+        tree.keys()
+            .into_iter()
+            .filter(|key| tree.declares_key(*key, Declared::Click))
+            .filter_map(|key| Some((tree.name_of(key)?.trim().to_owned(), tree.bounds_of(key)?)))
+            .find(|(found, rect)| found.starts_with(name) && rect.is_finite() && rect.is_positive() && rect.min.y >= below)
+            .map(|(_, rect)| rect)
+    }
+
+    /// Clicks the control whose name starts with `name`, as a person would.
+    fn click(&mut self, name: &str, below: f32) -> bool {
+        self.settle(4);
+        let Some(rect) = self.find(name, below) else {
+            println!("[{}] NO CONTROL {name:?}", self.id);
+            return false;
+        };
+        let at = rect.center();
+        self.h.event(egui::Event::PointerMoved(at));
+        self.h.step();
+        self.h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        self.h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        self.h.remove_cursor();
+        self.settle(4);
+        true
+    }
+
+    /// Drags with the primary button from one place to another, in small steps.
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.h.event(egui::Event::PointerMoved(from));
+        self.h.step();
+        self.h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        for k in 1..=12 {
+            self.h.event(egui::Event::PointerMoved(from.lerp(to, k as f32 / 12.0)));
+            self.h.step();
+        }
+        self.h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        self.h.step();
+        self.h.remove_cursor();
+        self.settle(4);
+    }
+
+    /// The Layers panel alone in its column: no Texture Sets above it, no Properties below.
+    fn tall_layers(&mut self) {
+        self.click("Close Properties", 0.0);
+        self.click("Close Texture Sets", 0.0);
+    }
+
+    /// Moves the split between two right-hand panels, found by its handle's top.
+    fn split(&mut self, near_y: f32, to_y: f32) {
+        let host = WindowHost::of(&self.h.ctx);
+        let handle = host.access_tree_view(egui::ViewportId::ROOT).and_then(|tree| {
+            tree.keys()
+                .into_iter()
+                .filter_map(|key| Some((tree.name_of(key)?.trim().to_owned(), tree.bounds_of(key)?)))
+                .filter(|(name, rect)| name == "Resize panels" && rect.width() > rect.height() && rect.min.x > W * 0.6)
+                .min_by(|a, b| (a.1.center().y - near_y).abs().total_cmp(&(b.1.center().y - near_y).abs()))
+                .map(|(_, rect)| rect)
+        });
+        match handle {
+            Some(rect) => self.drag(rect.center(), egui::pos2(rect.center().x, to_y)),
+            None => println!("[{}] NO SPLIT near {near_y}", self.id),
+        }
     }
 
     /// Where the Layers panel drew a part of a layer's row.
@@ -255,14 +330,26 @@ const TINTS: [&str; 10] = ["#B5542E", "#C9A23A", "#7A9A4A", "#3C6FA8", "#A04A6A"
 fn smart(sc: &mut Scene) {
     let materials = sc.run("material.list", json!({}));
     sc.note("materials", materials);
+    sc.click("Close Properties", 0.0);
     let before = sc.stack();
     sc.shot("before");
+    if sc.click("Add smart material", 0.0) {
+        sc.shot("menu");
+        sc.escape();
+    }
     let folder = sc.layer("material.apply", json!({"material": "concrete_dirty", "top": true}));
     sc.note("folder", json!(folder));
     sc.note("before_stack", json!(before));
     let after = sc.stack();
     sc.note("after_stack", json!(after));
     sc.shot("after");
+    // Where a person finds it in the Assets panel to drag it in
+    if sc.click("Search", 0.0) {
+        sc.h.event(egui::Event::Text("concrete".into()));
+        sc.settle(6);
+        sc.shot("search");
+    }
+
 }
 
 /// One fill layer takes nine values at once from a material.
@@ -270,6 +357,8 @@ fn preset(sc: &mut Scene) {
     let fill = sc.layer("layer.add.fill", json!({"name": "Base coat", "color": "#7B7E86"}));
     sc.run("layer.select", json!({"layer": fill}));
     sc.note("layer", json!(fill));
+    sc.shot("before_fill");
+    sc.click("Material", 440.0);
     sc.shot("before");
     sc.run("layer.fill.material", json!({"layer": fill, "material": "copper"}));
     sc.shot("after");
@@ -288,6 +377,7 @@ fn tints(sc: &mut Scene, count: usize, name: &str) -> Vec<u64> {
 
 /// Hide 6 neighbouring layers of 10.
 fn hide(sc: &mut Scene) {
+    sc.tall_layers();
     let ids = tints(sc, 10, "Tint");
     let stack = sc.stack();
     // Rows 3 to 8 from the top
@@ -306,6 +396,7 @@ fn hide(sc: &mut Scene) {
 
 /// Rename 12 layers: one command each.
 fn rename(sc: &mut Scene) {
+    sc.tall_layers();
     let mut ids = Vec::new();
     for k in 0..12 {
         let id = if k % 2 == 0 {
@@ -330,10 +421,11 @@ fn rename(sc: &mut Scene) {
 
 /// Delete 8 empty layers of 14: the layers with content stay.
 fn delete_empty(sc: &mut Scene) {
-    let empty_at = [1, 3, 4, 7, 9, 10, 12, 13];
-    let mut empties = Vec::new();
+    sc.tall_layers();
+    let empty_at = [1, 3, 4, 7, 9];
+    let mut empties = sc.stack();
     let mut kept = 0;
-    for k in (0..14).rev() {
+    for k in (0..12).rev() {
         if empty_at.contains(&k) {
             empties.push(sc.layer("layer.add.paint", json!({"name": format!("Paint {}", k + 1)})));
         } else {
@@ -364,9 +456,11 @@ fn delete_empty(sc: &mut Scene) {
 
 /// Recolour 5 fill layers scattered through 10: one command each.
 fn fills(sc: &mut Scene) {
+    sc.click("Close Texture Sets", 0.0);
+    sc.split(430.0, 600.0);
     let mut fills = Vec::new();
-    for k in 0..10 {
-        if [0, 2, 5, 6, 8].contains(&k) {
+    for k in 0..8 {
+        if [0, 2, 4, 5, 7].contains(&k) {
             let id = sc.layer("layer.add.fill", json!({"name": format!("Fill {}", fills.len() + 1), "color": TINTS[k]}));
             sc.run("layer.blend", json!({"layer": id, "opacity": 0.45}));
             fills.push(id);
@@ -394,6 +488,7 @@ fn fills(sc: &mut Scene) {
 /// Instance one layer into the other 5 texture sets.
 fn instance(sc: &mut Scene) {
     sc.run("viewport.frame", json!({}));
+    sc.split(203.0, 330.0);
     let source = sc.layer("layer.add.fill", json!({"name": "Clay paint", "color": "#A5603A", "roughness": 0.45}));
     sc.run("layer.select", json!({"layer": source}));
     sc.note("source", json!(source));
@@ -404,15 +499,15 @@ fn instance(sc: &mut Scene) {
         sc.escape();
     }
     sc.run("layer.instantiateAll", json!({"layer": source}));
-    sc.shot("after");
+    sc.shot_after("after", 240);
     sc.run("edit.undo", json!({}));
     for ts in 1..6 {
         sc.run("layer.instance", json!({"layer": source, "ts": ts}));
     }
     sc.run("textureSet.select", json!({"ts": 0}));
-    sc.shot("after_runs");
+    sc.shot_after("after_runs", 240);
     sc.run("textureSet.select", json!({"ts": 3}));
-    sc.shot("set3");
+    sc.shot_after("set3", 120);
 }
 
 fn main() {

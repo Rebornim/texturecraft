@@ -7,6 +7,7 @@ use egui::{RichText, Ui};
 use crate::TextureCraftApp;
 use crate::i18n::tr;
 use crate::shelf_entry::{LIBRARIES, ShelfEntry};
+use crate::shelf_library::LibraryFiles;
 use crate::theme::Tokens;
 use crate::widgets::icon_button;
 
@@ -20,15 +21,16 @@ pub(crate) fn paths<'a>(entries: impl IntoIterator<Item = &'a ShelfEntry>) -> Ve
     unique_paths.into_iter().map(|segments| segments.into_iter().map(str::to_string).collect()).collect()
 }
 
-/// `paths` and every library, even one with nothing in it (the picker always lists them all)
-pub(crate) fn with_every_library(mut paths: Vec<Vec<String>>) -> Vec<Vec<String>> {
+/// `paths` and every library, even one with nothing in it (the picker always lists them all): the built-in ones and the `added` ones (path ids)
+pub(crate) fn with_every_library(mut paths: Vec<Vec<String>>, added: impl IntoIterator<Item = String>) -> Vec<Vec<String>> {
     paths.extend(LIBRARIES.iter().map(|(id, _)| vec![id.to_string()]));
+    paths.extend(added.into_iter().map(|id| vec![id]));
     paths.sort();
     paths.dedup();
     paths
 }
 
-/// The folders right below `prefix` (libraries in their usual order, folders by name)
+/// The folders right below `prefix` (built-in libraries in their usual order, then the added ones by name; folders by name)
 pub(crate) fn children(paths: &[Vec<String>], prefix: &[String]) -> Vec<String> {
     let mut children = Vec::new();
     for path in paths.iter().filter(|path| path.len() > prefix.len() && path.starts_with(prefix)) {
@@ -40,16 +42,40 @@ pub(crate) fn children(paths: &[Vec<String>], prefix: &[String]) -> Vec<String> 
     }
 
     if prefix.is_empty() {
-        children.sort_by_key(|library| LIBRARIES.iter().position(|(id, _)| id == library));
+        children.sort_by_cached_key(|library| (LIBRARIES.iter().position(|(id, _)| id == library).unwrap_or(LIBRARIES.len()), library.to_lowercase()));
     }
     children
 }
 
-/// A folder's shown name: libraries by their name, folders (type and category names) translated
+/// A folder's shown name: libraries by their name, folders (type and category names) translated; an added library and its folders as the user named them
 pub(crate) fn name(level: usize, segment: &str) -> &str {
+    if level == 0
+        && let Some(added) = segment.strip_prefix(crate::shelf_library::LIBRARY_PREFIX)
+    {
+        return added;
+    }
+
     match LIBRARIES.iter().find(|(id, _)| *id == segment) {
         Some((_, library)) if level == 0 => tr(library),
         _ => tr(segment),
+    }
+}
+
+/// A folder's shown text: its [`name`], after a warning sign for an added library whose folder is gone
+pub(crate) fn label(files: &LibraryFiles, level: usize, segment: &str) -> String {
+    let name = name(level, segment);
+    if level == 0 && files.is_missing(segment) { format!("{} {name}", egui_phosphor::regular::WARNING) } else { name.to_owned() }
+}
+
+/// Explain a folder whose library's folder is gone on hover, and to screen readers by its plain name with "Folder not found" as its description
+pub(crate) fn explain_missing(files: &LibraryFiles, level: usize, segment: &str, response: egui::Response) {
+    if level == 0 && files.is_missing(segment) {
+        let plain_name = name(level, segment);
+        response.ctx.accesskit_node_builder(response.id, |node| {
+            node.set_label(plain_name);
+            node.set_description(tr("Folder not found"));
+        });
+        response.on_hover_text(tr("Folder not found"));
     }
 }
 
@@ -74,18 +100,23 @@ pub(crate) fn breadcrumb(app: &mut TextureCraftApp, ui: &mut Ui, paths: &[Vec<St
                     picked = Some(Vec::new());
                 }
                 for option in &options {
-                    if ui.selectable_label(current == Some(option), name(level, option)).clicked() {
+                    let response = ui.selectable_label(current == Some(option), label(&app.library_files, level, option));
+                    if response.clicked() {
                         picked = Some(path[..level].iter().cloned().chain([option.clone()]).collect());
                     }
+                    explain_missing(&app.library_files, level, option, response);
                 }
             });
 
             let shown = match current {
-                Some(segment) => name(level, segment),
-                None if level == 0 => tr("All libraries"),
+                Some(segment) => label(&app.library_files, level, segment),
+                None if level == 0 => tr("All libraries").to_owned(),
                 None => continue,
             };
-            ui.label(RichText::new(shown).strong().color(tokens.text_strong));
+            let response = ui.label(RichText::new(shown).strong().color(tokens.text_strong));
+            if let Some(segment) = current {
+                explain_missing(&app.library_files, level, segment, response);
+            }
         }
     });
 

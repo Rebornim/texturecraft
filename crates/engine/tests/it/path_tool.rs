@@ -188,7 +188,8 @@ fn erase_path_preserves_an_older_writers_resize_unless_a_path_changed() {
         execute(&mut s, "textureSet.resolution", &json!({"resolution": 128, "height": 256})).unwrap();
         let mut resized = s.project_file();
         resized.project.effect_mut(effect).unwrap().kind = original.project.effect(effect).unwrap().1.kind.clone();
-        let open = |archive: &texturecraft_formats::ProjectFile| Session::from_project_bytes(&texturecraft_formats::save_project_bytes(archive).unwrap()).unwrap();
+        let open =
+            |archive: &texturecraft_formats::ProjectFile| Session::from_project_bytes(&texturecraft_formats::save_project_bytes(archive).unwrap()).unwrap();
         let restored = open(&resized);
         assert!(restored.doc.pixels.layers == resized.pixels.layers && restored.doc.pixels.masks == resized.pixels.masks);
         assert!(!restored.log.iter().any(|entry| entry.contains("Rebuilt path sublayer")));
@@ -206,6 +207,32 @@ fn erase_path_preserves_an_older_writers_resize_unless_a_path_changed() {
         let repaired = open(&resized);
         assert!(repaired.doc.pixels.layers == s.doc.pixels.layers && repaired.doc.pixels.masks == s.doc.pixels.masks);
         assert!(repaired.log.iter().any(|entry| entry.contains("Rebuilt path sublayer")));
+    }
+}
+
+#[test]
+fn erase_path_keeps_resampled_mixed_tiles_even_when_atlas_dimensions_stay_fixed() {
+    use texturecraft_engine::core::{EffectKind, LayerId};
+
+    for (first_tile, resized) in [(256, 512), (512, 256)] {
+        let mut s = Session::new_project("Paths", primitives::builtin("udim_plane").unwrap(), "builtin:udim_plane", None, 128).unwrap();
+        execute(&mut s, "textureSet.tile.resolution", &json!({"tile": 1001, "resolution": first_tile})).unwrap();
+        let layout = s.project().texture_sets[0].block_scales();
+        let points = |a, b| [layout.atlas_uv(a), layout.atlas_uv(b)];
+        execute(&mut s, "tool.path", &json!({"uvPoints": points([0.6, 0.5], [0.9, 0.5]), "commit": true})).unwrap();
+        let report = execute(&mut s, "tool.path", &json!({"uvPoints": points([0.75, 0.2], [0.75, 0.8]), "erase": true, "commit": true})).unwrap();
+        let effect = LayerId(report["committed"]["effect"].as_u64().unwrap());
+        let before = s.project_file();
+
+        execute(&mut s, "textureSet.resolution", &json!({"resolution": resized})).unwrap();
+        let mut after = s.project_file();
+        let EffectKind::Path(original) = &before.project.effect(effect).unwrap().1.kind else { panic!("path sublayer") };
+        let EffectKind::Path(paths) = &mut after.project.effect_mut(effect).unwrap().kind else { panic!("path sublayer") };
+        assert_ne!(original[1].points, paths[1].points);
+        paths[1].paint = original[1].paint.clone();
+        let restored = Session::from_project_bytes(&texturecraft_formats::save_project_bytes(&after).unwrap()).unwrap();
+        assert!(restored.doc.pixels.layers == after.pixels.layers);
+        assert!(!restored.log.iter().any(|entry| entry.contains("Rebuilt path sublayer")));
     }
 }
 

@@ -24,7 +24,8 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   setting when saving untouched paths, but replay them as brush strokes. If that changes a
   sublayer's pixels, reopening it here rebuilds the sublayer from its saved paths before export.
   A size change alone keeps the resampled pixels when the archive records the previous dimensions
-  and all the saved paths still match. Earlier checkpoints without dimensions cannot distinguish
+  and tile scales and all the saved paths still match. UV handles compare in the visible grid
+  to within 1/64 of a texel at 16K. Earlier checkpoints without dimensions cannot distinguish
   resizing from repainting. A resize and a repaint that leave all path settings unchanged also
   look like a resize alone.
   Automatic recovery shares one work allowance across all sublayers needing a rebuild, equal to

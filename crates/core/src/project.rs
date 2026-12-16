@@ -653,6 +653,9 @@ pub struct Project {
     /// How each text image resource is drawn, by resource name; older text resources have none and stay as drawn
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub text_resources: BTreeMap<String, crate::TextSettings>,
+    /// UV tile sets imported as one, by set name: each tile's image resource
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub image_tile_sets: BTreeMap<String, BTreeMap<u32, String>>,
 }
 
 impl Project {
@@ -675,6 +678,7 @@ impl Project {
             resource_folders: BTreeMap::new(),
             svg_resources: BTreeMap::new(),
             text_resources: BTreeMap::new(),
+            image_tile_sets: BTreeMap::new(),
         }
     }
 
@@ -684,6 +688,15 @@ impl Project {
         self.resource_folders.remove(name);
         self.svg_resources.remove(name);
         self.text_resources.remove(name);
+        self.forget_tile(name);
+    }
+
+    /// Takes image resource `name` out of its UV tile set; a set left with no tile goes
+    pub fn forget_tile(&mut self, name: &str) {
+        for tiles in self.image_tile_sets.values_mut() {
+            tiles.retain(|_, tile| tile != name);
+        }
+        self.image_tile_sets.retain(|_, tiles| !tiles.is_empty());
     }
 
     /// The on-disk version that preserves the project's UV layout when read back.

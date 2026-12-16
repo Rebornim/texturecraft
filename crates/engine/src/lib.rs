@@ -10,6 +10,8 @@
 
 pub mod add_mask_cmds;
 mod anchored_micro_edit;
+pub mod asset_trash;
+pub mod asset_trash_cmds;
 pub mod autosave_cmds;
 #[cfg(not(target_arch = "wasm32"))]
 mod autosave_copy;

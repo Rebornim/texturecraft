@@ -334,9 +334,10 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     // The toolbar has its own strip at the panel's bottom, so nothing above it can push it out
     let area = ui.available_rect_before_wrap();
-    let toolbar_top = (area.bottom() - crate::shelf_toolbar::height(ui)).max(area.top());
+    let strip_top = (area.bottom() - crate::shelf_undo::height(app)).max(area.top());
+    let toolbar_top = (strip_top - crate::shelf_toolbar::height(ui)).max(area.top());
     let grid_rect = egui::Rect::from_min_max(area.min, egui::pos2(area.right(), toolbar_top));
-    let toolbar_rect = egui::Rect::from_min_max(egui::pos2(area.left(), toolbar_top), area.max);
+    let toolbar_rect = egui::Rect::from_min_max(egui::pos2(area.left(), toolbar_top), egui::pos2(area.right(), strip_top));
     ui.scope_builder(egui::UiBuilder::new().max_rect(grid_rect).layout(egui::Layout::left_to_right(egui::Align::Min)), |ui| {
         if let Some(width) = crate::shelf_panes::column_width(app, ui.available_width()) {
             ui.allocate_ui_with_layout(vec2(width, grid_rect.height()), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -352,6 +353,14 @@ pub fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
         grid(app, ui, &entries, grid_rect.height(), [saved_materials, saved_masks], show_user_brushes, &filter);
     });
     ui.scope_builder(egui::UiBuilder::new().max_rect(toolbar_rect), |ui| crate::shelf_toolbar::show(app, ui));
+
+    // The strip reaches the panel's sides and bottom
+    let margin = crate::docking::PANEL_BODY_MARGIN;
+    let strip = egui::Rect::from_min_max(
+        egui::pos2(area.left() - f32::from(margin.left), strip_top),
+        egui::pos2(area.right() + f32::from(margin.right), area.bottom() + f32::from(margin.bottom)),
+    );
+    crate::shelf_undo::show(app, ui, strip);
 }
 
 /// The tiles of `entries` in a scroll area `height` high, then user brushes, saved smart materials and saved smart masks when selected

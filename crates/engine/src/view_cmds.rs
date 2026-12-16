@@ -66,6 +66,15 @@ pub fn specs() -> Vec<CommandSpec> {
             orbit
         ),
         cmd!(
+            "shader.loadSettings",
+            "Load shader settings",
+            [],
+            None,
+            "{path: native JSON file | settings: exported shader settings object} -> display settings (one built-in shader for the whole project)",
+            always,
+            crate::shader_parameters::load
+        ),
+        cmd!(
             "display.set",
             "Display settings",
             [],

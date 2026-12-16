@@ -48,6 +48,8 @@ enum Pick {
     Cage(u64),
     /// Export dialog › Output templates: an export template (`.json`).
     ExportPreset,
+    /// Texture Sets > Load shader settings, bound to the project that opened the picker
+    ShaderSettings(u64),
     /// New project › 3D mesh › Select...: the mesh the project is created from.
     NewProjectMesh(u64),
 }
@@ -70,12 +72,12 @@ fn apply_picked(app: &mut TextureCraftApp, picked: Vec<(String, Vec<u8>, Pick)>)
             }
 
             // A late project-bound pick must not modify the placeholder or a replacement project
-            Pick::Environment(_) | Pick::HighPoly(_) | Pick::Cage(_) if !app.session.project_open => {
+            Pick::Environment(_) | Pick::HighPoly(_) | Pick::Cage(_) | Pick::ShaderSettings(_) if !app.session.project_open => {
                 app.toast(tr("No project is open"), true);
                 continue;
             }
 
-            Pick::Environment(project_id) | Pick::HighPoly(project_id) | Pick::Cage(project_id) if project_id != app.session.project_id => {
+            Pick::Environment(project_id) | Pick::HighPoly(project_id) | Pick::Cage(project_id) | Pick::ShaderSettings(project_id) if project_id != app.session.project_id => {
                 app.toast(tr("The project changed while the dialog was open, so nothing was done"), true);
                 continue;
             }
@@ -88,6 +90,11 @@ fn apply_picked(app: &mut TextureCraftApp, picked: Vec<(String, Vec<u8>, Pick)>)
                     app.ui.new_project.file = Some(name);
                     app.ui.new_project.file_bytes = Some(std::sync::Arc::new(bytes));
                 }
+                continue;
+            }
+
+            Pick::ShaderSettings(_) => {
+                crate::texture_set_list::load_shader_settings(app, texturecraft_engine::shader_parameters::from_bytes(&bytes));
                 continue;
             }
 
@@ -302,7 +309,7 @@ use texturecraft_engine::shader_parameters::shader_parameters_sidecar;
 
 #[cfg(target_arch = "wasm32")]
 pub use web::{
-    download, export_mesh, export_textures, import_bake_mesh, import_environment, import_images, import_material, import_preset, open, open_sample_project,
+    download, export_mesh, export_textures, import_bake_mesh, import_environment, import_images, import_material, import_preset, import_shader_settings, open, open_sample_project,
     pick_new_project_mesh, save_project, sync_unsaved, unsaved,
 };
 
@@ -366,13 +373,19 @@ mod web {
         pick(ctx, tr("3D meshes"), &MESH_EXTENSIONS, false, Pick::NewProjectMesh(request_id));
     }
 
+    pub fn import_shader_settings(app: &TextureCraftApp, ctx: &egui::Context) {
+        pick(ctx, tr("Shader Settings"), &["json"], false, Pick::ShaderSettings(app.session.project_id));
+    }
+
     fn pick(ctx: &egui::Context, filter: &'static str, exts: &'static [&'static str], multiple: bool, kind: Pick) {
         let ctx = ctx.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let dialog = rfd::AsyncFileDialog::new().add_filter(filter, exts);
             let files = if multiple { dialog.pick_files().await.unwrap_or_default() } else { dialog.pick_file().await.into_iter().collect() };
             for file in files {
-                let bytes = file.read().await;
+                // An empty shader file reports the same size error without buffering an oversized selection
+                let too_large = matches!(kind, Pick::ShaderSettings(_)) && file.inner().size() > texturecraft_engine::shader_parameters::SETTINGS_BYTE_LIMIT as f64;
+                let bytes = if too_large { Vec::new() } else { file.read().await };
                 INBOX.lock().unwrap_or_else(PoisonError::into_inner).push((file.file_name(), bytes, kind));
             }
             ctx.request_repaint();

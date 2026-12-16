@@ -56,6 +56,22 @@ fn project_named(name: &str, file: &PathBuf) {
 }
 
 #[test]
+fn shader_settings_load_from_the_texture_set_list_menu() {
+    let dir = TempDir::new("shader-settings");
+    let file = dir.join("shader.json");
+    let mut h = harness(false);
+    let mut settings = texturecraft_engine::shader_parameters::shader_parameters(&h.state().session.doc.project, &[0]);
+    settings["shaders"][0]["parameters"]["ior"] = serde_json::json!(2.25);
+    std::fs::write(&file, settings.to_string()).unwrap();
+    answer(&mut h, move |_| Answer::Paths(vec![file.clone()]));
+    h.get_by_label("Texture set list settings").click();
+    h.run_steps(3);
+    h.get_by_label("Load shader settings").click();
+    h.run_steps(6);
+    assert_eq!(h.state().session.doc.project.display.ior, 2.25);
+}
+
+#[test]
 fn open_returns_at_once_and_the_answer_opens_the_project_later() {
     let file = temp_file("open", "picked.tcraft");
     project_named("Picked", &file);

@@ -719,7 +719,8 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(2.0);
         let tile = Rect::from_min_size(Pos2::new(10.0, 10.0), egui::vec2(72.0, 72.0));
-        let _ = ctx.run_ui(Default::default(), |ui| paint_alpha(ui.painter(), tile, BrushAlpha::Star, 0.8));
+        let mut frame = ctx.run_ui(Default::default(), |ui| paint_alpha(ui.painter(), tile, BrushAlpha::Star, 0.8));
+        frame.textures_delta.clear();
 
         let tile_px = (tile.width() * ctx.pixels_per_point()) as usize;
         let finest =

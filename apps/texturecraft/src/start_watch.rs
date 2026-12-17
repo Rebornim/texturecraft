@@ -57,7 +57,7 @@ pub(crate) fn watch(mode: Mode, api: &str, mut next: impl FnMut(Duration) -> Hea
     match mode {
         Mode::Fallback => {
             let reason = format!("TextureCraft ended before its first frame on {api}; starting it again on OpenGL");
-            host.log(&reason);
+            host.log(&format!("{reason} (delete {} beside this log to try {api} again)", crate::backend_fallback::RECORD));
             match host.fall_back(&reason) {
                 Ok(()) => 0,
                 Err(error) => {
@@ -81,7 +81,7 @@ pub(crate) fn begin(mode: Mode, api: &str, record: &std::path::Path, log: &std::
     let mut command = match texturecraft_ui_egui::gpu_reset::this_program() {
         Ok(command) => command,
         Err(error) => {
-            log::warn!("the start watcher could not start: {error}");
+            crate::append_line(log, &format!("the start watcher could not start: {error}"));
             return;
         }
     };
@@ -94,10 +94,12 @@ pub(crate) fn begin(mode: Mode, api: &str, record: &std::path::Path, log: &std::
 
             // Collects the watcher's exit once it ends, so it doesn't stay behind as a defunct process while the app runs
             if let Err(error) = std::thread::Builder::new().name("start-watcher".into()).spawn(move || child.wait()) {
-                log::warn!("the start watcher's exit will not be collected: {error}");
+                crate::append_line(log, &format!("the start watcher's exit will not be collected: {error}"));
             }
         }
-        Err(error) => log::warn!("the start watcher could not start: {error}"),
+        Err(error) => {
+            crate::append_line(log, &format!("the start watcher could not start: {error}"));
+        }
     }
 }
 
@@ -192,6 +194,7 @@ mod tests {
         // The reason is logged before the fallback, so errors.log has it even if the new start dies too
         assert_eq!(host.events.len(), 2, "{:?}", host.events);
         assert!(host.events[0].starts_with("log ") && host.events[0].contains("Dx12"), "the log names the API: {:?}", host.events);
+        assert!(host.events[0].contains(crate::backend_fallback::RECORD), "and the record to delete: {:?}", host.events);
         assert_eq!(host.events[1], "fall back");
     }
 

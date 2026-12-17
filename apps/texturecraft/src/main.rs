@@ -634,7 +634,10 @@ fn main() {
     // A remembered fallback opens the window on OpenGL
     if start == backend_fallback::Start::OpenGl {
         gpu::use_opengl(&mut options);
-        log::warn!("starting on OpenGL: a start of this version ended before its first frame (delete {} to try the default again)", backend_fallback::RECORD);
+        eprintln!(
+            "texturecraft: starting on OpenGL: a start of this version ended before its first frame (delete {} to try the default again)",
+            backend_fallback::RECORD
+        );
     }
 
     // The watcher sees a start that dies before its first frame

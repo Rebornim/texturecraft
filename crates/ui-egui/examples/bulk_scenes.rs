@@ -9,7 +9,7 @@ use craft_ui::runtime::egui::access::Declared;
 use craft_ui::runtime::windows::WindowHost;
 use egui::{Pos2, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use serde_json::{Map, Value, json};
 use texturecraft_engine::Session;
 use texturecraft_engine::geom::glam::Vec3;
@@ -850,12 +850,15 @@ fn undo(sc: &mut Scene) {
     sc.shot("after");
 }
 
+/// A scene: its name, what it does and the project it starts from.
+type Bulk = (&'static str, fn(&mut Scene), fn() -> Session);
+
 fn main() {
     let out = PathBuf::from(std::env::args().nth(1).expect("output folder"));
     // One scene by name, or several in BULK_ONLY (comma separated), so a rerun pictures only what changed
     let only: Option<Vec<String>> = std::env::args().nth(2).or_else(|| std::env::var("BULK_ONLY").ok()).map(|v| v.split(',').map(|s| s.trim().to_owned()).collect());
     std::fs::create_dir_all(&out).unwrap();
-    let scenes: [(&'static str, fn(&mut Scene), fn() -> Session); 11] = [
+    let scenes: [Bulk; 11] = [
         ("smart", smart, || texturecraft_engine::sample_session(512, 64).expect("sample")),
         ("preset", preset, || texturecraft_engine::sample_session(512, 64).expect("sample")),
         ("hide", hide, plain_project),

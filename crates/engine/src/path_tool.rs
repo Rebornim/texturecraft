@@ -1614,7 +1614,8 @@ mod tests {
 
     #[test]
     fn a_reopened_path_repaints_with_its_varying_alpha() {
-        let mut s = Session::new_project("t", texturecraft_geom::primitives::sphere(1.0, 24, 12), "builtin:test", None, 512).unwrap();
+        // A built-in mesh, so the reopened project finds it
+        let mut s = Session::new_project("t", texturecraft_geom::primitives::builtin("sphere").unwrap(), "builtin:sphere", None, 512).unwrap();
         s.update();
         let variation = json!({"order": "inOrderPerStamp", "alphas": [{"shape": "Star"}, {"shape": "Square"}]});
         execute(&mut s, "tool.brush", &json!({"size": 6, "spacing": 300, "alphaVariation": variation})).unwrap();

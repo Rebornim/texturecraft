@@ -2,7 +2,7 @@
 
 use egui::{Key, Role};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable, by};
 use texturecraft_engine::brush_preset_cmds::PresetKind;
 use texturecraft_ui_egui::TextureCraftApp;
 
@@ -112,7 +112,6 @@ fn saving_a_preset_announces_it() {
     harness.get_by_role_and_label(Role::Button, "Save").click();
     harness.run_steps(SETTLE_FRAMES);
 
-    let announced =
-        harness.query_all(egui_kittest::kittest::by().label_contains("Saved Spoken")).any(|node| node.accesskit_node().live() == egui::accesskit::Live::Polite);
+    let announced = harness.query_all(by().label_contains("Saved Spoken")).any(|node| node.accesskit_node().live() == egui::accesskit::Live::Polite);
     assert!(announced, "the saved preset's name is read out through a live region");
 }

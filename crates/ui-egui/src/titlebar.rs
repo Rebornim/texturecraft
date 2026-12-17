@@ -190,6 +190,11 @@ fn paint_icon(ui: &mut Ui) {
 pub fn window_edges(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
 
+    // The system's frame has its own edges, and craft-ui lays no grips there: the container would cost every frame for nothing
+    if matches!(WindowHost::of(&ctx).frame(), craft_window::policy::Frame::Native) {
+        return;
+    }
+
     // An open popup keeps its presses: Windows' hit test would answer an edge before the popup saw them
     let edges = if egui::Popup::is_any_open(&ctx) { Resize::edges(ResizeEdges::NONE) } else { Resize::GRIPS };
     let mut window = ui.new_child(egui::UiBuilder::new().max_rect(ctx.content_rect()));
@@ -237,11 +242,17 @@ mod tests {
     /// TextureCraft's whole window, framed by the app, at `ppp` physical pixels per point
     #[cfg(not(target_arch = "wasm32"))]
     fn framed_app(ppp: f32) -> egui_kittest::Harness<'static, TextureCraftApp> {
+        app_window(ppp, crate::framework::install_framed)
+    }
+
+    /// TextureCraft's whole window at `ppp` physical pixels per point, its runtime installed by `install`
+    #[cfg(not(target_arch = "wasm32"))]
+    fn app_window(ppp: f32, install: fn(&egui::Context)) -> egui_kittest::Harness<'static, TextureCraftApp> {
         let session = texturecraft_engine::sample_session(256, 64).expect("the sample project opens");
         let mut harness = egui_kittest::Harness::builder()
             .with_size(vec2(1000.0, 700.0))
             .with_pixels_per_point(ppp)
-            .with_context_setup(crate::framework::install_framed)
+            .with_context_setup(install)
             .build_eframe(|cc| TextureCraftApp::new(cc, session));
         harness.run_steps(4);
         harness
@@ -301,5 +312,17 @@ mod tests {
         harness.run_steps(3);
         assert!(!egui::Popup::is_any_open(&harness.ctx), "Escape closed the menu");
         assert!(matches!(hit(&harness, edge), Some(WindowHit::Resize(_))), "the left edge resizes again");
+    }
+
+    /// A window the system frames keeps the system's edges: the app lays no grips of its own there
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_system_frame_keeps_its_own_edges() {
+        use craft_ui::runtime::windows::WindowHit;
+        let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let harness = app_window(1.0, crate::framework::install_headless);
+        let window = harness.ctx.content_rect();
+        let edge = pos2(window.left() + EDGE_INSET_POINTS, window.center().y);
+        assert!(!matches!(hit(&harness, edge), Some(WindowHit::Resize(_))), "the left edge is the system's");
     }
 }

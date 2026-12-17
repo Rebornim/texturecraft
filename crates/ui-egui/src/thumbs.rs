@@ -15,10 +15,10 @@ use texturecraft_engine::paint::presets::BrushPreset;
 use texturecraft_engine::paint::{BrushAlpha, BrushSettings, alphas};
 use texturecraft_engine::texel::linear_to_srgb;
 
-use crate::preview_image::{aces, image_preview, library_alpha_image, shade};
+use crate::preview_image::{aces, downsized, image_preview, library_alpha_image, shade};
 use crate::preview_request::PreviewRequest;
 use crate::preview_worker::PreviewWorker;
-use crate::shelf_preview::ShelfPreview;
+use crate::shelf_preview::{STARTER_ENVIRONMENT_KEY_PREFIX, ShelfPreview};
 use crate::worker_preview::WorkerPreview;
 
 /// UI-thread renders per frame at most; a web worker request uses the whole budget
@@ -81,6 +81,8 @@ pub struct Thumbs {
     big_shown: VecDeque<String>,
     /// The frame that last took in the worker's results
     received_in_pass: u64,
+    /// Starter environment tiles by the [`worker_key`] of the hover preview they are made from
+    starter_tiles: HashMap<String, TextureHandle>,
     /// Pictures the user picked as asset previews, by file; None for a file that doesn't load
     custom_previews: HashMap<PathBuf, Option<TextureHandle>>,
     /// Per active generator picture size: the current effect, pending key and last finished picture
@@ -295,6 +297,13 @@ impl Thumbs {
         for (key, image) in self.worker.poll() {
             let Some(entry) = self.rendered.get_mut(&key) else { continue };
 
+            if let Some(image) = &image
+                && key.starts_with(STARTER_ENVIRONMENT_KEY_PREFIX)
+            {
+                let tile = ctx.load_texture(format!("tile_{key}"), downsized(image, SWATCH_PX), TextureOptions::LINEAR);
+                self.starter_tiles.insert(key.clone(), tile);
+            }
+
             *entry = match image {
                 Some(image) => WorkerPreview::Ready(ctx.load_texture(format!("thumb_{key}"), image, TextureOptions::LINEAR)),
                 None => WorkerPreview::Failed,
@@ -471,8 +480,16 @@ impl Thumbs {
     }
 
     /// A starter environment's panorama, read from its file in starter folder `dir`; None until the worker has read it
+    /// One read of the 4K file makes the hover preview and this tile, a smaller copy of it, so hovering shows the sharp picture at once
     pub fn starter_environment(&mut self, ctx: &egui::Context, entry: &'static StarterEnvironment, dir: &Path) -> Option<TextureHandle> {
-        self.worker_rendered(ctx, ShelfPreview::StarterEnvironment { entry, dir: dir.to_path_buf() }, SWATCH_PX, false)
+        let preview = ShelfPreview::StarterEnvironment { entry, dir: dir.to_path_buf() };
+        let key = self.worker_key(&preview, crate::shelf::big_preview_px(ctx));
+        if let Some(tile) = self.starter_tiles.get(&key) {
+            return Some(tile.clone());
+        }
+
+        self.worker_rendered(ctx, preview, crate::shelf::big_preview_px(ctx), false);
+        self.starter_tiles.get(&key).cloned()
     }
 
     /// A saved brush preset's stroke along an S curve; None while it renders, empty when the file is unreadable
@@ -691,6 +708,44 @@ mod tests {
         assert!(thumbs.big(&ctx, preview.clone(), hover_size).is_none());
         assert!(thumbs.rendered_big(&ctx, &preview, hover_size).is_none());
         assert_eq!(thumbs.filter(&ctx, "blur").unwrap().id(), small.id());
+    }
+
+    #[test]
+    fn a_starter_environment_tile_brings_its_sharp_hover_preview() {
+        use texturecraft_engine::core::starter_environment::STARTER_ENVIRONMENTS;
+
+        let folder = tempfile::tempdir().unwrap();
+        let entry = &STARTER_ENVIRONMENTS[0];
+        let sky = image::Rgb32FImage::from_fn(64, 32, |x, _| image::Rgb([if x < 32 { 10.0 } else { 0.05 }; 3]));
+        image::DynamicImage::ImageRgb32F(sky).save_with_format(folder.path().join(entry.file_name), image::ImageFormat::Hdr).unwrap();
+        let ctx = egui::Context::default();
+        let mut thumbs = Thumbs { worker: PreviewWorker::Inline { shape: OrbShape::default(), results: Vec::new() }, ..Thumbs::default() };
+        assert!(thumbs.starter_environment(&ctx, entry, folder.path()).is_none(), "nothing before the file is read");
+
+        let _ = ctx.run_pass(Default::default(), |_| {});
+        let tile = thumbs.starter_environment(&ctx, entry, folder.path()).expect("the tile");
+        let preview = ShelfPreview::StarterEnvironment { entry, dir: folder.path().into() };
+        let big = thumbs.rendered_big(&ctx, &preview, crate::shelf::big_preview_px(&ctx)).expect("the hover preview needs no second read");
+
+        assert!(big.size()[0] > tile.size()[0], "the hover preview is sharper than the tile it replaces: {:?} vs {:?}", big.size(), tile.size());
+    }
+
+    #[test]
+    fn downsizing_keeps_the_panorama_where_it_was() {
+        let size = 16;
+        let mut image = ColorImage::filled([size * 4, size * 4], Color32::TRANSPARENT);
+        for (index, pixel) in image.pixels.iter_mut().enumerate() {
+            let (x, y) = (index % (size * 4), index / (size * 4));
+            if (size..size * 3).contains(&y) {
+                *pixel = if x < size * 2 { Color32::WHITE } else { Color32::BLACK };
+            }
+        }
+
+        let small = downsized(&image, size);
+        let at = |x: usize, y: usize| small.pixels[y * size + x];
+        assert_eq!(at(0, 0).a(), 0, "above the panorama stays transparent");
+        assert!(at(2, size / 2).r() > at(size - 2, size / 2).r(), "the bright half stays on the left");
+        assert_eq!(at(2, size / 2).a(), 255, "inside the panorama stays opaque");
     }
 
     #[test]

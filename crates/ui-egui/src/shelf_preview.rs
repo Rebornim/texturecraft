@@ -19,6 +19,8 @@ use crate::preview_image::{alpha_image, environment_image, image_preview, proced
 /// Larger brush preset files aren't read (the `brush.preset.load` command's limit)
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_SAVED_BRUSH_BYTES: u64 = 1 << 20;
+/// The [`ShelfPreview::key`] prefix of a starter environment
+pub(crate) const STARTER_ENVIRONMENT_KEY_PREFIX: &str = "starter-environment:";
 
 /// The asset a shelf tile previews
 #[derive(Clone)]
@@ -119,7 +121,7 @@ impl ShelfPreview {
             ShelfPreview::SavedBrush { path, .. } => format!("saved-brush:{}", path.display()),
             ShelfPreview::Image(name, _) => format!("image:{name}"),
             ShelfPreview::Environment(name) => format!("environment:{name}"),
-            ShelfPreview::StarterEnvironment { entry, .. } => format!("starter-environment:{}", entry.name),
+            ShelfPreview::StarterEnvironment { entry, .. } => format!("{STARTER_ENVIRONMENT_KEY_PREFIX}{}", entry.name),
         }
     }
 

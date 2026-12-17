@@ -284,6 +284,22 @@ pub fn image_environment_image(image: &ImageRes, size: usize) -> ColorImage {
     panorama_swatch(width, &means, size)
 }
 
+/// `image` shrunk to `size²`, each pixel the mean of the pixels under it in linear light
+pub fn downsized(image: &ColorImage, size: usize) -> ColorImage {
+    let [source_width, source_height] = image.size.map(|side| side.max(1));
+    let size = size.max(1);
+    let mut sums = vec![(egui::Rgba::TRANSPARENT, 0u32); size * size];
+    for (index, color) in image.pixels.iter().enumerate() {
+        let (x, y) = (index % source_width * size / source_width, index / source_width * size / source_height);
+        if let Some((sum, count)) = sums.get_mut(y * size + x) {
+            *sum = *sum + egui::Rgba::from(*color);
+            *count += 1;
+        }
+    }
+    let pixels = sums.into_iter().map(|(sum, count)| Color32::from(sum * (1.0 / count.max(1) as f32))).collect();
+    ColorImage::new([size, size], pixels)
+}
+
 /// A panorama `width` texels wide across a `size²` swatch, transparent above and below
 fn panorama_swatch(width: usize, data: &[[f32; 3]], size: usize) -> ColorImage {
     let height = data.len() / width.max(1);

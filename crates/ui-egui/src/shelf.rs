@@ -673,7 +673,7 @@ fn label_job(label: &str, width: f32, lines: usize, color: Color32) -> egui::tex
 fn big_preview(ui: &Ui, thumbs: &mut Thumbs, preview: impl FnOnce() -> ShelfPreview) -> Option<egui::TextureHandle> {
     let ctx = ui.ctx();
     let preview = preview();
-    let requested_size_px = (BIG_PREVIEW_SIZE * ctx.pixels_per_point()).round() as usize;
+    let requested_size_px = big_preview_px(ctx);
 
     // High display scales must respect the orb camera's allocation limit
     let on_the_orb = matches!(
@@ -694,6 +694,11 @@ fn big_preview(ui: &Ui, thumbs: &mut Thumbs, preview: impl FnOnce() -> ShelfPrev
 
     ctx.request_repaint_after_secs(BIG_PREVIEW_DWELL - idle_seconds);
     thumbs.rendered_big(ctx, &preview, size_px)
+}
+
+/// The hover preview's size in pixels at `ctx`'s display scale
+pub(crate) fn big_preview_px(ctx: &egui::Context) -> usize {
+    (BIG_PREVIEW_SIZE * ctx.pixels_per_point()).round() as usize
 }
 
 /// `texture` drawn into `rect`, or a dim loading icon while it renders

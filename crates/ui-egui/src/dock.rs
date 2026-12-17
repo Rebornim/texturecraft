@@ -799,7 +799,10 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
     // The agent pointer opens the same menu where it right-clicked the row
     match crate::agent_aim::menu(ui.ctx(), layer.id) {
         Some(at) => {
-            egui::Popup::menu(&row).open(true).anchor(egui::PopupAnchor::Position(at)).show(|ui| layer_context_menu(app, ui, layer, false, picker));
+            let shown = egui::Popup::menu(&row).open(true).anchor(egui::PopupAnchor::Position(at)).show(|ui| layer_context_menu(app, ui, layer, false, picker));
+            if let Some(shown) = shown {
+                crate::agent_aim::drawn_menu(ui.ctx(), shown.response.rect);
+            }
         }
         None => {
             row.context_menu(|ui| layer_context_menu(app, ui, layer, false, picker));

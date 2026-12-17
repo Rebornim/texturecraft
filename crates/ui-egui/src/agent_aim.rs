@@ -36,6 +36,9 @@ const FULL: usize = 2;
 /// How far either side of the eye column the pointer may be while it sweeps down the eyes, in points
 const EYE_REACH: f32 = 14.0;
 
+/// How long a right-click menu the pointer clicked in stays once its command ran, in seconds: its landing shows on its item
+const MENU_HOLD: f64 = 1.0;
+
 /// The most the list scrolls on under the pointer in a frame, in points
 const FOLLOW_STEP: f32 = 26.0;
 
@@ -126,14 +129,30 @@ fn anchor() -> Id {
 /// Once the command ran: what it changed lights up and the pointer goes to it, or rests on the paint it left
 fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
     let mut work = base(app, ctx, command, params);
+    // A menu the pointer clicked in stays a moment, so the pointer stays on its item while the command lands
+    let menu = held_menu(app, ctx, command, params);
     ctx.data_mut(|data| {
         data.remove::<bool>(opens_key(command, params));
         data.remove::<f32>(progress_key(command, params));
-        data.remove::<Pos2>(progress_key(command, params));
+        if menu.is_none() {
+            data.remove::<Pos2>(progress_key(command, params));
+        }
     });
     // After a slider drag the pointer stays on the slider
     if sliders(ctx, command, params).is_empty() {
         work.changed = changed(app, ctx, command, params);
+    }
+    // The pointer stays on the menu's item while it shows; what the menu covers does not settle
+    if let Some(menu) = menu {
+        work.rests_at = now_at(ctx).0;
+        work.changed = work
+            .changed
+            .iter()
+            .filter_map(|rect| match rect.intersects(menu) {
+                false => Some(*rect),
+                true => (rect.left() < menu.left() - 8.0).then(|| Rect::from_min_max(rect.min, pos2(menu.left(), rect.max.y))),
+            })
+            .collect();
     }
     // The pointer rests on the paint it left: it follows the model as the view turns
     let place = ctx.data(|data| data.get_temp::<Vec3>(anchor()));
@@ -141,6 +160,26 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
         (work.rests_at, work.behind) = (Some(at), hidden);
     }
     work
+}
+
+/// The right-click menu the pointer opened for a command, shown on for `MENU_HOLD` seconds once the command ran: where
+/// it is drawn
+fn held_menu(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
+    let spot_at = ctx.data(|data| data.get_temp::<Pos2>(progress_key(command, params)))?;
+    let layer = ids(params).first().copied().or(app.session.selected_layer_id())?;
+    let now = ctx.input(|input| input.time);
+    let key = Id::new(("agent pointer menu held", command, params.to_string()));
+    let since = ctx.data(|data| data.get_temp::<f64>(key)).unwrap_or(now);
+    if now - since > MENU_HOLD {
+        ctx.data_mut(|data| data.remove::<f64>(key));
+        return None;
+    }
+    ctx.data_mut(|data| {
+        data.insert_temp(key, since);
+        data.insert_temp(menu_key(), (layer, spot_at));
+    });
+    // The menu's place the frame before; the whole window while it is not drawn yet
+    Some(spot(ctx, "layer_menu").unwrap_or_else(|| ctx.content_rect()))
 }
 
 /// Before the command runs: the button that starts it, then the control or place it changes
@@ -494,7 +533,8 @@ fn laid_out(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId
         wish.top = true;
         wish.coming = true;
     }
-    wish.follow = list.is_some_and(|list| parts.iter().any(|(_, rect)| rect.bottom() > list.bottom() + 1.0));
+    // Only once the pointer is on the first: on its way there it may cross the list
+    wish.follow = doing_started(ctx, doing) && list.is_some_and(|list| parts.iter().any(|(_, rect)| rect.bottom() > list.bottom() + 1.0));
     // Rows far up or down the list are kept on the window: the list brings them in before the pointer gets there
     parts
         .into_iter()
@@ -747,6 +787,12 @@ pub(crate) fn drawn_spot(ui: &egui::Ui, id: &str, rect: Rect) {
         let pass = ui.ctx().cumulative_pass_nr();
         ui.ctx().data_mut(|data| data.insert_temp(Id::new(("agent pointer spot", id)), (shown, pass)));
     }
+}
+
+/// Notes where a menu the pointer opened is drawn, whole
+pub(crate) fn drawn_menu(ctx: &Context, rect: Rect) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(Id::new(("agent pointer spot", "layer_menu")), (rect, pass)));
 }
 
 fn spot(ctx: &Context, id: &str) -> Option<Rect> {

@@ -215,8 +215,9 @@ stamp at each texel, and `add` sums the coverage up to full coverage. Brush pres
 
 `tool.brush {alphaResolution}` sets the side a library alpha renders at: `auto` (default) follows
 the stamp's size on the texture, `textureSet` uses the texture set's side, and
-`{custom: {factor}}` uses the texture set's side times 2^factor (factor -3..1). The side is capped
-at 4096 texels. Projects saved before this setting keep their earlier alpha side.
+`{custom: {factor}}` uses the texture set's side times 2^factor (factor -3..1). Texture Set and
+Custom are capped at 4096 texels, and so is Auto on the CPU; the GPU brush's Auto keeps the device's
+texture limit. Projects saved before this setting keep their earlier alpha side.
 
 `tool.brush {alphaVariation: {order, alphas, seed}}` lets the alpha change along a stroke. `alphas`
 lists up to 8 alphas (`{shape}` a built-in shape, `{library}` a library alpha at its default

@@ -730,7 +730,9 @@ fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop
         Some((owner, spot))
     });
     match opened {
-        Some(opened) => ctx.data_mut(|data| data.insert_temp(menu_key(), opened)),
+        Some(opened) => {
+            ctx.data_mut(|data| data.insert_temp(menu_key(), opened));
+        }
         None => wish.keycap = Some((tr("Right-click").to_owned(), CLICK_HOLD)),
     }
     stops.push(item);
@@ -1870,11 +1872,11 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
         }),
         "viewport.quickMask" => {
             let on = flag("enabled").unwrap_or(!app.session.quick_mask.enabled);
-            Some(if on { tr("Turn on the quick mask") } else { tr("Turn off the quick mask") }.to_owned())
+            Some((if on { tr("Turn on the quick mask") } else { tr("Turn off the quick mask") }).to_owned())
         }
         "viewport.quickMask.edit" => {
             let on = flag("editing").unwrap_or(!app.session.quick_mask.editing);
-            Some(if on { tr("Start editing the quick mask") } else { tr("Stop editing the quick mask") }.to_owned())
+            Some((if on { tr("Start editing the quick mask") } else { tr("Stop editing the quick mask") }).to_owned())
         }
         "view.solo" => match params.get("layer") {
             Some(Value::Null) => Some(tr("End the solo").to_owned()),

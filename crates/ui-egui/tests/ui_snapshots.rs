@@ -3702,3 +3702,81 @@ fn export_window_snapshots() {
     harness.state_mut().ui.export.tab = 2;
     save(&mut harness, &output_dir, &format!("ep-list-{theme}"));
 }
+
+/// The alpha Resolution band greyed for a built-in shape (its reason on hover), live for a library alpha (its i on hover), and what a big ring stroke paints at each side
+#[test]
+#[ignore]
+fn alpha_resolution_hint_snapshots() {
+    use egui::Role;
+    use serde_json::json;
+    use texturecraft_engine::core::Channel;
+    use texturecraft_engine::execute;
+    use texturecraft_engine::geom::glam::Vec2;
+    use texturecraft_engine::geom::primitives;
+
+    let Some(output_dir) = std::env::var_os("TC_UI_SNAPSHOTS").map(PathBuf::from) else { return };
+    std::fs::create_dir_all(&output_dir).unwrap();
+
+    for (resolution, name) in [(json!("auto"), "auto"), (json!({"custom": {"factor": -2}}), "quarter"), (json!({"custom": {"factor": -3}}), "eighth")] {
+        const SET: u32 = 1024;
+        let mut s = texturecraft_engine::Session::new_project("t", primitives::sphere(1.0, 48, 24), "builtin:sphere", None, SET).unwrap();
+        s.viewport = Vec2::new(400.0, 400.0);
+        s.camera.yaw = 0.0;
+        s.camera.pitch = 0.0;
+        s.update();
+        s.tool.values.insert(Channel::BaseColor, [0.05, 0.05, 0.05]);
+        execute(&mut s, "tool.brush", &json!({"alpha": {"library": "ring"}, "size": 60, "hardness": 100, "alphaResolution": resolution})).unwrap();
+        execute(&mut s, "tool.stroke", &json!({"points": [[200, 200], [201, 200]]})).unwrap();
+        s.update();
+        let picture = image::RgbImage::from_fn(SET, SET, |x, y| {
+            let value = s.caches[0].composite.value(Channel::BaseColor, x, y);
+            image::Rgb(value.map(|v| (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8))
+        });
+        picture.save(output_dir.join(format!("a1-stroke-{name}.png"))).unwrap();
+    }
+
+    for (brightness, theme) in [(Brightness::MediumDark, "medium"), (Brightness::Dark, "dark"), (Brightness::Light, "light")] {
+        let mut session = texturecraft_engine::sample_session(2048, 64).unwrap();
+        execute(&mut session, "tool.select", &json!({"tool": "paint"})).unwrap();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(1600.0, 1400.0))
+            .with_pixels_per_point(2.0)
+            .wgpu()
+            .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+            .build_eframe(|cc| TextureCraftApp::new(cc, session));
+        harness.state_mut().ui.prefs.language = "en".into();
+        harness.state_mut().ui.prefs.brightness = brightness;
+        harness.set_render_cursor(false);
+        harness.run_steps(6);
+        harness.get_by_role_and_label(Role::Tab, "Alpha").click();
+        harness.run_steps(6);
+        let mode = |harness: &Harness<'_, TextureCraftApp>| {
+            harness
+                .get_all_by_role(Role::ComboBox)
+                .chain(harness.get_all_by_role(Role::RadioButton))
+                .find(|node| {
+                    node.accesskit_node().label().is_some_and(|label| label.contains("Auto") || label.contains("Custom"))
+                        || node.value().is_some_and(|value| value.contains("Auto") || value.contains("Custom"))
+                })
+                .map(|node| node.rect())
+                .unwrap_or_else(|| panic!("no Mode control"))
+        };
+
+        harness.hover_at(mode(&harness).center());
+        harness.run_steps(30);
+        save(&mut harness, &output_dir, &format!("a1-01-greyed-shape-{theme}"));
+
+        harness.state_mut().run("tool.brush", json!({"alpha": {"library": "ring"}, "alphaResolution": {"custom": {"factor": -3}}}));
+        harness.hover_at(egui::pos2(1.0, 700.0));
+        harness.run_steps(8);
+        save(&mut harness, &output_dir, &format!("a1-02-library-{theme}"));
+        let info = harness
+            .get_all_by_role(Role::Image)
+            .find(|node| node.accesskit_node().label().is_some_and(|label| label.starts_with("The side a library alpha")))
+            .map(|node| node.rect())
+            .unwrap_or_else(|| panic!("no Resolution i"));
+        harness.hover_at(info.center());
+        harness.run_steps(30);
+        save(&mut harness, &output_dir, &format!("a1-03-library-info-{theme}"));
+    }
+}

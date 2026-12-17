@@ -462,6 +462,12 @@ fn channel_source(session: &mut Session, params: &Value) -> Result<Value> {
     )
 }
 
+/// `value` held to the range a brush paints on `channel`: -1..1 for height, 0..1 for the rest
+pub(crate) fn brush_value_in_range(channel: Channel, value: [f32; 3]) -> [f32; 3] {
+    let (low, high) = if channel == Channel::Height { (-1.0, 1.0) } else { (0.0, 1.0) };
+    value.map(|component| component.clamp(low, high))
+}
+
 fn material(session: &mut Session, params: &Value) -> Result<Value> {
     let channel = channel_param("tool.material", params, "channel")?;
     let color = color_param("tool.material", params, "color")?;
@@ -508,9 +514,7 @@ fn material(session: &mut Session, params: &Value) -> Result<Value> {
     }
     if let Some(channel) = channel {
         if let Some(picked) = color.or(value) {
-            let picked =
-                if channel == Channel::Height { picked.map(|component| component.clamp(-1.0, 1.0)) } else { picked.map(|component| component.clamp(0.0, 1.0)) };
-            session.tool.values.insert(channel, picked);
+            session.tool.values.insert(channel, brush_value_in_range(channel, picked));
             session.tool.enabled.insert(channel);
             session.tool.material = None;
             session.tool.channel_sources.remove(&channel);

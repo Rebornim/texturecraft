@@ -180,3 +180,21 @@ fn brush_files_saved_before_alpha_resolution_paint_as_auto() {
     assert_eq!(run(&mut loaded, "tool.brush", json!({}))["alphaResolution"], "auto", "loaded from a file");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_material_file_paints_its_values_within_the_brush_ranges() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = session();
+    run(&mut s, "brush.preset.store", json!({"name": "Edited", "kind": "material"}));
+    let mut edited = serde_json::to_value(&s.brush_presets.list[0]).unwrap();
+    for value in edited["material"]["values"].as_object_mut().unwrap().values_mut() {
+        *value = json!([40.0, -40.0, 40.0]);
+    }
+    let file = dir.path().join("Edited.tcbrush");
+    std::fs::write(&file, serde_json::to_vec(&edited).unwrap()).unwrap();
+
+    run(&mut s, "brush.preset.load", json!({"path": file.to_str().unwrap()}));
+
+    let in_range = |channel: &Channel, component: &f32| if *channel == Channel::Height { component.abs() <= 1.0 } else { (0.0..=1.0).contains(component) };
+    assert!(s.tool.values.iter().all(|(channel, value)| value.iter().all(|component| in_range(channel, component))), "{:?}", s.tool.values);
+}

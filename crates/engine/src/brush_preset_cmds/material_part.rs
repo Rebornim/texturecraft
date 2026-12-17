@@ -22,11 +22,12 @@ impl MaterialPart {
         MaterialPart { material: tool.material.clone(), values: tool.values.clone(), channel_sources: tool.channel_sources.clone() }
     }
 
-    /// Make `tool` paint this material, leaving out (and returning the names of) pictures `has_image` doesn't know; an unknown material id is dropped
+    /// Make `tool` paint this material with its values in the brush's ranges, leaving out (and returning the names of) pictures `has_image` doesn't know; an unknown material id is dropped
     pub fn apply(&self, tool: &mut ToolState, has_image: impl Fn(&str) -> bool) -> Vec<String> {
         for (&channel, value) in &self.values {
             let finite = value.iter().all(|component| component.is_finite());
-            tool.values.insert(channel, if finite { *value } else { channel.default_value() });
+            let value = if finite { *value } else { channel.default_value() };
+            tool.values.insert(channel, crate::tool_cmds::brush_value_in_range(channel, value));
         }
 
         let known = self.material.as_deref().filter(|id| crate::materials::brush_values(id).is_some());

@@ -129,3 +129,12 @@ fn a_listed_image_removed_later_still_lets_the_variation_change() {
         "a newly listed missing image is still refused"
     );
 }
+
+#[test]
+fn listed_shapes_take_the_names_the_brush_alpha_takes() {
+    let mut s = session(json!({}));
+
+    let state = execute(&mut s, "tool.brush", &json!({"alphaVariation": {"alphas": [{"shape": "star"}, {"shape": "Square"}]}})).unwrap();
+
+    assert_eq!(state["alphaVariation"]["alphas"], json!([{"shape": "Star"}, {"shape": "Square"}]));
+}

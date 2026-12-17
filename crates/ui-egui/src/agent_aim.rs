@@ -81,9 +81,17 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     let at = now_at(ctx).0;
     let count = run_count(ctx);
     // What the pointer shows in the Layers panel holds only while it acts the command out
+    let now = ctx.input(|input| input.time);
+    let held = ctx.data(|data| data.get_temp::<(LayerId, Pos2, f64, Id)>(held_key()));
     ctx.data_mut(|data| {
         data.remove::<Vec<(LayerId, bool)>>(eyes_key());
         data.remove::<(LayerId, Pos2)>(menu_key());
+        // A menu the pointer clicked in stays a moment after its command ran
+        match held {
+            Some((layer, spot_at, since, _)) if now - since <= MENU_HOLD => data.insert_temp(menu_key(), (layer, spot_at)),
+            Some(_) => data.remove::<(LayerId, Pos2, f64, Id)>(held_key()),
+            None => {}
+        }
     });
     let mut wish = Wish::default();
     let shown: &TextureCraftApp = app;
@@ -134,9 +142,6 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
     ctx.data_mut(|data| {
         data.remove::<bool>(opens_key(command, params));
         data.remove::<f32>(progress_key(command, params));
-        if menu.is_none() {
-            data.remove::<Pos2>(progress_key(command, params));
-        }
     });
     // After a slider drag the pointer stays on the slider
     if sliders(ctx, command, params).is_empty() {
@@ -162,24 +167,28 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
     work
 }
 
-/// The right-click menu the pointer opened for a command, shown on for `MENU_HOLD` seconds once the command ran: where
-/// it is drawn
+/// The right-click menu the pointer clicked in for a command stays `MENU_HOLD` seconds once the command ran, even
+/// while the next command is acted out, so its item stays lit where it did the work: where the menu is drawn, while it
+/// shows
 fn held_menu(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
-    let spot_at = ctx.data(|data| data.get_temp::<Pos2>(progress_key(command, params)))?;
-    let layer = ids(params).first().copied().or(app.session.selected_layer_id())?;
     let now = ctx.input(|input| input.time);
-    let key = Id::new(("agent pointer menu held", command, params.to_string()));
-    let since = ctx.data(|data| data.get_temp::<f64>(key)).unwrap_or(now);
-    if now - since > MENU_HOLD {
-        ctx.data_mut(|data| data.remove::<f64>(key));
-        return None;
+    let key = progress_key(command, params);
+    if let Some(spot_at) = ctx.data(|data| data.get_temp::<Pos2>(key))
+        && let Some(layer) = ids(params).first().copied().or(app.session.selected_layer_id())
+    {
+        ctx.data_mut(|data| {
+            data.remove::<Pos2>(key);
+            data.insert_temp(held_key(), (layer, spot_at, now, key));
+            data.insert_temp(menu_key(), (layer, spot_at));
+        });
     }
-    ctx.data_mut(|data| {
-        data.insert_temp(key, since);
-        data.insert_temp(menu_key(), (layer, spot_at));
-    });
+    let held = ctx.data(|data| data.get_temp::<(LayerId, Pos2, f64, Id)>(held_key()))?;
     // The menu's place the frame before; the whole window while it is not drawn yet
-    Some(spot(ctx, "layer_menu").unwrap_or_else(|| ctx.content_rect()))
+    (held.3 == key && now - held.2 <= MENU_HOLD).then(|| spot(ctx, "layer_menu").unwrap_or_else(|| ctx.content_rect()))
+}
+
+fn held_key() -> Id {
+    Id::new("agent pointer menu held")
 }
 
 /// Before the command runs: the button that starts it, then the control or place it changes
@@ -466,7 +475,7 @@ fn listed(app: &TextureCraftApp, layer: LayerId) -> bool {
 /// it, and the command runs once at the end. A list too short for them all scrolls along under the pointer.
 fn sweep(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], wish: &mut Wish, stops: &mut Vec<Stop>) {
     let Doing { command, params, at, .. } = *doing;
-    let eyes = laid_out(app, ctx, doing, many, Part::Eye, wish);
+    let eyes = laid_out(app, ctx, doing, many, Part::Eye, false, wish);
     let path: Vec<Pos2> = eyes.iter().map(|(_, eye)| eye.center()).collect();
     let Some(first) = path.first().copied() else { return };
     stops.push(if path.len() > 1 { Stop::Trace(path.clone()) } else { Stop::Click(first) });
@@ -494,12 +503,13 @@ fn sweep(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], 
 /// all scrolls along under the pointer.
 fn mark(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
     let Doing { command, params, .. } = *doing;
-    let mut rows = laid_out(app, ctx, doing, many, Part::Row, wish);
+    let mut rows = laid_out(app, ctx, doing, many, Part::Row, true, wish);
     rows.truncate(MOST_MARKED);
     stops.extend(rows.iter().map(|(_, rect)| Stop::Click(rect.center())));
     // The rows the pointer has clicked so far, once it came to the first
     let key = progress_key(command, params);
-    let now = rows.iter().rposition(|(_, rect)| arrived(*rect));
+    // Where each row truly is: one still coming into view is not reached yet
+    let now = rows.iter().rposition(|(id, _)| laid(ctx, *id, Part::Row).is_some_and(arrived));
     let kept = ctx.data(|data| data.get_temp::<f32>(key)).map(|kept| kept as usize);
     let reached = match (kept, now) {
         (Some(kept), Some(now)) => Some(kept.max(now)),
@@ -519,7 +529,7 @@ fn mark(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], a
 
 /// Where the list lays out a part of each of the rows a command names, top first, shown or not (kept on the window).
 /// The first comes to the top of the list while the pointer waits; the rest scroll into view under the pointer.
-fn laid_out(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], part: Part, wish: &mut Wish) -> Vec<(LayerId, Rect)> {
+fn laid_out(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], part: Part, in_list: bool, wish: &mut Wish) -> Vec<(LayerId, Rect)> {
     let screen = ctx.content_rect();
     let mut parts: Vec<(LayerId, Rect)> = many.iter().filter_map(|id| Some((*id, laid(ctx, *id, part)?))).collect();
     parts.sort_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y));
@@ -535,10 +545,18 @@ fn laid_out(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId
     }
     // Only once the pointer is on the first: on its way there it may cross the list
     wish.follow = doing_started(ctx, doing) && list.is_some_and(|list| parts.iter().any(|(_, rect)| rect.bottom() > list.bottom() + 1.0));
-    // Rows far up or down the list are kept on the window: the list brings them in before the pointer gets there
+    // Rows far up or down the list are kept on the window, or in the list's view for clicks: the list brings them in
+    // under the pointer
+    let (top, bottom) = match list.filter(|_| in_list) {
+        Some(list) => (list.top(), list.bottom()),
+        None => (screen.top(), screen.bottom()),
+    };
     parts
         .into_iter()
-        .map(|(id, rect)| (id, rect.translate(vec2(0.0, rect.center().y.clamp(screen.top() + 2.0, screen.bottom() - 2.0) - rect.center().y))))
+        .map(|(id, rect)| {
+            let half = (rect.height() * 0.5).min((bottom - top) * 0.5);
+            (id, rect.translate(vec2(0.0, rect.center().y.clamp(top + half, bottom - half) - rect.center().y)))
+        })
         .collect()
 }
 

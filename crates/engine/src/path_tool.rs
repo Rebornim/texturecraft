@@ -1613,6 +1613,24 @@ mod tests {
     }
 
     #[test]
+    fn a_reopened_path_repaints_with_its_varying_alpha() {
+        let mut s = Session::new_project("t", texturecraft_geom::primitives::sphere(1.0, 24, 12), "builtin:test", None, 512).unwrap();
+        s.update();
+        let variation = json!({"order": "inOrderPerStamp", "alphas": [{"shape": "Star"}, {"shape": "Square"}]});
+        execute(&mut s, "tool.brush", &json!({"size": 6, "spacing": 300, "alphaVariation": variation})).unwrap();
+        let r = execute(&mut s, "tool.path", &json!({"uvPoints": [[0.1, 0.2], [0.9, 0.2]], "commit": true})).unwrap();
+        let eid = texturecraft_core::LayerId(r["committed"]["effect"].as_u64().unwrap());
+        let authored = pixels(&s, eid);
+
+        let mut reopened = Session::from_project_bytes(&s.to_project_bytes().unwrap()).unwrap();
+        reopened.update();
+        reopened.render_paths(eid).unwrap();
+
+        assert!(!authored.is_empty());
+        assert_eq!(pixels(&reopened, eid), authored, "the saved path keeps its listed alphas");
+    }
+
+    #[test]
     fn snapshots_stay_within_the_budget() {
         let (mut s, eid) = with_paths(&[0.2, 0.45, 0.8]);
         let c = s.path_cache.as_mut().unwrap();

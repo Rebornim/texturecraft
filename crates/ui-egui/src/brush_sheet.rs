@@ -236,7 +236,11 @@ fn brush_presets_popover(app: &mut TextureCraftApp, ui: &Ui, menu: Response) {
     menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr("Brush presets")));
     let menu = menu.on_hover_text(tr("Brush presets"));
     let popup_id = ui.make_persistent_id("brush_presets_popup");
+    crate::agent_aim::drawn_spot(ui, "brush_presets", menu.rect);
     if menu.clicked() {
+        egui::Popup::toggle_id(ui.ctx(), popup_id);
+    } else if crate::agent_aim::take_popup(ui.ctx(), "brush_presets") && !egui::Popup::is_id_open(ui.ctx(), popup_id) {
+        // The agent pointer clicked it
         egui::Popup::toggle_id(ui.ctx(), popup_id);
     }
 

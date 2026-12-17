@@ -260,6 +260,7 @@ fn set_row(app: &mut TextureCraftApp, ui: &mut Ui, state: &mut ListState, index:
     let mut action = None;
     let eye = Rect::from_center_size(pos2(rect.left() + ROW_INSET + GLYPH_SIZE * 0.5, rect.center().y), vec2(GLYPH_SIZE, GLYPH_SIZE));
     let eye_label = if row.visible { tr("Hide texture set") } else { tr("Show texture set") };
+    crate::agent_aim::drawn_spot(ui, &format!("texture_set_eye_{index}"), eye);
     let eye_response = glyph_button(ui, ("ts_eye", index), eye, if row.visible { ic::EYE } else { ic::EYE_SLASH }, eye_label, false, tokens);
     if eye_response.clicked() {
         action = Some(RowAction::ToggleVisible);

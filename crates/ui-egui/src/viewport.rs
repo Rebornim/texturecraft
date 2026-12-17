@@ -2512,6 +2512,7 @@ fn view_2d(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, sync: &mut Pendin
     let set = app.session.doc.project.texture_sets.get(texture_set_index);
     let [scale_x, scale_y] = texturecraft_render::uv_view_scale(size.x / size.y.max(1.0), app.ui.uv_zoom, set.map_or((1, 1), |texture_set| texture_set.size()));
     let view_map = crate::uv_view_map::UvViewMap { rect, scale: [scale_x, scale_y], pan: app.ui.uv_pan, rotation: app.ui.uv_rotation };
+    crate::agent_aim::drawn_uv_view(ui.ctx(), view_map);
     let to_uv = |pointer: egui::Pos2| view_map.to_uv(pointer);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(pointer) = response.hover_pos() {

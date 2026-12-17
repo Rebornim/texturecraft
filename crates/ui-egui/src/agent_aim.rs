@@ -1,15 +1,16 @@
 //! Where an agent's command works in this window, for the suite's agent pointer ([`craft_automation::pointer`]).
 
 use craft_automation::pointer::{Stop, Work, aim, now_at, run_count};
-use egui::{Context, Id, Pos2, Rect, pos2, vec2};
+use egui::{Context, Id, Pos2, Rect, Stroke, pos2, vec2};
 use serde_json::{Value, json};
-use texturecraft_engine::core::{LayerId, LayerKind};
+use texturecraft_engine::core::{Channel, EffectKind, LayerId, LayerKind};
 use texturecraft_engine::geom::glam::{Vec2, Vec3};
 use texturecraft_engine::{StackTarget, Tool};
 
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
 use crate::nav_buttons::{NavButton, NavView};
+use crate::projection_kind::ProjectionKind;
 
 /// How much nearer than the pointer's place the model may be before the place counts as hidden, as a share of its distance
 const HIDDEN_SLACK: f32 = 0.02;
@@ -20,6 +21,9 @@ const ARRIVED: f32 = 6.0;
 /// How far a turn of the view drags across it, in points a degree, and the most of the view's size it drags
 const DRAG_PER_DEGREE: f32 = 3.0;
 const DRAG_REACH: f32 = 0.35;
+
+/// How far a snap turn of the view drags across it, in points
+const SNAP_DRAG: f32 = 120.0;
 
 /// Where a swatch is looked for under its section's tab while the section is still scrolled away
 const BELOW_TAB: f32 = 90.0;
@@ -42,6 +46,10 @@ const MENU_HOLD: f64 = 1.0;
 /// The most the list scrolls on under the pointer in a frame, in points
 const FOLLOW_STEP: f32 = 26.0;
 
+/// How long a key the pointer shows stays after its command, and a right-click's once the menu opened, in seconds
+const KEY_HOLD: f64 = 1.6;
+const CLICK_HOLD: f64 = 0.35;
+
 /// A control's name no window has: the place stays empty, so the pointer neither moves nor clicks there
 const NOWHERE: &str = "agent pointer: nowhere";
 
@@ -51,6 +59,32 @@ const VIEW_MODES: [&str; 6] =
 
 /// The camera commands its camera picker shows the result of
 const CAMERA_PICKS: [&str; 7] = ["camera.select", "camera.add", "camera.remove", "camera.rename", "camera.next", "camera.previous", "camera.set"];
+
+/// Questions that change nothing: the pointer stays where it is and says it is only looking
+const READS: [&str; 5] = ["layer.layersAt", "effect.histogram", "tool.state", "edit.history", "textureSet.parts"];
+
+/// Commands the pointer shows by the keys of their shortcut, the pointer over the place they work on
+const KEYED: [&str; 16] = [
+    "edit.undo",
+    "edit.redo",
+    "viewport.frame",
+    "viewport.nextChannel",
+    "viewport.previousChannel",
+    "viewport.nextMeshMap",
+    "viewport.previousMeshMap",
+    "viewport.displayMaterial",
+    "viewport.quickMask.clear",
+    "viewport.quickMask.invert",
+    "viewport.quickMask.toggleEdit",
+    "camera.orthographic",
+    "camera.perspective",
+    "tool.swapMaskValue",
+    "tool.clone.relative",
+    "tool.clone.absolute",
+];
+
+/// Commands that act on the point of the model they name
+const ON_MODEL: [&str; 4] = ["layer.pickAt", "effect.colorSelection.pick", "effect.generator.pickPoint", "tool.cloneSource"];
 
 /// What a click of the pointer opens, so its next place shows
 enum Opens {
@@ -73,6 +107,14 @@ struct Wish {
     follow: bool,
     /// The work is not on screen yet: the pointer waits while the list scrolls to it
     coming: bool,
+    /// Commands the window runs as the pointer's clicks would: a texture set or a layer picked
+    run: Vec<(&'static str, Value)>,
+    /// Folders opened as their carets would open them
+    unfold: Vec<LayerId>,
+    /// The key (or the click with a key) the pointer shows beside it, and how long it stays after its last frame
+    keycap: Option<(String, f64)>,
+    /// A popup the window opens, as a click on its button would
+    popup: Option<&'static str>,
 }
 
 /// Tells the agent pointer where the command it shows works now
@@ -88,8 +130,8 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
         data.remove::<(LayerId, Pos2)>(menu_key());
         // A menu the pointer clicked in stays a moment after its command ran, until the next command begins
         match held {
-            Some((layer, spot_at, since, _)) if count == 0 && now - since <= MENU_HOLD => {
-                data.insert_temp(menu_key(), (layer, spot_at));
+            Some((owner, spot_at, since, _)) if count == 0 && now - since <= MENU_HOLD => {
+                data.insert_temp(menu_key(), (owner, spot_at));
             }
             Some(_) => {
                 data.remove::<(LayerId, Pos2, f64, Id)>(held_key());
@@ -125,12 +167,75 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     if let Some(layers) = wish.select {
         let _ = app.run("layer.select", json!({"layers": layers.iter().map(|layer| layer.0).collect::<Vec<_>>()}));
     }
+    for folder in wish.unfold {
+        if let Some(LayerKind::Group { collapsed, .. }) = app.session.doc.project.layers.get_mut(&folder).map(|layer| &mut layer.kind) {
+            *collapsed = false;
+        }
+    }
+    for (command, params) in wish.run {
+        let _ = app.run(command, params);
+    }
+    if let Some(name) = wish.popup {
+        ctx.data_mut(|data| data.insert_temp(popup_key(name), true));
+    }
+    keycap(ctx, wish.keycap, at, now);
 }
 
-/// What every command's work has: its name, the app's accent and the canvas
-fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
+/// Whether the agent pointer clicked the button of popup `name` this frame: the window opens it, as the click would
+pub(crate) fn take_popup(ctx: &Context, name: &str) -> bool {
+    ctx.data_mut(|data| {
+        let asked = data.get_temp::<bool>(popup_key(name)).is_some();
+        data.remove::<bool>(popup_key(name));
+        asked
+    })
+}
+
+fn popup_key(name: &str) -> Id {
+    Id::new(("agent pointer popup", name))
+}
+
+/// The key the pointer shows beside it while it acts out a command with a shortcut or a click with a key: drawn as a
+/// key, its letters plain ASCII
+fn keycap(ctx: &Context, wanted: Option<(String, f64)>, at: Option<Pos2>, now: f64) {
+    let key = Id::new("agent pointer keycap");
+    if let Some((text, hold)) = wanted {
+        ctx.data_mut(|data| data.insert_temp(key, (text, now + hold)));
+    }
+    let Some((text, until)) = ctx.data(|data| data.get_temp::<(String, f64)>(key)) else { return };
+    if now > until {
+        ctx.data_mut(|data| data.remove::<(String, f64)>(key));
+        return;
+    }
+    let Some(at) = at else { return };
+    let tokens = crate::theme::Tokens::get(ctx);
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Debug, Id::new("agent pointer keycap layer")));
+    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), tokens.text_strong);
+    let size = galley.size() + vec2(14.0, 8.0);
+    let screen = ctx.content_rect();
+    // Above and to the left of the pointer's tip, clear of its name below it
+    let corner = pos2((at.x - size.x - 6.0).max(screen.left() + 2.0), (at.y - size.y - 6.0).max(screen.top() + 2.0));
+    let rect = Rect::from_min_size(corner, size);
+    painter.rect_filled(rect.translate(vec2(0.0, 3.0)), 5.0, tokens.field_border);
+    painter.rect_filled(rect, 5.0, tokens.panel);
+    painter.rect_stroke(rect, 5.0, Stroke::new(1.2, tokens.text_dim), egui::StrokeKind::Inside);
+    painter.galley(rect.min + vec2(7.0, 4.0), galley, tokens.text_strong);
+    ctx.request_repaint();
+}
+
+/// What every command's work has: its name, the app's accent and the canvas. The name is the one said before the
+/// command ran, so what it removed or renamed is still named once it ran.
+fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, ran: bool) -> Work {
     let accent = Some(crate::theme::Tokens::get(ctx).viewport_accent);
-    Work { label: label(app, command, params), accent, canvas: Some(app.viewport_rect), ..Work::default() }
+    let key = Id::new(("agent pointer caption", command, params.to_string()));
+    let label = match ctx.data(|data| data.get_temp::<Option<String>>(key)) {
+        Some(said) if ran => said,
+        _ => {
+            let said = label(app, command, params);
+            ctx.data_mut(|data| data.insert_temp(key, said.clone()));
+            said
+        }
+    };
+    Work { label, accent, canvas: Some(app.viewport_rect), ..Work::default() }
 }
 
 fn anchor() -> Id {
@@ -139,13 +244,18 @@ fn anchor() -> Id {
 
 /// Once the command ran: what it changed lights up and the pointer goes to it, or rests on the paint it left
 fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
-    let mut work = base(app, ctx, command, params);
+    let mut work = base(app, ctx, command, params, true);
     // A menu the pointer clicked in stays a moment, so the pointer stays on its item while the command lands
-    let menu = held_menu(app, ctx, command, params);
+    let menu = held_menu(ctx, command, params);
     ctx.data_mut(|data| {
         data.remove::<bool>(opens_key(command, params));
         data.remove::<f32>(progress_key(command, params));
+        data.remove::<(usize, Vec<String>)>(once_key(command, params));
     });
+    // A question changed nothing: the pointer stays
+    if READS.contains(&command) {
+        return work;
+    }
     // After a slider drag the pointer stays on the slider
     if sliders(ctx, command, params).is_empty() {
         work.changed = changed(app, ctx, command, params);
@@ -172,16 +282,14 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
 
 /// The right-click menu the pointer clicked in for a command stays up to `MENU_HOLD` seconds once the command ran, until
 /// the next command begins, so its item stays lit where it did the work: where the menu is drawn, while it shows
-fn held_menu(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
+fn held_menu(ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
     let now = ctx.input(|input| input.time);
     let key = progress_key(command, params);
-    if let Some(spot_at) = ctx.data(|data| data.get_temp::<Pos2>(key))
-        && let Some(layer) = ids(params).first().copied().or(app.session.selected_layer_id())
-    {
+    if let Some((owner, spot_at)) = ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(key)) {
         ctx.data_mut(|data| {
-            data.remove::<Pos2>(key);
-            data.insert_temp(held_key(), (layer, spot_at, now, key));
-            data.insert_temp(menu_key(), (layer, spot_at));
+            data.remove::<(LayerId, Pos2)>(key);
+            data.insert_temp(held_key(), (owner, spot_at, now, key));
+            data.insert_temp(menu_key(), (owner, spot_at));
         });
     }
     let held = ctx.data(|data| data.get_temp::<(LayerId, Pos2, f64, Id)>(held_key()))?;
@@ -195,14 +303,22 @@ fn held_key() -> Id {
 
 /// Before the command runs: the button that starts it, then the control or place it changes
 fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, at: Option<Pos2>, count: usize, wish: &mut Wish) -> Work {
-    let mut work = base(app, ctx, command, params);
+    let mut work = base(app, ctx, command, params, false);
     ctx.data_mut(|data| data.remove_temp::<Vec3>(anchor()));
     let view = app.viewport_rect;
     let arrived = |rect: Rect| at.is_some_and(|at| rect.expand(ARRIVED).contains(at));
+    let doing = Doing { command, params, at, count };
     let mut stops = Vec::new();
+    if let Some(keys) = shortcut(app, command, params) {
+        wish.keycap = Some((keys, KEY_HOLD));
+    }
 
-    if command == "tool.material" || command.starts_with("swatch.") {
-        // The brush's colour, and the swatches taken from it, are its swatch in the Material section of Properties
+    if READS.contains(&command) || command.starts_with("edit.") || command.starts_with("swatch.") {
+        // A question changes nothing; undo and redo are their keys; the swatches list shows only inside a colour
+        // picker: the pointer stays where it is
+        stops.push(nowhere());
+    } else if command == "tool.material" {
+        // The brush's colour is its swatch in the Material section of Properties
         let title = tr("Material");
         let tab = spot(ctx, &format!("section_tab_{title}"));
         let swatch = swatch(ctx, params);
@@ -218,15 +334,21 @@ fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, a
             // Not on screen: nowhere, never another control or an empty place
             (None, None) => nowhere(),
         });
+    } else if command == "brush.preset.apply" {
+        preset_stops(ctx, &doing, &arrived, wish, &mut stops);
+    } else if command == "view.solo" {
+        solo_stops(app, ctx, &doing, wish, &mut stops);
     } else if VIEW_MODES.contains(&command) {
         stops.push(Stop::Click(spot(ctx, "v3d_mode").map_or(view.center(), |picker| picker.center())));
+    } else if ON_MODEL.contains(&command) {
+        model_stops(app, params, &mut stops);
     } else if command.starts_with("camera.") || command.starts_with("viewport.") {
         view_stops(app, ctx, command, params, &mut stops);
     } else if command.starts_with("textureSet.") {
-        let ts = params.get("ts").and_then(Value::as_u64).map_or(app.session.ts(), |ts| ts as usize);
-        stops.push(set_stop(app, ctx, ts).unwrap_or_else(nowhere));
+        set_stops(app, ctx, command, params, &mut stops);
+    } else if command.starts_with("folder.") {
+        folder_stops(app, ctx, &doing, wish, &mut stops);
     } else if ["layer.", "effect.", "mask.", "material.apply"].iter().any(|group| command.starts_with(group)) {
-        let doing = Doing { command, params, at, count };
         layer_stops(app, ctx, &doing, &arrived, wish, &mut stops);
         // Its row is folded away in a closed folder: nowhere, never another control found by a like name or an empty place
         if stops.is_empty() {
@@ -254,12 +376,68 @@ fn nowhere() -> Stop {
     Stop::Control(NOWHERE.to_owned())
 }
 
-/// Commands on the 3D view: its pickers, its buttons, a drag across it or the place they name
+/// The keys the pointer shows for a command: its shortcut, or the key held while clicking
+fn shortcut(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> {
+    let flag = |key: &str| params.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let keys = match command {
+        "layer.select" if flag("all") => "Ctrl+A".to_owned(),
+        "layer.select" if flag("toggle") => "Ctrl + click".to_owned(),
+        "layer.select" if flag("range") => "Shift + click".to_owned(),
+        "layer.pickAt" => "R + click".to_owned(),
+        "tool.cloneSource" if params.get("x").is_some() => "V + click".to_owned(),
+        "view.solo" => "Alt + click".to_owned(),
+        "camera.snapRotate.left" | "camera.snapRotate.right" | "camera.snapRotate.up" | "camera.snapRotate.down" => "Alt+Shift + drag".to_owned(),
+        _ if KEYED.contains(&command) || command.starts_with("camera.bookmark") => app.bindings.hint(command)?.into_owned(),
+        _ => return None,
+    };
+    keys.is_ascii().then_some(keys)
+}
+
+/// What a command already did for the pointer, once per command (and per one of a run of it)
+fn once_key(command: &str, params: &Value) -> Id {
+    Id::new(("agent pointer once", command, params.to_string()))
+}
+
+/// True the first time `what` is asked while the pointer acts out this command
+fn once(ctx: &Context, doing: &Doing, what: &str) -> bool {
+    let key = once_key(doing.command, doing.params);
+    let mut done = ctx.data(|data| data.get_temp::<(usize, Vec<String>)>(key)).unwrap_or_default();
+    if done.0 != doing.count {
+        done = (doing.count, Vec::new());
+    }
+    if done.1.iter().any(|did| did == what) {
+        return false;
+    }
+    done.1.push(what.to_owned());
+    ctx.data_mut(|data| data.insert_temp(key, done));
+    true
+}
+
+/// Whether `what` was done for this command already
+fn did(ctx: &Context, doing: &Doing, what: &str) -> bool {
+    let done = ctx.data(|data| data.get_temp::<(usize, Vec<String>)>(once_key(doing.command, doing.params)));
+    done.is_some_and(|(count, done)| count == doing.count && done.iter().any(|did| did == what))
+}
+
+/// Commands on the 3D view: its pickers, its buttons, a drag across it or the place they name. A command with no
+/// button goes over the view, where its keys work, without clicking it.
 fn view_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, stops: &mut Vec<Stop>) {
     let view = app.viewport_rect;
     let nav = |button: NavButton| if app.ui.nav_buttons { crate::nav_buttons::button_rect(view, NavView::Scene, button) } else { None };
     let named = (params.get("x").is_some() && params.get("y").is_some()).then(|| stroke_points(app, params)).and_then(|points| points.first().copied());
+    let snap = match command {
+        "camera.snapRotate.left" => Some(vec2(-SNAP_DRAG, 0.0)),
+        "camera.snapRotate.right" => Some(vec2(SNAP_DRAG, 0.0)),
+        "camera.snapRotate.up" => Some(vec2(0.0, -SNAP_DRAG)),
+        "camera.snapRotate.down" => Some(vec2(0.0, SNAP_DRAG)),
+        _ => None,
+    };
     match command {
+        _ if snap.is_some() => {
+            let reach = snap.unwrap_or_default();
+            let from = view.center() - reach * 0.5;
+            stops.push(Stop::Drag(vec![from, from + reach]));
+        }
         "camera.orbit" | "camera.snapRotate" => {
             // A turn of the view is a drag across it
             let turn = |key: &str| params.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -272,28 +450,98 @@ fn view_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Valu
             if let Some(zoom) = nav(NavButton::Zoom) {
                 stops.push(Stop::Click(zoom.center()));
             }
-            stops.push(Stop::Click(view.center()));
+            stops.push(Stop::Hop(view.center()));
         }
-        _ if CAMERA_PICKS.contains(&command) || command.starts_with("camera.view") => {
-            if let Some(picker) = spot(ctx, "v3d_cam") {
-                stops.push(Stop::Click(picker.center()));
-            }
-            stops.push(Stop::Click(view.center()));
+        _ if CAMERA_PICKS.contains(&command) => {
+            stops.push(spot(ctx, "v3d_cam").map_or_else(|| Stop::Hop(view.center()), |picker| Stop::Click(picker.center())));
         }
-        _ => stops.push(Stop::Click(named.map_or(view.center(), |point| screen(view, point)))),
+        _ => stops.push(named.map_or_else(|| Stop::Hop(view.center()), |point| Stop::Click(screen(view, point)))),
     }
 }
 
-/// Tools: their button, the sliders their numbers drag, and the strokes and clicks they make on the model
+/// A command on a point of the model: a click on that point (with its key held, shown by the pointer)
+fn model_stops(app: &TextureCraftApp, params: &Value, stops: &mut Vec<Stop>) {
+    let view = app.viewport_rect;
+    match stroke_points(app, params).first() {
+        Some(point) if params.get("x").is_some() => stops.push(Stop::Click(screen(view, *point))),
+        _ => stops.push(nowhere()),
+    }
+}
+
+/// Tools: their button, the options they have in the tool bar, the sliders their numbers drag, and the strokes and
+/// clicks they make on the model or in the 2D view
 fn tool_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, stops: &mut Vec<Stop>) {
+    let view = app.viewport_rect;
+    let text = |key: &str| params.get(key).and_then(Value::as_str);
+    match command {
+        "tool.select" => {
+            // The tool's own button in the tool bar
+            let tool = text("tool").and_then(Tool::parse);
+            stops.push(tool.map_or_else(nowhere, |tool| Stop::Control(tr(tool.label()).to_owned())));
+            return;
+        }
+        "tool.fillMode" => {
+            stops.push(fill_mode_button(text("mode")).map_or_else(nowhere, |name| Stop::Control(tr(name).to_owned())));
+            return;
+        }
+        "tool.fillSelection" => {
+            let name = match text("hitTest") {
+                Some("intersection") => Some("Intersection: fill polygons the rectangle touches"),
+                Some("containedCenter") => Some("Contained center: fill polygons whose center is in the rectangle"),
+                _ => None,
+            };
+            stops.push(name.map_or_else(nowhere, |name| Stop::Control(tr(name).to_owned())));
+            return;
+        }
+        "tool.clone.relative" | "tool.clone.absolute" => {
+            stops.push(Stop::Control(tr("Aligned").to_owned()));
+            return;
+        }
+        "tool.swapMaskValue" => {
+            stops.push(Stop::Hop(view.center()));
+            return;
+        }
+        "tool.strokeUv" => {
+            // The stroke goes in the 2D view, where its texture coordinates are
+            let points: Vec<Pos2> = match uv_view(ctx) {
+                Some(map) => params
+                    .get("points")
+                    .and_then(Value::as_array)
+                    .map(|points| {
+                        points.iter().filter_map(|point| Some(map.to_screen(point.get(0)?.as_f64()? as f32, point.get(1)?.as_f64()? as f32))).collect()
+                    })
+                    .unwrap_or_default(),
+                None => Vec::new(),
+            };
+            stops.push(if points.is_empty() { nowhere() } else { Stop::Trace(points) });
+            return;
+        }
+        "tool.path" if params.get("points").is_some() => {
+            // Each point of the curve is a click on the model
+            let path = stroke_points(app, params);
+            stops.push(Stop::Control(String::new()));
+            stops.extend(path.into_iter().map(|point| Stop::Click(screen(view, point))));
+            return;
+        }
+        _ => {}
+    }
     let drags = sliders(ctx, command, params);
     // The brush's settings are its sliders: no button named "Brush" stands for them
     if !(command == "tool.brush" && !drags.is_empty()) {
         stops.push(Stop::Control(String::new()));
     }
     stops.extend(drags.into_iter().map(Stop::Drag));
+    let number = |key: &str| params.get(key).and_then(Value::as_f64).map(|value| value as f32);
+    if command == "tool.click"
+        && let (Some(x0), Some(y0), Some(x1), Some(y1)) = (number("x0"), number("y0"), number("x1"), number("y1"))
+    {
+        // A box fill is a box dragged from corner to corner
+        let given = params.get("viewport").and_then(|size| Some(Vec2::new(size.get(0)?.as_f64()? as f32, size.get(1)?.as_f64()? as f32)));
+        let scale = app.session.viewport / given.unwrap_or(app.session.viewport).max(Vec2::ONE);
+        stops.push(Stop::Box(screen(view, Vec2::new(x0, y0) * scale), screen(view, Vec2::new(x1, y1) * scale)));
+        return;
+    }
     if matches!(command, "tool.stroke" | "tool.click") {
-        let view = app.viewport_rect;
         let path = stroke_points(app, params);
         if let Some(hit) = path.iter().rev().find_map(|point| app.session.pick(*point, app.session.viewport)) {
             ctx.data_mut(|data| data.insert_temp(anchor(), hit.pos));
@@ -302,9 +550,229 @@ fn tool_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Valu
     }
 }
 
-/// Commands on layers, effects and masks: the row they work on, the toolbar button that starts them, the control they change
+/// The tool bar's button for a polygon fill mode
+fn fill_mode_button(mode: Option<&str>) -> Option<&'static str> {
+    Some(match mode? {
+        "triangle" => "Triangle fill",
+        "polygon" => "Polygon fill",
+        "mesh" => "Mesh fill",
+        "uvIsland" => "UV island fill",
+        _ => return None,
+    })
+}
+
+/// The Brush presets button, then the preset in the list it opens
+fn preset_stops(ctx: &Context, doing: &Doing, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Some(button) = spot(ctx, "brush_presets") else {
+        stops.push(nowhere());
+        return;
+    };
+    stops.push(Stop::Click(button.center()));
+    if arrived(button) && once(ctx, doing, "presets") {
+        wish.popup = Some("brush_presets");
+    }
+    stops.push(preset_label(doing.params).map_or_else(nowhere, |label| Stop::Control(label.to_owned())));
+}
+
+/// A brush preset's name as its list shows it
+fn preset_label(params: &Value) -> Option<&'static str> {
+    let name = params.get("preset").and_then(Value::as_str)?;
+    texturecraft_engine::paint::presets::find_preset(name).map(|preset| preset.label)
+}
+
+/// Solo is an Alt+click on the layer's eye; ending it is the same on the soloed layer
+fn solo_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let layer = match doing.params.get("layer") {
+        Some(Value::Null) => app.session.solo.as_ref().map(|solo| solo.layer),
+        Some(value) => value.as_u64().map(LayerId),
+        None => app.session.selected_layer(),
+    };
+    let Some(layer) = layer else {
+        stops.push(nowhere());
+        return;
+    };
+    if bring(app, ctx, doing, layer, wish, stops) {
+        stops.push(row_part(ctx, layer, Part::Eye).map_or_else(nowhere, |eye| Stop::Click(eye.center())));
+    }
+}
+
+/// Texture set commands: the set's row, its eye, or the panel's buttons
+fn set_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, stops: &mut Vec<Stop>) {
+    let ts = params.get("ts").and_then(Value::as_u64).map_or(app.session.ts(), |ts| ts as usize);
+    match command {
+        "textureSet.visible" => stops.push(spot(ctx, &format!("texture_set_eye_{ts}")).map_or_else(nowhere, |eye| Stop::Click(eye.center()))),
+        "textureSet.visibility" if params.get("mode").and_then(Value::as_str) == Some("solo") => {
+            stops.extend(set_stop(app, ctx, ts).filter(|_| ts != app.session.ts()));
+            stops.push(Stop::Control(tr("Show only the selected texture set").to_owned()));
+        }
+        "textureSet.visibility" => stops.push(Stop::Control(tr("Show or hide texture sets").to_owned())),
+        _ => stops.push(set_stop(app, ctx, ts).unwrap_or_else(nowhere)),
+    }
+}
+
+/// A folder's settings: its row, then its Scale or Rotation, its seeds button or its reset, in Properties
+fn folder_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Doing { command, params, .. } = *doing;
+    let Some(folder) = id(params, "layer").or(app.session.selected_layer()) else {
+        stops.push(nowhere());
+        return;
+    };
+    if !bring(app, ctx, doing, folder, wish, stops) {
+        return;
+    }
+    // Its settings show in Properties once it is selected: selected first, while the pointer waits
+    select_first(app, ctx, doing, folder, json!("content"), StackTarget::Content, wish);
+    stops.extend(row_part(ctx, folder, Part::Row).map(|row| Stop::Click(row.center())));
+    let number = |key: &str| params.get(key).and_then(Value::as_f64).map(|value| value as f32);
+    match command {
+        "folder.contents.set" => {
+            // The Scale slider counts in doublings
+            if let Some(scale) = number("scale") {
+                stops.push(slider_stop(ctx, tr("Scale"), scale.max(1e-6).log2()));
+            }
+            if let Some(rotation) = number("rotation") {
+                stops.push(slider_stop(ctx, tr("Rotation"), rotation));
+            }
+        }
+        "folder.randomizeSeeds" => stops.push(Stop::Control(tr("Randomize seeds").to_owned())),
+        "folder.contents.reset" => stops.push(Stop::Control(tr("Restore defaults").to_owned())),
+        _ => {}
+    }
+}
+
+/// A drag of the slider `label` from its value to `target`, or a click on the control with that name while no such
+/// slider is drawn
+fn slider_stop(ctx: &Context, label: &str, target: f32) -> Stop {
+    let now = ctx.cumulative_pass_nr();
+    match ctx.data(|data| data.get_temp::<Slider>(slider_key(label))).filter(|slider| now.saturating_sub(slider.pass) <= 2) {
+        Some(slider) => Stop::Drag(vec![slider_at(&slider, slider.value), slider_at(&slider, target)]),
+        None => Stop::Control(label.to_owned()),
+    }
+}
+
+fn slider_at(slider: &Slider, value: f32) -> Pos2 {
+    let (lo, hi) = (*slider.range.start(), *slider.range.end());
+    let t = if hi > lo { ((value - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
+    pos2(slider.track.start() + (slider.track.end() - slider.track.start()) * t, slider.y)
+}
+
+/// Selects a layer (on `target`) before the pointer sets off, so Properties shows what it will change, and waits
+/// while it comes
+fn select_first(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: LayerId, target: Value, wanted: StackTarget, wish: &mut Wish) {
+    if app.session.selected_layer() == Some(layer) && app.session.target == wanted {
+        return;
+    }
+    if once(ctx, doing, "select") {
+        wish.run.push(("layer.select", json!({"layer": layer.0, "target": target})));
+    }
+    wish.coming = true;
+}
+
+/// Brings a layer's row into the Layers list: its texture set picked (and its row clicked), its folders opened and
+/// the list scrolled to it, while the pointer waits. False while it is not there yet.
+fn bring(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: LayerId, wish: &mut Wish, stops: &mut Vec<Stop>) -> bool {
+    let project = &app.session.doc.project;
+    let Some((ts, _, _)) = project.locate(layer) else { return false };
+    let mut ready = true;
+    if ts != app.session.ts() {
+        if once(ctx, doing, "set") {
+            wish.run.push(("textureSet.select", json!({"ts": ts})));
+        }
+        ready = false;
+    }
+    // A set the pointer switched to is clicked first, in the Texture Sets panel
+    if did(ctx, doing, "set")
+        && let Some(row) = spot(ctx, &format!("texture_set_{ts}"))
+    {
+        stops.push(Stop::Click(row.center()));
+    }
+    let closed = closed_folders(app, layer);
+    if !closed.is_empty() {
+        wish.unfold.extend(closed);
+        ready = false;
+    }
+    if ready && row_part(ctx, layer, Part::Row).is_none() {
+        if listed(app, layer) {
+            wish.scroll = Some((layer, scroll_once(doing.command, doing.params, layer)));
+        }
+        ready = false;
+    }
+    if !ready {
+        wish.coming = true;
+    }
+    ready
+}
+
+/// The closed folders a layer is inside
+fn closed_folders(app: &TextureCraftApp, layer: LayerId) -> Vec<LayerId> {
+    let project = &app.session.doc.project;
+    let mut closed = Vec::new();
+    let mut at = layer;
+    for _ in 0..64 {
+        let Some((_, Some(parent), _)) = project.locate(at) else { break };
+        if project.layers.get(&parent).is_some_and(|folder| matches!(folder.kind, LayerKind::Group { collapsed: true, .. })) {
+            closed.push(parent);
+        }
+        at = parent;
+    }
+    closed
+}
+
+/// A right-click on `on` opens the menu of `owner` (a layer's or an effect's row) where the pointer pressed, then
+/// `item` is clicked in it; the menu stays a moment once the command ran
+#[allow(clippy::too_many_arguments)]
+fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    stops.push(Stop::Click(on.center()));
+    let key = progress_key(doing.command, doing.params);
+    let opened = ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(key)).or_else(|| {
+        let spot = doing.at.filter(|_| arrived(on))?;
+        ctx.data_mut(|data| data.insert_temp(key, (owner, spot)));
+        Some((owner, spot))
+    });
+    match opened {
+        Some(opened) => ctx.data_mut(|data| data.insert_temp(menu_key(), opened)),
+        None => wish.keycap = Some((tr("Right-click").to_owned(), CLICK_HOLD)),
+    }
+    stops.push(item);
+}
+
+/// The item of a layer row's right-click menu that does a command
+fn menu_item(app: &TextureCraftApp, command: &str, params: &Value, layer: LayerId) -> Option<&'static str> {
+    let flag = |key: &str| params.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let many = params.get("layers").and_then(Value::as_array).is_some_and(|layers| layers.len() > 1);
+    Some(match command {
+        "layer.copy" => "Copy layer(s)",
+        "layer.cut" => "Cut layer(s)",
+        "layer.paste" => "Paste layer(s)",
+        "layer.pasteInstance" => "Paste layer as instance",
+        "layer.duplicate" if !many => "Duplicate layer(s)",
+        "layer.group" if !many => "Group layer(s)",
+        "layer.instantiateAll" if flag("copy") => "Copy to all texture sets",
+        "layer.instantiateAll" => "Instantiate across texture sets",
+        "layer.flatten" if app.session.doc.project.layers.get(&layer).is_some_and(|layer| layer.is_group()) => "Flatten folder",
+        "layer.flatten" => "Flatten layer",
+        "layer.flattenInstances" => "Flatten all instances",
+        "layer.set" if params.get("geometryMask").is_some() => "Geometry mask",
+        "effect.paste" => "Paste effect",
+        "mask.add.white" => "Add white mask",
+        "mask.add.black" => "Add black mask",
+        "mask.add.colorSelection" => "Add mask with color selection",
+        "mask.add.heightCombination" => "Add mask with height combination",
+        "mask.toggle" => "Toggle mask",
+        "mask.invertBackground" => "Invert mask background",
+        "mask.invert" => "Invert mask",
+        "mask.clear" => "Clear mask",
+        "mask.remove" => "Remove mask",
+        "mask.copy" => "Copy mask",
+        "mask.paste" => "Paste mask",
+        _ => return None,
+    })
+}
+
+/// Commands on layers, effects and masks: the row they work on, the toolbar button or menu item that starts them,
+/// the control they change
 fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
-    let Doing { command, params, at, count } = *doing;
+    let Doing { command, params, count, .. } = *doing;
     let project = &app.session.doc.project;
     let named = ids(params);
     let selected = app.session.selected_layer_id();
@@ -312,26 +780,9 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
     let row = |id: LayerId| row_part(ctx, id, Part::Row);
     let click = |rect: Rect| Stop::Click(rect.center());
 
-    // An effect's own row: its layer's effects are opened first when they are folded
-    let effect = if command.starts_with("effect.") && !command.starts_with("effect.add") { id(params, "effect").or(selected_effect(app)) } else { None };
-    if let Some(effect) = effect {
-        let owner = project.effect(effect).map(|(owner, _)| owner);
-        let in_mask = owner.and_then(|owner| project.layers.get(&owner)).is_some_and(|layer| !layer.content_effects.iter().any(|found| found.id == effect));
-        let folded = row(effect).is_none();
-        if opens_effects(ctx, command, params, folded)
-            && let Some(owner) = owner
-            && let Some(disclosure) = row_part(ctx, owner, if in_mask { Part::Mask } else { Part::Thumb }).or_else(|| row(owner))
-        {
-            stops.push(click(disclosure));
-            let opened = app.session.selected_layer() == Some(owner) && crate::dock::targets_content(app) != in_mask;
-            if folded && opened && arrived(disclosure) {
-                wish.opens = Some(Opens::Effects(owner, in_mask));
-            }
-        }
-        if let Some(rect) = part(app, ctx, command, params) {
-            stops.push(click(rect));
-        }
-        stops.extend(sliders(ctx, command, params).into_iter().map(Stop::Drag));
+    // An effect's own row, its eye, name, blending, its menu, or its settings in Properties
+    if command.starts_with("effect.") && !command.starts_with("effect.add") && command != "effect.paste" {
+        effect_stops(app, ctx, doing, arrived, wish, stops);
         return;
     }
 
@@ -354,13 +805,39 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
         }
     }
 
-    // Its row is scrolled away: the list brings it to the middle while the pointer waits
+    if command == "layer.select" && params.get("all").and_then(Value::as_bool).unwrap_or(false) {
+        // Ctrl+A over the list
+        let first = project.texture_sets.get(app.session.ts()).and_then(|set| set.stack.last().copied()).and_then(row);
+        stops.push(first.or(spot(ctx, "layers_list")).map_or_else(nowhere, |rect| Stop::Hop(rect.center())));
+        return;
+    }
+
+    // Its row is brought into the list: its texture set picked, its folders opened, the list scrolled to it
     if let Some(layer) = layer
-        && row(layer).is_none()
-        && listed(app, layer)
+        && project.layers.contains_key(&layer)
+        && !bring(app, ctx, doing, layer, wish, stops)
     {
-        wish.scroll = Some((layer, scroll_once(command, params, layer)));
-        wish.coming = true;
+        return;
+    }
+
+    // A command of the row's right-click menu: the menu, then its item
+    if let Some(layer) = layer
+        && let Some(from) = row(layer)
+    {
+        if command == "layer.colorTag" {
+            // The menu's colour chips: none, then each tag
+            let chip = match params.get("tag").and_then(Value::as_u64) {
+                Some(tag) => format!("layer_tag_{tag}"),
+                None => "layer_tag_none".to_owned(),
+            };
+            let place = spot(ctx, &chip).unwrap_or(from);
+            menu_route(ctx, doing, layer, from, Stop::Click(place.center()), arrived, wish, stops);
+            return;
+        }
+        if let Some(item) = menu_item(app, command, params, layer) {
+            menu_route(ctx, doing, layer, from, Stop::Control(tr(item).to_owned()), arrived, wish, stops);
+            return;
+        }
     }
 
     // What a toolbar button adds goes on the selected layer: another layer is picked first
@@ -396,22 +873,6 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
                 stops.extend(set_stop(app, ctx, ts as usize));
             }
         }
-        "layer.instantiateAll" => {
-            // The layer's right-click menu, then its Instantiate across texture sets: one command for every set
-            if let (Some(from), Some(layer)) = (from, layer) {
-                stops.push(click(from));
-                let key = progress_key(command, params);
-                let opened = ctx.data(|data| data.get_temp::<Pos2>(key)).or_else(|| {
-                    let spot = at.filter(|_| arrived(from))?;
-                    ctx.data_mut(|data| data.insert_temp(key, spot));
-                    Some(spot)
-                });
-                if let Some(spot) = opened {
-                    ctx.data_mut(|data| data.insert_temp(menu_key(), (layer, spot)));
-                }
-            }
-            stops.push(Stop::Control(tr("Instantiate across texture sets").to_owned()));
-        }
         "layer.rename" => {
             // In a run the list keeps the next name in its middle, scrolling along with the pointer
             if count > 1
@@ -422,17 +883,38 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
             }
             // A rename sweeps across the name, as typing would; later in a run a short hop to it
             if let Some(name) = part(app, ctx, command, params) {
-                let y = name.center().y;
-                let (left, right) = (name.left() + 4.0, (name.right() - 4.0).max(name.left() + 4.0));
-                stops.push(if count > FULL {
-                    Stop::Hop(name.center())
-                } else if right - left > 8.0 {
-                    Stop::Drag(vec![pos2(left, y), pos2(right, y)])
-                } else {
-                    click(name)
-                });
+                stops.push(if count > FULL { Stop::Hop(name.center()) } else { sweep_name(name) });
             }
         }
+        "layer.select" => {
+            // A layer's mask or content thumbnail, or its row
+            let which = match params.get("target").and_then(Value::as_str) {
+                Some("mask") => Part::Mask,
+                Some("content") => Part::Thumb,
+                _ => Part::Row,
+            };
+            stops.extend(layer.and_then(|layer| row_part(ctx, layer, which).or_else(|| row(layer))).map(click));
+        }
+        "layer.set" => {
+            // The mask's height settings, in Properties once the mask is selected
+            let (Some(layer), Some(height)) = (layer, params.get("heightMask")) else {
+                stops.extend(from.map(click));
+                return;
+            };
+            select_first(app, ctx, doing, layer, json!("mask"), StackTarget::Mask, wish);
+            stops.extend(row_part(ctx, layer, Part::Mask).or(from).map(click));
+            if height.get("enabled").is_some() {
+                stops.push(Stop::Control(tr("Combine with the layer's height").to_owned()));
+            }
+            let number = |key: &str| height.get(key).and_then(Value::as_f64).map(|value| value as f32);
+            if let Some(contrast) = number("contrast") {
+                stops.push(slider_stop(ctx, tr("Contrast"), contrast));
+            }
+            if let Some(offset) = number("offset") {
+                stops.push(slider_stop(ctx, tr("Height offset"), offset));
+            }
+        }
+        _ if command.starts_with("layer.fill.") => fill_stops(app, ctx, doing, layer, wish, stops),
         _ => {
             if creates(command) {
                 // Commands with no button of their own: the shared pointer finds one by name when there is one
@@ -441,6 +923,168 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
             stops.extend(part(app, ctx, command, params).map(click));
             stops.extend(sliders(ctx, command, params).into_iter().map(Stop::Drag));
         }
+    }
+}
+
+/// A sweep across a name, as typing it would; a click on a name too short to sweep
+fn sweep_name(name: Rect) -> Stop {
+    let y = name.center().y;
+    let (left, right) = (name.left() + 4.0, (name.right() - 4.0).max(name.left() + 4.0));
+    if right - left > 8.0 { Stop::Drag(vec![pos2(left, y), pos2(right, y)]) } else { Stop::Click(name.center()) }
+}
+
+/// A fill layer's settings: its row, then the field in Properties that changes
+fn fill_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: Option<LayerId>, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Doing { command, params, .. } = *doing;
+    let project = &app.session.doc.project;
+    let effect = id(params, "effect");
+    let owner = effect.and_then(|effect| project.effect(effect)).map(|(owner, _)| owner).or(layer);
+    let Some(owner) = owner else {
+        stops.push(nowhere());
+        return;
+    };
+    match effect {
+        Some(effect) => select_first(app, ctx, doing, owner, json!(effect.0), StackTarget::Effect(effect), wish),
+        None => select_first(app, ctx, doing, owner, json!("content"), StackTarget::Content, wish),
+    }
+    let row = effect.and_then(|effect| row_part(ctx, effect, Part::Row)).or_else(|| row_part(ctx, owner, Part::Row));
+    stops.extend(row.map(|row| Stop::Click(row.center())));
+    match command {
+        "layer.fill.set" => {
+            let channel = params.get("channel").and_then(Value::as_str).and_then(Channel::parse).unwrap_or(Channel::BaseColor);
+            let label = tr(channel.label());
+            match params.get("value").and_then(Value::as_f64) {
+                Some(value) => stops.push(slider_stop(ctx, label, value as f32)),
+                None => stops.push(Stop::Control(label.to_owned())),
+            }
+        }
+        "layer.fill.projection" if params.get("projection").is_some() => {
+            // The Projection dropdown, named by the projection it shows
+            let shown = match effect.and_then(|effect| project.effect(effect)).map(|(_, effect)| &effect.kind) {
+                Some(EffectKind::Fill { projection, .. }) => Some(ProjectionKind::of(projection)),
+                _ => project.layers.get(&owner).and_then(|layer| match &layer.kind {
+                    LayerKind::Fill(fill) => Some(ProjectionKind::of(&fill.projection)),
+                    _ => None,
+                }),
+            };
+            stops.push(shown.map_or_else(nowhere, |kind| Stop::Control(tr(kind.label()).to_owned())));
+        }
+        "layer.fill.resetProjection" => stops.push(Stop::Control(tr("Restore defaults").to_owned())),
+        _ => {}
+    }
+}
+
+/// An effect's command: its layer's effects opened, then the effect's eye, name, blending, right-click menu or remove
+/// button, or (once it is selected) its settings in Properties
+fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Doing { command, params, .. } = *doing;
+    let project = &app.session.doc.project;
+    let Some(effect) = id(params, "effect").or(selected_effect(app)) else {
+        stops.push(nowhere());
+        return;
+    };
+    let Some(owner) = project.effect(effect).map(|(owner, _)| owner) else {
+        stops.push(nowhere());
+        return;
+    };
+    // The owner's row comes into the list first: never the selected layer's
+    if !bring(app, ctx, doing, owner, wish, stops) {
+        return;
+    }
+    let in_mask = !project.layers.get(&owner).is_some_and(|layer| layer.content_effects.iter().any(|found| found.id == effect));
+    // The stack as the list shows it, top first
+    let stack: Vec<LayerId> = if in_mask {
+        project.layers.get(&owner).and_then(|layer| layer.mask.as_ref()).map(|mask| mask.effects.iter().rev().map(|found| found.id).collect()).unwrap_or_default()
+    } else {
+        project.layers.get(&owner).map(|layer| layer.content_effects.iter().rev().map(|found| found.id).collect()).unwrap_or_default()
+    };
+    let index = stack.iter().position(|found| *found == effect).unwrap_or(0);
+
+    let settings = in_properties(command, params);
+    if settings {
+        // Its settings show in Properties once it is selected: selected first, while the pointer waits
+        select_first(app, ctx, doing, owner, json!(effect.0), StackTarget::Effect(effect), wish);
+    } else if opens_effects(ctx, command, params, row_part(ctx, effect, Part::Row).is_none())
+        && let Some(disclosure) = row_part(ctx, owner, if in_mask { Part::Mask } else { Part::Thumb }).or_else(|| row_part(ctx, owner, Part::Row))
+    {
+        // Folded: the disclosure on the layer's thumbnail opens its effects
+        stops.push(Stop::Click(disclosure.center()));
+        if row_part(ctx, effect, Part::Row).is_none() && arrived(disclosure) && once(ctx, doing, "open effects") {
+            wish.run.push(("layer.select", json!({"layer": owner.0, "target": if in_mask { "mask" } else { "content" }})));
+            wish.opens = Some(Opens::Effects(owner, in_mask));
+        }
+    }
+
+    // A part of the effect's row; while it is folded, where it will be under its layer's row
+    let owner_row = row_part(ctx, owner, Part::Row);
+    let list = spot(ctx, "layers_list").unwrap_or_else(|| ctx.content_rect());
+    let place = |part: Part| -> Option<Rect> {
+        row_part(ctx, effect, part).or_else(|| {
+            let owner_row = owner_row?;
+            let height = owner_row.height() * 0.8;
+            let y = (owner_row.bottom() + height * (index as f32 + 0.5)).min(list.bottom() - height * 0.5);
+            let x = match part {
+                Part::Eye => owner_row.left() + 44.0,
+                Part::Remove => owner_row.right() - 16.0,
+                _ => owner_row.center().x,
+            };
+            Some(Rect::from_center_size(pos2(x, y), vec2(16.0, height)))
+        })
+    };
+    let click = |rect: Rect| Stop::Click(rect.center());
+    let has = |key: &str| params.get(key).is_some();
+    let menu = |item: &str, wish: &mut Wish, stops: &mut Vec<Stop>| {
+        if let Some(row) = place(Part::Row) {
+            menu_route(ctx, doing, effect, row, Stop::Control(tr(item).to_owned()), arrived, wish, stops);
+        }
+    };
+    match command {
+        "effect.set" if has("visible") => stops.extend(place(Part::Eye).map(click)),
+        "effect.set" if has("name") => stops.extend(place(Part::Name).map(sweep_name)),
+        "effect.set" if has("opacity") && !settings => stops.extend(place(Part::Opacity).map(click)),
+        "effect.set" if (has("blend") || has("mode")) && !settings => stops.extend(place(Part::Mode).map(click)),
+        "effect.move" | "effect.moveUp" | "effect.moveDown" => {
+            // A drag of its row up or down its stack; the list shows the top first
+            let to = match command {
+                "effect.moveUp" => index.saturating_sub(1),
+                "effect.moveDown" => (index + 1).min(stack.len().saturating_sub(1)),
+                _ => params.get("index").and_then(Value::as_u64).map_or(index, |at| stack.len().saturating_sub(1).saturating_sub(at as usize)),
+            };
+            if let Some(row) = place(Part::Row) {
+                let by = (to as f32 - index as f32) * row.height();
+                stops.push(if by == 0.0 { click(row) } else { Stop::Drag(vec![row.center(), row.center() + vec2(0.0, by)]) });
+            }
+        }
+        "effect.remove" => stops.extend(place(Part::Remove).map(click)),
+        "effect.copy" => menu("Copy effect", wish, stops),
+        "effect.cut" => menu("Cut effect", wish, stops),
+        "effect.duplicate" => menu("Duplicate effect", wish, stops),
+        _ if command.starts_with("effect.blending.") => menu("Blending options", wish, stops),
+        "effect.filter.restoreDefaults" => {
+            stops.extend(place(Part::Row).map(click));
+            stops.push(Stop::Control(tr("Restore defaults").to_owned()));
+        }
+        _ => {
+            stops.extend(place(Part::Row).map(click));
+            // A filter swapped in its dropdown, named by the filter it shows
+            if let Some(EffectKind::Filter(filter)) = project.effect(effect).map(|(_, found)| &found.kind)
+                && has("filter")
+            {
+                stops.push(Stop::Control(tr(filter.label()).to_owned()));
+            }
+            stops.extend(sliders(ctx, command, params).into_iter().map(Stop::Drag));
+        }
+    }
+}
+
+/// Whether an effect's command changes a setting only Properties shows
+fn in_properties(command: &str, params: &Value) -> bool {
+    match command {
+        "effect.set" => params.as_object().is_some_and(|object| {
+            object.keys().any(|key| !matches!(key.as_str(), "effect" | "visible" | "name" | "opacity" | "blend" | "mode" | "channel" | "merge"))
+        }),
+        "effect.filter.restoreDefaults" => true,
+        _ => false,
     }
 }
 
@@ -608,9 +1252,9 @@ pub(crate) fn eye(ctx: &Context, layer: LayerId) -> Option<bool> {
     ctx.data(|data| data.get_temp::<Vec<(LayerId, bool)>>(eyes_key())).and_then(|eyes| eyes.iter().find(|(id, _)| *id == layer).map(|(_, shown)| *shown))
 }
 
-/// Where the pointer opened a layer's right-click menu, while it shows
-pub(crate) fn menu(ctx: &Context, layer: LayerId) -> Option<Pos2> {
-    ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(menu_key())).filter(|(id, _)| *id == layer).map(|(_, at)| at)
+/// Where the pointer opened the right-click menu of a layer's or an effect's row, while it shows
+pub(crate) fn menu(ctx: &Context, row: LayerId) -> Option<Pos2> {
+    ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(menu_key())).filter(|(id, _)| *id == row).map(|(_, at)| at)
 }
 
 /// Where the Layers panel scrolls a layer's row now, for the pointer: to the list's top or its middle; asked once
@@ -676,6 +1320,7 @@ fn changed(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) 
     let found: Vec<Option<Rect>> = match command {
         // Selecting changes nothing
         "layer.select" if many.len() > 1 => Vec::new(),
+        "layer.select" if params.get("all").is_some() => Vec::new(),
         "layer.visible" if many.len() > 1 => many.iter().map(|layer| row_part(ctx, *layer, Part::Row)).collect(),
         _ if command == "tool.material" || command.starts_with("swatch.") => vec![swatch(ctx, params)],
         _ if VIEW_MODES.contains(&command) => vec![spot(ctx, "v3d_mode")],
@@ -690,8 +1335,18 @@ fn changed(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) 
         "layer.instantiateAll" => {
             (0..project.texture_sets.len()).filter(|ts| *ts != app.session.ts()).map(|ts| spot(ctx, &format!("texture_set_{ts}"))).collect()
         }
-        "layer.remove" => Vec::new(),
-        _ if command.starts_with("tool.") || command.starts_with("camera.") || command.starts_with("viewport.") => Vec::new(),
+        "layer.remove" | "effect.remove" | "view.solo" => Vec::new(),
+        // The picked layer's row
+        "layer.pickAt" => vec![app.session.selected_layer_id().and_then(|layer| row_part(ctx, layer, Part::Row))],
+        _ if command.starts_with("tool.")
+            || command.starts_with("camera.")
+            || command.starts_with("viewport.")
+            || command.starts_with("folder.")
+            || command.starts_with("brush.")
+            || command.starts_with("edit.") =>
+        {
+            Vec::new()
+        }
         _ if creates(command) => vec![created(app, ctx, command, params)],
         _ => vec![part(app, ctx, command, params)],
     };
@@ -781,6 +1436,8 @@ pub(crate) enum Part {
     Mask,
     /// The layer's content thumbnail, whose corner opens its effects
     Thumb,
+    /// An effect's remove button
+    Remove,
 }
 
 /// Notes where the Layers panel drew a part of the row of a layer or effect, while it shows
@@ -813,6 +1470,17 @@ pub(crate) fn drawn_spot(ui: &egui::Ui, id: &str, rect: Rect) {
 pub(crate) fn drawn_menu(ctx: &Context, rect: Rect) {
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|data| data.insert_temp(Id::new(("agent pointer spot", "layer_menu")), (rect, pass)));
+}
+
+/// Notes how the 2D view lays out the texture set this frame, so a stroke in UV space goes where it paints
+pub(crate) fn drawn_uv_view(ctx: &Context, map: crate::uv_view_map::UvViewMap) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(Id::new("agent pointer uv view"), (map, pass)));
+}
+
+fn uv_view(ctx: &Context) -> Option<crate::uv_view_map::UvViewMap> {
+    let (map, pass) = ctx.data(|data| data.get_temp::<(crate::uv_view_map::UvViewMap, u64)>(Id::new("agent pointer uv view")))?;
+    (ctx.cumulative_pass_nr().saturating_sub(pass) <= 2).then_some(map)
 }
 
 fn spot(ctx: &Context, id: &str) -> Option<Rect> {
@@ -904,6 +1572,14 @@ fn plain(name: &str) -> String {
     out
 }
 
+/// `uvChecker` as `UV checker`, `edge_wear` as `Edge wear`: an id in words, for a caption
+fn words(id: &str) -> String {
+    let said = plain(id);
+    let said = said.strip_prefix("uv ").map_or(said.clone(), |rest| format!("UV {rest}"));
+    let mut chars = said.chars();
+    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+}
+
 /// The labels of the sliders an `effect.set` key moves, where they differ from the key
 fn aliases(key: &str) -> &'static [&'static str] {
     match key {
@@ -924,7 +1600,7 @@ fn aliases(key: &str) -> &'static [&'static str] {
 fn sliders(ctx: &Context, command: &str, params: &Value) -> Vec<Vec<Pos2>> {
     const NOT_SLIDERS: [&str; 12] = ["layer", "layers", "effect", "ts", "x", "y", "index", "tag", "dx", "dy", "visible", "name"];
     // A layer's blending has its own field in the row, which other sliders share names with
-    if command.starts_with("camera.") || command.starts_with("viewport.") || command == "layer.blend" {
+    if command.starts_with("camera.") || command.starts_with("viewport.") || command == "layer.blend" || command.starts_with("folder.") {
         return Vec::new();
     }
     // So has an effect's
@@ -942,107 +1618,374 @@ fn sliders(ctx: &Context, command: &str, params: &Value) -> Vec<Vec<Pos2>> {
                 .iter()
                 .filter_map(|label| ctx.data(|data| data.get_temp::<Slider>(slider_key(label))))
                 .find(|slider| now.saturating_sub(slider.pass) <= 2)?;
-            let (lo, hi) = (*slider.range.start(), *slider.range.end());
+            let hi = *slider.range.end();
             // A share given as 0..1 where the slider counts in percent
             let target = if key.contains("opacity") && hi > 1.5 && target <= 1.0 { target * 100.0 } else { target };
-            let at = |v: f32| {
-                let t = if hi > lo { ((v - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
-                pos2(slider.track.start() + (slider.track.end() - slider.track.start()) * t, slider.y)
-            };
-            Some(vec![at(slider.value), at(target)])
+            Some(vec![slider_at(&slider, slider.value), slider_at(&slider, target)])
         })
         .take(3)
         .collect()
 }
 
-/// What the pointer's caption says: what the command does, to what, and to which value
+/// What the pointer's caption says: what the command does, to what, and to which value, in plain ASCII
 fn label(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> {
+    let said = said(app, command, params)?;
+    // The recording's fonts may lack anything past ASCII: a dot between words is a colon
+    Some(said.replace(" \u{b7} ", ": ").replace('\u{b0}', " deg").replace('\u{2026}', "...").replace('\u{d7}', "x"))
+}
+
+/// A command's caption before it is made plain
+fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> {
     let project = &app.session.doc.project;
     let layer = ids(params).first().copied().or(app.session.selected_layer_id());
     let layer_name = layer.and_then(|layer| project.layers.get(&layer)).map(|layer| layer.name.clone()).unwrap_or_default();
+    let named = |layer: Option<LayerId>| layer.and_then(|layer| project.layers.get(&layer)).map(|layer| layer.name.clone()).unwrap_or_default();
     let set_name = |ts: usize| project.texture_sets.get(ts).map(|set| set.name.clone()).unwrap_or_default();
+    let ts = params.get("ts").and_then(Value::as_u64).map_or(app.session.ts(), |ts| ts as usize);
     let flag = |key: &str| params.get(key).and_then(Value::as_bool);
     let number = |key: &str| params.get(key).and_then(Value::as_f64);
     let text = |key: &str| params.get(key).and_then(Value::as_str);
     let spec = texturecraft_engine::commands::find(command).map(|spec| tr(spec.label).to_owned());
     let many = many_layers(app, command, params).len();
+    let effect = id(params, "effect").or(selected_effect(app));
+    let effect_name = effect.and_then(|effect| project.effect(effect)).map(|(_, effect)| effect.name.clone()).unwrap_or_default();
+    let channel_label = |key: &str| text(key).and_then(Channel::parse).map(|channel| tr(channel.label()).to_lowercase());
+    if READS.contains(&command) {
+        return spec.map(|spec| trf("Looking: {what}", &[("what", &spec)]));
+    }
     let said = match command {
         "layer.visible" if many > 1 => match flag("visible") {
-            Some(true) => Some(trf("Show {count} layers", &[("count", &many)])),
-            _ => Some(trf("Hide {count} layers", &[("count", &many)])),
+            Some(true) => with("Show {count} layers", &[("count", &many)]),
+            _ => with("Hide {count} layers", &[("count", &many)]),
         },
-        "layer.select" if many > 1 => Some(trf("Select {count} layers", &[("count", &many)])),
-        "layer.duplicate" if many > 1 => Some(trf("Duplicate {count} layers", &[("count", &many)])),
-        "layer.group" if many > 1 => Some(trf("Group {count} layers", &[("count", &many)])),
-        "layer.visible" => match flag("visible") {
-            Some(true) => Some(trf("Show {name}", &[("name", &layer_name)])),
-            Some(false) => Some(trf("Hide {name}", &[("name", &layer_name)])),
-            None => None,
+        "layer.select" if many > 1 => with("Select {count} layers", &[("count", &many)]),
+        "layer.select" if flag("all") == Some(true) => Some(tr("Select all layers").to_owned()),
+        "layer.select" if flag("toggle") == Some(true) => match layer.is_some_and(|layer| app.session.selected_layers().contains(&layer)) {
+            true => with("Take {name} out of the selection", &[("name", &layer_name)]),
+            false => with("Add {name} to the selection", &[("name", &layer_name)]),
         },
-        "effect.set" => {
-            let effect = id(params, "effect").or(selected_effect(app));
-            let name = effect.and_then(|effect| project.effect(effect)).map(|(_, effect)| effect.name.clone()).unwrap_or_default();
-            effect_label(params, &name)
+        "layer.select" if flag("range") == Some(true) => with("Select the layers up to {name}", &[("name", &layer_name)]),
+        "layer.select" => match text("target") {
+            Some("mask") => with("Select the mask of {name}", &[("name", &layer_name)]),
+            _ => with("Select {name}", &[("name", &layer_name)]),
+        },
+        "layer.duplicate" if many > 1 => with("Duplicate {count} layers", &[("count", &many)]),
+        "layer.group" if many > 1 => with("Group {count} layers", &[("count", &many)]),
+        "layer.group" => with("Group {name} in a new folder", &[("name", &layer_name)]),
+        "layer.visible" => {
+            let visible = flag("visible").unwrap_or_else(|| !layer.and_then(|layer| project.layers.get(&layer)).is_some_and(|layer| layer.visible));
+            if visible { with("Show {name}", &[("name", &layer_name)]) } else { with("Hide {name}", &[("name", &layer_name)]) }
         }
-        "layer.rename" => text("name").map(|name| trf("Rename to {name}", &[("name", &name)])),
-        "layer.blend" => match (number("opacity"), text("mode")) {
-            (Some(opacity), _) => Some(trf("{name} opacity {value}%", &[("name", &layer_name), ("value", &((opacity * 100.0).round() as i64))])),
-            (None, Some(mode)) => Some(trf("{name} blending: {mode}", &[("name", &layer_name), ("mode", &mode)])),
-            _ => None,
+        "layer.rename" => text("name").and_then(|name| with("Rename {old} to {name}", &[("old", &layer_name), ("name", &name)])),
+        "layer.blend" => {
+            let channel = channel_label("channel").filter(|_| text("channel") != Some("all"));
+            let on = |what: String| match &channel {
+                Some(channel) => format!("{layer_name} {channel} {what}"),
+                None => format!("{layer_name} {what}"),
+            };
+            match (number("opacity"), text("mode"), flag("enabled")) {
+                (_, _, Some(false)) => with("Turn off {channel} on {name}", &[("channel", &channel.clone().unwrap_or_default()), ("name", &layer_name)]),
+                (Some(opacity), _, _) => Some(on(trf("opacity {value}%", &[("value", &((opacity * 100.0).round() as i64))]))),
+                (None, Some(mode), _) => Some(on(trf("blending: {mode}", &[("mode", &words(mode))]))),
+                (None, None, Some(true)) => with("Turn on {channel} on {name}", &[("channel", &channel.clone().unwrap_or_default()), ("name", &layer_name)]),
+                _ => None,
+            }
+        }
+        "layer.blending.set" => {
+            // Each channel's mode or opacity
+            let parts: Vec<String> = params
+                .get("channels")
+                .and_then(Value::as_object)
+                .map(|channels| {
+                    channels
+                        .iter()
+                        .map(|(channel, blend)| {
+                            let name = Channel::parse(channel).map_or_else(|| words(channel), |channel| tr(channel.label()).to_lowercase());
+                            let opacity = blend.get("opacity").and_then(Value::as_f64).map(|opacity| format!(" opacity {}%", (opacity * 100.0).round() as i64));
+                            let mode = blend.get("mode").and_then(Value::as_str).map(|mode| format!(" {}", words(mode)));
+                            format!("{name}{}{}", mode.unwrap_or_default(), opacity.unwrap_or_default())
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(format!("{layer_name}: {}", parts.join(", ")))
+        }
+        "layer.colorTag" => match number("tag") {
+            Some(tag) => with("{name} color tag {tag}", &[("name", &layer_name), ("tag", &((tag as i64) + 1))]),
+            None => with("Clear the color tag of {name}", &[("name", &layer_name)]),
         },
-        "layer.select" => Some(trf("Select {name}", &[("name", &layer_name)])),
-        "layer.duplicate" => Some(trf("Duplicate {name}", &[("name", &layer_name)])),
+        "layer.duplicate" => with("Duplicate {name}", &[("name", &layer_name)]),
+        "layer.copy" => with("Copy {name}", &[("name", &layer_name)]),
+        "layer.cut" => with("Cut {name}", &[("name", &layer_name)]),
+        "layer.paste" => with("Paste above {name}", &[("name", &layer_name)]),
+        "layer.pasteInstance" => with("Paste as an instance above {name}", &[("name", &layer_name)]),
         "layer.remove" => match ids(params).len() {
-            0 | 1 => Some(trf("Remove {name}", &[("name", &layer_name)])),
-            count => Some(trf("Remove {count} layers", &[("count", &count)])),
+            0 | 1 => with("Remove {name}", &[("name", &layer_name)]),
+            count => {
+                let names: Vec<String> = ids(params).into_iter().take(3).map(|layer| named(Some(layer))).collect();
+                let more = if count > 3 { trf(" and {count} more", &[("count", &(count - 3))]) } else { String::new() };
+                with("Remove {names}{more}", &[("names", &names.join(", ")), ("more", &more)])
+            }
         },
         "layer.move" => {
             let target = id(params, "above").and_then(|target| project.layers.get(&target)).map(|target| target.name.clone());
-            Some(match (target, flag("inside").unwrap_or(false)) {
-                (Some(target), true) => trf("Move {name} into {target}", &[("name", &layer_name), ("target", &target)]),
-                (Some(target), false) => trf("Move {name} above {target}", &[("name", &layer_name), ("target", &target)]),
-                (None, _) => trf("Move {name}", &[("name", &layer_name)]),
-            })
+            match (target, flag("inside").unwrap_or(false), params.get("delta").and_then(Value::as_i64)) {
+                (Some(target), true, _) => with("Move {name} into {target}", &[("name", &layer_name), ("target", &target)]),
+                (Some(target), false, _) => with("Move {name} above {target}", &[("name", &layer_name), ("target", &target)]),
+                (None, _, Some(delta)) if delta > 0 => with("Move {name} up {count}", &[("name", &layer_name), ("count", &delta)]),
+                (None, _, Some(delta)) => with("Move {name} down {count}", &[("name", &layer_name), ("count", &(-delta))]),
+                (None, _, None) => match params.get("index").and_then(Value::as_u64) {
+                    Some(0) => with("Move {name} to the bottom", &[("name", &layer_name)]),
+                    Some(index) => with("Move {name} to place {index} from the bottom", &[("name", &layer_name), ("index", &(index + 1))]),
+                    None => with("Move {name}", &[("name", &layer_name)]),
+                },
+            }
         }
-        "layer.instance" => {
-            let ts = params.get("ts").and_then(Value::as_u64).map_or(app.session.ts(), |ts| ts as usize);
-            Some(trf("Instance {name} into {set}", &[("name", &layer_name), ("set", &set_name(ts))]))
+        "layer.instance" => with("Instance {name} into {set}", &[("name", &layer_name), ("set", &set_name(ts))]),
+        "layer.instantiateAll" if flag("copy") == Some(true) => with("Copy {name} to every texture set", &[("name", &layer_name)]),
+        "layer.instantiateAll" => with("Instance {name} into every texture set", &[("name", &layer_name)]),
+        "layer.pickAt" => Some(tr("Pick the layer under the pointer").to_owned()),
+        "layer.set" => match (params.get("heightMask"), params.get("geometryMask")) {
+            (Some(height), _) => match height.get("enabled").and_then(Value::as_bool) {
+                Some(true) => with("Height mask on for {name}", &[("name", &layer_name)]),
+                Some(false) => with("Height mask off for {name}", &[("name", &layer_name)]),
+                None => with("Height mask of {name}", &[("name", &layer_name)]),
+            },
+            (None, Some(Value::Null)) => with("Show {name} on all parts", &[("name", &layer_name)]),
+            (None, Some(parts)) => {
+                let parts: Vec<&str> = parts.as_array().map(|parts| parts.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                with("Geometry mask of {name}: {parts}", &[("name", &layer_name), ("parts", &parts.join(", "))])
+            }
+            _ => None,
+        },
+        "layer.fill.set" => {
+            let channel = channel_label("channel").unwrap_or_else(|| tr("base color").to_owned());
+            let value = text("color")
+                .map(str::to_owned)
+                .or_else(|| params.get("value").map(shown))
+                .or_else(|| text("procedural").map(words))
+                .or_else(|| text("image").map(str::to_owned))
+                .or_else(|| flag("enabled").map(|on| if on { tr("on").to_owned() } else { tr("off").to_owned() }))
+                .unwrap_or_default();
+            with("{name} {channel} {value}", &[("name", &layer_name), ("channel", &channel), ("value", &value)])
         }
-        "layer.instantiateAll" => Some(trf("Instance {name} into every texture set", &[("name", &layer_name)])),
-        "textureSet.select" => {
-            let ts = params.get("ts").and_then(Value::as_u64).map_or(app.session.ts(), |ts| ts as usize);
-            Some(trf("Texture set: {name}", &[("name", &set_name(ts))]))
+        "layer.fill.material" => {
+            let material = text("material").map_or_else(|| tr("none").to_owned(), words);
+            with("{name} fill material: {material}", &[("name", &layer_name), ("material", &material)])
         }
-        "viewport.view" => text("mode").map(|mode| trf("View: {mode}", &[("mode", &mode)])),
-        "tool.brush" => params
-            .as_object()
-            .and_then(|object| object.iter().find(|(_, value)| value.is_number()))
-            .map(|(key, value)| trf("Brush {setting} {value}", &[("setting", &plain(key)), ("value", &shown(value))])),
-        "tool.material" => text("color").map(|color| trf("Brush color {color}", &[("color", &color)])),
+        "layer.fill.projection" => match text("projection") {
+            Some(projection) => {
+                let kind = ProjectionKind::ALL.into_iter().find(|kind| kind.id() == projection).map_or_else(|| words(projection), |kind| tr(kind.label()).to_owned());
+                with("{name}: {projection}", &[("name", &layer_name), ("projection", &kind)])
+            }
+            None => with("{name} projection settings", &[("name", &layer_name)]),
+        },
+        "layer.fill.resetProjection" => with("Reset the fill settings of {name}", &[("name", &layer_name)]),
+        "layer.fill.copyChannel" => {
+            let (from, to) = (channel_label("from").unwrap_or_default(), channel_label("to").unwrap_or_default());
+            with("Copy {from} settings to {to} on {name}", &[("from", &from), ("to", &to), ("name", &layer_name)])
+        }
+        "folder.contents.set" => match (number("scale"), number("rotation")) {
+            (Some(scale), _) => with("{name} scale x{value}", &[("name", &layer_name), ("value", &shown(&json!(scale)))]),
+            (None, Some(rotation)) => with("{name} rotation {value} deg", &[("name", &layer_name), ("value", &shown(&json!(rotation)))]),
+            _ => None,
+        },
+        "folder.randomizeSeeds" => with("Randomize the seeds in {name}", &[("name", &layer_name)]),
+        "folder.contents.reset" => with("Reset the scale and rotation of {name}", &[("name", &layer_name)]),
+        "mask.add.white" => with("Add a white mask to {name}", &[("name", &layer_name)]),
+        "mask.add.black" => with("Add a black mask to {name}", &[("name", &layer_name)]),
+        "mask.add.colorSelection" => with("Add a color selection mask to {name}", &[("name", &layer_name)]),
+        "mask.add.heightCombination" => with("Add a height combination mask to {name}", &[("name", &layer_name)]),
+        "mask.toggle" => {
+            let owner = layer.map(|layer| project.mask_owner(layer));
+            let on = flag("enabled").unwrap_or_else(|| !owner.and_then(|owner| project.layers.get(&owner)).and_then(|owner| owner.mask.as_ref()).is_some_and(|mask| mask.enabled));
+            if on { with("Turn on the mask of {name}", &[("name", &layer_name)]) } else { with("Turn off the mask of {name}", &[("name", &layer_name)]) }
+        }
+        "mask.invert" => with("Invert the mask of {name}", &[("name", &layer_name)]),
+        "mask.invertBackground" => with("Invert the mask background of {name}", &[("name", &layer_name)]),
+        "mask.clear" => with("Clear the mask of {name}", &[("name", &layer_name)]),
+        "mask.remove" => with("Remove the mask of {name}", &[("name", &layer_name)]),
+        "mask.copy" => with("Copy the mask of {name}", &[("name", &layer_name)]),
+        "mask.paste" => with("Paste the mask onto {name}", &[("name", &layer_name)]),
+        "mask.smart.apply" => {
+            let mask = text("name").map(|name| {
+                texturecraft_engine::smart_masks::SMART_MASKS
+                    .iter()
+                    .find(|mask| mask.id == name || mask.label.eq_ignore_ascii_case(name))
+                    .map_or_else(|| words(name), |mask| tr(mask.label).to_owned())
+            });
+            mask.and_then(|mask| with("Smart mask {mask} on {name}", &[("mask", &mask), ("name", &layer_name)]))
+        }
+        "effect.set" => effect_label(params, &effect_name),
+        "effect.remove" => with("Remove {name}", &[("name", &effect_name)]),
+        "effect.copy" => with("Copy {name}", &[("name", &effect_name)]),
+        "effect.cut" => with("Cut {name}", &[("name", &effect_name)]),
+        "effect.duplicate" => with("Duplicate {name}", &[("name", &effect_name)]),
+        "effect.paste" => with("Paste the copied effect onto {name}", &[("name", &layer_name)]),
+        "effect.moveUp" => with("Move {name} up", &[("name", &effect_name)]),
+        "effect.moveDown" => with("Move {name} down", &[("name", &effect_name)]),
+        "effect.move" => match params.get("index").and_then(Value::as_u64) {
+            Some(0) => with("Move {name} to the bottom", &[("name", &effect_name)]),
+            _ => with("Move {name}", &[("name", &effect_name)]),
+        },
+        "effect.filter.restoreDefaults" => with("Restore the defaults of {name}", &[("name", &effect_name)]),
+        "effect.blending.copy" => with("Copy the blending of {name}", &[("name", &effect_name)]),
+        "effect.blending.paste" => with("Paste blending onto {name}", &[("name", &effect_name)]),
+        "effect.blending.modeToEveryChannel" | "effect.blending.opacityToEveryChannel" | "effect.blending.bothToEveryChannel" => {
+            let channel = channel_label("channel").unwrap_or_else(|| tr("base color").to_owned());
+            let what = match command {
+                "effect.blending.modeToEveryChannel" => tr("blend mode"),
+                "effect.blending.opacityToEveryChannel" => tr("opacity"),
+                _ => tr("blend mode and opacity"),
+            };
+            with("{name}: {channel} {what} on every channel", &[("name", &effect_name), ("channel", &channel), ("what", &what)])
+        }
+        "effect.colorSelection.pick" => with("Pick an ID color for {name} on the model", &[("name", &effect_name)]),
+        "effect.generator.pickPoint" => with("Pick the point of {name} on the model", &[("name", &effect_name)]),
+        "textureSet.select" => with("Texture set: {name}", &[("name", &set_name(ts))]),
+        "textureSet.visible" => {
+            let visible = flag("visible").unwrap_or_else(|| !app.session.doc.project.texture_sets.get(ts).is_some_and(|set| set.visible));
+            if visible { with("Show {name}", &[("name", &set_name(ts))]) } else { with("Hide {name}", &[("name", &set_name(ts))]) }
+        }
+        "textureSet.visibility" => match text("mode") {
+            Some("solo") => with("Show only {name}", &[("name", &set_name(ts))]),
+            Some("showAll") => Some(tr("Show all texture sets").to_owned()),
+            Some("hideAll") => Some(tr("Hide all texture sets").to_owned()),
+            Some("invert") => Some(tr("Swap shown and hidden texture sets").to_owned()),
+            _ => None,
+        },
+        "textureSet.rename" if flag("reset") == Some(true) => with("Reset the name of {name}", &[("name", &set_name(ts))]),
+        "textureSet.rename" => text("name").and_then(|name| with("Rename {old} to {name}", &[("old", &set_name(ts)), ("name", &name)])),
+        "textureSet.settings" => match text("description") {
+            Some("") => with("Clear the description of {name}", &[("name", &set_name(ts))]),
+            Some(description) => with("Description of {name}: {text}", &[("name", &set_name(ts)), ("text", &description)]),
+            None => with("Settings of {name}", &[("name", &set_name(ts))]),
+        },
+        "viewport.view" => text("mode").and_then(|mode| {
+            let shown = match mode {
+                "normalHeightMesh" => tr(texturecraft_engine::NORMAL_HEIGHT_MESH_LABEL).to_owned(),
+                _ => Channel::parse(mode).map_or_else(|| words(mode), |channel| tr(channel.label()).to_owned()),
+            };
+            with("View: {mode}", &[("mode", &shown)])
+        }),
+        "viewport.quickMask" => {
+            let on = flag("enabled").unwrap_or(!app.session.quick_mask.enabled);
+            Some(if on { tr("Turn on the quick mask") } else { tr("Turn off the quick mask") }.to_owned())
+        }
+        "viewport.quickMask.edit" => {
+            let on = flag("editing").unwrap_or(!app.session.quick_mask.editing);
+            Some(if on { tr("Start editing the quick mask") } else { tr("Stop editing the quick mask") }.to_owned())
+        }
+        "view.solo" => match params.get("layer") {
+            Some(Value::Null) => Some(tr("End the solo").to_owned()),
+            _ => with("Solo {name}", &[("name", &layer_name)]),
+        },
+        "camera.view" => text("view").map(|view| trf("{side} view", &[("side", &words(view))])),
+        "camera.rename" => text("name").and_then(|name| with("Rename the camera to {name}", &[("name", &name)])),
+        "camera.select" | "camera.remove" => {
+            let index = number("index").map_or(0, |index| index as i64);
+            let name = project.cameras.get(index as usize).map(|camera| camera.name.clone());
+            match (command, name) {
+                ("camera.select", Some(name)) => with("Camera: {name}", &[("name", &name)]),
+                (_, Some(name)) => with("Remove the camera {name}", &[("name", &name)]),
+                _ => None,
+            }
+        }
+        "tool.select" => text("tool").and_then(Tool::parse).and_then(|tool| with("Tool: {tool}", &[("tool", &tr(tool.label()))])),
+        "tool.fillMode" => fill_mode_button(text("mode")).map(|mode| tr(mode).to_owned()),
+        "tool.fillSelection" => match text("hitTest") {
+            Some("intersection") => Some(tr("Box fills the polygons it touches").to_owned()),
+            Some("containedCenter") => Some(tr("Box fills the polygons whose center it holds").to_owned()),
+            _ => None,
+        },
+        "tool.brush" => {
+            // Every number it sets
+            let parts: Vec<String> = params
+                .as_object()
+                .map(|object| {
+                    object.iter().filter(|(_, value)| value.is_number() || value.is_boolean()).map(|(key, value)| format!("{} {}", plain(key), shown(value))).collect()
+                })
+                .unwrap_or_default();
+            (!parts.is_empty()).then(|| trf("Brush {settings}", &[("settings", &parts.join(", "))]))
+        }
+        "tool.material" => {
+            let channel = channel_label("channel").unwrap_or_else(|| tr("base color").to_owned());
+            match (text("color"), params.get("value"), flag("solo"), flag("enabled")) {
+                (_, _, Some(true), _) => with("Paint {channel} only", &[("channel", &channel)]),
+                (_, _, _, Some(false)) => with("Brush: {channel} off", &[("channel", &channel)]),
+                (Some(color), _, _, _) => with("Brush {channel} {color}", &[("channel", &channel), ("color", &color)]),
+                (None, Some(value), _, _) => with("Brush {channel} {value}", &[("channel", &channel), ("value", &shown(value))]),
+                _ => with("Brush {channel} on", &[("channel", &channel)]),
+            }
+        }
+        "brush.preset.apply" => text("preset").map(|preset| trf("Brush preset: {name}", &[("name", &preset_label(params).map_or_else(|| words(preset), str::to_owned))])),
         "swatch.add" => text("color").map(|color| trf("Add swatch {color}", &[("color", &color)])),
-        "tool.click" if app.session.tool.tool == Tool::ColorPicker => Some(tr("Pick color").to_owned()),
-        "camera.orbit" => number("dx").map(|turn| trf("Orbit {turn}°", &[("turn", &(turn.round() as i64))])),
+        "swatch.remove" => number("index").and_then(|index| with("Remove swatch {number}", &[("number", &((index as i64) + 1))])),
+        "tool.cloneSource" if flag("clear") == Some(true) => Some(tr("Clear the clone source").to_owned()),
+        "tool.cloneSource" => Some(tr("Set the clone source here").to_owned()),
+        "tool.click" => Some(
+            match app.session.tool.tool {
+                Tool::ColorPicker => tr("Pick color"),
+                Tool::GeometryMask => tr("Show or hide the part under the pointer"),
+                Tool::PolygonFill if params.get("x0").is_some() => tr("Box fill"),
+                Tool::PolygonFill => tr("Fill here"),
+                _ => tr("Paint a dab here"),
+            }
+            .to_owned(),
+        ),
+        "tool.stroke" => Some(
+            match app.session.tool.tool {
+                Tool::Eraser => tr("Erase stroke"),
+                Tool::Clone => tr("Clone stroke"),
+                Tool::Smudge => tr("Smudge stroke"),
+                _ => tr("Paint stroke"),
+            }
+            .to_owned(),
+        ),
+        "tool.path" => match params.get("points").and_then(Value::as_array) {
+            Some(points) => with("Path through {count} points", &[("count", &points.len())]),
+            None if params.get("corners").is_some() => Some(tr("Path corners").to_owned()),
+            None => None,
+        },
+        "camera.orbit" => number("dx").and_then(|turn| with("Orbit {turn} deg", &[("turn", &(turn.round() as i64))])),
         // What a toolbar button adds, and the layer it adds it to or its name
         _ if toolbar(command).is_some() && command != "layer.remove" => {
             let to = text("name").map_or(layer_name, str::to_owned);
-            spec.as_ref().filter(|_| !to.is_empty()).map(|spec| format!("{spec} · {to}"))
+            spec.as_ref().filter(|_| !to.is_empty()).map(|spec| format!("{spec}: {to}"))
         }
         _ => None,
     };
     said.or(spec)
 }
 
-/// An effect's change in words: hidden or shown, renamed, or its first setting and value
+/// A caption from a template and its values
+fn with(template: &str, args: &[(&str, &dyn std::fmt::Display)]) -> Option<String> {
+    Some(trf(template, args))
+}
+
+/// An effect's change in words: hidden or shown, renamed, or its settings and values
 fn effect_label(params: &Value, name: &str) -> Option<String> {
     if let Some(visible) = params.get("visible").and_then(Value::as_bool) {
         return Some(if visible { trf("Show {name}", &[("name", &name)]) } else { trf("Hide {name}", &[("name", &name)]) });
     }
     if let Some(new) = params.get("name").and_then(Value::as_str) {
-        return Some(trf("Rename to {name}", &[("name", &new)]));
+        return Some(trf("Rename {old} to {name}", &[("old", &name), ("name", &new)]));
     }
-    let (key, value) = params.as_object()?.iter().find(|(key, _)| key.as_str() != "effect")?;
-    let setting = aliases(key).first().map_or_else(|| plain(key), |alias| tr(alias).to_owned());
-    Some(trf("{name}: {setting} {value}", &[("name", &name), ("setting", &setting), ("value", &shown(value))]))
+    let settings: Vec<String> = params
+        .as_object()?
+        .iter()
+        .filter(|(key, _)| !matches!(key.as_str(), "effect" | "merge" | "channel"))
+        .map(|(key, value)| {
+            let setting = aliases(key).first().map_or_else(|| plain(key), |alias| tr(alias).to_owned());
+            let value = match (key.as_str(), value.as_f64()) {
+                ("opacity", Some(opacity)) if opacity <= 1.0 => format!("{}%", (opacity * 100.0).round() as i64),
+                _ => shown(value),
+            };
+            format!("{setting} {value}")
+        })
+        .take(3)
+        .collect();
+    (!settings.is_empty()).then(|| trf("{name}: {settings}", &[("name", &name), ("settings", &settings.join(", "))]))
 }
 
 /// A parameter's value as the caption shows it: `0.3`, `30`, `on`
@@ -1057,8 +2000,8 @@ fn shown(value: &Value) -> String {
         ),
         Value::Bool(true) => tr("on").to_owned(),
         Value::Bool(false) => tr("off").to_owned(),
-        Value::String(text) => text.clone(),
-        _ => "…".to_owned(),
+        Value::String(text) => words(text),
+        _ => "...".to_owned(),
     }
 }
 

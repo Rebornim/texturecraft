@@ -1037,6 +1037,7 @@ fn effect_row(
         Rect::from_min_max(pos2(rect.right() - ROW_CONTROL_GAP - EFFECT_REMOVE_WIDTH, rect.top()), pos2(rect.right() - ROW_CONTROL_GAP, rect.bottom()));
     let remove_hit = Rect::from_min_max(remove.min, pos2(remove.right().min(rect.right() - ui.spacing().scroll.bar_width), remove.bottom()));
     let remove_response = ui.interact(remove_hit, ui.scope_id().with(("eff_remove", effect_id.0)), Sense::click()).on_hover_text(tr("Remove effect"));
+    crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Remove, remove_hit);
     remove_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, trf("Remove effect {name}", &[("name", &effect.name)])));
     let remove_color = if remove_response.hovered() { tokens.text } else { tokens.text_dim };
     painter.text(remove.center(), egui::Align2::CENTER_CENTER, ic::X, egui::FontId::proportional(EYE_FONT_SIZE), remove_color);
@@ -1047,6 +1048,7 @@ fn effect_row(
     let show_blend = controls_left - ROW_CONTROL_GAP - name_left >= MIN_NAME_WIDTH;
     let name_right = if show_blend { controls_left - ROW_CONTROL_GAP } else { remove.left() - ROW_RIGHT_PADDING };
     let name_color = if visible { tokens.text } else { tokens.text_dim };
+    crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Name, Rect::from_min_max(pos2(name_left, rect.top()), pos2(name_right, rect.bottom())));
     let renaming = app.ui.rename.as_ref().is_some_and(|(id, _)| *id == effect_id.0);
     if renaming {
         let half_height = EFFECT_NAME_EDIT_HEIGHT * 0.5;
@@ -1114,7 +1116,7 @@ fn effect_row(
         app.run("effect.move", json!({"effect": dragged.0, "index": index}));
     }
 
-    row.context_menu(|ui| {
+    let effect_menu = |ui: &mut Ui| {
         if ui.button(tr("Rename effect")).clicked() {
             app.ui.rename = Some((effect_id.0, effect.name.clone()));
             ui.close();
@@ -1185,7 +1187,18 @@ fn effect_row(
                 item(ui, tr("Paste channel blending"), "effect.blending.paste", copied);
             });
         });
-    });
+    };
+    // The agent pointer opens the same menu where it right-clicked the row
+    match crate::agent_aim::menu(ui.ctx(), effect_id) {
+        Some(at) => {
+            if let Some(shown) = egui::Popup::menu(&row).open(true).anchor(egui::PopupAnchor::Position(at)).show(effect_menu) {
+                crate::agent_aim::drawn_menu(ui.ctx(), shown.response.rect);
+            }
+        }
+        None => {
+            row.context_menu(effect_menu);
+        }
+    }
 }
 
 /// The effect name editor: Enter or a click elsewhere renames, Escape cancels.
@@ -1456,6 +1469,7 @@ fn layer_context_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, con
     ui.horizontal(|ui| {
         let swatch_size = vec2(TAG_SWATCH_SIZE, TAG_SWATCH_SIZE);
         let (swatch, response) = ui.allocate_exact_size(swatch_size, Sense::click());
+        crate::agent_aim::drawn_spot(ui, "layer_tag_none", swatch);
         ui.painter().rect_stroke(swatch, TAG_SWATCH_RADIUS, Stroke::new(1.0, tokens.text_dim), egui::StrokeKind::Inside);
         ui.painter().line_segment([swatch.left_bottom(), swatch.right_top()], Stroke::new(1.0, tokens.danger));
         if response.clicked() {
@@ -1463,6 +1477,7 @@ fn layer_context_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, con
         }
         for (tag, color) in TAG_COLORS.iter().enumerate() {
             let (swatch, response) = ui.allocate_exact_size(swatch_size, Sense::click());
+            crate::agent_aim::drawn_spot(ui, &format!("layer_tag_{tag}"), swatch);
             ui.painter().rect_filled(swatch, TAG_SWATCH_RADIUS, *color);
             if response.clicked() {
                 app.run("layer.colorTag", json!({"layer": layer_id, "tag": tag}));

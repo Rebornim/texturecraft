@@ -84,6 +84,7 @@ fn bulk_project() -> (texturecraft_engine::Session, Vec<(&'static str, serde_jso
 fn main() {
     let out = std::path::PathBuf::from(std::env::args().nth(1).expect("output folder"));
     let bulk = std::env::args().nth(2).as_deref() == Some("bulk");
+    let touring = std::env::args().nth(2).as_deref() == Some("tour");
     std::fs::create_dir_all(&out).unwrap();
     let dir = out.join("settings");
     let _ = std::fs::remove_dir_all(&dir);
@@ -124,6 +125,10 @@ fn main() {
                 if play.quick { " quick" } else { "" }
             );
         }
+        return;
+    }
+    if touring {
+        tour(&mut h, &out);
         return;
     }
     let view = h.state().viewport_rect;
@@ -269,5 +274,114 @@ fn play(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str,
             shot(&mut h.borrow_mut(), out, &format!("{name}-{frame:04}"));
         }
         frame += 1;
+    }
+}
+
+/// The report's steps that went wrong, each through the agent link: effects on a layer that is not selected (one in
+/// a closed folder), menus, removals, points on the model, keys, settings in Properties, questions
+fn tour(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path) {
+    let _ = h.state_mut().run("viewport.frame", json!({}));
+    h.run_steps(60);
+    let id = |value: Option<serde_json::Value>, key: &str| value.and_then(|value| value.get(key).and_then(serde_json::Value::as_u64)).unwrap_or(0);
+    // A material layer's effect in another folder, before ours are made: the first effect of a layer inside a folder
+    let (other, other_folder) = {
+        let project = &h.state().session.doc.project;
+        project
+            .layers
+            .values()
+            .filter_map(|layer| {
+                let (_, parent, _) = project.locate(layer.id)?;
+                let effect = layer.content_effects.first().or(layer.mask.as_ref().and_then(|mask| mask.effects.first()))?;
+                Some((effect.id.0, parent?.0))
+            })
+            .next()
+            .unwrap_or((0, 0))
+    };
+    if let Some(texturecraft_engine::core::LayerKind::Group { collapsed, .. }) =
+        h.state_mut().session.doc.project.layers.get_mut(&texturecraft_engine::core::LayerId(other_folder)).map(|layer| &mut layer.kind)
+    {
+        *collapsed = true;
+    }
+    let app = h.state_mut();
+    let folder = id(app.run("layer.add.group", json!({"name": "Agent test"})), "layer");
+    let paint = id(app.run("layer.add.paint", json!({"name": "AT paint"})), "layer");
+    let fill = id(app.run("layer.add.fill", json!({"name": "AT fill", "color": "#7a9a4a"})), "layer");
+    let _ = app.run("layer.move", json!({"layer": paint, "above": folder, "inside": true}));
+    let _ = app.run("layer.move", json!({"layer": fill, "above": folder, "inside": true}));
+    let blur = id(app.run("effect.add.filter", json!({"layer": fill, "name": "AT blur", "filter": "blur"})), "effect");
+    let levels = id(app.run("effect.add.levels", json!({"layer": fill, "name": "AT levels"})), "effect");
+    let _ = app.run("layer.select", json!({"layer": paint}));
+    h.run_steps(30);
+    println!("TOUR folder={folder} paint={paint} fill={fill} blur={blur} levels={levels} other={other} in folder {other_folder}");
+    let view = h.state().viewport_rect;
+    let size = json!([view.width(), view.height()]);
+    let (cx, cy) = (view.width() * 0.5, view.height() * 0.5);
+    let calls = vec![
+        ("textureSet.visible", json!({"ts": 0, "visible": false})),
+        ("textureSet.visible", json!({"ts": 0, "visible": true})),
+        ("textureSet.visibility", json!({"mode": "solo"})),
+        ("textureSet.visibility", json!({"mode": "showAll"})),
+        ("layer.select", json!({"layer": fill})),
+        ("layer.select", json!({"layer": paint, "toggle": true})),
+        ("layer.select", json!({"all": true})),
+        ("layer.select", json!({"layer": fill})),
+        ("layer.colorTag", json!({"layer": fill, "tag": 2})),
+        ("layer.copy", json!({"layer": fill})),
+        ("layer.paste", json!({})),
+        ("layer.remove", json!({})),
+        ("layer.instantiateAll", json!({"layer": fill, "copy": true})),
+        ("mask.add.white", json!({"layer": fill})),
+        ("mask.invert", json!({"layer": fill})),
+        ("mask.toggle", json!({"layer": fill, "enabled": false})),
+        ("mask.toggle", json!({"layer": fill, "enabled": true})),
+        ("layer.set", json!({"layer": fill, "heightMask": {"enabled": true}})),
+        ("mask.remove", json!({"layer": fill})),
+        ("layer.fill.set", json!({"layer": fill, "channel": "roughness", "value": 0.3})),
+        ("layer.fill.projection", json!({"layer": fill, "projection": "triplanar"})),
+        ("layer.fill.resetProjection", json!({"layer": fill})),
+        ("folder.contents.set", json!({"layer": folder, "scale": 2})),
+        ("folder.randomizeSeeds", json!({"layer": folder})),
+        ("effect.set", json!({"effect": blur, "visible": false})),
+        ("effect.set", json!({"effect": blur, "opacity": 0.5})),
+        ("effect.moveDown", json!({"effect": levels})),
+        ("effect.duplicate", json!({"effect": blur})),
+        ("effect.remove", json!({})),
+        ("effect.copy", json!({"effect": levels})),
+        ("effect.set", json!({"effect": other, "visible": false})),
+        ("effect.set", json!({"effect": other, "visible": true})),
+        ("effect.set", json!({"effect": other, "wearLevel": 0.32})),
+        ("tool.select", json!({"tool": "paint"})),
+        ("brush.preset.apply", json!({"preset": "basic_hard"})),
+        ("tool.brush", json!({"flow": 60, "hardness": 80})),
+        ("tool.select", json!({"tool": "polygonFill"})),
+        ("tool.fillMode", json!({"mode": "triangle"})),
+        ("tool.select", json!({"tool": "clone"})),
+        ("tool.cloneSource", json!({"x": cx, "y": cy, "viewport": size})),
+        ("tool.select", json!({"tool": "paint"})),
+        ("layer.pickAt", json!({"x": cx, "y": cy, "viewport": size})),
+        ("layer.layersAt", json!({"x": cx, "y": cy, "viewport": size})),
+        ("view.solo", json!({"layer": fill})),
+        ("view.solo", json!({"layer": null})),
+        ("viewport.quickMask", json!({"enabled": true})),
+        ("viewport.quickMask", json!({"enabled": false})),
+        ("viewport.frame", json!({})),
+        ("edit.undo", json!({})),
+        ("edit.redo", json!({})),
+        ("swatch.add", json!({"color": "#2080e0"})),
+        ("viewport.view", json!({"mode": "uvChecker"})),
+        ("viewport.view", json!({"mode": "material"})),
+        ("layer.remove", json!({"layer": folder})),
+    ];
+    play(h, out, "tour", calls, 3);
+    for play in pointer::played(&h.ctx) {
+        println!(
+            "PLAYED {:28} label={:52} buttons={} places={} {:.2}s #{}",
+            play.command,
+            play.label,
+            play.buttons.len(),
+            play.places,
+            play.seconds,
+            play.count
+        );
     }
 }

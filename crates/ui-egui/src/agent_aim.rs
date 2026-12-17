@@ -183,7 +183,7 @@ pub(crate) fn take_popup(ctx: &Context, name: &str) -> bool {
 }
 
 fn popup_key(name: &str) -> Id {
-    Id::new(("agent pointer popup", name))
+    Id::unique(("agent pointer popup", name))
 }
 
 /// What every command's work has: its name, the app's accent and the canvas. The shared pointer keeps the name said
@@ -194,7 +194,7 @@ fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> 
 }
 
 fn anchor() -> Id {
-    Id::new("agent pointer anchor")
+    Id::unique("agent pointer anchor")
 }
 
 /// Once the command ran: what it changed lights up and the pointer goes to it, or rests on the paint it left
@@ -206,7 +206,7 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
         data.remove::<bool>(opens_key(command, params));
         data.remove::<f32>(progress_key(command, params));
         data.remove::<(usize, Vec<String>)>(once_key(command, params));
-        data.remove::<bool>(Id::new(("agent pointer decide", command, params.to_string(), "tab")));
+        data.remove::<bool>(Id::unique(("agent pointer decide", command, params.to_string(), "tab")));
     });
     // A question changed nothing: the pointer stays
     if READS.contains(&command) {
@@ -254,14 +254,13 @@ fn held_menu(ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
 }
 
 fn held_key() -> Id {
-    Id::new("agent pointer menu held")
+    Id::unique("agent pointer menu held")
 }
 
 /// Before the command runs: the button that starts it, then the control or place it changes
 fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, at: Option<Pos2>, count: usize, wish: &mut Wish) -> Work {
     let mut work = base(app, ctx, command, params);
     ctx.data_mut(|data| data.remove_temp::<Vec3>(anchor()));
-    let view = app.viewport_rect;
     let doing = Doing { command, params, at, count };
     let arrived = |rect: Rect| doing.arrived(rect);
     let mut stops = Vec::new();
@@ -361,7 +360,7 @@ fn shortcut(app: &TextureCraftApp, command: &str, params: &Value) -> Option<Stri
 
 /// What a command already did for the pointer, once per command (and per one of a run of it)
 fn once_key(command: &str, params: &Value) -> Id {
-    Id::new(("agent pointer once", command, params.to_string()))
+    Id::unique(("agent pointer once", command, params.to_string()))
 }
 
 /// True the first time `what` is asked while the pointer acts out this command
@@ -614,7 +613,7 @@ fn slider_shown(ctx: &Context, label: &str) -> bool {
 
 /// A choice made once for a command, so the pointer's places keep their count while what decided it changes
 fn decide(ctx: &Context, doing: &Doing, what: &str, now: bool) -> bool {
-    let key = Id::new(("agent pointer decide", doing.command, doing.params.to_string(), what));
+    let key = Id::unique(("agent pointer decide", doing.command, doing.params.to_string(), what));
     ctx.data(|data| data.get_temp::<bool>(key)).unwrap_or_else(|| {
         ctx.data_mut(|data| data.insert_temp(key, now));
         now
@@ -1225,28 +1224,28 @@ fn doing_started(ctx: &Context, doing: &Doing) -> bool {
 
 /// Once per command and row: the list scrolls to it once, then the pointer follows it
 fn scroll_once(command: &str, params: &Value, layer: LayerId) -> Id {
-    Id::new(("agent pointer scrolled", command, params.to_string(), layer.0))
+    Id::unique(("agent pointer scrolled", command, params.to_string(), layer.0))
 }
 
 /// How far a command's sweep or clicks have come, or where its menu opened
 fn progress_key(command: &str, params: &Value) -> Id {
-    Id::new(("agent pointer progress", command, params.to_string()))
+    Id::unique(("agent pointer progress", command, params.to_string()))
 }
 
 fn eyes_key() -> Id {
-    Id::new("agent pointer eyes")
+    Id::unique("agent pointer eyes")
 }
 
 fn menu_key() -> Id {
-    Id::new("agent pointer menu")
+    Id::unique("agent pointer menu")
 }
 
 fn scroll_key() -> Id {
-    Id::new("agent pointer scroll")
+    Id::unique("agent pointer scroll")
 }
 
 fn follow_key() -> Id {
-    Id::new("agent pointer follow")
+    Id::unique("agent pointer follow")
 }
 
 /// How far the Layers panel scrolls on under the agent pointer this frame, asked once
@@ -1290,7 +1289,7 @@ fn opens_effects(ctx: &Context, command: &str, params: &Value, folded: bool) -> 
 }
 
 fn opens_key(command: &str, params: &Value) -> Id {
-    Id::new(("agent pointer opens effects", command, params.to_string()))
+    Id::unique(("agent pointer opens effects", command, params.to_string()))
 }
 
 /// The toolbar button of the Layers panel that starts a command
@@ -1479,11 +1478,11 @@ pub(crate) fn drawn_menu(ctx: &Context, rect: Rect) {
 /// Notes how the 2D view lays out the texture set this frame, so a stroke in UV space goes where it paints
 pub(crate) fn drawn_uv_view(ctx: &Context, map: crate::uv_view_map::UvViewMap) {
     let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|data| data.insert_temp(Id::new("agent pointer uv view"), (map, pass)));
+    ctx.data_mut(|data| data.insert_temp(Id::unique("agent pointer uv view"), (map, pass)));
 }
 
 fn uv_view(ctx: &Context) -> Option<crate::uv_view_map::UvViewMap> {
-    let (map, pass) = ctx.data(|data| data.get_temp::<(crate::uv_view_map::UvViewMap, u64)>(Id::new("agent pointer uv view")))?;
+    let (map, pass) = ctx.data(|data| data.get_temp::<(crate::uv_view_map::UvViewMap, u64)>(Id::unique("agent pointer uv view")))?;
     (ctx.cumulative_pass_nr().saturating_sub(pass) <= 2).then_some(map)
 }
 
@@ -1561,7 +1560,7 @@ pub(crate) fn drawn_slider(ui: &egui::Ui, label: &str, track: std::ops::RangeInc
 }
 
 fn slider_key(label: &str) -> Id {
-    Id::new(("agent pointer slider", plain(label)))
+    Id::unique(("agent pointer slider", plain(label)))
 }
 
 /// `Noise scale:` or `noiseScale` as `noise scale`

@@ -127,11 +127,10 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     }
 }
 
-/// What every command's work has: its name, the app's accent and the canvas; nothing settles in the 3D or 2D view, where the model shows the change itself
+/// What every command's work has: its name, the app's accent and the canvas
 fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
     let accent = Some(crate::theme::Tokens::get(ctx).viewport_accent);
-    let still = spot(ctx, "views").into_iter().chain([app.viewport_rect]).collect();
-    Work { label: label(app, command, params), accent, canvas: Some(app.viewport_rect), still, ..Work::default() }
+    Work { label: label(app, command, params), accent, canvas: Some(app.viewport_rect), ..Work::default() }
 }
 
 fn anchor() -> Id {

@@ -151,8 +151,6 @@ pub fn central(app: &mut TextureCraftApp, ui: &mut Ui) {
     let aux_view = aux_view(app);
     let mut sync = PendingSync::default();
     let full = ui.available_rect_before_wrap();
-    // The 3D and 2D views: the agent pointer's change cue never shows there
-    crate::agent_aim::drawn_spot(ui, "views", full);
     path_keys(app, ui);
 
     // Skew painting needs the 2D view alongside the 3D Bake preview

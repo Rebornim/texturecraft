@@ -7,6 +7,8 @@
 #   $DIST/texturecraft-<version>-linux-<arch>.rpm       Fedora, openSUSE, RHEL, ...
 #   $DIST/texturecraft-<version>-linux-<arch>.tar.gz    plain FHS-style tree (bin/, share/)
 #
+# Every format carries the built-in environment images (assets/hdr) in share/texturecraft/assets/hdr.
+#
 # Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"] [--arch-tar-dir DIRECTORY]
 #
 # Needs: cargo; nfpm for deb/rpm (https://nfpm.goreleaser.com); appimagetool for the AppImage
@@ -117,6 +119,9 @@ mkdir -p "$STAGE/usr/share/icons"
 cp -R "$ROOT/assets/app-icon/hicolor" "$STAGE/usr/share/icons/"
 mkdir -p "$STAGE/usr/share/doc/texturecraft"
 copy_docs "$STAGE/usr/share/doc/texturecraft"
+# The built-in environment images (assets/hdr): the app looks in ../share/texturecraft/assets/hdr
+# from its executable's folder (crates/engine/src/starter_environment_loader.rs).
+copy_environments "$STAGE/usr/share/texturecraft"
 
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$STAGE/usr/share/applications/$APP_ID.desktop"
@@ -168,6 +173,10 @@ if has deb || has rpm; then
     rm -rf "$NFPM_STAGE"
     cp -R "$STAGE" "$NFPM_STAGE"
     install -Dm755 "$NFPM_STAGE/usr/bin/texturecraft" "$NFPM_STAGE/usr/lib/texturecraft-nightly/texturecraft"
+    # The environment images go beside the moved GUI (it looks in assets/hdr there), so the Nightly
+    # package owns no file under Stable's /usr/share/texturecraft.
+    mv "$NFPM_STAGE/usr/share/texturecraft/assets" "$NFPM_STAGE/usr/lib/texturecraft-nightly/assets"
+    rmdir "$NFPM_STAGE/usr/share/texturecraft"
     cat >"$NFPM_STAGE/usr/bin/$NFPM_BIN" <<'WRAPPER'
 #!/bin/sh
 # TextureCraft Nightly: the GUI runs with the Launcher's private profile, which holds every

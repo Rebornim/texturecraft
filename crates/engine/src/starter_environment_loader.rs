@@ -25,6 +25,14 @@ const MAX_TEXELS: u64 = 4096 * 2048;
 /// Largest file read: an uncompressed Radiance image at the texel limit (4 bytes a texel) plus room for its header
 const MAX_FILE_BYTES: u64 = MAX_TEXELS * 4 + (1 << 16);
 
+/// Why a session without a folder of environment images can't show one
+#[cfg(not(target_arch = "wasm32"))]
+const NO_FOLDER: &str = "the environment images (assets/hdr) are not installed";
+
+/// Why the browser version can't show a starter environment: the images ship with the desktop app only
+#[cfg(target_arch = "wasm32")]
+const NO_FOLDER: &str = "the built-in environment images come with the desktop app only";
+
 /// The folder of environment images: the one in [`STARTER_ASSETS_VARIABLE`], else the install's, else the checkout's
 pub fn starter_assets_dir() -> Option<PathBuf> {
     let executable = std::env::current_exe().ok();
@@ -76,7 +84,7 @@ pub fn ensure_loaded(registry: &StarterRegistry, dir: Option<&Path>, name: &str)
 
     let loaded = match dir {
         Some(dir) => load(dir, entry),
-        None => Err("the environment images (assets/hdr) are not installed".into()),
+        None => Err(NO_FOLDER.into()),
     };
     match loaded {
         Ok(image) => {

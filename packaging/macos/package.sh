@@ -142,6 +142,8 @@ plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' >"$APP/Contents/PkgInfo"
 # Licences and notices travel inside the bundle (sealed by the signature below).
 copy_docs "$APP/Contents/Resources"
+# The built-in environment images, sealed too: the app looks in ../Resources/assets/hdr from Contents/MacOS.
+copy_environments "$APP/Contents/Resources"
 
 # Sign inside-out: nested code first, then the bundle itself (no --deep on the final signature).
 # The bundled CLI is nested executable code, signed as the standalone CLI is (its own identifier,

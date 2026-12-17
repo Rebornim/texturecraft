@@ -28,6 +28,10 @@ across releases. Revalidate all three so a returning browser gets assets that ma
 The font is required at startup. If the HDR is unavailable, material previews use procedural
 studio lighting.
 
+The built-in environment images in `assets/hdr` (about 290 MB at 4K) come with the desktop app
+only: the site carries none of them. In the browser the Environment Map picker lists the drawn
+environments, and a project saved with a built-in environment shows its drawn stand-in.
+
 ## Required server settings
 
 - **MIME types.** Serve `.wasm` as `application/wasm`, `.js` as

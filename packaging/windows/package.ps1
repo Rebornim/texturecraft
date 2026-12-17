@@ -7,6 +7,9 @@
     texturecraft-<version>-windows-<arch>.msi            per-machine installer (WiX v5)
     texturecraft-<version>-windows-<arch>-portable.zip   texturecraft.exe + texturecraft-cli.exe + licences
 
+  Both carry the built-in environment images in assets\hdr beside texturecraft.exe, where the app
+  looks for them (crates/engine/src/starter_environment_loader.rs).
+
   The binaries link the C runtime statically (+crt-static), so neither the MSI nor the portable
   zip needs the Visual C++ redistributable. Signing is delegated to sign.ps1 (skipped with a
   warning when no signing secrets are set).
@@ -112,6 +115,7 @@ $Msi = Join-Path $Dist "texturecraft-$Version-windows-$Arch.msi"
 Invoke-Native 'wix build' {
   wix build (Join-Path $PSScriptRoot 'texturecraft.wxs') -arch $Arch `
     -d "Version=$MsiVersion" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\texturecraft.ico')" `
+    -d "EnvironmentsDir=$(Join-Path $Root 'assets\hdr')" `
     -o $Msi
 }
 Invoke-Native 'MSI shortcut icon validation (ICE50)' {
@@ -126,6 +130,8 @@ $Portable = Join-Path $TargetDir "windows-package\texturecraft-$Version-windows-
 Remove-Item -Recurse -Force $Portable -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Portable | Out-Null
 Copy-Item (Join-Path $Stage '*.exe') $Portable
+New-Item -ItemType Directory -Force -Path (Join-Path $Portable 'assets') | Out-Null
+Copy-Item -Recurse (Join-Path $Root 'assets\hdr') (Join-Path $Portable 'assets\hdr')
 foreach ($f in 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md') {
   $p = Join-Path $Root $f
   if (Test-Path $p) { Copy-Item $p $Portable }

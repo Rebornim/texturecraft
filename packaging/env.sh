@@ -44,6 +44,13 @@ warn() {
   if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::$*"; else echo "warning: $*" >&2; fi
 }
 
+# The built-in environment images and their licence: assets/hdr into $1/assets/hdr. The app finds
+# them from its executable's folder (crates/engine/src/starter_environment_loader.rs, INSTALLED_DIRS).
+copy_environments() {
+  mkdir -p "$1/assets"
+  cp -R "$ROOT/assets/hdr" "$1/assets/"
+}
+
 # Copy licence, notice and readme files that exist into a package directory.
 copy_docs() {
   local dest="$1" f

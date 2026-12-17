@@ -48,6 +48,8 @@ modules:
       # Already has the release's version and date substituted by package.sh.
       - install -Dm644 share/metainfo/ai.storyteller.texturecraft.metainfo.xml /app/share/metainfo/ai.storyteller.texturecraft.metainfo.xml
       - mkdir -p /app/share/icons /app/share/doc && cp -R share/icons/hicolor /app/share/icons/ && cp -R share/doc/texturecraft /app/share/doc/
+      # The built-in environment images: the app looks in ../share/texturecraft/assets/hdr from /app/bin.
+      - mkdir -p /app/share/texturecraft && cp -R share/texturecraft/assets /app/share/texturecraft/
     sources:
       - type: dir
         path: stage

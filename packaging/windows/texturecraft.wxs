@@ -2,7 +2,7 @@
 <!--
   TextureCraft MSI (WiX Toolset v5: `dotnet tool install -g wix`). Built by package.ps1:
 
-    wix build texturecraft.wxs -arch x64 -d Version=1.2.3 -d BinDir=... -d IconPath=... -o out.msi
+    wix build texturecraft.wxs -arch x64 -d Version=1.2.3 -d BinDir=... -d IconPath=... -d EnvironmentsDir=... -o out.msi
 
   Per-machine install into Program Files, a Start Menu shortcut, `.tcraft` owned by TextureCraft,
   and TextureCraft offered under "Open with" for the mesh formats it opens (without taking over
@@ -37,7 +37,11 @@
     <Property Id="ARPHELPLINK" Value="https://discord.gg/artcraft" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="TextureCraft" />
+      <Directory Id="INSTALLFOLDER" Name="TextureCraft">
+        <Directory Id="AssetsFolder" Name="assets">
+          <Directory Id="EnvironmentsFolder" Name="hdr" />
+        </Directory>
+      </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
@@ -82,6 +86,10 @@
       <Component Id="TextureCraftCli">
         <File Id="TextureCraftCliExe" Source="$(var.BinDir)\texturecraft-cli.exe" KeyPath="yes" />
       </Component>
+
+      <!-- The built-in environment images (assets\hdr) and their licence, beside texturecraft.exe
+           where the app looks for them. -->
+      <Files Directory="EnvironmentsFolder" Include="$(var.EnvironmentsDir)\**" />
     </ComponentGroup>
   </Fragment>
 </Wix>

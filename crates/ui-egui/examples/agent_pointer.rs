@@ -308,8 +308,8 @@ fn tour(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path) {
     let fill = id(app.run("layer.add.fill", json!({"name": "AT fill", "color": "#7a9a4a"})), "layer");
     let _ = app.run("layer.move", json!({"layer": paint, "above": folder, "inside": true}));
     let _ = app.run("layer.move", json!({"layer": fill, "above": folder, "inside": true}));
-    let blur = id(app.run("effect.add.filter", json!({"layer": fill, "name": "AT blur", "filter": "blur"})), "effect");
-    let levels = id(app.run("effect.add.levels", json!({"layer": fill, "name": "AT levels"})), "effect");
+    let blur = id(app.run("effect.add.filter", json!({"layer": fill, "target": "content", "name": "AT blur", "filter": "blur"})), "effect");
+    let levels = id(app.run("effect.add.levels", json!({"layer": fill, "target": "content", "name": "AT levels"})), "effect");
     let _ = app.run("layer.select", json!({"layer": paint}));
     h.run_steps(30);
     println!("TOUR folder={folder} paint={paint} fill={fill} blur={blur} levels={levels} other={other} in folder {other_folder}");
@@ -349,7 +349,8 @@ fn tour(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path) {
         ("effect.copy", json!({"effect": levels})),
         ("effect.set", json!({"effect": other, "visible": false})),
         ("effect.set", json!({"effect": other, "visible": true})),
-        ("effect.set", json!({"effect": other, "wearLevel": 0.32})),
+        ("effect.set", json!({"effect": other, "opacity": 0.6})),
+        ("layer.select", json!({"layer": paint})),
         ("tool.select", json!({"tool": "paint"})),
         ("brush.preset.apply", json!({"preset": "basic_hard"})),
         ("tool.brush", json!({"flow": 60, "hardness": 80})),

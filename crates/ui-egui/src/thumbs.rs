@@ -635,7 +635,7 @@ pub fn paint_alpha(painter: &Painter, rect: Rect, shape: BrushAlpha, hardness: f
     let side = ((rect.width().max(rect.height()) * painter.pixels_per_point()).ceil() as usize).clamp(1, ALPHA_SHAPE_MAX_PX);
     let hundredths = (hardness.clamp(0.0, 1.0) * 100.0).round() as u8;
     let key = (shape as u8, hundredths, side);
-    let id = egui::Id::new("alpha shape pictures");
+    let id = egui::Id::unique("alpha shape pictures");
     let ctx = painter.ctx();
 
     let cached = ctx.memory_mut(|memory| memory.data.get_temp_mut_or_default::<AlphaShapePictures>(id).0.get(&key).cloned());

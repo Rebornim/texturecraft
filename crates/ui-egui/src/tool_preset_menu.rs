@@ -14,7 +14,7 @@ const NAME_FIELD_WIDTH: f32 = 180.0;
 
 /// Whether the menu or its name prompt is open, so Escape is left to it
 pub(crate) fn is_open(ctx: &egui::Context) -> bool {
-    ctx.data(|data| data.get_temp::<Pos2>(Id::new(MENU_ID).with("at")).is_some())
+    ctx.data(|data| data.get_temp::<Pos2>(Id::unique(MENU_ID).with("at")).is_some())
 }
 
 /// The menu, opened by a right-click anywhere in `area` (the page), or by Shift+F10 or the Menu key on a focused control of the page: the three Create … preset… rows, then the picked one's name field with Save and Cancel
@@ -25,7 +25,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
         (PresetKind::Brush, n_("Create brush preset…"), n_("Brush preset name")),
     ];
     let ctx = ui.ctx().clone();
-    let menu_id = Id::new(MENU_ID);
+    let menu_id = Id::unique(MENU_ID);
     let at_id = menu_id.with("at");
     let naming_id = menu_id.with("naming");
     let return_focus_id = menu_id.with("return_focus");

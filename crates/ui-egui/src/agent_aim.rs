@@ -963,6 +963,7 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     let index = stack.iter().position(|found| *found == effect).unwrap_or(0);
 
     let settings = in_properties(command, params);
+    let mut opening = false;
     if settings {
         // Its settings show in Properties once it is selected: selected first, while the pointer waits
         select_first(app, ctx, doing, owner, json!(effect.0), StackTarget::Effect(effect), wish);
@@ -971,6 +972,7 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     {
         // Folded: the disclosure on the layer's thumbnail opens its effects
         stops.push(Stop::Click(disclosure.center()));
+        opening = true;
         if row_part(ctx, effect, Part::Row).is_none() && arrived(disclosure) && once(ctx, doing, "open effects") {
             wish.run.push(("layer.select", json!({"layer": owner.0, "target": if in_mask { "mask" } else { "content" }})));
             wish.opens = Some(Opens::Effects(owner, in_mask));
@@ -982,30 +984,17 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
         wish.scroll = Some((effect, scroll_once(command, params, effect)));
         wish.coming = true;
     }
-    // A part of the effect's own row as the list shows it; while it is folded, where it will be under its layer's row,
-    // when that is inside the list. Never another row: a row out of view is missing, not guessed.
-    let owner_row = row_part(ctx, owner, Part::Row);
-    let list = spot(ctx, "layers_list").unwrap_or_else(|| ctx.content_rect());
-    let folded = laid(ctx, effect, Part::Row).is_none();
-    let place = |part: Part| -> Option<Rect> {
-        row_part(ctx, effect, part).or_else(|| {
-            let owner_row = owner_row.filter(|_| folded)?;
-            let height = owner_row.height() * 0.8;
-            let y = owner_row.bottom() + height * (index as f32 + 0.5);
-            let x = match part {
-                Part::Eye => owner_row.left() + 44.0,
-                Part::Remove => owner_row.right() - 16.0,
-                _ => owner_row.center().x,
-            };
-            Some(Rect::from_center_size(pos2(x, y), vec2(16.0, height))).filter(|guess| list.contains_rect(*guess))
-        })
-    };
-    let missing = || Stop::Missing("the effect's row".to_owned());
+    // A part of the effect's own row as the list shows it, never another row: while its layer opens it comes on the
+    // way, otherwise a row out of view is missing
+    let place = |part: Part| row_part(ctx, effect, part);
+    let what = "the effect's row".to_owned();
+    let missing = || if opening { Stop::Later(what.clone()) } else { Stop::Missing(what.clone()) };
     let click = |rect: Rect| Stop::Click(rect.center());
     let at = |part: Part| place(part).map_or_else(missing, click);
     let has = |key: &str| params.get(key).is_some();
     let menu = |item: &str, wish: &mut Wish, stops: &mut Vec<Stop>| match place(Part::Row) {
         Some(row) => menu_route(ctx, doing, effect, row, Stop::Control(tr(item).to_owned()), wish, stops),
+        None if opening => stops.extend([missing(), Stop::Control(tr(item).to_owned())]),
         None => stops.push(missing()),
     };
     match command {

@@ -86,9 +86,9 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     ctx.data_mut(|data| {
         data.remove::<Vec<(LayerId, bool)>>(eyes_key());
         data.remove::<(LayerId, Pos2)>(menu_key());
-        // A menu the pointer clicked in stays a moment after its command ran
+        // A menu the pointer clicked in stays a moment after its command ran, until the next command begins
         match held {
-            Some((layer, spot_at, since, _)) if now - since <= MENU_HOLD => {
+            Some((layer, spot_at, since, _)) if count == 0 && now - since <= MENU_HOLD => {
                 data.insert_temp(menu_key(), (layer, spot_at));
             }
             Some(_) => {
@@ -171,9 +171,8 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
     work
 }
 
-/// The right-click menu the pointer clicked in for a command stays `MENU_HOLD` seconds once the command ran, even
-/// while the next command is acted out, so its item stays lit where it did the work: where the menu is drawn, while it
-/// shows
+/// The right-click menu the pointer clicked in for a command stays up to `MENU_HOLD` seconds once the command ran, until
+/// the next command begins, so its item stays lit where it did the work: where the menu is drawn, while it shows
 fn held_menu(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
     let now = ctx.input(|input| input.time);
     let key = progress_key(command, params);

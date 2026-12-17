@@ -838,6 +838,8 @@ pub struct Renderer {
     env_is_imported: bool,
     /// Where the current environment's key light comes from
     env_light: ibl::EnvLight,
+    /// The image filter on this device, made on first use; None where the CPU filters
+    image_filter: std::sync::OnceLock<Option<Arc<ibl::GpuImageFilter>>>,
     sh: [[f32; 4]; 9],
     /// Bumped by every change of what the views show (uploads, mesh, environment): restarts
     /// accumulation.
@@ -1612,6 +1614,7 @@ impl Renderer {
             env_levels: ENV_LEVELS,
             env_is_imported: false,
             env_light: ibl::EnvLight::Fixed,
+            image_filter: std::sync::OnceLock::new(),
             sh: [[0.0; 4]; 9],
             content_rev: 0,
             defer_temporal_samples: false,
@@ -1644,13 +1647,19 @@ impl Renderer {
         self.content_rev
     }
 
-    /// Use environment `name` showing `image` (see [`ibl::PreparedEnvironment::new`]), filtered on this thread; a no-op when a built-in one is current
+    /// Use environment `name` showing `image` (see [`ibl::PreparedEnvironment::new`]), filtered on this thread (an image's rough levels on the GPU where it can); a no-op when a built-in one is current
     pub fn set_environment(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, name: &str, image: Option<&ImageRes>) {
         if image.is_none() && self.environment_is_current(name) {
             return;
         }
 
-        self.upload_environment(device, queue, &ibl::PreparedEnvironment::new(name, image));
+        let filter = self.image_filter(device, queue);
+        self.upload_environment(device, queue, &ibl::PreparedEnvironment::new(name, image, filter.as_deref()));
+    }
+
+    /// The image filter on this renderer's `device` (see [`ibl::GpuImageFilter::for_device`]), shared with the viewport's environment worker so its pipelines build once
+    pub fn image_filter(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Arc<ibl::GpuImageFilter>> {
+        self.image_filter.get_or_init(|| ibl::GpuImageFilter::for_device(device, queue).map(Arc::new)).clone()
     }
 
     /// Whether built-in environment `name` is the one shown
@@ -4549,7 +4558,7 @@ fn unsplittable_paint_is_out_of_memory<T>(result: Result<Result<T, String>, Stri
 }
 
 /// Writes `bytes` (f16 RGBA texels) to `level` of `texture`, `width` texels wide, a band of rows at a time so a 4K level never needs one large staging copy
-fn upload_environment_level(queue: &wgpu::Queue, texture: &wgpu::Texture, level: u32, width: u32, bytes: &[u8]) {
+pub(crate) fn upload_environment_level(queue: &wgpu::Queue, texture: &wgpu::Texture, level: u32, width: u32, bytes: &[u8]) {
     const UPLOAD_BYTES: usize = 1024 * 1024;
     let row_bytes = width as usize * 8;
     let rows_per_band = (UPLOAD_BYTES / row_bytes.max(1)).max(1);

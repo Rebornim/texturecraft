@@ -8,7 +8,7 @@ The later [Rust style and optimization audit](optimization-style-audit.md) recor
 
 A bake now retains its immutable triangle metadata, ray frame and accelerator across streamed maps. A GPU ray submission covers at most 65,536 origins, with a smaller bound for limited devices. AO and thickness pack each group of results once and scatter them into their original pass order. Cancellation is checked between transfers. The CPU fallback still computes the entire affected map. Streaming reports the actual backends used by the ray passes.
 
-A native viewport keeps showing its last complete environment while a worker prepares the requested replacement. It installs the diffuse coefficients and filtered texture together. Rapid selections cancel superseded work. Large imported environments can build their clamped source pyramid and GGX levels on the existing GPU. The built-in sky, software devices and the browser retain CPU preparation. Headless calls complete synchronously so that subsequent reads see the requested lighting. The CPU filter moves the sharp level into its output, saving one full-size RGB float copy.
+A native viewport keeps showing its last complete environment while a worker prepares the requested replacement. It installs the diffuse coefficients and filtered texture together. Rapid selections cancel superseded work. An environment image's rough levels can be filtered on the existing GPU. The built-in sky, software devices and the browser retain CPU preparation. Headless calls complete synchronously so that subsequent reads see the requested lighting. The CPU filter moves the sharp level into its output, saving one full-size RGB float copy.
 
 The first 2K GPU lighting experiment exposed a wgpu staging allocation failure while creating a mapped uniform. The revised implementation uploads the sharp input once, uses bounded staging writes and builds the sampling pyramid on the GPU. A regression comparison covers every mip, HDR highlights, longitude wrapping and the poles.
 
@@ -115,6 +115,17 @@ Five release processes measured source conversion, diffuse coefficients, GGX fil
 At 2K, resident compute reduced preparation time by 97.6%. The native policy starts a new compute pipeline at 131,072 imported texels and reuses it from 8,192 texels. The cold default leaves room for an empty driver cache and slower adapters. These are application thresholds with measurements on one physical GPU. Capability and allocation failures retain the CPU route. The background worker handles both native routes.
 
 Environment images later got their own filter: more levels on a perceptual roughness curve, unclamped light with smoothed rough levels, an extracted key light and a 4K backdrop level. The compute route above filters the older way, so it was removed and images filter on the CPU [background worker](../../crates/ui-egui/src/gpu/environment_job.rs), which stops a filter as soon as another environment is picked. The [image filter](../../crates/render/src/ibl.rs) is the reference a future compute route must match.
+
+That filter now has its own [compute route](../../crates/render/src/ibl/gpu_filter.rs) for an image's rough levels. It uses the CPU filter's lobes, tap tables and box pyramid, and reads each level back, so the worker keeps its stop and its last three results unchanged. Bilinear and trilinear reads are done in the shader with the CPU's exact weights rather than by a sampler, whose weight precision differs between GPUs. A test compares every level with the CPU filter on a power-of-two and an odd-sized image, allowing half-float error plus a thousandth of the level's brightest texel: GPU trigonometry turns a tap slightly off the CPU's direction, which moves a little light from a bright spot onto its dark neighbours. Hardware adapters use the route; software adapters, the browser and any device refusal filter on the CPU. The renderer and the viewport worker share one filter per device, so the pipelines build once.
+
+A release process on a GitHub runner (ubuntu-24.04, 4 cores, Mesa llvmpipe, no hardware GPU) timed both routes on the same image, alternating CPU and GPU, three rounds each. GPU times include the upload, the pyramid, every level and the readback.
+
+| HDR dimensions | CPU | GPU (llvmpipe), first run | GPU (llvmpipe), pipelines built |
+| --- | ---: | ---: | ---: |
+| 1,024 × 512 | 891–897 ms | 880 ms | 540 ms |
+| 2,048 × 1,024 | 3,844–3,863 ms | 3,090 ms | 2,281–2,289 ms |
+
+Even the software adapter ran the route faster than the CPU filter, but its output differs slightly from the CPU's, so software adapters stay on the CPU to keep their renders and snapshots exact. No hardware GPU was available for these measurements.
 
 ## Large projects and mesh import
 

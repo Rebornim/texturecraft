@@ -1,11 +1,10 @@
 //! Image-based lighting, computed on the CPU: the drawn HDR environments, a GGX-prefiltered mip
 //! chain for specular (drawn environments and images each with their own filter), an image's key
-//! light, and 9 spherical-harmonics coefficients for diffuse
+//! light, and 9 spherical-harmonics coefficients for diffuse. An image's rough levels may run on the
+//! GPU instead ([`GpuImageFilter`]), with this CPU filter as its oracle
 //!
 //! Equirect convention: `u = φ / 2π`, `v = θ / π`, direction
 //! `(sin θ cos φ, cos θ, sin θ sin φ)`; row 0 is straight up.
-
-use std::f32::consts::{PI, TAU};
 
 use rayon::prelude::*;
 use texturecraft_compose::environment_sky;
@@ -13,6 +12,7 @@ use texturecraft_geom::glam::{Vec2, Vec3};
 
 mod env_image;
 mod env_light;
+mod gpu_filter;
 mod lobe;
 mod lod_curve;
 mod prefiltered;
@@ -21,6 +21,7 @@ mod prepared_environment;
 pub use env_image::{EnvImage, MAX_IMPORT_WIDTH};
 use env_image::{MIN_IMPORT_HEIGHT, MIN_IMPORT_WIDTH};
 pub use env_light::EnvLight;
+pub use gpu_filter::GpuImageFilter;
 use lobe::Lobe;
 pub use lod_curve::LodCurve;
 pub use prefiltered::Prefiltered;
@@ -108,44 +109,37 @@ pub type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
 /// A filter nobody stops
 pub const NEVER: Stop<'static> = &|| false;
 
+/// Levels of [`pyramid`] for a source `width` wide: the source, then one per halving down to 8 wide, at most 10
+fn pyramid_len(width: u32) -> usize {
+    let (mut len, mut width) = (1, width);
+    while len < 10 && width > 8 {
+        width /= 2;
+        len += 1;
+    }
+    len
+}
+
 /// The source pyramid of filtered importance sampling: `env`, then box halvings down to 8 wide
 fn pyramid(env: EnvImage) -> Vec<EnvImage> {
+    let len = pyramid_len(env.width);
     let mut pyramid = vec![env];
-    while pyramid.len() < 10 && pyramid.last().is_some_and(|p| p.width > 8) {
-        if let Some(next) = pyramid.last().map(EnvImage::half) {
-            pyramid.push(next);
-        }
+    while pyramid.len() < len {
+        let Some(next) = pyramid.last().map(EnvImage::half) else { break };
+        pyramid.push(next);
     }
     pyramid
 }
 
 /// One level `size` big for GGX `alpha`: each sample reads the pyramid level covering its lobe share, at least `min_lod` (no aliasing)
 fn filter_level(source: &EnvImage, pyramid: &[EnvImage], size: (u32, u32), lobe: Lobe, stop: Stop) -> EnvImage {
-    let Lobe { alpha, samples, trilinear, min_lod } = lobe;
-    let a = alpha.max(1e-3);
     let (w, h) = size;
-    let sa_texel = 4.0 * PI / (source.width as f32 * source.height as f32);
-    let top_lod = pyramid.len().saturating_sub(1) as f32;
-    // With n = v, each sample's half vector, n·l and pyramid level depend only on its index: tabulate them once per level
-    let table: Vec<(Vec3, f32, usize, f32)> = (0..samples)
-        .filter_map(|i| {
-            let xi = hammersley(i, samples);
-            let phi = TAU * xi.x;
-            let cos_t = ((1.0 - xi.y) / (1.0 + (a * a - 1.0) * xi.y)).max(0.0).sqrt();
-            let sin_t = (1.0 - cos_t * cos_t).max(0.0).sqrt();
-            let ndl = 2.0 * cos_t * cos_t - 1.0;
-            if ndl <= 0.0 {
-                return None;
-            }
-
-            let dd = a * a / (PI * ((cos_t * cos_t) * (a * a - 1.0) + 1.0).powi(2)).max(1e-8);
-            let sa_sample = 1.0 / (samples as f32 * dd / 4.0 + 1e-6);
-            let lod = (0.5 * (sa_sample / sa_texel).log2() + 1.0).max(min_lod).clamp(0.0, top_lod);
-            let lod = if trilinear { lod } else { lod.round() };
-
-            // The finer pyramid level the sample reads and how far toward the next coarser one it blends
+    let taps = lobe.taps(source.width as f32 * source.height as f32, pyramid.len().saturating_sub(1) as f32);
+    // Each tap's n·l, the finer pyramid level it reads and how far toward the next coarser one it blends
+    let table: Vec<(Vec3, f32, usize, f32)> = taps
+        .iter()
+        .map(|&[x, y, z, lod]| {
             let finer = lod.floor() as usize;
-            Some((Vec3::new(sin_t * phi.cos(), sin_t * phi.sin(), cos_t), ndl, finer, lod - finer as f32))
+            (Vec3::new(x, y, z), 2.0 * z * z - 1.0, finer, lod - finer as f32)
         })
         .collect();
     let wsum: f32 = table.iter().map(|t| t.1).sum();
@@ -185,8 +179,12 @@ const FIRST_SMOOTHED_LEVEL: u32 = 2;
 /// GGX samples per texel of an image's levels from [`FIRST_SMOOTHED_LEVEL`] on
 const SMOOTHED_LEVEL_SAMPLES: u32 = 512;
 
-/// The image filter, level `l` for roughness `(l / (levels-1))²`: unclamped, with smoothed rough levels (no sun streaks)
-pub fn prefilter_image(env: EnvImage, levels: u32, stop: Stop) -> Vec<EnvImage> {
+/// The image filter, level `l` for roughness `(l / (levels-1))²`: unclamped, with smoothed rough levels (no sun streaks); on `gpu` when given and it can
+pub fn prefilter_image(env: EnvImage, levels: u32, gpu: Option<&GpuImageFilter>, stop: Stop) -> Vec<EnvImage> {
+    if let Some(rough_levels) = gpu.and_then(|gpu| gpu.rough_levels(&env, levels, stop)) {
+        return std::iter::once(env).chain(rough_levels).collect();
+    }
+
     let pyramid = pyramid(env);
     let rough_levels = rough_image_levels(&pyramid, levels, stop);
 
@@ -195,25 +193,30 @@ pub fn prefilter_image(env: EnvImage, levels: u32, stop: Stop) -> Vec<EnvImage> 
 }
 
 /// [`prefilter_image`] with level 0 `top` and the rough levels filtered from `env` (`top` without its extracted light; same size)
-pub fn prefilter_image_from(top: EnvImage, env: EnvImage, levels: u32, stop: Stop) -> Vec<EnvImage> {
-    let rough_levels = rough_image_levels(&pyramid(env), levels, stop);
+pub fn prefilter_image_from(top: EnvImage, env: EnvImage, levels: u32, gpu: Option<&GpuImageFilter>, stop: Stop) -> Vec<EnvImage> {
+    let rough_levels = gpu.and_then(|gpu| gpu.rough_levels(&env, levels, stop)).unwrap_or_else(|| rough_image_levels(&pyramid(env), levels, stop));
     std::iter::once(top).chain(rough_levels).collect()
 }
 
-/// Levels 1 and up of the image filter, read from `pyramid` (the source first)
-fn rough_image_levels(pyramid: &[EnvImage], levels: u32, stop: Stop) -> Vec<EnvImage> {
-    let Some(source) = pyramid.first() else { return Vec::new() };
+/// Each rough level of the image filter for a source `width`×`height`: its size and lobe
+fn image_level_lobes(width: u32, height: u32, levels: u32) -> Vec<((u32, u32), Lobe)> {
     let levels = levels.clamp(1, 8);
-    let mut size = (source.width, source.height);
+    let mut size = (width, height);
     (1..levels)
         .map(|l| {
             size = ((size.0 / 2).max(4), (size.1 / 2).max(2));
             let rough = level_roughness(l, LodCurve::Perceptual, levels);
             let smoothed = l >= FIRST_SMOOTHED_LEVEL;
             let samples = if smoothed { SMOOTHED_LEVEL_SAMPLES } else { LEVEL_SAMPLES };
-            filter_level(source, pyramid, size, Lobe { alpha: rough * rough, samples, trilinear: smoothed, min_lod: l as f32 }, stop)
+            (size, Lobe { alpha: rough * rough, samples, trilinear: smoothed, min_lod: l as f32 })
         })
         .collect()
+}
+
+/// Levels 1 and up of the image filter, read from `pyramid` (the source first)
+fn rough_image_levels(pyramid: &[EnvImage], levels: u32, stop: Stop) -> Vec<EnvImage> {
+    let Some(source) = pyramid.first() else { return Vec::new() };
+    image_level_lobes(source.width, source.height, levels).into_iter().map(|(size, lobe)| filter_level(source, pyramid, size, lobe, stop)).collect()
 }
 
 /// The drawn environments' chain: level `l` for roughness `l / (levels-1)`, from a source clamped to 64 (their filter before images)
@@ -246,6 +249,7 @@ pub fn sh9(env: &EnvImage) -> [[f32; 3]; 9] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::PI;
     use texturecraft_compose::ImageRes;
     use texturecraft_core::starter_key_light::StarterKeyLight;
 
@@ -340,7 +344,7 @@ mod tests {
             for (x, y) in [(64, 40), (65, 40), (64, 41), (65, 41)] {
                 set(&mut env, x, y, value);
             }
-            Prefiltered::image(env, NEVER)
+            Prefiltered::image(env, None, NEVER)
         };
         let (dim, hot) = (with_spot(50.0), with_spot(10_000.0));
         for l in 1..dim.levels.len() {
@@ -356,7 +360,7 @@ mod tests {
         for y in 0..256 {
             set(&mut env, 256, y, 10.0);
         }
-        let p = Prefiltered::image(env, NEVER);
+        let p = Prefiltered::image(env, None, NEVER);
         let profile: Vec<f32> = (-12..=12).map(|k| shade(&p, dir_of((256.5 + k as f32) / 512.0, 0.5), 0.1) - 0.1).collect();
         let peak = profile.iter().enumerate().fold((0, 0.0f32), |best, (i, v)| if *v > best.1 { (i, *v) } else { best }).0;
         assert!((4..profile.len() - 4).contains(&peak), "{profile:?}");
@@ -374,7 +378,7 @@ mod tests {
             set(&mut env, x, y, 20_000.0);
         }
         let levels = image_levels(env.height);
-        let filtered = prefilter_image(env.clone(), levels, NEVER);
+        let filtered = prefilter_image(env.clone(), levels, None, NEVER);
         let cheap_pyramid = pyramid(env.clone());
         for l in 3..6 {
             let alpha = level_roughness(l, LodCurve::Perceptual, levels).powi(2);
@@ -397,7 +401,7 @@ mod tests {
             set(&mut env, (i * 137 + 11) % 512, 20 + (i * 59) % 216, 2_000.0);
         }
         let levels = image_levels(env.height);
-        let filtered = prefilter_image(env.clone(), levels, NEVER);
+        let filtered = prefilter_image(env.clone(), levels, None, NEVER);
         for l in 2..4 {
             let alpha = level_roughness(l, LodCurve::Perceptual, levels).powi(2);
             let error = error_vs_converged(&filtered[l as usize], &env, alpha, l as f32);
@@ -409,8 +413,8 @@ mod tests {
     #[test]
     fn level_count_follows_image_height() {
         // Small imports keep the built-in count; a 2K map (1024 tall) gets 8 levels, so low roughness has its own
-        assert_eq!(Prefiltered::image(flat(128, 64, 1.0), NEVER).levels.len() as u32, LEGACY_LEVELS);
-        let big = Prefiltered::image(flat(512, 256, 1.0), NEVER);
+        assert_eq!(Prefiltered::image(flat(128, 64, 1.0), None, NEVER).levels.len() as u32, LEGACY_LEVELS);
+        let big = Prefiltered::image(flat(512, 256, 1.0), None, NEVER);
         assert_eq!(big.levels.len(), 8);
         assert_eq!(big.curve, LodCurve::Perceptual);
         assert!(big.levels.last().is_some_and(|l| l.height >= 2));
@@ -421,8 +425,8 @@ mod tests {
     #[test]
     fn prepared_environment_packs_every_level() {
         let sky = ImageRes::new(128, 64, vec![[0.25, 0.5, 2.0, 1.0]; 128 * 64], false);
-        let prepared = PreparedEnvironment::new("resource:sky", Some(&sky));
-        let drawn = PreparedEnvironment::new("Studio Soft", None);
+        let prepared = PreparedEnvironment::new("resource:sky", Some(&sky), None);
+        let drawn = PreparedEnvironment::new("Studio Soft", None, None);
 
         assert!(prepared.is_image && !drawn.is_image);
         for (width, height, bytes) in prepared.levels.iter().chain(&drawn.levels) {
@@ -439,8 +443,8 @@ mod tests {
         let asked = std::sync::atomic::AtomicU32::new(0);
         let stop_once = || asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0;
 
-        assert!(PreparedEnvironment::new_unless("resource:sky", Some(&sky), &stop_once).is_none());
-        assert!(PreparedEnvironment::new_unless("resource:sky", Some(&sky), NEVER).is_some());
+        assert!(PreparedEnvironment::new_unless("resource:sky", Some(&sky), None, &stop_once).is_none());
+        assert!(PreparedEnvironment::new_unless("resource:sky", Some(&sky), None, NEVER).is_some());
     }
 
     /// A wider image's texels become a backdrop level above the chain `from_rgba` starts; one past the backdrop width is halved to fit; a 2K one gets none
@@ -456,11 +460,12 @@ mod tests {
             level.2[at * 8..at * 8 + 8].chunks(2).map(|v| half::f16::from_le_bytes([v[0], v[1]]).to_f32()).collect()
         };
 
-        let wide = PreparedEnvironment::new("resource:wide", Some(&ImageRes::new(width, height, checker(width, height), false)));
-        let past = PreparedEnvironment::new("resource:past", Some(&ImageRes::new(past_width, past_height, checker(past_width, past_height), false)));
+        let wide = PreparedEnvironment::new("resource:wide", Some(&ImageRes::new(width, height, checker(width, height), false)), None);
+        let past = PreparedEnvironment::new("resource:past", Some(&ImageRes::new(past_width, past_height, checker(past_width, past_height), false)), None);
         let at_import_width = PreparedEnvironment::new(
             "resource:2k",
             Some(&ImageRes::new(MAX_IMPORT_WIDTH, height, vec![[1.0; 4]; (MAX_IMPORT_WIDTH * height) as usize], false)),
+            None,
         );
         let reduced = EnvImage::from_rgba(width, height, &checker(width, height), false).expect("a valid image");
 
@@ -499,14 +504,14 @@ mod tests {
     fn key_light_follows_image_sun() {
         let toward = Vec3::new(-0.4, 0.5, 0.75).normalize();
         let env = sunny(toward);
-        let lit = Prefiltered::lit_image(env.clone(), StarterKeyLight::FromImage, NEVER);
+        let lit = Prefiltered::lit_image(env.clone(), StarterKeyLight::FromImage, None, NEVER);
         let (light, colour) = lit.light.key_light(SHADOWS_ON);
         assert!(Vec3::new(light[0], light[1], light[2]).dot(toward) > 0.99, "shadows fall away from the sun, not from {light:?}");
         assert!(colour[3] > 0.0, "the shaders see an extracted light");
         assert_eq!(lit.light.key_light([0.0; 4]), (light, colour), "the sun keeps lighting with shadows off");
 
         // The sun's energy moves into the key light, out of the diffuse light and the rough levels; level 0 keeps it for mirrors
-        let plain = Prefiltered::image(env, NEVER);
+        let plain = Prefiltered::image(env, None, NEVER);
         let (before, after) = (irradiance(&plain.sh, toward), irradiance(&lit.sh, toward) + light[3] / PI);
         assert!((after / before - 1.0).abs() < 0.1, "diffuse light toward the sun {before} became {after}");
         assert!(total(&lit.levels[3]) < 0.5 * total(&plain.levels[3]), "the sun still blurs into the rough levels");
@@ -521,25 +526,25 @@ mod tests {
             let d = dir_of(((i % 256) as f32 + 0.5) / 256.0, ((i / 256) as f32 + 0.5) / 128.0);
             *texel = [0.5 + 2.0 * d.x.max(0.0); 3];
         }
-        let lit = Prefiltered::lit_image(env, StarterKeyLight::FromImage, NEVER);
+        let lit = Prefiltered::lit_image(env, StarterKeyLight::FromImage, None, NEVER);
         let (light, colour) = lit.light.key_light(SHADOWS_ON);
         assert!(light[0] > 0.9 * Vec3::new(light[0], light[1], light[2]).length(), "{light:?}");
         assert_eq!((light[3], colour), (SHADOWS_ON[3], PLAIN_KEY_LIGHT));
         assert_eq!(lit.light.key_light([0.0; 4]).0[3], 0.0, "shadows off turns it off, as before");
 
         // An even sky has no side: the fixed light stays
-        assert_eq!(Prefiltered::lit_image(flat(256, 128, 2.0), StarterKeyLight::FromImage, NEVER).light, EnvLight::Fixed);
+        assert_eq!(Prefiltered::lit_image(flat(256, 128, 2.0), StarterKeyLight::FromImage, None, NEVER).light, EnvLight::Fixed);
     }
 
     #[test]
     fn key_light_override_replaces_extracted() {
         let env = sunny(Vec3::new(0.0, 0.2, 1.0));
         let key = StarterKeyLight::Toward { elevation_deg: 90.0, azimuth_deg: 0.0, scale: 0.5 };
-        let lit = Prefiltered::lit_image(env.clone(), key, NEVER);
+        let lit = Prefiltered::lit_image(env.clone(), key, None, NEVER);
         let (light, colour) = lit.light.key_light(SHADOWS_ON);
         assert!(light[1] > 0.999, "straight down: {light:?}");
         assert!(light[3] < SHADOWS_ON[3] && colour == PLAIN_KEY_LIGHT);
-        assert_eq!(total(&lit.levels[3]), total(&Prefiltered::image(env, NEVER).levels[3]), "the image keeps its sun");
+        assert_eq!(total(&lit.levels[3]), total(&Prefiltered::image(env, None, NEVER).levels[3]), "the image keeps its sun");
     }
 
     #[test]

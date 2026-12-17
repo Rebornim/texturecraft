@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use texturecraft_engine::compose::ImageRes;
-use texturecraft_render::ibl::PreparedEnvironment;
+use texturecraft_render::ibl::{GpuImageFilter, PreparedEnvironment};
 
 use super::environment_key::EnvironmentKey;
 use super::environment_worker::{Prepare, Request, Wake, run};
@@ -27,9 +27,9 @@ pub struct EnvironmentJob {
 }
 
 impl EnvironmentJob {
-    /// Filters with [`PreparedEnvironment::new_unless`] and calls `wake` when a result is ready
-    pub fn new(wake: Wake) -> EnvironmentJob {
-        Self::with(Arc::new(PreparedEnvironment::new_unless), wake)
+    /// Filters with [`PreparedEnvironment::new_unless`] (an image's rough levels on `gpu` when given) and calls `wake` when a result is ready
+    pub fn new(gpu: Option<Arc<GpuImageFilter>>, wake: Wake) -> EnvironmentJob {
+        Self::with(Arc::new(move |name, image, stop| PreparedEnvironment::new_unless(name, image, gpu.as_deref(), stop)), wake)
     }
 
     fn with(prepare: Prepare, wake: Wake) -> EnvironmentJob {
@@ -128,7 +128,7 @@ impl EnvironmentJob {
 
 impl Default for EnvironmentJob {
     fn default() -> EnvironmentJob {
-        Self::new(Arc::new(|| {}))
+        Self::new(None, Arc::new(|| {}))
     }
 }
 

@@ -645,6 +645,7 @@ pub(crate) fn init(
     let previews = texturecraft_render::gpu_preview::PreviewCompositor::for_viewport(&renderer);
     #[cfg(not(target_arch = "wasm32"))]
     let diagnostics = texturecraft_engine::log::gpu_diagnostics_enabled().then(Arc::default);
+    let image_filter = renderer.image_filter(&rs.device, &rs.queue);
     rs.renderer.write().callback_resources.insert(GpuState {
         renderer,
         recreated: recreated.clone(),
@@ -670,10 +671,13 @@ pub(crate) fn init(
         mesh_id: 0,
         sets: Vec::new(),
         shift: 0,
-        env: EnvironmentJob::new(Arc::new({
-            let ctx = ctx.clone();
-            move || ctx.request_repaint()
-        })),
+        env: EnvironmentJob::new(
+            image_filter,
+            Arc::new({
+                let ctx = ctx.clone();
+                move || ctx.request_repaint()
+            }),
+        ),
         aux: BTreeMap::new(),
         aux_failed: Arc::default(),
         aux_retried: BTreeMap::new(),

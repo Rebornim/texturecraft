@@ -7,7 +7,10 @@ use texturecraft_core::starter_key_light::StarterKeyLight;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{EnvImage, EnvLight, LodCurve, MAX_BACKDROP_WIDTH, MAX_IMPORT_WIDTH, MIN_IMPORT_HEIGHT, MIN_IMPORT_WIDTH, NEVER, Prefiltered, Stop, environment};
+use super::{
+    EnvImage, EnvLight, GpuImageFilter, LodCurve, MAX_BACKDROP_WIDTH, MAX_IMPORT_WIDTH, MIN_IMPORT_HEIGHT, MIN_IMPORT_WIDTH, NEVER, Prefiltered, Stop,
+    environment,
+};
 
 /// An environment ready to upload: what [`Prefiltered`] holds, with each level packed as the GPU texture's f16 RGBA texels
 #[derive(Clone, Debug)]
@@ -26,13 +29,13 @@ pub struct PreparedEnvironment {
 }
 
 impl PreparedEnvironment {
-    /// Filters environment `name`: `image` when it holds a usable one (an import or a starter file), else the built-in of that name
-    pub fn new(name: &str, image: Option<&ImageRes>) -> PreparedEnvironment {
-        Self::filter(name, image, NEVER)
+    /// Filters environment `name`: `image` when it holds a usable one (an import or a starter file, its rough levels on `gpu` when given), else the built-in of that name
+    pub fn new(name: &str, image: Option<&ImageRes>, gpu: Option<&GpuImageFilter>) -> PreparedEnvironment {
+        Self::filter(name, image, gpu, NEVER)
     }
 
     /// [`PreparedEnvironment::new`] on a worker: None once `stop` has said true (the levels are not all filtered then), even if it says false again later
-    pub fn new_unless(name: &str, image: Option<&ImageRes>, stop: Stop) -> Option<PreparedEnvironment> {
+    pub fn new_unless(name: &str, image: Option<&ImageRes>, gpu: Option<&GpuImageFilter>, stop: Stop) -> Option<PreparedEnvironment> {
         let stopped = AtomicBool::new(false);
         let latched = || {
             if !stopped.load(Ordering::Relaxed) && stop() {
@@ -40,17 +43,18 @@ impl PreparedEnvironment {
             }
             stopped.load(Ordering::Relaxed)
         };
-        let prepared = Self::filter(name, image, &latched);
+        let prepared = Self::filter(name, image, gpu, &latched);
         (!stopped.into_inner()).then_some(prepared)
     }
 
-    fn filter(name: &str, image: Option<&ImageRes>, stop: Stop) -> PreparedEnvironment {
+    fn filter(name: &str, image: Option<&ImageRes>, gpu: Option<&GpuImageFilter>, stop: Stop) -> PreparedEnvironment {
         let imported = image.and_then(|image| Some((image, EnvImage::from_rgba(image.width, image.height, &image.rgba, image.srgb)?)));
         let is_image = imported.is_some();
         let (source, filtered) = match imported {
-            Some((image, env)) => {
-                (Some(image), Prefiltered::lit_image(env, StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light), stop))
-            }
+            Some((image, env)) => (
+                Some(image),
+                Prefiltered::lit_image(env, StarterEnvironment::find(name).map_or(StarterKeyLight::FromImage, |entry| entry.key_light), gpu, stop),
+            ),
             None => (None, Prefiltered::built_in(&environment(name, environment_sky::VIEWPORT_WIDTH))),
         };
 
@@ -94,6 +98,6 @@ fn packed_backdrop(image: &ImageRes) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 /// `texels` as f16 RGBA with alpha 1
-fn pack(texels: impl Iterator<Item = [f32; 3]>) -> Vec<u8> {
+pub(super) fn pack(texels: impl Iterator<Item = [f32; 3]>) -> Vec<u8> {
     texels.flat_map(|[r, g, b]| [r, g, b, 1.0]).flat_map(|v| half::f16::from_f32(v).to_le_bytes()).collect()
 }

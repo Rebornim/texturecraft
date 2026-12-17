@@ -1,7 +1,7 @@
 //! Where an agent's command works in this window, for the suite's agent pointer ([`craft_automation::pointer`]).
 
-use craft_automation::pointer::{Stop, Work, aim, now_at, run_count};
-use egui::{Context, Id, Pos2, Rect, Stroke, pos2, vec2};
+use craft_automation::pointer::{Keys, Stop, Work, aim, forget, note, noted, now_at, run_count};
+use egui::{Context, Id, Pos2, Rect, pos2, vec2};
 use serde_json::{Value, json};
 use texturecraft_engine::core::{Channel, EffectKind, LayerId, LayerKind};
 use texturecraft_engine::geom::glam::{Vec2, Vec3};
@@ -46,13 +46,6 @@ const MENU_HOLD: f64 = 1.0;
 /// The most the list scrolls on under the pointer in a frame, in points
 const FOLLOW_STEP: f32 = 26.0;
 
-/// How long a key the pointer shows stays after its command, and a right-click's once the menu opened, in seconds
-const KEY_HOLD: f64 = 1.2;
-const CLICK_HOLD: f64 = 0.35;
-
-/// A control's name no window has: the place stays empty, so the pointer neither moves nor clicks there
-const NOWHERE: &str = "agent pointer: nowhere";
-
 /// The view commands that change what the 3D view shows, which its view-mode picker sets
 const VIEW_MODES: [&str; 6] =
     ["viewport.view", "viewport.displayMaterial", "viewport.nextChannel", "viewport.previousChannel", "viewport.nextMeshMap", "viewport.previousMeshMap"];
@@ -60,7 +53,7 @@ const VIEW_MODES: [&str; 6] =
 /// The camera commands its camera picker shows the result of
 const CAMERA_PICKS: [&str; 7] = ["camera.select", "camera.add", "camera.remove", "camera.rename", "camera.next", "camera.previous", "camera.set"];
 
-/// Questions that change nothing: the pointer stays where it is and says it is only looking
+/// Questions that change nothing: the shared pointer stays where it is and says it is only looking
 const READS: [&str; 5] = ["layer.layersAt", "effect.histogram", "tool.state", "edit.history", "textureSet.parts"];
 
 /// Commands the pointer shows by the keys of their shortcut, the pointer over the place they work on
@@ -111,10 +104,8 @@ struct Wish {
     run: Vec<(&'static str, Value)>,
     /// Folders opened as their carets would open them
     unfold: Vec<LayerId>,
-    /// The key (or the click with a key) the pointer shows beside it, and how long it stays after its last frame
-    keycap: Option<(String, f64)>,
-    /// The command shows no key: one still shown for the command before goes
-    unkey: bool,
+    /// The key (or the click with a key) the shared pointer shows beside it
+    keys: Option<Keys>,
     /// A popup the window opens, as a click on its button would
     popup: Option<&'static str>,
 }
@@ -180,10 +171,6 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     if let Some(name) = wish.popup {
         ctx.data_mut(|data| data.insert_temp(popup_key(name), true));
     }
-    if wish.unkey && wish.keycap.is_none() {
-        ctx.data_mut(|data| data.remove::<(String, f64)>(Id::new("agent pointer keycap")));
-    }
-    keycap(ctx, wish.keycap, at, now);
 }
 
 /// Whether the agent pointer clicked the button of popup `name` this frame: the window opens it, as the click would
@@ -199,48 +186,11 @@ fn popup_key(name: &str) -> Id {
     Id::new(("agent pointer popup", name))
 }
 
-/// The key the pointer shows beside it while it acts out a command with a shortcut or a click with a key: drawn as a
-/// key, its letters plain ASCII
-fn keycap(ctx: &Context, wanted: Option<(String, f64)>, at: Option<Pos2>, now: f64) {
-    let key = Id::new("agent pointer keycap");
-    if let Some((text, hold)) = wanted {
-        ctx.data_mut(|data| data.insert_temp(key, (text, now + hold)));
-    }
-    let Some((text, until)) = ctx.data(|data| data.get_temp::<(String, f64)>(key)) else { return };
-    if now > until {
-        ctx.data_mut(|data| data.remove::<(String, f64)>(key));
-        return;
-    }
-    let Some(at) = at else { return };
-    let tokens = crate::theme::Tokens::get(ctx);
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Debug, Id::new("agent pointer keycap layer")));
-    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), tokens.text_strong);
-    let size = galley.size() + vec2(14.0, 8.0);
-    let screen = ctx.content_rect();
-    // Above and to the left of the pointer's tip, clear of its name below it
-    let corner = pos2((at.x - size.x - 6.0).max(screen.left() + 2.0), (at.y - size.y - 6.0).max(screen.top() + 2.0));
-    let rect = Rect::from_min_size(corner, size);
-    painter.rect_filled(rect.translate(vec2(0.0, 3.0)), 5.0, tokens.field_border);
-    painter.rect_filled(rect, 5.0, tokens.panel);
-    painter.rect_stroke(rect, 5.0, Stroke::new(1.2, tokens.text_dim), egui::StrokeKind::Inside);
-    painter.galley(rect.min + vec2(7.0, 4.0), galley, tokens.text_strong);
-    ctx.request_repaint();
-}
-
-/// What every command's work has: its name, the app's accent and the canvas. The name is the one said before the
-/// command ran, so what it removed or renamed is still named once it ran.
-fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, ran: bool) -> Work {
+/// What every command's work has: its name, the app's accent and the canvas. The shared pointer keeps the name said
+/// before the command ran, so what it removed or renamed is still named once it ran.
+fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
     let accent = Some(crate::theme::Tokens::get(ctx).viewport_accent);
-    let key = Id::new(("agent pointer caption", command, params.to_string()));
-    let label = match ctx.data(|data| data.get_temp::<Option<String>>(key)) {
-        Some(said) if ran => said,
-        _ => {
-            let said = label(app, command, params);
-            ctx.data_mut(|data| data.insert_temp(key, said.clone()));
-            said
-        }
-    };
-    Work { label, accent, canvas: Some(app.viewport_rect), ..Work::default() }
+    Work { label: said(app, command, params), accent, canvas: Some(app.viewport_rect), looking: READS.contains(&command), ..Work::default() }
 }
 
 fn anchor() -> Id {
@@ -249,7 +199,7 @@ fn anchor() -> Id {
 
 /// Once the command ran: what it changed lights up and the pointer goes to it, or rests on the paint it left
 fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
-    let mut work = base(app, ctx, command, params, true);
+    let mut work = base(app, ctx, command, params);
     // A menu the pointer clicked in stays a moment, so the pointer stays on its item while the command lands
     let menu = held_menu(ctx, command, params);
     ctx.data_mut(|data| {
@@ -309,22 +259,22 @@ fn held_key() -> Id {
 
 /// Before the command runs: the button that starts it, then the control or place it changes
 fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, at: Option<Pos2>, count: usize, wish: &mut Wish) -> Work {
-    let mut work = base(app, ctx, command, params, false);
+    let mut work = base(app, ctx, command, params);
     ctx.data_mut(|data| data.remove_temp::<Vec3>(anchor()));
     let view = app.viewport_rect;
-    let arrived = |rect: Rect| at.is_some_and(|at| rect.expand(ARRIVED).contains(at));
     let doing = Doing { command, params, at, count };
+    let arrived = |rect: Rect| doing.arrived(rect);
     let mut stops = Vec::new();
-    match shortcut(app, command, params) {
-        Some(keys) => wish.keycap = Some((keys, KEY_HOLD)),
-        // A key shown for the command before goes once this one starts
-        None => wish.unkey = true,
-    }
+    wish.keys = shortcut(app, command, params).map(Keys::new);
 
-    if READS.contains(&command) || command.starts_with("edit.") || command.starts_with("swatch.") {
-        // A question changes nothing; undo and redo are their keys; the swatches list shows only inside a colour
-        // picker: the pointer stays where it is
-        stops.push(nowhere());
+    if READS.contains(&command) {
+        // A question changes nothing: the shared pointer stays where it is
+    } else if command.starts_with("edit.") {
+        // Undo and redo are their keys, pressed where the pointer is
+        stops.push(Stop::Stay);
+    } else if command.starts_with("swatch.") {
+        // The swatches list shows only inside a colour picker
+        stops.push(Stop::Missing("the swatches list".to_owned()));
     } else if command == "tool.material" {
         // The brush's colour is its swatch in the Material section of Properties
         let title = tr("Material");
@@ -347,7 +297,7 @@ fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, a
     } else if command == "view.solo" {
         solo_stops(app, ctx, &doing, wish, &mut stops);
     } else if VIEW_MODES.contains(&command) {
-        stops.push(Stop::Click(spot(ctx, "v3d_mode").map_or(view.center(), |picker| picker.center())));
+        stops.push(spot(ctx, "v3d_mode").map_or_else(|| Stop::Missing("the view mode picker".to_owned()), |picker| Stop::Click(picker.center())));
     } else if ON_MODEL.contains(&command) {
         model_stops(app, params, &mut stops);
     } else if command.starts_with("camera.") || command.starts_with("viewport.") {
@@ -368,6 +318,7 @@ fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, a
     // Anything else: the shared pointer finds the command's own button by its name
     work.stops = stops;
     work.coming = wish.coming;
+    work.keys = wish.keys.clone();
     work
 }
 
@@ -379,9 +330,16 @@ struct Doing<'a> {
     count: usize,
 }
 
-/// A place no window has: the pointer stays where it is and presses nothing
+impl Doing<'_> {
+    /// Whether the pointer is on `rect` now
+    fn arrived(&self, rect: Rect) -> bool {
+        self.at.is_some_and(|at| rect.expand(ARRIVED).contains(at))
+    }
+}
+
+/// The place is not on screen: the shared pointer stays where it is, presses nothing and counts it as missed
 fn nowhere() -> Stop {
-    Stop::Control(NOWHERE.to_owned())
+    Stop::Missing(String::new())
 }
 
 /// The keys the pointer shows for a command: its shortcut, or the key held while clicking
@@ -461,7 +419,7 @@ fn view_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Valu
             stops.push(Stop::Hop(view.center()));
         }
         _ if CAMERA_PICKS.contains(&command) => {
-            stops.push(spot(ctx, "v3d_cam").map_or_else(|| Stop::Hop(view.center()), |picker| Stop::Click(picker.center())));
+            stops.push(spot(ctx, "v3d_cam").map_or_else(|| Stop::Missing("the camera picker".to_owned()), |picker| Stop::Click(picker.center())));
         }
         _ => stops.push(named.map_or_else(|| Stop::Hop(view.center()), |point| Stop::Click(screen(view, point)))),
     }
@@ -743,8 +701,7 @@ fn closed_folders(app: &TextureCraftApp, layer: LayerId) -> Vec<LayerId> {
 
 /// A right-click on `on` opens the menu of `owner` (a layer's or an effect's row) where the pointer pressed, then
 /// `item` is clicked in it; the menu stays a moment once the command ran
-#[allow(clippy::too_many_arguments)]
-fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop, wish: &mut Wish, stops: &mut Vec<Stop>) {
     // An item the menu notes where it drew: its name in the access tree carries its shortcut too
     let item = match item {
         Stop::Control(name) => spot(ctx, &format!("menu {name}")).map_or(Stop::Control(name), |drawn| Stop::Click(drawn.center())),
@@ -753,7 +710,7 @@ fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop
     stops.push(Stop::Click(on.center()));
     let key = progress_key(doing.command, doing.params);
     let opened = ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(key)).or_else(|| {
-        let spot = doing.at.filter(|_| arrived(on))?;
+        let spot = doing.at.filter(|_| doing.arrived(on))?;
         ctx.data_mut(|data| data.insert_temp(key, (owner, spot)));
         Some((owner, spot))
     });
@@ -761,7 +718,7 @@ fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop
         Some(opened) => {
             ctx.data_mut(|data| data.insert_temp(menu_key(), opened));
         }
-        None => wish.keycap = Some((tr("Right-click").to_owned(), CLICK_HOLD)),
+        None => wish.keys = Some(Keys::brief(tr("Right-click"))),
     }
     stops.push(item);
 }
@@ -861,11 +818,11 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
                 None => "layer_tag_none".to_owned(),
             };
             let place = spot(ctx, &chip).unwrap_or(from);
-            menu_route(ctx, doing, layer, from, Stop::Click(place.center()), arrived, wish, stops);
+            menu_route(ctx, doing, layer, from, Stop::Click(place.center()), wish, stops);
             return;
         }
         if let Some(item) = menu_item(app, command, params, layer) {
-            menu_route(ctx, doing, layer, from, Stop::Control(tr(item).to_owned()), arrived, wish, stops);
+            menu_route(ctx, doing, layer, from, Stop::Control(tr(item).to_owned()), wish, stops);
             return;
         }
     }
@@ -964,7 +921,15 @@ fn sweep_name(name: Rect) -> Stop {
 }
 
 /// A fill layer's settings: its row, then the field in Properties that changes
-fn fill_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: Option<LayerId>, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+fn fill_stops(
+    app: &TextureCraftApp,
+    ctx: &Context,
+    doing: &Doing,
+    layer: Option<LayerId>,
+    arrived: &dyn Fn(Rect) -> bool,
+    wish: &mut Wish,
+    stops: &mut Vec<Stop>,
+) {
     let Doing { command, params, .. } = *doing;
     let project = &app.session.doc.project;
     let effect = id(params, "effect");
@@ -1035,7 +1000,12 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     let in_mask = !project.layers.get(&owner).is_some_and(|layer| layer.content_effects.iter().any(|found| found.id == effect));
     // The stack as the list shows it, top first
     let stack: Vec<LayerId> = if in_mask {
-        project.layers.get(&owner).and_then(|layer| layer.mask.as_ref()).map(|mask| mask.effects.iter().rev().map(|found| found.id).collect()).unwrap_or_default()
+        project
+            .layers
+            .get(&owner)
+            .and_then(|layer| layer.mask.as_ref())
+            .map(|mask| mask.effects.iter().rev().map(|found| found.id).collect())
+            .unwrap_or_default()
     } else {
         project.layers.get(&owner).map(|layer| layer.content_effects.iter().rev().map(|found| found.id).collect()).unwrap_or_default()
     };
@@ -1076,7 +1046,7 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     let has = |key: &str| params.get(key).is_some();
     let menu = |item: &str, wish: &mut Wish, stops: &mut Vec<Stop>| {
         if let Some(row) = place(Part::Row) {
-            menu_route(ctx, doing, effect, row, Stop::Control(tr(item).to_owned()), arrived, wish, stops);
+            menu_route(ctx, doing, effect, row, Stop::Control(tr(item).to_owned()), wish, stops);
         }
     };
     match command {
@@ -1484,33 +1454,26 @@ pub(crate) enum Part {
 /// Notes where the Layers panel drew a part of the row of a layer or effect, while it shows
 pub(crate) fn drawn(ui: &egui::Ui, id: LayerId, part: Part, rect: Rect) {
     let shown = rect.intersect(ui.clip_rect());
-    let key = part_key(id, part);
-    // Read before the data is locked: the context cannot be asked again inside it
-    let pass = ui.ctx().cumulative_pass_nr();
-    ui.ctx().data_mut(|data| {
-        // Where the list lays it out, shown or scrolled away
-        data.insert_temp(laid_key(id, part), (rect, pass));
-        if shown.is_positive() && shown.height() > rect.height() * 0.5 {
-            data.insert_temp(key, (shown, pass));
-        } else {
-            data.remove::<(Rect, u64)>(key);
-        }
-    });
+    // Where the list lays it out, shown or scrolled away
+    note(ui.ctx(), laid_key(id, part), rect);
+    if shown.is_positive() && shown.height() > rect.height() * 0.5 {
+        note(ui.ctx(), part_key(id, part), shown);
+    } else {
+        forget(ui.ctx(), part_key(id, part));
+    }
 }
 
 /// Notes where a control the window drew by its own id is, such as the tool's colour swatch `tool_baseColor`
 pub(crate) fn drawn_spot(ui: &egui::Ui, id: &str, rect: Rect) {
     let shown = rect.intersect(ui.clip_rect());
     if shown.is_positive() {
-        let pass = ui.ctx().cumulative_pass_nr();
-        ui.ctx().data_mut(|data| data.insert_temp(Id::new(("agent pointer spot", id)), (shown, pass)));
+        note(ui.ctx(), spot_key(id), shown);
     }
 }
 
 /// Notes where a menu the pointer opened is drawn, whole
 pub(crate) fn drawn_menu(ctx: &Context, rect: Rect) {
-    let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|data| data.insert_temp(Id::new(("agent pointer spot", "layer_menu")), (rect, pass)));
+    note(ctx, spot_key("layer_menu"), rect);
 }
 
 /// Notes how the 2D view lays out the texture set this frame, so a stroke in UV space goes where it paints
@@ -1524,30 +1487,30 @@ fn uv_view(ctx: &Context) -> Option<crate::uv_view_map::UvViewMap> {
     (ctx.cumulative_pass_nr().saturating_sub(pass) <= 2).then_some(map)
 }
 
-fn spot(ctx: &Context, id: &str) -> Option<Rect> {
-    fresh(ctx, ctx.data(|data| data.get_temp::<(Rect, u64)>(Id::new(("agent pointer spot", id)))))
-}
-
 /// A place the window drew on this pass or the one before: a row of a folded layer is gone, whatever it was before
-fn fresh(ctx: &Context, drawn: Option<(Rect, u64)>) -> Option<Rect> {
-    drawn.filter(|(_, pass)| ctx.cumulative_pass_nr().saturating_sub(*pass) <= 2).map(|(rect, _)| rect)
+fn spot(ctx: &Context, id: &str) -> Option<Rect> {
+    noted(ctx, spot_key(id))
 }
 
-fn part_key(id: LayerId, part: Part) -> Id {
-    Id::new(("agent pointer row", id.0, part as u8))
+fn spot_key(id: &str) -> (&'static str, &str) {
+    ("spot", id)
 }
 
-fn laid_key(id: LayerId, part: Part) -> Id {
-    Id::new(("agent pointer laid", id.0, part as u8))
+fn part_key(id: LayerId, part: Part) -> (&'static str, u64, u8) {
+    ("row", id.0, part as u8)
+}
+
+fn laid_key(id: LayerId, part: Part) -> (&'static str, u64, u8) {
+    ("laid", id.0, part as u8)
 }
 
 /// Where the list lays out a part of a row this frame, shown or scrolled away
 fn laid(ctx: &Context, id: LayerId, part: Part) -> Option<Rect> {
-    fresh(ctx, ctx.data(|data| data.get_temp::<(Rect, u64)>(laid_key(id, part))))
+    noted(ctx, laid_key(id, part))
 }
 
 fn row_part(ctx: &Context, id: LayerId, part: Part) -> Option<Rect> {
-    fresh(ctx, ctx.data(|data| data.get_temp::<(Rect, u64)>(part_key(id, part))))
+    noted(ctx, part_key(id, part))
 }
 
 /// The control a command changes in the Layers panel: the eye, the name, the blend mode, the opacity or the mask of the
@@ -1668,14 +1631,8 @@ fn sliders(ctx: &Context, command: &str, params: &Value) -> Vec<Vec<Pos2>> {
         .collect()
 }
 
-/// What the pointer's caption says: what the command does, to what, and to which value, in plain ASCII
-fn label(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> {
-    let said = said(app, command, params)?;
-    // The recording's fonts may lack anything past ASCII: a dot between words is a colon
-    Some(said.replace(" \u{b7} ", ": ").replace('\u{b0}', " deg").replace('\u{2026}', "...").replace('\u{d7}', "x"))
-}
-
-/// A command's caption before it is made plain
+/// What the pointer's caption says: what the command does, to what, and to which value (the shared pointer makes it
+/// plain ASCII)
 fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> {
     let project = &app.session.doc.project;
     let layer = ids(params).first().copied().or(app.session.selected_layer_id());
@@ -1692,7 +1649,8 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
     let effect_name = effect.and_then(|effect| project.effect(effect)).map(|(_, effect)| effect.name.clone()).unwrap_or_default();
     let channel_label = |key: &str| text(key).and_then(Channel::parse).map(|channel| tr(channel.label()).to_lowercase());
     if READS.contains(&command) {
-        return spec.map(|spec| trf("Looking: {what}", &[("what", &spec)]));
+        // The shared pointer says it is only looking
+        return spec;
     }
     let said = match command {
         "layer.visible" if many > 1 => match flag("visible") {
@@ -1816,7 +1774,8 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
         }
         "layer.fill.projection" => match text("projection") {
             Some(projection) => {
-                let kind = ProjectionKind::ALL.into_iter().find(|kind| kind.id() == projection).map_or_else(|| words(projection), |kind| tr(kind.label()).to_owned());
+                let kind =
+                    ProjectionKind::ALL.into_iter().find(|kind| kind.id() == projection).map_or_else(|| words(projection), |kind| tr(kind.label()).to_owned());
                 with("{name}: {projection}", &[("name", &layer_name), ("projection", &kind)])
             }
             None => with("{name} projection settings", &[("name", &layer_name)]),
@@ -1839,7 +1798,8 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
         "mask.add.heightCombination" => with("Add a height combination mask to {name}", &[("name", &layer_name)]),
         "mask.toggle" => {
             let owner = layer.map(|layer| project.mask_owner(layer));
-            let on = flag("enabled").unwrap_or_else(|| !owner.and_then(|owner| project.layers.get(&owner)).and_then(|owner| owner.mask.as_ref()).is_some_and(|mask| mask.enabled));
+            let on = flag("enabled")
+                .unwrap_or_else(|| !owner.and_then(|owner| project.layers.get(&owner)).and_then(|owner| owner.mask.as_ref()).is_some_and(|mask| mask.enabled));
             if on { with("Turn on the mask of {name}", &[("name", &layer_name)]) } else { with("Turn off the mask of {name}", &[("name", &layer_name)]) }
         }
         "mask.invert" => with("Invert the mask of {name}", &[("name", &layer_name)]),
@@ -1944,7 +1904,11 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
             let parts: Vec<String> = params
                 .as_object()
                 .map(|object| {
-                    object.iter().filter(|(_, value)| value.is_number() || value.is_boolean()).map(|(key, value)| format!("{} {}", plain(key), shown(value))).collect()
+                    object
+                        .iter()
+                        .filter(|(_, value)| value.is_number() || value.is_boolean())
+                        .map(|(key, value)| format!("{} {}", plain(key), shown(value)))
+                        .collect()
                 })
                 .unwrap_or_default();
             (!parts.is_empty()).then(|| trf("Brush {settings}", &[("settings", &parts.join(", "))]))
@@ -1959,7 +1923,9 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
                 _ => with("Brush {channel} on", &[("channel", &channel)]),
             }
         }
-        "brush.preset.apply" => text("preset").map(|preset| trf("Brush preset: {name}", &[("name", &preset_label(params).map_or_else(|| words(preset), str::to_owned))])),
+        "brush.preset.apply" => {
+            text("preset").map(|preset| trf("Brush preset: {name}", &[("name", &preset_label(params).map_or_else(|| words(preset), str::to_owned))]))
+        }
         "swatch.add" => text("color").map(|color| trf("Add swatch {color}", &[("color", &color)])),
         "swatch.remove" => number("index").and_then(|index| with("Remove swatch {number}", &[("number", &((index as i64) + 1))])),
         "tool.cloneSource" if flag("clear") == Some(true) => Some(tr("Clear the clone source").to_owned()),

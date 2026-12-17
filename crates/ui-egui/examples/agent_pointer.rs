@@ -125,6 +125,7 @@ fn main() {
                 if play.quick { " quick" } else { "" }
             );
         }
+        notarget(&pointer::played(&h.ctx));
         return;
     }
     if touring {
@@ -239,6 +240,7 @@ fn main() {
             play.count
         );
     }
+    notarget(&log[..before.min(log.len())]);
 }
 
 fn shot(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str) {
@@ -385,4 +387,15 @@ fn tour(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path) {
             play.count
         );
     }
+    notarget(&pointer::played(&h.ctx));
+}
+
+/// Each command whose pointer found nothing to go to (it stayed put instead of going somewhere else), and their count:
+/// the line to count in every recording
+fn notarget(log: &[pointer::Played]) {
+    let missed: Vec<&pointer::Played> = log.iter().filter(|play| !play.missed.is_empty()).collect();
+    for play in &missed {
+        println!("NOTARGET {} label={} missed={}", play.command, play.label, play.missed.join("; "));
+    }
+    println!("NOTARGET total {} of {} commands", missed.len(), log.len());
 }

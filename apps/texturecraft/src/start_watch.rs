@@ -14,7 +14,7 @@ use system_watch::SystemWatch;
 use std::ffi::OsString;
 use std::io::{BufRead as _, Write as _};
 use std::path::PathBuf;
-use std::process::{ChildStdin, Command, Stdio};
+use std::process::{ChildStdin, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -77,28 +77,21 @@ pub(crate) fn watch(mode: Mode, api: &str, mut next: impl FnMut(Duration) -> Hea
 
 /// Starts the watcher with the fallback `record`, `errors.log` and the `launch` arguments of a new start; a start it can't watch is logged
 pub(crate) fn begin(mode: Mode, api: &str, record: &std::path::Path, log: &std::path::Path, launch: &[OsString]) {
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
+    // The watcher outlives the app, so it runs from an AppImage's image, not the app's mounted copy
+    let mut command = match texturecraft_ui_egui::gpu_reset::this_program() {
+        Ok(command) => command,
         Err(error) => {
             log::warn!("the start watcher could not start: {error}");
             return;
         }
     };
 
-    let spawned = Command::new(exe)
-        .arg(WATCH_ARG)
-        .arg(mode.name())
-        .arg(api)
-        .arg(record)
-        .arg(log)
-        .arg("--")
-        .args(launch)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn();
+    let spawned =
+        command.arg(WATCH_ARG).arg(mode.name()).arg(api).arg(record).arg(log).arg("--").args(launch).stdin(Stdio::piped()).stdout(Stdio::null()).spawn();
     match spawned {
         Ok(mut child) => {
             *PIPE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = child.stdin.take();
+
             // Collects the watcher's exit once it ends, so it doesn't stay behind as a defunct process while the app runs
             if let Err(error) = std::thread::Builder::new().name("start-watcher".into()).spawn(move || child.wait()) {
                 log::warn!("the start watcher's exit will not be collected: {error}");
@@ -145,7 +138,7 @@ pub(crate) fn run(arguments: Vec<OsString>, build: &str, log_line: fn(&std::path
 
     // The pipe is read on a thread of its own, so the wait can time out
     let (send, words) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    let reader = std::thread::Builder::new().name("start-watch-pipe".into()).spawn(move || {
         let mut line = String::new();
         let heard = match std::io::stdin().lock().read_line(&mut line) {
             Ok(0) | Err(_) => Heard::Closed,
@@ -155,6 +148,12 @@ pub(crate) fn run(arguments: Vec<OsString>, build: &str, log_line: fn(&std::path
         };
         let _ = send.send(heard);
     });
+    if let Err(error) = reader {
+        // Without the reader the start goes unwatched, as without a watcher
+        log_line(std::path::Path::new(&log), &format!("the start watcher could not read the app's pipe: {error}"));
+        return 0;
+    }
+
     let next = |wait: Duration| match words.recv_timeout(wait) {
         Ok(heard) => heard,
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Heard::Nothing,

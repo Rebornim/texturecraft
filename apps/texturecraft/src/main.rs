@@ -289,6 +289,9 @@ impl Shell {
             return;
         };
 
+        // The restart tells the user itself, even before the first frame: no failed start for the watcher
+        start_watch::handled();
+
         // The pipeline cache is not saved: it would read from the lost device
         let exit_hook = self.exit_hook.take();
         let finish = || {
@@ -509,7 +512,9 @@ fn main() {
 
     // The start watcher (#1052) is a second run of this program, started before the window
     if std::env::args_os().nth(1).is_some_and(|arg| arg == start_watch::WATCH_ARG) {
-        std::process::exit(start_watch::run(std::env::args_os().skip(2).collect(), &build_id(), append_line, texturecraft_ui_egui::gpu_reset::relaunch));
+        let restart_on_opengl =
+            |arguments: &[OsString]| texturecraft_ui_egui::gpu_reset::start_again(arguments, texturecraft_ui_egui::gpu_reset::OPENGL_RESTART_ENV);
+        std::process::exit(start_watch::run(std::env::args_os().skip(2).collect(), &build_id(), append_line, restart_on_opengl));
     }
 
     let Some(arguments) = prepare_launch() else {
@@ -518,10 +523,10 @@ fn main() {
 
     let nightly = launch_profile::current().is_nightly();
     let args = match launch_arguments(arguments).and_then(parse_args_from) {
-        Ok(Some(a)) => a,
+        Ok(Some(args)) => args,
         Ok(None) => return,
-        Err(e) => {
-            eprintln!("texturecraft: {e}");
+        Err(error) => {
+            eprintln!("texturecraft: {error}");
             std::process::exit(2);
         }
     };
@@ -591,8 +596,8 @@ fn main() {
         .with_title(os_window::name())
         .with_inner_size(DEFAULT_SIZE)
         .with_min_inner_size(MIN_SIZE);
-    if let Some(i) = icon() {
-        viewport = viewport.with_icon(i);
+    if let Some(icon) = icon() {
+        viewport = viewport.with_icon(icon);
     }
 
     let viewport = texturecraft_ui_egui::titlebar::viewport(&frame_decision, viewport);
@@ -616,8 +621,8 @@ fn main() {
     let chosen = backend_fallback::chosen_by_user(args.gpu.is_some() || args.power_pref.is_some(), |name| std::env::var_os(name).is_some());
     let start = backend_fallback::choose(chosen, args.control.is_some(), fallback_record.as_deref(), !cfg!(target_os = "macos"), &build_id());
 
-    if let Err(e) = gpu::configure(&mut options, args.gpu, args.power_pref) {
-        fatal(&e.to_string(), true);
+    if let Err(error) = gpu::configure(&mut options, args.gpu, args.power_pref) {
+        fatal(&error.to_string(), true);
         std::process::exit(2);
     }
 
@@ -625,10 +630,14 @@ fn main() {
     let confined = args.roots;
     let restart_options = launch_options(launch_profile::current(), args.restart_options);
     let restart_host = Box::new(gpu_restart::SystemRestart { controlled: control.is_some() });
+
+    // A remembered fallback opens the window on OpenGL
     if start == backend_fallback::Start::OpenGl {
         gpu::use_opengl(&mut options);
         log::warn!("starting on OpenGL: a start of this version ended before its first frame (delete {} to try the default again)", backend_fallback::RECORD);
     }
+
+    // The watcher sees a start that dies before its first frame
     if let (Some(record), Some(log)) = (fallback_record.as_deref(), error_log()) {
         let launch = gpu_restart::restart_arguments(&restart_options, args.file.as_deref().map(std::path::Path::new));
         match start {
@@ -658,6 +667,8 @@ fn main() {
         }
     };
     let previous_nightly_unclean = nightly_session.as_ref().is_some_and(nightly_session::Session::previous_unclean);
+    let opengl = start == backend_fallback::Start::OpenGl;
+    let restarted_on_opengl = opengl && std::env::var_os(texturecraft_ui_egui::gpu_reset::OPENGL_RESTART_ENV).is_some();
 
     // Keep the record until a window has posted the interruption notice
     let unclean_notice_shown = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -676,8 +687,8 @@ fn main() {
         options,
         Box::new(move |cc| {
             #[cfg(windows)]
-            if let Some(w) = cc.winit_window() {
-                set_taskbar_icon(w);
+            if let Some(window) = cc.winit_window() {
+                set_taskbar_icon(window);
             }
 
             texturecraft_ui_egui::framework::install(&cc.egui_ctx, frame_decision, backend)?;
@@ -695,9 +706,7 @@ fn main() {
             if let Some(dir) = agents_dir {
                 app.agents = Some(agents(&cc.egui_ctx, dir, control));
             }
-            if let Some((notice, unclean_shown)) =
-                start_notice::notice(start == backend_fallback::Start::OpenGl, previous_nightly_unclean, session_health_warning)
-            {
+            if let Some((notice, unclean_shown)) = start_notice::notice(opengl, restarted_on_opengl, previous_nightly_unclean, session_health_warning) {
                 app.banner = Some(notice);
                 notice_shown_in_window.store(unclean_shown, std::sync::atomic::Ordering::Relaxed);
             }
@@ -718,9 +727,14 @@ fn main() {
 
     // Close the session record on controlled return, including handled startup errors
     nightly_session::finish_once(&nightly_session, unclean_notice_shown.load(std::sync::atomic::Ordering::Relaxed));
-    if let Err(e) = result {
-        // Before the first frame of a watched start the watcher takes over (OpenGL, or its own message)
-        fatal(&e.to_string(), !start_watch::watching());
+    if let Err(error) = result {
+        // A graphics error before the first frame of a watched start is the watcher's (OpenGL, or its own message)
+        let falls_back = matches!(error, eframe::Error::Wgpu(_)) && start_watch::watching();
+        if !falls_back {
+            start_watch::handled();
+        }
+
+        fatal(&error.to_string(), !falls_back);
         std::process::exit(1);
     }
 }

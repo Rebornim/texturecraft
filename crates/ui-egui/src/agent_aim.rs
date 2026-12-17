@@ -89,7 +89,9 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
         // A menu the pointer clicked in stays a moment after its command ran
         match held {
             Some((layer, spot_at, since, _)) if now - since <= MENU_HOLD => data.insert_temp(menu_key(), (layer, spot_at)),
-            Some(_) => data.remove::<(LayerId, Pos2, f64, Id)>(held_key()),
+            Some(_) => {
+                data.remove::<(LayerId, Pos2, f64, Id)>(held_key());
+            }
             None => {}
         }
     });

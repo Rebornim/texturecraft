@@ -11,7 +11,7 @@ pub use crate::stamp_blending::StampBlending;
 
 use crate::alpha_params::AlphaParams;
 use crate::alpha_resolution::AlphaResolution;
-use crate::alpha_variation::AlphaVariation;
+use crate::alpha_variation::{AlphaVariation, VariationAlpha};
 use crate::alphas::{self, AlphaImage, LibraryAlpha, LibraryAlphaParams};
 
 /// How the stamp plane is oriented.
@@ -386,6 +386,14 @@ impl BrushSettings {
         self.library_alpha().map(|alpha| alpha.configured_image(&self.alpha_library_params, alphas::BASE))
     }
 
+    /// Whether [`Self::alpha_resolution`] changes what a stroke paints: only library alphas render at a chosen side, the stroke's listed ones when it varies, else the brush's own
+    pub fn uses_alpha_resolution(&self) -> bool {
+        if self.alpha_variation.varies() {
+            return self.alpha_variation.alphas.iter().any(|alpha| matches!(alpha, VariationAlpha::Library(id) if alphas::find(id).is_some()));
+        }
+        self.library_alpha().is_some()
+    }
+
     /// The library alpha's image a CPU stroke stamps on a `set`, at the side [`Self::alpha_resolution`] picks
     pub fn stroke_alpha_image(&self, set: (u32, u32)) -> Option<Arc<AlphaImage>> {
         let side = self.alpha_resolution.cpu_side(self.size, set) as usize;
@@ -497,6 +505,22 @@ mod tests {
         assert!(shape.sample(0.5, 0.0, 0.5, 0) < 0.01);
         assert_eq!(shape.sample(1.5, 0.0, 0.5, 0), 0.0);
         assert_eq!(shape.sample(f32::NAN, 0.0, 0.5, 0), 0.0);
+    }
+
+    #[test]
+    fn only_the_library_alphas_a_stroke_paints_use_the_resolution() {
+        use crate::alpha_variation::VariationOrder;
+
+        let shape = BrushSettings::default();
+        let library = BrushSettings { alpha_library: Some("ring".into()), ..BrushSettings::default() };
+        assert!(!shape.uses_alpha_resolution(), "a built-in shape draws at any size");
+        assert!(library.uses_alpha_resolution());
+
+        let listing = |alphas: Vec<VariationAlpha>| AlphaVariation { order: VariationOrder::InOrderPerStamp, alphas, seed: 0 };
+        let shapes_listed = BrushSettings { alpha_variation: listing(vec![VariationAlpha::Shape(BrushAlpha::Square)]), ..library.clone() };
+        assert!(!shapes_listed.uses_alpha_resolution(), "a varying stroke leaves the brush's own library alpha out");
+        let library_listed = BrushSettings { alpha_variation: listing(vec![VariationAlpha::Library("ring".into())]), ..shape };
+        assert!(library_listed.uses_alpha_resolution());
     }
 
     #[test]

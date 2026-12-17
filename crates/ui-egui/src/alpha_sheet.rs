@@ -80,27 +80,38 @@ fn resolution_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
         return;
     }
 
+    let used = app.session.tool.brush.uses_alpha_resolution();
+    let chosen = sheet.greyed(used, Some(tr("Applies only to library alphas; shapes and pictures keep their own detail")), |sheet| {
+        resolution_rows(sheet, resolution, mode, texture_set, &tokens)
+    });
+    if let Some(chosen) = chosen {
+        app.run("tool.brush", json!({ "alphaResolution": chosen }));
+    }
+}
+
+/// The Resolution band's Mode switch, and Custom's Size: the `alphaResolution` the user picked
+fn resolution_rows(sheet: &mut PropertySheet<'_>, resolution: AlphaResolution, mode: usize, texture_set: u32, tokens: &Tokens) -> Option<Value> {
     let modes = [tr("Auto"), tr("Texture Set"), tr("Custom")];
-    let chosen = match sheet.switch(tr("Mode"), &modes, mode) {
+    sheet.info(tr("The side a library alpha is drawn at before it is stamped. Auto matches the stroke's size; a side smaller than the stroke makes its edges coarser, a larger one looks the same."));
+    let mut chosen = match sheet.switch(tr("Mode"), &modes, mode) {
         Some(0) => Some(json!("auto")),
         Some(1) => Some(json!("textureSet")),
         Some(_) => Some(json!({ "custom": { "factor": DEFAULT_CUSTOM_FACTOR } })),
         None => None,
     };
-    if let Some(chosen) = chosen {
-        app.run("tool.brush", json!({ "alphaResolution": chosen }));
-    }
     if let AlphaResolution::Custom { factor } = resolution {
+        let side = |factor: i8| CookResolution::Relative(factor).size(texture_set).min(MAX_ALPHA_SIDE);
         let factors = || {
             resolution_band::fitting_factors(texture_set)
                 .filter(|factor| CUSTOM_FACTORS.contains(factor) && CookResolution::Relative(*factor).size(texture_set) <= MAX_ALPHA_SIDE)
         };
         let name = |factor: i8| format!("{}  ·  {}", resolution_band::factor_name(factor), side(factor));
-        let draw = |painter: &Painter, rect: Rect, factor: i8| resolution_band::ratio_picture(painter, rect, factor, true, &tokens);
+        let draw = |painter: &Painter, rect: Rect, factor: i8| resolution_band::ratio_picture(painter, rect, factor, true, tokens);
         if let (Some(factor), _) = sheet.dropdown_built(tr("Size"), factor, factors, name, Some(&draw)) {
-            app.run("tool.brush", json!({ "alphaResolution": { "custom": { "factor": factor } } }));
+            chosen = Some(json!({ "custom": { "factor": factor } }));
         }
     }
+    chosen
 }
 
 /// Alphas changing along the stroke: the order, the seed of a random order, then the alphas, each a slot with its picker, and Add alpha

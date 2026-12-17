@@ -416,6 +416,10 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         app.layer_panel.reveal = None;
         row.scroll_to_me(None);
     }
+    // The agent pointer's next row comes to the middle of the list, the list scrolling along with the pointer
+    if crate::agent_aim::scroll_here(ui.ctx(), layer.id) {
+        row.scroll_to_me(Some(egui::Align::Center));
+    }
 
     let painter = ui.painter().clone();
 
@@ -463,14 +467,16 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         ui.label(tr("Show or hide the layer"));
         ui.label(tr("Alt+click: show only this layer. Alt+Shift+click: without its mask."));
     });
-    let (eye_color, eye_chip) = layer_eye_colors(&tokens, layer.visible);
+    // An eye the agent pointer has swept past shows its new state as it passes, before the one command runs
+    let visible = crate::agent_aim::eye(ui.ctx(), layer.id).unwrap_or(layer.visible);
+    let (eye_color, eye_chip) = layer_eye_colors(&tokens, visible);
     if let Some(chip) = eye_chip {
         painter.rect_filled(eye.shrink(EYE_CHIP_INSET), EYE_CHIP_ROUNDING, chip);
     }
     painter.text(
         eye.center(),
         egui::Align2::CENTER_CENTER,
-        if layer.visible || solo.is_some() { ic::EYE } else { ic::EYE_SLASH },
+        if visible || solo.is_some() { ic::EYE } else { ic::EYE_SLASH },
         egui::FontId::proportional(LAYER_EYE_FONT_SIZE),
         if solo.is_some() { tokens.warning } else { eye_color },
     );
@@ -785,7 +791,15 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         }
         Some(Asset::Alpha(_) | Asset::Texture(_)) | None => {}
     }
-    row.context_menu(|ui| layer_context_menu(app, ui, layer, false, picker));
+    // The agent pointer opens the same menu where it right-clicked the row
+    match crate::agent_aim::menu(ui.ctx(), layer.id) {
+        Some(at) => {
+            egui::Popup::menu(&row).open(true).anchor(egui::PopupAnchor::Position(at)).show(|ui| layer_context_menu(app, ui, layer, false, picker));
+        }
+        None => {
+            row.context_menu(|ui| layer_context_menu(app, ui, layer, false, picker));
+        }
+    }
     crate::layer_toolbar::bitmap_picker(app, &row, picker, layer.id);
 }
 

@@ -1,9 +1,9 @@
 //! Where an agent's command works in this window, for the suite's agent pointer ([`craft_automation::pointer`]).
 
-use craft_automation::pointer::{Stop, Work, aim, now_at};
+use craft_automation::pointer::{Stop, Work, aim, now_at, run_count};
 use egui::{Context, Id, Pos2, Rect, pos2, vec2};
-use serde_json::Value;
-use texturecraft_engine::core::LayerId;
+use serde_json::{Value, json};
+use texturecraft_engine::core::{LayerId, LayerKind};
 use texturecraft_engine::geom::glam::{Vec2, Vec3};
 use texturecraft_engine::{StackTarget, Tool};
 
@@ -27,8 +27,17 @@ const BELOW_TAB: f32 = 90.0;
 /// The most rows a command on several layers visits
 const MOST_ROWS: usize = 4;
 
-/// How far in from the canvas corner the pointer rests (the shared pointer's resting place), for commands with no place on screen
-const REST_INSET: egui::Vec2 = vec2(76.0, 48.0);
+/// The most rows the pointer clicks to select the layers a command names, before it clicks the command's button once
+const MOST_MARKED: usize = 12;
+
+/// How many of a run of the same command the pointer acts out in full (the shared pointer's count): later ones hop
+const FULL: usize = 2;
+
+/// How far either side of the eye column the pointer may be while it sweeps down the eyes, in points
+const EYE_REACH: f32 = 14.0;
+
+/// A control's name no window has: the place stays empty, so the pointer neither moves nor clicks there
+const NOWHERE: &str = "agent pointer: nowhere";
 
 /// The view commands that change what the 3D view shows, which its view-mode picker sets
 const VIEW_MODES: [&str; 6] =
@@ -45,24 +54,54 @@ enum Opens {
     Section(String),
 }
 
+/// What the window does for the pointer this frame, besides the places it names
+#[derive(Default)]
+struct Wish {
+    opens: Option<Opens>,
+    /// The layers the pointer has clicked so far, selected as it goes, as Ctrl+clicks would
+    select: Option<Vec<LayerId>>,
+    /// The row the Layers panel scrolls to the middle, once for the command (the key)
+    scroll: Option<(LayerId, Id)>,
+    /// The work is not on screen yet: the pointer waits while the list scrolls to it
+    coming: bool,
+}
+
 /// Tells the agent pointer where the command it shows works now
 pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     // Read before `aim`: it holds the pointer while it asks
     let at = now_at(ctx).0;
-    let mut opens = None;
+    let count = run_count(ctx);
+    // What the pointer shows in the Layers panel holds only while it acts the command out
+    ctx.data_mut(|data| {
+        data.remove::<Vec<(LayerId, bool)>>(eyes_key());
+        data.remove::<(LayerId, Pos2)>(menu_key());
+    });
+    let mut wish = Wish::default();
     let shown: &TextureCraftApp = app;
-    aim(ctx, |command, params, ran| Some(if ran { after(shown, ctx, command, params) } else { before(shown, ctx, command, params, at, &mut opens) }));
-    match opens {
+    aim(ctx, |command, params, ran| Some(if ran { after(shown, ctx, command, params) } else { before(shown, ctx, command, params, at, count, &mut wish) }));
+    match wish.opens {
         Some(Opens::Effects(layer, in_mask)) => app.layer_panel.expanded_effects = Some((layer, in_mask)),
         Some(Opens::Section(title)) => crate::property_sheet::ask_jump(ctx, &title),
         None => {}
+    }
+    if let Some((layer, key)) = wish.scroll
+        && !ctx.data(|data| data.get_temp::<bool>(key).is_some())
+    {
+        ctx.data_mut(|data| {
+            data.insert_temp(key, true);
+            data.insert_temp(scroll_key(), layer);
+        });
+    }
+    if let Some(layers) = wish.select {
+        let _ = app.run("layer.select", json!({"layers": layers.iter().map(|layer| layer.0).collect::<Vec<_>>()}));
     }
 }
 
 /// What every command's work has: its name, the app's accent and the canvas; nothing settles in the 3D or 2D view, where the model shows the change itself
 fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
     let accent = Some(crate::theme::Tokens::get(ctx).viewport_accent);
-    Work { label: label(app, command, params), accent, canvas: Some(app.viewport_rect), still: vec![app.viewport_rect], ..Work::default() }
+    let still = spot(ctx, "views").into_iter().chain([app.viewport_rect]).collect();
+    Work { label: label(app, command, params), accent, canvas: Some(app.viewport_rect), still, ..Work::default() }
 }
 
 fn anchor() -> Id {
@@ -72,7 +111,11 @@ fn anchor() -> Id {
 /// Once the command ran: what it changed lights up and the pointer goes to it, or rests on the paint it left
 fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
     let mut work = base(app, ctx, command, params);
-    ctx.data_mut(|data| data.remove::<bool>(opens_key(command, params)));
+    ctx.data_mut(|data| {
+        data.remove::<bool>(opens_key(command, params));
+        data.remove::<f32>(progress_key(command, params));
+        data.remove::<Pos2>(progress_key(command, params));
+    });
     // After a slider drag the pointer stays on the slider
     if sliders(ctx, command, params).is_empty() {
         work.changed = changed(app, ctx, command, params);
@@ -86,7 +129,7 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
 }
 
 /// Before the command runs: the button that starts it, then the control or place it changes
-fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, at: Option<Pos2>, opens: &mut Option<Opens>) -> Work {
+fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, at: Option<Pos2>, count: usize, wish: &mut Wish) -> Work {
     let mut work = base(app, ctx, command, params);
     ctx.data_mut(|data| data.remove_temp::<Vec3>(anchor()));
     let view = app.viewport_rect;
@@ -101,34 +144,49 @@ fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, a
         if let Some(tab) = tab {
             stops.push(Stop::Click(tab.center()));
             if swatch.is_none() && arrived(tab) {
-                *opens = Some(Opens::Section(title.to_owned()));
+                wish.opens = Some(Opens::Section(title.to_owned()));
             }
         }
-        stops.push(Stop::Click(match (swatch, tab) {
-            (Some(swatch), _) => swatch.center(),
-            (None, Some(tab)) => tab.center() + vec2(0.0, BELOW_TAB),
-            // Not on screen: a quiet place, never another control
-            (None, None) => rest(view),
-        }));
+        stops.push(match (swatch, tab) {
+            (Some(swatch), _) => Stop::Click(swatch.center()),
+            (None, Some(tab)) => Stop::Click(tab.center() + vec2(0.0, BELOW_TAB)),
+            // Not on screen: nowhere, never another control or an empty place
+            (None, None) => nowhere(),
+        });
     } else if VIEW_MODES.contains(&command) {
         stops.push(Stop::Click(spot(ctx, "v3d_mode").map_or(view.center(), |picker| picker.center())));
     } else if command.starts_with("camera.") || command.starts_with("viewport.") {
         view_stops(app, ctx, command, params, &mut stops);
     } else if command.starts_with("textureSet.") {
         let ts = params.get("ts").and_then(Value::as_u64).map_or(app.session.ts(), |ts| ts as usize);
-        stops.push(set_stop(app, ctx, ts).unwrap_or(Stop::Click(rest(view))));
+        stops.push(set_stop(app, ctx, ts).unwrap_or_else(nowhere));
     } else if ["layer.", "effect.", "mask.", "material.apply"].iter().any(|group| command.starts_with(group)) {
-        layer_stops(app, ctx, command, params, &arrived, opens, &mut stops);
-        // Its row is folded away in a closed folder: a quiet place, never another control found by a like name
+        let doing = Doing { command, params, at, count };
+        layer_stops(app, ctx, &doing, &arrived, wish, &mut stops);
+        // Its row is folded away in a closed folder: nowhere, never another control found by a like name or an empty place
         if stops.is_empty() {
-            stops.push(Stop::Click(rest(view)));
+            stops.push(nowhere());
         }
     } else if command.starts_with("tool.") {
         tool_stops(app, ctx, command, params, &mut stops);
     }
     // Anything else: the shared pointer finds the command's own button by its name
     work.stops = stops;
+    work.coming = wish.coming;
     work
+}
+
+/// The command being acted out: its id, its parameters, where the pointer is and which of a run it is
+struct Doing<'a> {
+    command: &'a str,
+    params: &'a Value,
+    at: Option<Pos2>,
+    count: usize,
+}
+
+/// A place no window has: the pointer stays where it is and presses nothing
+fn nowhere() -> Stop {
+    Stop::Control(NOWHERE.to_owned())
 }
 
 /// Commands on the 3D view: its pickers, its buttons, a drag across it or the place they name
@@ -180,15 +238,8 @@ fn tool_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Valu
 }
 
 /// Commands on layers, effects and masks: the row they work on, the toolbar button that starts them, the control they change
-fn layer_stops(
-    app: &TextureCraftApp,
-    ctx: &Context,
-    command: &str,
-    params: &Value,
-    arrived: &dyn Fn(Rect) -> bool,
-    opens: &mut Option<Opens>,
-    stops: &mut Vec<Stop>,
-) {
+fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Doing { command, params, at, count } = *doing;
     let project = &app.session.doc.project;
     let named = ids(params);
     let selected = app.session.selected_layer_id();
@@ -209,7 +260,7 @@ fn layer_stops(
             stops.push(click(disclosure));
             let opened = app.session.selected_layer() == Some(owner) && crate::dock::targets_content(app) != in_mask;
             if folded && opened && arrived(disclosure) {
-                *opens = Some(Opens::Effects(owner, in_mask));
+                wish.opens = Some(Opens::Effects(owner, in_mask));
             }
         }
         if let Some(rect) = part(app, ctx, command, params) {
@@ -217,6 +268,34 @@ fn layer_stops(
         }
         stops.extend(sliders(ctx, command, params).into_iter().map(Stop::Drag));
         return;
+    }
+
+    // Many layers named at once: one sweep down their eyes, or a click on each row (selecting it, as a Ctrl+click
+    // would) and then the command's button once
+    let many = many_layers(app, command, params);
+    if many.len() > 1 {
+        if command == "layer.visible" {
+            sweep(app, ctx, doing, &many, wish, stops);
+            return;
+        }
+        if params.get("layers").is_some() && matches!(command, "layer.remove" | "layer.duplicate" | "layer.group" | "layer.select") {
+            mark(app, ctx, doing, &many, arrived, wish, stops);
+            match toolbar(command) {
+                Some(button) => stops.push(Stop::Control(tr(button).to_owned())),
+                None if command != "layer.select" => stops.push(Stop::Control(String::new())),
+                None => {}
+            }
+            return;
+        }
+    }
+
+    // Its row is scrolled away: the list brings it to the middle while the pointer waits
+    if let Some(layer) = layer
+        && row(layer).is_none()
+        && listed(app, layer)
+    {
+        wish.scroll = Some((layer, scroll_once(command, params, layer)));
+        wish.coming = true;
     }
 
     // What a toolbar button adds goes on the selected layer: another layer is picked first
@@ -244,22 +323,49 @@ fn layer_stops(
             }
         }
         "layer.instance" => {
-            stops.extend(from.map(click));
+            // Later in a run the layer stays picked: only the set
+            if count <= FULL {
+                stops.extend(from.map(click));
+            }
             if let Some(ts) = params.get("ts").and_then(Value::as_u64) {
                 stops.extend(set_stop(app, ctx, ts as usize));
             }
         }
         "layer.instantiateAll" => {
-            stops.extend(from.map(click));
-            let others = (0..project.texture_sets.len()).filter(|ts| *ts != app.session.ts());
-            stops.extend(others.take(MOST_ROWS).filter_map(|ts| set_stop(app, ctx, ts)));
+            // The layer's right-click menu, then its Instantiate across texture sets: one command for every set
+            if let (Some(from), Some(layer)) = (from, layer) {
+                stops.push(click(from));
+                let key = progress_key(command, params);
+                let opened = ctx.data(|data| data.get_temp::<Pos2>(key)).or_else(|| {
+                    let spot = at.filter(|_| arrived(from))?;
+                    ctx.data_mut(|data| data.insert_temp(key, spot));
+                    Some(spot)
+                });
+                if let Some(spot) = opened {
+                    ctx.data_mut(|data| data.insert_temp(menu_key(), (layer, spot)));
+                }
+            }
+            stops.push(Stop::Control(tr("Instantiate across texture sets").to_owned()));
         }
         "layer.rename" => {
-            // A rename sweeps across the name, as typing would
+            // In a run the list keeps the next name in its middle, scrolling along with the pointer
+            if count > 1
+                && let Some(layer) = layer
+                && listed(app, layer)
+            {
+                wish.scroll = Some((layer, scroll_once(command, params, layer)));
+            }
+            // A rename sweeps across the name, as typing would; later in a run a short hop to it
             if let Some(name) = part(app, ctx, command, params) {
                 let y = name.center().y;
                 let (left, right) = (name.left() + 4.0, (name.right() - 4.0).max(name.left() + 4.0));
-                stops.push(if right - left > 8.0 { Stop::Drag(vec![pos2(left, y), pos2(right, y)]) } else { click(name) });
+                stops.push(if count > FULL {
+                    Stop::Hop(name.center())
+                } else if right - left > 8.0 {
+                    Stop::Drag(vec![pos2(left, y), pos2(right, y)])
+                } else {
+                    click(name)
+                });
             }
         }
         _ => {
@@ -271,6 +377,157 @@ fn layer_stops(
             stops.extend(sliders(ctx, command, params).into_iter().map(Stop::Drag));
         }
     }
+}
+
+/// The layers a command names when it names more than one, or the selected ones it works on when it names none
+fn many_layers(app: &TextureCraftApp, command: &str, params: &Value) -> Vec<LayerId> {
+    if params.get("layers").is_some() {
+        return ids(params);
+    }
+    let on_selection = matches!(command, "layer.visible" | "layer.remove" | "layer.duplicate" | "layer.group");
+    if on_selection && params.get("layer").is_none() { app.session.selected_layers() } else { Vec::new() }
+}
+
+/// Whether a layer's row is in the list: in the texture set shown, and not inside a closed folder
+fn listed(app: &TextureCraftApp, layer: LayerId) -> bool {
+    let project = &app.session.doc.project;
+    let mut at = layer;
+    for _ in 0..64 {
+        match project.locate(at) {
+            Some((ts, _, _)) if ts != app.session.ts() => return false,
+            Some((_, Some(parent), _)) => {
+                if project.layers.get(&parent).is_some_and(|folder| matches!(folder.kind, LayerKind::Group { collapsed: true, .. })) {
+                    return false;
+                }
+                at = parent;
+            }
+            Some((_, None, _)) => return true,
+            None => return false,
+        }
+    }
+    false
+}
+
+/// One sweep down the eyes of the layers a command shows or hides: each eye shuts (or opens) as the pointer passes
+/// it, and the command runs once at the end
+fn sweep(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Doing { command, params, at, .. } = *doing;
+    let mut eyes: Vec<(LayerId, Rect)> = many.iter().filter_map(|id| Some((*id, row_part(ctx, *id, Part::Eye)?))).collect();
+    if eyes.len() < many.len() {
+        bring(app, doing, many, wish);
+    }
+    eyes.sort_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y));
+    let path: Vec<Pos2> = eyes.iter().map(|(_, eye)| eye.center()).collect();
+    let (Some(first), Some(last)) = (path.first().copied(), path.last().copied()) else { return };
+    stops.push(if path.len() > 1 { Stop::Trace(path.clone()) } else { Stop::Click(first) });
+
+    // The eye the engine follows: the one named, or the active one, or the first
+    let project = &app.session.doc.project;
+    let lead = id(params, "layer")
+        .filter(|lead| many.contains(lead))
+        .or(app.session.selected_layer().filter(|active| many.contains(active)))
+        .or(many.first().copied());
+    let to =
+        params.get("visible").and_then(Value::as_bool).unwrap_or_else(|| !lead.and_then(|lead| project.layers.get(&lead)).is_some_and(|layer| layer.visible));
+    // How far down the eyes the pointer has come, once it reached the first
+    let key = progress_key(command, params);
+    let (left, right) = path.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), point| (lo.min(point.x), hi.max(point.x)));
+    let on = at.filter(|at| at.x >= left - EYE_REACH && at.x <= right + EYE_REACH && at.y >= first.y - 3.0 && at.y <= last.y + 3.0);
+    let kept = ctx.data(|data| data.get_temp::<f32>(key));
+    let reached = match (kept, on) {
+        (Some(kept), Some(on)) => Some(kept.max(on.y)),
+        (None, Some(on)) if on.distance(first) < EYE_REACH => Some(on.y),
+        (kept, _) => kept,
+    };
+    if let Some(reached) = reached {
+        let shut: Vec<(LayerId, bool)> = eyes.iter().filter(|(_, eye)| eye.center().y <= reached + 1.0).map(|(id, _)| (*id, to)).collect();
+        ctx.data_mut(|data| {
+            data.insert_temp(key, reached);
+            data.insert_temp(eyes_key(), shut);
+        });
+    }
+}
+
+/// A click on each row a command names, top first, each selected as the pointer clicks it
+fn mark(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Doing { command, params, .. } = *doing;
+    let mut rows: Vec<(LayerId, Rect)> = many.iter().filter_map(|id| Some((*id, row_part(ctx, *id, Part::Row)?))).collect();
+    if rows.len() < many.len() {
+        bring(app, doing, many, wish);
+    }
+    rows.sort_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y));
+    rows.truncate(MOST_MARKED);
+    stops.extend(rows.iter().map(|(_, rect)| Stop::Click(rect.center())));
+    // The rows the pointer has clicked so far, once it came to the first
+    let key = progress_key(command, params);
+    let now = rows.iter().rposition(|(_, rect)| arrived(*rect));
+    let kept = ctx.data(|data| data.get_temp::<f32>(key)).map(|kept| kept as usize);
+    let reached = match (kept, now) {
+        (Some(kept), Some(now)) => Some(kept.max(now)),
+        (None, Some(0)) => Some(0),
+        (kept, _) => kept,
+    };
+    let Some(reached) = reached else { return };
+    ctx.data_mut(|data| data.insert_temp(key, reached as f32));
+    let mut caught: Vec<LayerId> = rows.iter().take(reached + 1).map(|(id, _)| *id).collect();
+    let mut selected = app.session.selected_layers();
+    caught.sort();
+    selected.sort();
+    if caught != selected {
+        wish.select = Some(rows.iter().take(reached + 1).map(|(id, _)| *id).collect());
+    }
+}
+
+/// Brings the middle one of the layers a command names to the middle of the list, while the pointer waits
+fn bring(app: &TextureCraftApp, doing: &Doing, many: &[LayerId], wish: &mut Wish) {
+    let shown: Vec<LayerId> = many.iter().copied().filter(|layer| listed(app, *layer)).collect();
+    if let Some(middle) = shown.get(shown.len() / 2) {
+        wish.scroll = Some((*middle, scroll_once(doing.command, doing.params, *middle)));
+        wish.coming = true;
+    }
+}
+
+/// Once per command and row: the list scrolls to it once, then the pointer follows it
+fn scroll_once(command: &str, params: &Value, layer: LayerId) -> Id {
+    Id::new(("agent pointer scrolled", command, params.to_string(), layer.0))
+}
+
+/// How far a command's sweep or clicks have come, or where its menu opened
+fn progress_key(command: &str, params: &Value) -> Id {
+    Id::new(("agent pointer progress", command, params.to_string()))
+}
+
+fn eyes_key() -> Id {
+    Id::new("agent pointer eyes")
+}
+
+fn menu_key() -> Id {
+    Id::new("agent pointer menu")
+}
+
+fn scroll_key() -> Id {
+    Id::new("agent pointer scroll")
+}
+
+/// How the Layers panel draws a layer's eye while the pointer sweeps past it: shut (or open) before the command runs
+pub(crate) fn eye(ctx: &Context, layer: LayerId) -> Option<bool> {
+    ctx.data(|data| data.get_temp::<Vec<(LayerId, bool)>>(eyes_key())).and_then(|eyes| eyes.iter().find(|(id, _)| *id == layer).map(|(_, shown)| *shown))
+}
+
+/// Where the pointer opened a layer's right-click menu, while it shows
+pub(crate) fn menu(ctx: &Context, layer: LayerId) -> Option<Pos2> {
+    ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(menu_key())).filter(|(id, _)| *id == layer).map(|(_, at)| at)
+}
+
+/// Whether the Layers panel scrolls a layer's row to its middle now, for the pointer; asked once
+pub(crate) fn scroll_here(ctx: &Context, layer: LayerId) -> bool {
+    ctx.data_mut(|data| {
+        let here = data.get_temp::<LayerId>(scroll_key()) == Some(layer);
+        if here {
+            data.remove::<LayerId>(scroll_key());
+        }
+        here
+    })
 }
 
 /// Whether a command's effect row must be opened first: decided once per command, so the pointer's places keep their count
@@ -321,7 +578,11 @@ fn creates(command: &str) -> bool {
 /// What lights up once a command ran
 fn changed(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Vec<Rect> {
     let project = &app.session.doc.project;
+    let many = many_layers(app, command, params);
     let found: Vec<Option<Rect>> = match command {
+        // Selecting changes nothing
+        "layer.select" if many.len() > 1 => Vec::new(),
+        "layer.visible" if many.len() > 1 => many.iter().map(|layer| row_part(ctx, *layer, Part::Row)).collect(),
         _ if command == "tool.material" || command.starts_with("swatch.") => vec![swatch(ctx, params)],
         _ if VIEW_MODES.contains(&command) => vec![spot(ctx, "v3d_mode")],
         _ if CAMERA_PICKS.contains(&command) => vec![spot(ctx, "v3d_cam")],
@@ -391,11 +652,6 @@ fn set_stop(app: &TextureCraftApp, ctx: &Context, ts: usize) -> Option<Stop> {
 fn swatch(ctx: &Context, params: &Value) -> Option<Rect> {
     let channel = params.get("channel").and_then(Value::as_str).unwrap_or("baseColor");
     spot(ctx, &format!("tool_{channel}"))
-}
-
-/// Where the pointer rests in the canvas
-fn rest(view: Rect) -> Pos2 {
-    view.right_bottom() - REST_INSET
 }
 
 /// The layers a command names, one or a list
@@ -598,7 +854,15 @@ fn label(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String>
     let number = |key: &str| params.get(key).and_then(Value::as_f64);
     let text = |key: &str| params.get(key).and_then(Value::as_str);
     let spec = texturecraft_engine::commands::find(command).map(|spec| tr(spec.label).to_owned());
+    let many = many_layers(app, command, params).len();
     let said = match command {
+        "layer.visible" if many > 1 => match flag("visible") {
+            Some(true) => Some(trf("Show {count} layers", &[("count", &many)])),
+            _ => Some(trf("Hide {count} layers", &[("count", &many)])),
+        },
+        "layer.select" if many > 1 => Some(trf("Select {count} layers", &[("count", &many)])),
+        "layer.duplicate" if many > 1 => Some(trf("Duplicate {count} layers", &[("count", &many)])),
+        "layer.group" if many > 1 => Some(trf("Group {count} layers", &[("count", &many)])),
         "layer.visible" => match flag("visible") {
             Some(true) => Some(trf("Show {name}", &[("name", &layer_name)])),
             Some(false) => Some(trf("Hide {name}", &[("name", &layer_name)])),

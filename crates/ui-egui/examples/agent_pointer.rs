@@ -13,13 +13,82 @@ fn connect(addr: std::net::SocketAddr, token: &str) -> automation::client::Contr
     automation::client::ControlClient::connect_challenged(addr, token).expect("signed in")
 }
 
+/// A little figure in six parts, one texture set each.
+fn figure_project() -> texturecraft_engine::Session {
+    use texturecraft_engine::geom::glam::Vec3;
+    use texturecraft_engine::geom::{Mesh, primitives};
+    let mut mesh = Mesh::default();
+    let parts: [(&str, Vec3, Vec3); 6] = [
+        ("Head", Vec3::new(0.0, 2.05, 0.0), Vec3::ZERO),
+        ("Body", Vec3::new(0.0, 1.25, 0.0), Vec3::new(0.45, 0.5, 0.28)),
+        ("Arm L", Vec3::new(-0.68, 1.3, 0.0), Vec3::new(0.14, 0.45, 0.14)),
+        ("Arm R", Vec3::new(0.68, 1.3, 0.0), Vec3::new(0.14, 0.45, 0.14)),
+        ("Leg L", Vec3::new(-0.22, 0.38, 0.0), Vec3::new(0.16, 0.38, 0.16)),
+        ("Leg R", Vec3::new(0.22, 0.38, 0.0), Vec3::new(0.16, 0.38, 0.16)),
+    ];
+    for (name, at, half) in parts {
+        let mut part = if half == Vec3::ZERO { primitives::sphere(0.32, 64, 32) } else { primitives::rounded_box(half, 0.06) };
+        for p in &mut part.positions {
+            *p += at;
+        }
+        part.materials = vec![name.to_owned()];
+        for sub in &mut part.submeshes {
+            sub.name = name.to_owned();
+        }
+        mesh.append(&part);
+    }
+    texturecraft_engine::Session::new_project("Figure", mesh, "builtin:figure", None, 512).expect("project")
+}
+
+const TINTS: [&str; 10] = ["#B5542E", "#C9A23A", "#7A9A4A", "#3C6FA8", "#A04A6A", "#6B5A9A", "#9A4A22", "#5A8A8A", "#C97A3A", "#4A6A3A"];
+
+/// The bulk scenes' project, built before the agent comes: in Head's texture set a Clay paint fill at the bottom,
+/// twelve layers to rename above it and ten see-through tints on top. Then the agent's calls: hide six tints in one
+/// call, rename the twelve one call each, instance the clay into every other set, remove four tints in one call.
+fn bulk_project() -> (texturecraft_engine::Session, Vec<(&'static str, serde_json::Value)>) {
+    let mut session = figure_project();
+    let mut run = |command: &str, params: serde_json::Value| {
+        texturecraft_engine::execute(&mut session, command, &params).unwrap_or_default()["layer"].as_u64().unwrap_or(0)
+    };
+    let clay = run("layer.add.fill", json!({"name": "Clay paint", "color": "#A5603A", "roughness": 0.45}));
+    let mut layers = Vec::new();
+    for k in 0..12 {
+        let name = format!("Layer {}", k + 2);
+        let id = if k % 2 == 0 {
+            run("layer.add.fill", json!({"name": name, "color": TINTS[k % TINTS.len()]}))
+        } else {
+            run("layer.add.paint", json!({"name": name}))
+        };
+        if k % 2 == 0 {
+            run("layer.blend", json!({"layer": id, "opacity": 0.25}));
+        }
+        layers.push(id);
+    }
+    let mut tints = Vec::new();
+    for (k, color) in TINTS.iter().enumerate() {
+        let id = run("layer.add.fill", json!({"name": format!("Tint {}", k + 1), "color": color}));
+        run("layer.blend", json!({"layer": id, "opacity": 0.3}));
+        tints.push(id);
+    }
+    run("layer.select", json!({"layer": tints[9]}));
+    // The list shows the newest on top
+    layers.reverse();
+    let names = ["Base metal", "Primer", "Paint", "Chips", "Edge wear", "Rust", "Grime", "Dust", "Leaks", "Scratches", "Decal", "Highlights"];
+    let mut calls = vec![("layer.visible", json!({"layers": tints[2..8].iter().rev().collect::<Vec<_>>(), "visible": false}))];
+    calls.extend(layers.iter().zip(names).map(|(id, name)| ("layer.rename", json!({"layer": id, "name": name}))));
+    calls.push(("layer.instantiateAll", json!({"layer": clay})));
+    calls.push(("layer.remove", json!({"layers": [tints[9], tints[8], tints[5], tints[3]]})));
+    (session, calls)
+}
+
 fn main() {
     let out = std::path::PathBuf::from(std::env::args().nth(1).expect("output folder"));
+    let bulk = std::env::args().nth(2).as_deref() == Some("bulk");
     std::fs::create_dir_all(&out).unwrap();
     let dir = out.join("settings");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let session = texturecraft_engine::sample_session(512, 64).unwrap();
+    let (session, bulk_calls) = if bulk { bulk_project() } else { (texturecraft_engine::sample_session(512, 64).unwrap(), Vec::new()) };
     let link = dir.clone();
     let mut h: Harness<'_, TextureCraftApp> = Harness::builder()
         .with_size(egui::vec2(1600.0, 960.0))
@@ -36,7 +105,27 @@ fn main() {
             app.agents = Some(agents.with_default_folder(Some(folder)));
             app
         });
+    h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     h.run_steps(20);
+    if bulk {
+        let _ = h.state_mut().run("viewport.frame", json!({}));
+        h.run_steps(90);
+        play(&mut h, &out, "bulk", bulk_calls, 1);
+        for play in pointer::played(&h.ctx) {
+            println!(
+                "PLAYED {:22} label={:28} buttons={} places={} boxes={} {:.2}s #{}{}",
+                play.command,
+                play.label,
+                play.buttons.len(),
+                play.places,
+                play.boxes,
+                play.seconds,
+                play.count,
+                if play.quick { " quick" } else { "" }
+            );
+        }
+        return;
+    }
     let view = h.state().viewport_rect;
     let at = |x: f32, y: f32| json!([x * view.width(), y * view.height()]);
     let size = json!([view.width(), view.height()]);
@@ -50,7 +139,7 @@ fn main() {
         ("tool.eraser", json!({})),
         ("tool.stroke", json!({"points": [at(0.47, 0.34), at(0.53, 0.62)], "viewport": size})),
     ];
-    play(&mut h, &out, "play", calls);
+    play(&mut h, &out, "play", calls, 2);
     // The person turns the model: the pointer stays on the paint it left, then goes faint behind.
     for frame in 0..60 {
         h.state_mut().session.camera.orbit(0.055, 0.0);
@@ -59,7 +148,7 @@ fn main() {
             shot(&mut h, &out, &format!("turn-{frame:04}"));
         }
     }
-    play(&mut h, &out, "wrong", vec![("layer.remove", json!({"layer": 999_999}))]);
+    play(&mut h, &out, "wrong", vec![("layer.remove", json!({"layer": 999_999}))], 2);
     // Commands that only change data: the pointer goes to the layer's row
     play(
         &mut h,
@@ -79,6 +168,7 @@ fn main() {
             ("layer.add.fill", json!({})),
             ("layer.add.fill", json!({})),
         ],
+        2,
     );
     // The cases the testers saw go wrong: effects, masks, filters, duplicates, moves, swatches, views, texture sets
     let effect = {
@@ -112,7 +202,7 @@ fn main() {
         more.push(("effect.set", json!({"effect": effect, "visible": true})));
         more.push(("effect.set", json!({"effect": effect, "wearLevel": 0.3})));
     }
-    play(&mut h, &out, "more", more);
+    play(&mut h, &out, "more", more, 2);
     // As many requests at once as the link takes connections.
     let layers = |h: &mut Harness<'_, TextureCraftApp>| {
         let ctx = h.ctx.clone();
@@ -154,7 +244,7 @@ fn shot(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str)
         .unwrap();
 }
 
-fn play(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str, calls: Vec<(&'static str, serde_json::Value)>) {
+fn play(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str, calls: Vec<(&'static str, serde_json::Value)>, every: usize) {
     let mut session = rig::start(&out.join("settings"), "command.run", "id", calls, false);
     let h = std::cell::RefCell::new(h);
     let mut frame = 0;
@@ -167,15 +257,15 @@ fn play(h: &mut Harness<'_, TextureCraftApp>, out: &std::path::Path, name: &str,
                 let label = pointer::played(&h.borrow().ctx).last().map(|play| play.label.clone()).unwrap_or_default();
                 println!("   pointer {at:?} label {label:?} last changed {changed:?}");
             }
-            if frame % 2 == 0 {
+            if frame % every == 0 {
                 shot(&mut h.borrow_mut(), out, &format!("{name}-{frame:04}"));
             }
             frame += 1;
         },
     );
-    for _ in 0..45 {
+    for _ in 0..if every == 1 { 120 } else { 45 } {
         h.borrow_mut().step();
-        if frame % 2 == 0 {
+        if frame % every == 0 {
             shot(&mut h.borrow_mut(), out, &format!("{name}-{frame:04}"));
         }
         frame += 1;

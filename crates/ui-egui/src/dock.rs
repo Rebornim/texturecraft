@@ -1137,7 +1137,9 @@ fn effect_row(
             if let Some(shortcut) = keys.and_then(|key| app.bindings.hint(key)) {
                 button = button.shortcut_text(shortcut.as_ref());
             }
-            if ui.add_enabled(enabled, button).clicked() {
+            let response = ui.add_enabled(enabled, button);
+            crate::agent_aim::drawn_spot(ui, &format!("menu {label}"), response.rect);
+            if response.clicked() {
                 // Select the row so it anchors a paste and its duplicate takes focus
                 app.run("layer.select", json!({"layer": layer.id.0, "target": effect_id.0}));
                 app.run(command, json!({"effect": effect_id.0}));
@@ -1393,7 +1395,10 @@ fn layer_context_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, con
         if let Some(shortcut) = app.bindings.hint(id) {
             button = button.shortcut_text(shortcut.as_ref());
         }
-        if ui.add_enabled(enabled, button).clicked() {
+        let response = ui.add_enabled(enabled, button);
+        // The agent pointer finds the item by its label: its name carries the shortcut too
+        crate::agent_aim::drawn_spot(ui, &format!("menu {label}"), response.rect);
+        if response.clicked() {
             let batch = matches!(id, "layer.remove" | "layer.duplicate" | "layer.group");
             match several.as_ref().filter(|_| batch) {
                 Some(layers) => app.run(id, json!({"layers": layers})),

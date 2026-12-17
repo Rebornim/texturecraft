@@ -47,7 +47,7 @@ const MENU_HOLD: f64 = 1.0;
 const FOLLOW_STEP: f32 = 26.0;
 
 /// How long a key the pointer shows stays after its command, and a right-click's once the menu opened, in seconds
-const KEY_HOLD: f64 = 1.6;
+const KEY_HOLD: f64 = 1.2;
 const CLICK_HOLD: f64 = 0.35;
 
 /// A control's name no window has: the place stays empty, so the pointer neither moves nor clicks there
@@ -113,6 +113,8 @@ struct Wish {
     unfold: Vec<LayerId>,
     /// The key (or the click with a key) the pointer shows beside it, and how long it stays after its last frame
     keycap: Option<(String, f64)>,
+    /// The command shows no key: one still shown for the command before goes
+    unkey: bool,
     /// A popup the window opens, as a click on its button would
     popup: Option<&'static str>,
 }
@@ -177,6 +179,9 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     }
     if let Some(name) = wish.popup {
         ctx.data_mut(|data| data.insert_temp(popup_key(name), true));
+    }
+    if wish.unkey && wish.keycap.is_none() {
+        ctx.data_mut(|data| data.remove::<(String, f64)>(Id::new("agent pointer keycap")));
     }
     keycap(ctx, wish.keycap, at, now);
 }
@@ -251,6 +256,7 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
         data.remove::<bool>(opens_key(command, params));
         data.remove::<f32>(progress_key(command, params));
         data.remove::<(usize, Vec<String>)>(once_key(command, params));
+        data.remove::<bool>(Id::new(("agent pointer decide", command, params.to_string(), "tab")));
     });
     // A question changed nothing: the pointer stays
     if READS.contains(&command) {
@@ -309,8 +315,10 @@ fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, a
     let arrived = |rect: Rect| at.is_some_and(|at| rect.expand(ARRIVED).contains(at));
     let doing = Doing { command, params, at, count };
     let mut stops = Vec::new();
-    if let Some(keys) = shortcut(app, command, params) {
-        wish.keycap = Some((keys, KEY_HOLD));
+    match shortcut(app, command, params) {
+        Some(keys) => wish.keycap = Some((keys, KEY_HOLD)),
+        // A key shown for the command before goes once this one starts
+        None => wish.unkey = true,
     }
 
     if READS.contains(&command) || command.starts_with("edit.") || command.starts_with("swatch.") {
@@ -640,6 +648,21 @@ fn folder_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, wish: &mut 
     }
 }
 
+/// Whether the slider `label` is drawn now
+fn slider_shown(ctx: &Context, label: &str) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|data| data.get_temp::<Slider>(slider_key(label))).is_some_and(|slider| now.saturating_sub(slider.pass) <= 2)
+}
+
+/// A choice made once for a command, so the pointer's places keep their count while what decided it changes
+fn decide(ctx: &Context, doing: &Doing, what: &str, now: bool) -> bool {
+    let key = Id::new(("agent pointer decide", doing.command, doing.params.to_string(), what));
+    ctx.data(|data| data.get_temp::<bool>(key)).unwrap_or_else(|| {
+        ctx.data_mut(|data| data.insert_temp(key, now));
+        now
+    })
+}
+
 /// A drag of the slider `label` from its value to `target`, or a click on the control with that name while no such
 /// slider is drawn
 fn slider_stop(ctx: &Context, label: &str, target: f32) -> Stop {
@@ -722,6 +745,11 @@ fn closed_folders(app: &TextureCraftApp, layer: LayerId) -> Vec<LayerId> {
 /// `item` is clicked in it; the menu stays a moment once the command ran
 #[allow(clippy::too_many_arguments)]
 fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    // An item the menu notes where it drew: its name in the access tree carries its shortcut too
+    let item = match item {
+        Stop::Control(name) => spot(ctx, &format!("menu {name}")).map_or(Stop::Control(name), |drawn| Stop::Click(drawn.center())),
+        other => other,
+    };
     stops.push(Stop::Click(on.center()));
     let key = progress_key(doing.command, doing.params);
     let opened = ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(key)).or_else(|| {
@@ -916,7 +944,7 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
                 stops.push(slider_stop(ctx, tr("Height offset"), offset));
             }
         }
-        _ if command.starts_with("layer.fill.") => fill_stops(app, ctx, doing, layer, wish, stops),
+        _ if command.starts_with("layer.fill.") => fill_stops(app, ctx, doing, layer, arrived, wish, stops),
         _ => {
             if creates(command) {
                 // Commands with no button of their own: the shared pointer finds one by name when there is one
@@ -936,7 +964,7 @@ fn sweep_name(name: Rect) -> Stop {
 }
 
 /// A fill layer's settings: its row, then the field in Properties that changes
-fn fill_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: Option<LayerId>, wish: &mut Wish, stops: &mut Vec<Stop>) {
+fn fill_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: Option<LayerId>, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
     let Doing { command, params, .. } = *doing;
     let project = &app.session.doc.project;
     let effect = id(params, "effect");
@@ -955,6 +983,17 @@ fn fill_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: Option
         "layer.fill.set" => {
             let channel = params.get("channel").and_then(Value::as_str).and_then(Channel::parse).unwrap_or(Channel::BaseColor);
             let label = tr(channel.label());
+            // The channels are in the Material section: its tab first while the field is scrolled away, decided once
+            let title = tr("Material");
+            let tab = spot(ctx, &format!("section_tab_{title}"));
+            if decide(ctx, doing, "tab", tab.is_some() && !slider_shown(ctx, label))
+                && let Some(tab) = tab
+            {
+                stops.push(Stop::Click(tab.center()));
+                if arrived(tab) && once(ctx, doing, "jump") {
+                    wish.opens = Some(Opens::Section(title.to_owned()));
+                }
+            }
             match params.get("value").and_then(Value::as_f64) {
                 Some(value) => stops.push(slider_stop(ctx, label, value as f32)),
                 None => stops.push(Stop::Control(label.to_owned())),

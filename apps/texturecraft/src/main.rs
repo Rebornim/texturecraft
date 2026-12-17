@@ -544,12 +544,15 @@ fn main() {
         // A panic in the graphics stack before the first frame is the watcher's: it starts again on OpenGL
         let graphics = info.location().is_some_and(|at| ["wgpu", "naga"].into_iter().any(|name| at.file().contains(name)));
         let falls_back = graphics && start_watch::watching();
-        if !falls_back {
+        let main_thread = std::thread::current().name() == Some("main");
+
+        // Only the main thread's panic ends the app; another thread's leaves the start watched
+        if main_thread && !falls_back {
             start_watch::handled();
         }
 
         // A message box needs the main thread on macOS; other threads' panics are only logged
-        let dialog = std::thread::current().name() == Some("main") && !falls_back;
+        let dialog = main_thread && !falls_back;
         fatal(&format!("internal error: {info}{}", texturecraft_ui_egui::gpu_incident::crash_report()), dialog);
         previous_hook(info);
     }));

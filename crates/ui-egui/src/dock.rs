@@ -993,6 +993,10 @@ fn effect_row(
     let row = ui.interact(rect, ui.scope_id().with(("effect_row", effect_id.0)), Sense::click_and_drag());
     crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Row, rect);
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, &effect.name));
+    // The agent pointer's effect row comes to the middle of the list before the pointer goes to it
+    if let Some(align) = crate::agent_aim::scroll_here(ui.ctx(), effect_id) {
+        row.scroll_to_me(Some(align));
+    }
 
     let painter = ui.painter().clone();
 

@@ -40,9 +40,6 @@ const FULL: usize = 2;
 /// How far either side of the eye column the pointer may be while it sweeps down the eyes, in points
 const EYE_REACH: f32 = 14.0;
 
-/// How long a right-click menu the pointer clicked in stays once its command ran, in seconds: its landing shows on its item
-const MENU_HOLD: f64 = 1.0;
-
 /// The most the list scrolls on under the pointer in a frame, in points
 const FOLLOW_STEP: f32 = 26.0;
 
@@ -115,22 +112,11 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     // Read before `aim`: it holds the pointer while it asks
     let at = now_at(ctx).0;
     let count = run_count(ctx);
-    // What the pointer shows in the Layers panel holds only while it acts the command out
-    let now = ctx.input(|input| input.time);
-    let held = ctx.data(|data| data.get_temp::<(LayerId, Pos2, f64, Id)>(held_key()));
+    // What the pointer shows in the Layers panel holds only while it acts the command out: a menu it opened closes
+    // with the click on its item, which runs the command
     ctx.data_mut(|data| {
         data.remove::<Vec<(LayerId, bool)>>(eyes_key());
         data.remove::<(LayerId, Pos2)>(menu_key());
-        // A menu the pointer clicked in stays a moment after its command ran, until the next command begins
-        match held {
-            Some((owner, spot_at, since, _)) if count == 0 && now - since <= MENU_HOLD => {
-                data.insert_temp(menu_key(), (owner, spot_at));
-            }
-            Some(_) => {
-                data.remove::<(LayerId, Pos2, f64, Id)>(held_key());
-            }
-            None => {}
-        }
     });
     let mut wish = Wish::default();
     let shown: &TextureCraftApp = app;
@@ -200,11 +186,10 @@ fn anchor() -> Id {
 /// Once the command ran: what it changed lights up and the pointer goes to it, or rests on the paint it left
 fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
     let mut work = base(app, ctx, command, params);
-    // A menu the pointer clicked in stays a moment, so the pointer stays on its item while the command lands
-    let menu = held_menu(ctx, command, params);
     ctx.data_mut(|data| {
         data.remove::<bool>(opens_key(command, params));
         data.remove::<f32>(progress_key(command, params));
+        data.remove::<(LayerId, Pos2)>(progress_key(command, params));
         data.remove::<(usize, Vec<String>)>(once_key(command, params));
         data.remove::<bool>(Id::unique(("agent pointer decide", command, params.to_string(), "tab")));
     });
@@ -216,45 +201,12 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
     if sliders(ctx, command, params).is_empty() {
         work.changed = changed(app, ctx, command, params);
     }
-    // The pointer stays on the menu's item while it shows; what the menu covers does not settle
-    if let Some(menu) = menu {
-        work.rests_at = now_at(ctx).0;
-        work.changed = work
-            .changed
-            .iter()
-            .filter_map(|rect| match rect.intersects(menu) {
-                false => Some(*rect),
-                true => (rect.left() < menu.left() - 8.0).then(|| Rect::from_min_max(rect.min, pos2(menu.left(), rect.max.y))),
-            })
-            .collect();
-    }
     // The pointer rests on the paint it left: it follows the model as the view turns
     let place = ctx.data(|data| data.get_temp::<Vec3>(anchor()));
     if let Some((at, hidden)) = place.and_then(|place| on_screen(app, place)) {
         (work.rests_at, work.behind) = (Some(at), hidden);
     }
     work
-}
-
-/// The right-click menu the pointer clicked in for a command stays up to `MENU_HOLD` seconds once the command ran, until
-/// the next command begins, so its item stays lit where it did the work: where the menu is drawn, while it shows
-fn held_menu(ctx: &Context, command: &str, params: &Value) -> Option<Rect> {
-    let now = ctx.input(|input| input.time);
-    let key = progress_key(command, params);
-    if let Some((owner, spot_at)) = ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(key)) {
-        ctx.data_mut(|data| {
-            data.remove::<(LayerId, Pos2)>(key);
-            data.insert_temp(held_key(), (owner, spot_at, now, key));
-            data.insert_temp(menu_key(), (owner, spot_at));
-        });
-    }
-    let held = ctx.data(|data| data.get_temp::<(LayerId, Pos2, f64, Id)>(held_key()))?;
-    // The menu's place the frame before; the whole window while it is not drawn yet
-    (held.3 == key && now - held.2 <= MENU_HOLD).then(|| spot(ctx, "layer_menu").unwrap_or_else(|| ctx.content_rect()))
-}
-
-fn held_key() -> Id {
-    Id::unique("agent pointer menu held")
 }
 
 /// Before the command runs: the button that starts it, then the control or place it changes
@@ -701,9 +653,9 @@ fn closed_folders(app: &TextureCraftApp, layer: LayerId) -> Vec<LayerId> {
 /// A right-click on `on` opens the menu of `owner` (a layer's or an effect's row) where the pointer pressed, then
 /// `item` is clicked in it; the menu stays a moment once the command ran
 fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop, wish: &mut Wish, stops: &mut Vec<Stop>) {
-    // An item the menu notes where it drew: its name in the access tree carries its shortcut too
+    // An item the menu notes where it drew (its name in the access tree carries its shortcut too), lit as it is clicked
     let item = match item {
-        Stop::Control(name) => spot(ctx, &format!("menu {name}")).map_or(Stop::Control(name), |drawn| Stop::Click(drawn.center())),
+        Stop::Control(name) => spot(ctx, &format!("menu {name}")).map_or(Stop::Control(name), Stop::Press),
         other => other,
     };
     stops.push(Stop::Click(on.center()));
@@ -1025,34 +977,42 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
         }
     }
 
-    // A part of the effect's row; while it is folded, where it will be under its layer's row
+    // The list shows the row but out of view: it scrolls to the middle while the pointer waits
+    if row_part(ctx, effect, Part::Row).is_none() && laid(ctx, effect, Part::Row).is_some() {
+        wish.scroll = Some((effect, scroll_once(command, params, effect)));
+        wish.coming = true;
+    }
+    // A part of the effect's own row as the list shows it; while it is folded, where it will be under its layer's row,
+    // when that is inside the list. Never another row: a row out of view is missing, not guessed.
     let owner_row = row_part(ctx, owner, Part::Row);
     let list = spot(ctx, "layers_list").unwrap_or_else(|| ctx.content_rect());
+    let folded = laid(ctx, effect, Part::Row).is_none();
     let place = |part: Part| -> Option<Rect> {
         row_part(ctx, effect, part).or_else(|| {
-            let owner_row = owner_row?;
+            let owner_row = owner_row.filter(|_| folded)?;
             let height = owner_row.height() * 0.8;
-            let y = (owner_row.bottom() + height * (index as f32 + 0.5)).min(list.bottom() - height * 0.5);
+            let y = owner_row.bottom() + height * (index as f32 + 0.5);
             let x = match part {
                 Part::Eye => owner_row.left() + 44.0,
                 Part::Remove => owner_row.right() - 16.0,
                 _ => owner_row.center().x,
             };
-            Some(Rect::from_center_size(pos2(x, y), vec2(16.0, height)))
+            Some(Rect::from_center_size(pos2(x, y), vec2(16.0, height))).filter(|guess| list.contains_rect(*guess))
         })
     };
+    let missing = || Stop::Missing("the effect's row".to_owned());
     let click = |rect: Rect| Stop::Click(rect.center());
+    let at = |part: Part| place(part).map_or_else(missing, click);
     let has = |key: &str| params.get(key).is_some();
-    let menu = |item: &str, wish: &mut Wish, stops: &mut Vec<Stop>| {
-        if let Some(row) = place(Part::Row) {
-            menu_route(ctx, doing, effect, row, Stop::Control(tr(item).to_owned()), wish, stops);
-        }
+    let menu = |item: &str, wish: &mut Wish, stops: &mut Vec<Stop>| match place(Part::Row) {
+        Some(row) => menu_route(ctx, doing, effect, row, Stop::Control(tr(item).to_owned()), wish, stops),
+        None => stops.push(missing()),
     };
     match command {
-        "effect.set" if has("visible") => stops.extend(place(Part::Eye).map(click)),
-        "effect.set" if has("name") => stops.extend(place(Part::Name).map(sweep_name)),
-        "effect.set" if has("opacity") && !settings => stops.extend(place(Part::Opacity).map(click)),
-        "effect.set" if (has("blend") || has("mode")) && !settings => stops.extend(place(Part::Mode).map(click)),
+        "effect.set" if has("visible") => stops.push(at(Part::Eye)),
+        "effect.set" if has("name") => stops.push(place(Part::Name).map_or_else(missing, sweep_name)),
+        "effect.set" if has("opacity") && !settings => stops.push(at(Part::Opacity)),
+        "effect.set" if (has("blend") || has("mode")) && !settings => stops.push(at(Part::Mode)),
         "effect.move" | "effect.moveUp" | "effect.moveDown" => {
             // A drag of its row up or down its stack; the list shows the top first
             let to = match command {
@@ -1060,18 +1020,18 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
                 "effect.moveDown" => (index + 1).min(stack.len().saturating_sub(1)),
                 _ => params.get("index").and_then(Value::as_u64).map_or(index, |at| stack.len().saturating_sub(1).saturating_sub(at as usize)),
             };
-            if let Some(row) = place(Part::Row) {
+            stops.push(place(Part::Row).map_or_else(missing, |row| {
                 let by = (to as f32 - index as f32) * row.height();
-                stops.push(if by == 0.0 { click(row) } else { Stop::Drag(vec![row.center(), row.center() + vec2(0.0, by)]) });
-            }
+                if by == 0.0 { click(row) } else { Stop::Drag(vec![row.center(), row.center() + vec2(0.0, by)]) }
+            }));
         }
-        "effect.remove" => stops.extend(place(Part::Remove).map(click)),
+        "effect.remove" => stops.push(at(Part::Remove)),
         "effect.copy" => menu("Copy effect", wish, stops),
         "effect.cut" => menu("Cut effect", wish, stops),
         "effect.duplicate" => menu("Duplicate effect", wish, stops),
         _ if command.starts_with("effect.blending.") => menu("Blending options", wish, stops),
         "effect.filter.restoreDefaults" => {
-            stops.extend(place(Part::Row).map(click));
+            stops.push(at(Part::Row));
             stops.push(Stop::Control(tr("Restore defaults").to_owned()));
         }
         _ => {

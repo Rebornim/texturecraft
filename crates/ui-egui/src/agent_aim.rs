@@ -36,6 +36,9 @@ const FULL: usize = 2;
 /// How far either side of the eye column the pointer may be while it sweeps down the eyes, in points
 const EYE_REACH: f32 = 14.0;
 
+/// The most the list scrolls on under the pointer in a frame, in points
+const FOLLOW_STEP: f32 = 26.0;
+
 /// A control's name no window has: the place stays empty, so the pointer neither moves nor clicks there
 const NOWHERE: &str = "agent pointer: nowhere";
 
@@ -60,8 +63,11 @@ struct Wish {
     opens: Option<Opens>,
     /// The layers the pointer has clicked so far, selected as it goes, as Ctrl+clicks would
     select: Option<Vec<LayerId>>,
-    /// The row the Layers panel scrolls to the middle, once for the command (the key)
+    /// The row the Layers panel scrolls to the middle (or the top), once for the command (the key)
     scroll: Option<(LayerId, Id)>,
+    top: bool,
+    /// The list scrolls on under the pointer as it goes down the rows
+    follow: bool,
     /// The work is not on screen yet: the pointer waits while the list scrolls to it
     coming: bool,
 }
@@ -89,8 +95,17 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     {
         ctx.data_mut(|data| {
             data.insert_temp(key, true);
-            data.insert_temp(scroll_key(), layer);
+            data.insert_temp(scroll_key(), (layer, wish.top));
         });
+    }
+    // Past the middle of the list, the list scrolls on so the pointer stays in view of the rows still to come
+    if wish.follow
+        && let (Some(list), Some(at)) = (spot(ctx, "layers_list"), at)
+        && list.x_range().contains(at.x)
+        && at.y > list.center().y + 2.0
+    {
+        let step = (at.y - list.center().y).min(FOLLOW_STEP);
+        ctx.data_mut(|data| data.insert_temp(follow_key(), step));
     }
     if let Some(layers) = wish.select {
         let _ = app.run("layer.select", json!({"layers": layers.iter().map(|layer| layer.0).collect::<Vec<_>>()}));
@@ -409,16 +424,12 @@ fn listed(app: &TextureCraftApp, layer: LayerId) -> bool {
 }
 
 /// One sweep down the eyes of the layers a command shows or hides: each eye shuts (or opens) as the pointer passes
-/// it, and the command runs once at the end
+/// it, and the command runs once at the end. A list too short for them all scrolls along under the pointer.
 fn sweep(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], wish: &mut Wish, stops: &mut Vec<Stop>) {
     let Doing { command, params, at, .. } = *doing;
-    let mut eyes: Vec<(LayerId, Rect)> = many.iter().filter_map(|id| Some((*id, row_part(ctx, *id, Part::Eye)?))).collect();
-    if eyes.len() < many.len() {
-        bring(app, doing, many, wish);
-    }
-    eyes.sort_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y));
+    let eyes = laid_out(app, ctx, doing, many, Part::Eye, wish);
     let path: Vec<Pos2> = eyes.iter().map(|(_, eye)| eye.center()).collect();
-    let (Some(first), Some(last)) = (path.first().copied(), path.last().copied()) else { return };
+    let Some(first) = path.first().copied() else { return };
     stops.push(if path.len() > 1 { Stop::Trace(path.clone()) } else { Stop::Click(first) });
 
     // The eye the engine follows: the one named, or the active one, or the first
@@ -429,33 +440,22 @@ fn sweep(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], 
         .or(many.first().copied());
     let to =
         params.get("visible").and_then(Value::as_bool).unwrap_or_else(|| !lead.and_then(|lead| project.layers.get(&lead)).is_some_and(|layer| layer.visible));
-    // How far down the eyes the pointer has come, once it reached the first
+    // Once the pointer reached the first eye, every eye above it has been passed
     let key = progress_key(command, params);
-    let (left, right) = path.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), point| (lo.min(point.x), hi.max(point.x)));
-    let on = at.filter(|at| at.x >= left - EYE_REACH && at.x <= right + EYE_REACH && at.y >= first.y - 3.0 && at.y <= last.y + 3.0);
-    let kept = ctx.data(|data| data.get_temp::<f32>(key));
-    let reached = match (kept, on) {
-        (Some(kept), Some(on)) => Some(kept.max(on.y)),
-        (None, Some(on)) if on.distance(first) < EYE_REACH => Some(on.y),
-        (kept, _) => kept,
-    };
-    if let Some(reached) = reached {
-        let shut: Vec<(LayerId, bool)> = eyes.iter().filter(|(_, eye)| eye.center().y <= reached + 1.0).map(|(id, _)| (*id, to)).collect();
-        ctx.data_mut(|data| {
-            data.insert_temp(key, reached);
-            data.insert_temp(eyes_key(), shut);
-        });
-    }
+    let started = ctx.data(|data| data.get_temp::<bool>(key).is_some()) || at.is_some_and(|at| at.distance(first) < EYE_REACH);
+    let Some(at) = at.filter(|_| started) else { return };
+    let shut: Vec<(LayerId, bool)> = eyes.iter().filter(|(_, eye)| eye.center().y <= at.y + 1.0).map(|(id, _)| (*id, to)).collect();
+    ctx.data_mut(|data| {
+        data.insert_temp(key, true);
+        data.insert_temp(eyes_key(), shut);
+    });
 }
 
-/// A click on each row a command names, top first, each selected as the pointer clicks it
+/// A click on each row a command names, top first, each selected as the pointer clicks it. A list too short for them
+/// all scrolls along under the pointer.
 fn mark(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
     let Doing { command, params, .. } = *doing;
-    let mut rows: Vec<(LayerId, Rect)> = many.iter().filter_map(|id| Some((*id, row_part(ctx, *id, Part::Row)?))).collect();
-    if rows.len() < many.len() {
-        bring(app, doing, many, wish);
-    }
-    rows.sort_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y));
+    let mut rows = laid_out(app, ctx, doing, many, Part::Row, wish);
     rows.truncate(MOST_MARKED);
     stops.extend(rows.iter().map(|(_, rect)| Stop::Click(rect.center())));
     // The rows the pointer has clicked so far, once it came to the first
@@ -478,13 +478,34 @@ fn mark(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], a
     }
 }
 
-/// Brings the middle one of the layers a command names to the middle of the list, while the pointer waits
-fn bring(app: &TextureCraftApp, doing: &Doing, many: &[LayerId], wish: &mut Wish) {
-    let shown: Vec<LayerId> = many.iter().copied().filter(|layer| listed(app, *layer)).collect();
-    if let Some(middle) = shown.get(shown.len() / 2) {
-        wish.scroll = Some((*middle, scroll_once(doing.command, doing.params, *middle)));
+/// Where the list lays out a part of each of the rows a command names, top first, shown or not (kept on the window).
+/// The first comes to the top of the list while the pointer waits; the rest scroll into view under the pointer.
+fn laid_out(app: &TextureCraftApp, ctx: &Context, doing: &Doing, many: &[LayerId], part: Part, wish: &mut Wish) -> Vec<(LayerId, Rect)> {
+    let screen = ctx.content_rect();
+    let mut parts: Vec<(LayerId, Rect)> = many.iter().filter_map(|id| Some((*id, laid(ctx, *id, part)?))).collect();
+    parts.sort_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y));
+    let list = spot(ctx, "layers_list");
+    if let (Some(list), Some((top, rect))) = (list, parts.first().copied())
+        && !doing_started(ctx, doing)
+        && !(rect.top() >= list.top() - 1.0 && rect.bottom() <= list.bottom() + 1.0)
+        && listed(app, top)
+    {
+        wish.scroll = Some((top, scroll_once(doing.command, doing.params, top)));
+        wish.top = true;
         wish.coming = true;
     }
+    wish.follow = list.is_some_and(|list| parts.iter().any(|(_, rect)| rect.bottom() > list.bottom() + 1.0));
+    // Rows far up or down the list are kept on the window: the list brings them in before the pointer gets there
+    parts
+        .into_iter()
+        .map(|(id, rect)| (id, rect.translate(vec2(0.0, rect.center().y.clamp(screen.top() + 2.0, screen.bottom() - 2.0) - rect.center().y))))
+        .collect()
+}
+
+/// Whether the pointer has begun a command's sweep or clicks: the list no longer jumps for it
+fn doing_started(ctx: &Context, doing: &Doing) -> bool {
+    let key = progress_key(doing.command, doing.params);
+    ctx.data(|data| data.get_temp::<bool>(key).is_some() || data.get_temp::<f32>(key).is_some())
 }
 
 /// Once per command and row: the list scrolls to it once, then the pointer follows it
@@ -509,6 +530,19 @@ fn scroll_key() -> Id {
     Id::new("agent pointer scroll")
 }
 
+fn follow_key() -> Id {
+    Id::new("agent pointer follow")
+}
+
+/// How far the Layers panel scrolls on under the agent pointer this frame, asked once
+pub(crate) fn follow(ctx: &Context) -> Option<f32> {
+    ctx.data_mut(|data| {
+        let step = data.get_temp::<f32>(follow_key());
+        data.remove::<f32>(follow_key());
+        step
+    })
+}
+
 /// How the Layers panel draws a layer's eye while the pointer sweeps past it: shut (or open) before the command runs
 pub(crate) fn eye(ctx: &Context, layer: LayerId) -> Option<bool> {
     ctx.data(|data| data.get_temp::<Vec<(LayerId, bool)>>(eyes_key())).and_then(|eyes| eyes.iter().find(|(id, _)| *id == layer).map(|(_, shown)| *shown))
@@ -519,14 +553,14 @@ pub(crate) fn menu(ctx: &Context, layer: LayerId) -> Option<Pos2> {
     ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(menu_key())).filter(|(id, _)| *id == layer).map(|(_, at)| at)
 }
 
-/// Whether the Layers panel scrolls a layer's row to its middle now, for the pointer; asked once
-pub(crate) fn scroll_here(ctx: &Context, layer: LayerId) -> bool {
+/// Where the Layers panel scrolls a layer's row now, for the pointer: to the list's top or its middle; asked once
+pub(crate) fn scroll_here(ctx: &Context, layer: LayerId) -> Option<egui::Align> {
     ctx.data_mut(|data| {
-        let here = data.get_temp::<LayerId>(scroll_key()) == Some(layer);
-        if here {
-            data.remove::<LayerId>(scroll_key());
-        }
-        here
+        let (wanted, top) = data.get_temp::<(LayerId, bool)>(scroll_key())?;
+        (wanted == layer).then(|| {
+            data.remove::<(LayerId, bool)>(scroll_key());
+            if top { egui::Align::Min } else { egui::Align::Center }
+        })
     })
 }
 
@@ -696,6 +730,8 @@ pub(crate) fn drawn(ui: &egui::Ui, id: LayerId, part: Part, rect: Rect) {
     // Read before the data is locked: the context cannot be asked again inside it
     let pass = ui.ctx().cumulative_pass_nr();
     ui.ctx().data_mut(|data| {
+        // Where the list lays it out, shown or scrolled away
+        data.insert_temp(laid_key(id, part), (rect, pass));
         if shown.is_positive() && shown.height() > rect.height() * 0.5 {
             data.insert_temp(key, (shown, pass));
         } else {
@@ -724,6 +760,15 @@ fn fresh(ctx: &Context, drawn: Option<(Rect, u64)>) -> Option<Rect> {
 
 fn part_key(id: LayerId, part: Part) -> Id {
     Id::new(("agent pointer row", id.0, part as u8))
+}
+
+fn laid_key(id: LayerId, part: Part) -> Id {
+    Id::new(("agent pointer laid", id.0, part as u8))
+}
+
+/// Where the list lays out a part of a row this frame, shown or scrolled away
+fn laid(ctx: &Context, id: LayerId, part: Part) -> Option<Rect> {
+    fresh(ctx, ctx.data(|data| data.get_temp::<(Rect, u64)>(laid_key(id, part))))
 }
 
 fn row_part(ctx: &Context, id: LayerId, part: Part) -> Option<Rect> {

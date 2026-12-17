@@ -72,6 +72,11 @@ pub(crate) fn layers(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     egui::ScrollArea::vertical().id_salt("layers_scroll").auto_shrink([false, false]).show(ui, |ui| {
+        // The agent pointer's rows still to come scroll up under it
+        crate::agent_aim::drawn_spot(ui, "layers_list", ui.clip_rect());
+        if let Some(step) = crate::agent_aim::follow(ui.ctx()) {
+            ui.scroll_with_delta_animation(vec2(0.0, -step), egui::style::ScrollAnimation::none());
+        }
         let mut count = 0;
         for id in stack {
             layer_tree(app, ui, id, 0, &mut count);
@@ -417,8 +422,8 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         row.scroll_to_me(None);
     }
     // The agent pointer's next row comes to the middle of the list, the list scrolling along with the pointer
-    if crate::agent_aim::scroll_here(ui.ctx(), layer.id) {
-        row.scroll_to_me(Some(egui::Align::Center));
+    if let Some(align) = crate::agent_aim::scroll_here(ui.ctx(), layer.id) {
+        row.scroll_to_me(Some(align));
     }
 
     let painter = ui.painter().clone();

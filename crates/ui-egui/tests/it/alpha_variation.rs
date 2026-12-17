@@ -68,3 +68,27 @@ fn along_stroke_sets_the_order_and_the_card_lists_the_alphas() {
         assert!(harness.query_by_role_and_label(Role::ComboBox, name).is_some(), "the card lists {name}");
     }
 }
+
+/// The slot's swatch of a library alpha with changed settings
+fn configured_swatch(harness: &Harness<'_, TextureCraftApp>) -> Option<egui::TextureId> {
+    let manager = harness.ctx.tex_manager();
+    let manager = manager.read();
+    manager.allocated().find(|(_, meta)| meta.name == "active_brush_alpha").map(|(id, _)| *id)
+}
+
+#[test]
+fn a_listed_library_alpha_leaves_the_slots_configured_swatch_alone() {
+    let mut harness = app_on_alpha_tab();
+    let session = &mut harness.state_mut().session;
+    texturecraft_engine::execute(session, "tool.brush", &serde_json::json!({"alpha": {"library": "letter_f"}})).unwrap();
+    texturecraft_engine::execute(session, "tool.brush", &serde_json::json!({"alphaLibraryParams": {"thickness": 1.5}})).unwrap();
+    let variation = serde_json::json!({"order": "inOrderPerStamp", "alphas": [{"library": "letter_f"}]});
+    texturecraft_engine::execute(session, "tool.brush", &serde_json::json!({"alphaVariation": variation})).unwrap();
+    show_variation(&mut harness);
+
+    let first = configured_swatch(&harness);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(first.is_some(), "the slot shows the configured swatch");
+    assert_eq!(configured_swatch(&harness), first, "the swatch is not rendered again while the list shows");
+}

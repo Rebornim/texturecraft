@@ -138,7 +138,7 @@ fn variation_alphas(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, va
     let mut removed = None;
     for (index, entry) in variation.alphas.clone().iter().enumerate() {
         let choice = variation_choice(entry);
-        let (name, source, thumbnail) = choice_look(app, &ctx, &choice, &LibraryAlphaParams::new());
+        let (name, source, thumbnail) = choice_look(app, &ctx, &choice, None);
         let slot = sheet.slot_in_card(&thumbnail, &name, source, true);
         if slot.clear {
             removed = Some(index);
@@ -196,7 +196,7 @@ fn alpha_slot(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
     let current = current_choice(&app.session);
     let hardness = app.session.tool.brush.hardness;
     let params = app.session.tool.brush.alpha_library_params.clone();
-    let (name, source, thumbnail) = choice_look(app, &ctx, &current, &params);
+    let (name, source, thumbnail) = choice_look(app, &ctx, &current, Some(&params));
 
     // The default Round shape has nothing to clear back to
     let clearable = current != AlphaChoice::Shape(BrushAlpha::default());
@@ -226,12 +226,12 @@ fn alpha_slot(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>) {
     sheet.close_card();
 }
 
-/// An alpha's name, where it comes from, and its thumbnail drawn on black (an image's or library alpha's picture with `params`, else the shape at the brush's hardness)
+/// An alpha's name, where it comes from, and its thumbnail drawn on black (an image's picture, a library alpha's with the brush's `params` or, for a listed alpha (None), at its default settings, else the shape at the brush's hardness)
 fn choice_look(
     app: &mut TextureCraftApp,
     ctx: &egui::Context,
     choice: &AlphaChoice,
-    params: &LibraryAlphaParams,
+    params: Option<&LibraryAlphaParams>,
 ) -> (String, &'static str, impl Fn(&Painter, Rect) + use<>) {
     let brush = &app.session.tool.brush;
     let hardness = brush.hardness;
@@ -242,7 +242,11 @@ fn choice_look(
         }
         AlphaChoice::Library(id) => {
             let alpha = alphas::find(id);
-            let texture = alpha.and_then(|alpha| app.thumbs.configured_alpha(ctx, alpha, params));
+            // A listed alpha takes the plain swatch: the configured one is the slot's, which would render again every frame once dropped
+            let texture = alpha.and_then(|alpha| match params {
+                Some(params) => app.thumbs.configured_alpha(ctx, alpha, params),
+                None => app.thumbs.alpha(ctx, alpha),
+            });
             (alpha.map_or_else(|| (*id).to_owned(), |alpha| tr(&alpha.label).to_owned()), tr("Library alpha"), texture)
         }
         AlphaChoice::Shape(shape) => (tr(shape.label()).to_owned(), tr("Built-in shape"), None),

@@ -101,3 +101,18 @@ fn the_keyboard_opens_the_menu_on_a_focused_control_and_gives_the_focus_back() {
     harness.run_steps(SETTLE_FRAMES);
     assert!(harness.query_by_role_and_label(Role::Button, "Create material preset…").is_some(), "the Menu key opens it too");
 }
+
+#[test]
+fn saving_a_preset_announces_it() {
+    let mut harness = app();
+    open_prompt(&mut harness, "Create tool preset…");
+    harness.get_by_role_and_label(Role::TextInput, "Tool preset name").type_text("Spoken");
+    harness.run_steps(SETTLE_FRAMES);
+
+    harness.get_by_role_and_label(Role::Button, "Save").click();
+    harness.run_steps(SETTLE_FRAMES);
+
+    let announced =
+        harness.query_all(egui_kittest::kittest::by().label_contains("Saved Spoken")).any(|node| node.accesskit_node().live() == egui::accesskit::Live::Polite);
+    assert!(announced, "the saved preset's name is read out through a live region");
+}

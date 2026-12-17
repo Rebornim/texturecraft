@@ -103,6 +103,9 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &Ui, area: Rect) {
                 if save && let Some(saved) = app.run("brush.preset.store", json!({"name": name.trim(), "kind": kind.id()})) {
                     let saved = saved["name"].as_str().unwrap_or(name.trim()).to_owned();
                     app.toast(trf("Saved {name}", &[("name", &saved)]), false);
+
+                    // The menu closes, so the confirmation is spoken away from the focus
+                    app.announce_latest_toast();
                     naming = None;
                     close = true;
                 } else if cancel {

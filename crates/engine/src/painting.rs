@@ -453,7 +453,7 @@ impl Session {
         let mut channel_alphas = smudge.as_ref().is_some_and(|source| source.coverage.is_some());
 
         // The device holds every listed alpha of a varying stroke; a device source (clone, smudge, brush material, channel picture) keeps one alpha there, so it varies on the CPU
-        let varied = crate::varied_alphas::VariedAlphas::new(settings, &self.images, size, self.tool.strokes_started);
+        let varied = crate::varied_alphas::VariedAlphas::new(settings, &self.images, size, self.tool.strokes_started, &mut self.varied_tips);
         self.tool.strokes_started = self.tool.strokes_started.wrapping_add(1);
         let varies_on_cpu = varied.is_some() && (clone.is_some() || smudge.is_some());
 

@@ -659,6 +659,8 @@ pub struct Session {
     pub images: texturecraft_compose::ImageStore,
     /// Resource names whose decoded pixels match a library alpha.
     pub(crate) library_alphas: BTreeSet<String>,
+    /// The library tips the last varying stroke stamped, which the next one reuses (see [`crate::varied_alphas::VariedAlphas::new`])
+    pub(crate) varied_tips: crate::varied_alphas::KeptTips,
     /// Resources whose file was read for the Resources Updater, by name: the verdict stays while the file's size and time do
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) resource_checks: std::collections::HashMap<String, crate::resource_check::ResourceCheck>,
@@ -773,6 +775,7 @@ impl Session {
             mask_clipboard: None,
             images: Default::default(),
             library_alphas: BTreeSet::new(),
+            varied_tips: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             resource_checks: std::collections::HashMap::new(),
             quick_mask: Default::default(),

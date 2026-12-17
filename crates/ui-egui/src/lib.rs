@@ -1739,8 +1739,8 @@ impl eframe::App for TextureCraftApp {
             self.ui.mode = state::Mode::Painting;
         }
 
-        // Keep the dialog host interactive while background controls wait
         let background_enabled = held_dialogs::HeldDialogs::input_layer(&ctx, &self.ui.windows).is_none();
+        // Keep the dialog host interactive while background controls wait
         ui.add_enabled_ui(background_enabled, |ui| {
             if !self.ui.hide_ui {
                 titlebar::show(self, ui);

@@ -230,7 +230,8 @@ and strokes are not kept for repainting after a texture set resize.
 `tool.channel.source {channel, source}` makes the brush paint a picture (`{Image: {name}}`, an image
 resource) or a procedural (`{Procedural: {pattern, low, high}}`) on one channel instead of its
 value, mapped like a brush material: tri-planar, scaled with the brush size. `source: null`,
-`tool.material {material}` or a new value for that channel clears it.
+`tool.material {material}` or a new value for that channel clears it; the replies of both commands
+list the pictures and procedurals left on channels in `channelSources`.
 
 Bake mode applies an edit in Common Settings or Mesh Map Settings to the texture sets sharing that
 group's settings: Common Settings, and each map's settings, are shared by any set of texture sets

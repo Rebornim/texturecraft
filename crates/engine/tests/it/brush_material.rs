@@ -321,3 +321,17 @@ fn a_picture_on_the_normal_channel_bends_the_normals() {
     let normals = stroke_channel(&mut s, Channel::Normal);
     assert!(spread(&normals) > 0.1, "the stripes show in the normals: {normals:?}");
 }
+
+#[test]
+fn the_material_reply_names_the_channel_pictures_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = session();
+    let name = import_stripes(&mut s, &dir);
+    execute(&mut s, "tool.channel.source", &picture_on(Channel::Roughness, &name)).unwrap();
+    execute(&mut s, "tool.channel.source", &picture_on(Channel::BaseColor, &name)).unwrap();
+
+    let reply = execute(&mut s, "tool.material", &json!({"channel": "roughness", "value": 0.5})).unwrap();
+
+    let left: Vec<&str> = reply["channelSources"].as_object().map(|sources| sources.keys().map(String::as_str).collect()).unwrap_or_default();
+    assert_eq!(left, [Channel::BaseColor.id()], "{reply}");
+}

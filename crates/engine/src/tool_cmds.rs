@@ -66,7 +66,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Tool material",
             [],
             None,
-            "{channel, color?: ([r,g,b] linear or \"#rrggbb\" sRGB)|value?, enabled?, solo?: true (paint this channel only)} or {maskValue?: 0..1, maskImage?: image resource | null (paint its gray into masks; null = maskValue)} or {material: id or label of a simple material (see material.list, smart: false)} — the brush paints that material's pattern (colour, metallic, roughness, height…, fixed to the surface, its size following the brush size) in the channels that are on; no layer is added, smart materials are refused (add them with material.apply)",
+            "{channel, color?: ([r,g,b] linear or \"#rrggbb\" sRGB)|value?, enabled?, solo?: true (paint this channel only)} or {maskValue?: 0..1, maskImage?: image resource | null (paint its gray into masks; null = maskValue)} or {material: id or label of a simple material (see material.list, smart: false)} — the brush paints that material's pattern (colour, metallic, roughness, height…, fixed to the surface, its size following the brush size) in the channels that are on; no layer is added, smart materials are refused (add them with material.apply) → {material, values, enabled, maskValue, maskImage, channelSources: the pictures and procedurals still on channels}",
             always,
             material
         ),
@@ -457,9 +457,12 @@ fn channel_source(session: &mut Session, params: &Value) -> Result<Value> {
     }
 
     session.revision = session.revision.wrapping_add(1);
-    Ok(
-        json!({ "channelSources": session.tool.channel_sources.iter().map(|(channel, source)| (channel.id().to_string(), json!(source))).collect::<serde_json::Map<_, _>>() }),
-    )
+    Ok(json!({ "channelSources": channel_sources_json(session) }))
+}
+
+/// The brush channels' pictures and procedurals by channel id
+fn channel_sources_json(session: &Session) -> Value {
+    Value::Object(session.tool.channel_sources.iter().map(|(channel, source)| (channel.id().to_string(), json!(source))).collect())
 }
 
 /// `value` held to the range a brush paints on `channel`: -1..1 for height, 0..1 for the rest
@@ -539,6 +542,7 @@ fn material(session: &mut Session, params: &Value) -> Result<Value> {
         "enabled": session.tool.enabled.iter().map(|channel| channel.id()).collect::<Vec<_>>(),
         "maskValue": session.tool.mask_value,
         "maskImage": session.tool.mask_image,
+        "channelSources": channel_sources_json(session),
     }))
 }
 

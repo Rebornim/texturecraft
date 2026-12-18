@@ -26,6 +26,8 @@ fn app_harness() -> Harness<'static, TextureCraftApp> {
         .wgpu()
         .with_context_setup(texturecraft_ui_egui::framework::install_headless)
         .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    // Literal accessibility labels below need stable English across host locales.
+    harness.state_mut().ui.prefs.language = "en".into();
     harness.state_mut().session.tool.tool = Tool::Paint;
     harness.run_steps(4);
     harness

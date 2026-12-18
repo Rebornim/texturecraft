@@ -69,6 +69,6 @@ fn display_dropdowns_and_wireframe_swatch_keep_their_visible_labels() {
 
     harness.get_by_role_and_label(Role::Tab, "Render settings").click();
     harness.run_steps(20);
-    let taa = harness.get_by_role_and_label(Role::Checkbox, "Temporal AA");
+    let taa = harness.get_by_role_and_label(Role::CheckBox, "Temporal AA");
     assert!(taa.rect().height() < 32.0, "the shorter Temporal AA label stays on one line");
 }

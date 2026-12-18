@@ -56,5 +56,5 @@ fn shader_settings_keep_section_headers_color_label_and_full_width_shader_bar() 
     harness.get_by_role_and_label(Role::Tab, "Displacement & tessellation").click();
     harness.run_steps(20);
     assert!(harness.query_all_by_role(Role::Label).any(|node| node.accesskit_node().label().as_deref() == Some("DISPLACEMENT & TESSELLATION")));
-    assert!(harness.query_by_role_and_label(Role::Checkbox, "Parallax occlusion (height channel)").is_some());
+    assert!(harness.query_by_role_and_label(Role::CheckBox, "Parallax occlusion (height channel)").is_some());
 }

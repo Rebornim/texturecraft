@@ -31,7 +31,7 @@ pub struct DecalDrop {
 }
 
 /// What an image dropped on `texture_set` can become: a mask, or one of the set's channels
-pub(crate) fn choices(app: &TextureCraftApp, texture_set: usize) -> Vec<Entry> {
+pub(crate) fn choices(app: &TextureCraftApp, texture_set: usize) -> Vec<Entry<&'static str>> {
     let channels = app.session.doc.project.texture_set(texture_set).map(|set| set.channel_list()).unwrap_or_default();
     let mut entries = vec![Entry::new(MASK_CHOICE, tr("Mask").to_owned()), Entry::separator()];
     entries.extend(channels.into_iter().map(|channel| Entry::new(channel.id(), tr(channel.label()).to_owned())));

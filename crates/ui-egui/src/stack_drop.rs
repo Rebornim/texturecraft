@@ -51,7 +51,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, panel: &Response) {
         app.stack_drop = None;
     }
     if let Some(choice) = picked {
-        add_layer(app, &drop, &choice);
+        add_layer(app, &drop, choice);
     }
 }
 

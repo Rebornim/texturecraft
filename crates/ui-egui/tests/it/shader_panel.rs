@@ -50,11 +50,11 @@ fn shader_settings_keep_section_headers_color_label_and_full_width_shader_bar() 
 
     let shader = harness.get_by_role_and_label(Role::Button, "open-pbr");
     assert!(shader.rect().width() > 240.0, "the sole shader is displayed in a full-width bar");
-    assert!(harness.query_all_by_role(Role::Label).any(|node| node.accesskit_node().label().as_deref() == Some("SHADER PARAMETERS")));
+    assert!(harness.query_all_by_role(Role::Heading).any(|node| node.accesskit_node().label().as_deref() == Some("SHADER PARAMETERS")));
     assert!(harness.query_all_by_role(Role::Label).any(|node| node.accesskit_node().label().as_deref() == Some("Scatter color")));
 
     harness.get_by_role_and_label(Role::Tab, "Displacement & tessellation").click();
     harness.run_steps(20);
-    assert!(harness.query_all_by_role(Role::Label).any(|node| node.accesskit_node().label().as_deref() == Some("DISPLACEMENT & TESSELLATION")));
+    assert!(harness.query_all_by_role(Role::Heading).any(|node| node.accesskit_node().label().as_deref() == Some("DISPLACEMENT & TESSELLATION")));
     assert!(harness.query_by_role_and_label(Role::CheckBox, "Parallax occlusion (height channel)").is_some());
 }

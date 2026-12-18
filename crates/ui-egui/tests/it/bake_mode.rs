@@ -500,16 +500,9 @@ fn common_settings_keep_the_reference_labels_for_baking_controls() {
     harness.state_mut().ui.dock.focus(Panel::CommonSettings);
     harness.run_steps(3);
 
-    for label in [
-        "Common Settings",
-        "Output Settings",
-        "Antialiasing",
-        "High-Poly Parameters",
-        "Match",
-        "Low Poly Mesh Suffix",
-        "High Poly Mesh Suffix",
-        "Ignore Backface Suffix",
-    ] {
+    harness.get_by_role_and_label(Role::Group, "Common Settings");
+    for label in ["Output Settings", "Antialiasing", "High-Poly Parameters", "Match", "Low Poly Mesh Suffix", "High Poly Mesh Suffix", "Ignore Backface Suffix"]
+    {
         harness.get_by_label(label);
     }
 }

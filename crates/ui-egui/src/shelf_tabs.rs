@@ -11,8 +11,6 @@ use crate::shelf::{TABS, Tab};
 
 // PLAN: assumed `IconId::new(glyph)` names the phosphor glyphs `TABS` carries (the app's icon set registers them by glyph), and the module paths `craft::ui::choice` / `craft::ui::contract` as `automation/src/ui/agents/mod.rs` imports them.
 
-/// The icon of the button the row folds into
-const FILTER_ICON: &str = egui_phosphor::regular::FUNNEL_SIMPLE;
 /// The icon of the Fonts entry
 const FONTS_ICON: &str = egui_phosphor::regular::TEXT_AA;
 /// The entry after the types, greyed until fonts are assets
@@ -46,7 +44,7 @@ pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
         .collect();
     entries.push(Entry::new(Some(FONTS_VALUE), tr(FONTS)).icon(IconId::new(FONTS_ICON)).disabled_reason(tr(NOT_AVAILABLE)).menu_only(true));
 
-    Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::fold(IconId::new(FILTER_ICON))).show(ui);
+    Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::Wrap).show(ui);
     *tab = index_of(picked);
 }
 

@@ -72,6 +72,18 @@ fn unavailable_project_images_do_not_make_textures_match() {
 }
 
 #[test]
+fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
+    let harness = shelf(egui::vec2(1000.0, 700.0));
+
+    for kind in ["Materials", "Smart materials", "Smart masks", "Filters", "Brushes", "Alphas", "Textures", "Environments"] {
+        assert!(!button(&harness, kind).accesskit_node().is_disabled(), "the {kind} filter is individually reachable");
+    }
+    for action in ["Saved searches", "Filter by path", "Import resources...", "New Assets panel", "Reset query", "Refresh"] {
+        assert!(button(&harness, action).rect().width() > 0.0, "the {action} footer action is visible");
+    }
+}
+
+#[test]
 fn the_breadcrumb_level_menus_pick_a_library_then_a_folder() {
     let mut harness = shelf(REFERENCE_WINDOW);
     let material = plain_materials()[0].label;

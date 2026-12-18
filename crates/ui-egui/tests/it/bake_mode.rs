@@ -526,7 +526,9 @@ fn high_poly_scene_keeps_its_boxed_list_and_named_remove_action() {
     harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"C:\Models\Characters".into());
     harness.run_steps(3);
 
-    // Scroll the panel to the list before querying its virtualized file row.
+    // Reveal the panel section first, then scroll the list to materialize its virtualized row.
+    harness.get_by_role_and_label(Role::Group, "High-Poly Parameters").scroll_to_me();
+    harness.run_steps(3);
     harness.get_by_role_and_label(Role::List, "High Poly Scene").scroll_to_me();
     harness.run_steps(3);
     let file = harness.get_by_label("High.obj");

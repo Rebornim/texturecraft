@@ -22,7 +22,7 @@ use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::patterns::form_dialogs::{FormCx, FormDialog};
 use craft::ui::pickers::Select;
 use craft::ui::runtime::requests::{PathKind, PathRequest};
-use craft::ui::sections::{HeaderStrength, Section, TitleRow};
+use craft::ui::sections::{DialogFooterLook, HeaderStrength, Section, TitleRow};
 use craft::ui::text::TextField;
 use egui::Ui;
 use serde_json::{Value, json};
@@ -303,6 +303,7 @@ impl StackDialog for ProjectConfigDialog {
             .env(|values| {
                 values.set(LabelScheme::Inspector);
                 values.set(DialogTitleAlign::Centre);
+                values.set(DialogFooterLook::End);
             })
             .show(ui, |ui, form, config| body(ui, form, config, facts));
         if let Some(request) = shown.requests.take_path() {

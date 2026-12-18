@@ -21,7 +21,7 @@ use craft::ui::pickers::Select;
 use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::Label;
 use craft::ui::runtime::requests::{PathKind, PathRequest};
-use craft::ui::sections::{HeaderStrength, Section};
+use craft::ui::sections::{DialogFooterLook, HeaderStrength, Section};
 use egui::Ui;
 use serde_json::{Value, json};
 use texturecraft_engine::core::NormalFormat;
@@ -153,6 +153,7 @@ impl StackDialog for NewProjectDialog {
             .env(|values| {
                 values.set(LabelScheme::Inspector);
                 values.set(DialogTitleAlign::Centre);
+                values.set(DialogFooterLook::End);
             })
             .ok_enabled(can_create)
             .ok_reason(tr("Select a 3D mesh first"))

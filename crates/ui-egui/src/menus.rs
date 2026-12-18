@@ -650,19 +650,6 @@ pub(crate) fn run_fired(app: &mut TextureCraftApp, ctx: &egui::Context, fired: V
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::CATALOG;
-
-    #[test]
-    fn classic_file_menu_labels_are_kept() {
-        let labels: Vec<&str> = CATALOG.iter().filter(|item| item.menu == "File").map(|item| item.label).collect();
-        assert!(labels.contains(&"Export Textures"));
-        assert!(labels.contains(&"Export Mesh"));
-        assert!(!labels.iter().any(|label| label.ends_with("...")));
-    }
-}
-
 /// One fired command: the edit commands act on the layer stack (Select All only with the pointer over the Layers
 /// panel, `over_layers`), a recent project row opens its path.
 fn run_fired_command(app: &mut TextureCraftApp, ctx: &egui::Context, fired: &Fired, over_layers: bool) {
@@ -756,4 +743,17 @@ fn run_shortcut(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
     }
 
     invoke(app, ctx, effect_command(app, id));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CATALOG;
+
+    #[test]
+    fn classic_file_menu_labels_are_kept() {
+        let labels: Vec<&str> = CATALOG.iter().filter(|item| item.menu == "File").map(|item| item.label).collect();
+        assert!(labels.contains(&"Export Textures"));
+        assert!(labels.contains(&"Export Mesh"));
+        assert!(!labels.iter().any(|label| label.ends_with("...")));
+    }
 }

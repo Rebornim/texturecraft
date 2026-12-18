@@ -282,8 +282,8 @@ mod tests {
     use super::*;
     use crate::thumbs::Thumbs;
 
-    fn visible_text(shapes: Vec<egui::ClippedShape>) -> Vec<String> {
-        let mut pending: Vec<_> = shapes.into_iter().map(|clipped| clipped.shape).collect();
+    fn visible_text(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let mut pending: Vec<_> = shapes.iter().map(|clipped| clipped.shape.clone()).collect();
         let mut text = Vec::new();
         while let Some(shape) = pending.pop() {
             match shape {
@@ -303,7 +303,7 @@ mod tests {
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app = TextureCraftApp::new(&cc, session);
         let output = ctx.run_ui(egui::RawInput::default(), |ui| stencil_slot(&mut app, ui));
-        let text = visible_text(output.shapes);
+        let text = visible_text(&output.shapes);
 
         assert!(text.iter().any(|shown| shown == tr("Stencil")), "the empty card keeps its slot name");
         assert!(text.iter().any(|shown| shown == tr("Pick an image to paint through")), "the detail explains what the empty slot accepts");

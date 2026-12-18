@@ -29,8 +29,8 @@ use serde_json::{Value, json};
 use texturecraft_engine::Session;
 use texturecraft_engine::compose::ImageRes;
 use texturecraft_engine::core::{
-    Channel, ChannelKind, CookResolution, Fill, LayerId, LinkParam, MaterialLink, NormalFormat, OutputResolution, Procedural, ProceduralKind, ResolutionMode,
-    Source,
+    Channel, ChannelKind, CookResolution, Fill, LayerId, LayerKind, LinkParam, MaterialLink, NormalFormat, OutputResolution, Procedural, ProceduralKind,
+    ResolutionMode, Source,
 };
 use texturecraft_engine::fill_material_cmds::whole_materials;
 use texturecraft_engine::materials::find;
@@ -763,8 +763,8 @@ fn slider_events(ui: &mut Ui, label: String, value: f32, range: RangeInclusive<f
 mod tests {
     use super::*;
 
-    fn visible_text(shapes: Vec<egui::ClippedShape>) -> Vec<String> {
-        let mut pending: Vec<_> = shapes.into_iter().map(|clipped| clipped.shape).collect();
+    fn visible_text(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let mut pending: Vec<_> = shapes.iter().map(|clipped| clipped.shape.clone()).collect();
         let mut text = Vec::new();
         while let Some(shape) = pending.pop() {
             match shape {
@@ -820,7 +820,7 @@ mod tests {
             source_card(&mut app, ui, &base_color, &json!({"layer": layer}), SourceSlot::Channel(Channel::BaseColor), id, false);
             source_card(&mut app, ui, &roughness, &json!({"layer": layer}), SourceSlot::Channel(Channel::Roughness), id, false);
         });
-        let text = visible_text(output.shapes);
+        let text = visible_text(&output.shapes);
 
         assert!(text.iter().any(|shown| shown == tr("Base color")), "the visible card title names its channel");
         assert!(text.iter().any(|shown| shown == tr("Roughness")), "other channels keep their own visible title");

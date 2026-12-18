@@ -431,8 +431,8 @@ mod tests {
         click_at(harness, at);
     }
 
-    fn visible_text(harness: &Harness<'static, TextureCraftApp>) -> Vec<String> {
-        let mut pending: Vec<_> = harness.output().shapes.into_iter().map(|clipped| clipped.shape).collect();
+    fn visible_text(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let mut pending: Vec<_> = shapes.iter().map(|clipped| clipped.shape.clone()).collect();
         let mut text = Vec::new();
         while let Some(shape) = pending.pop() {
             match shape {
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn every_mesh_map_slot_shows_its_map_name() {
         let harness = harness("material_ball");
-        let text = visible_text(&harness);
+        let text = visible_text(&harness.output().shapes);
 
         for map in BakedMap::ALL {
             let label = tr(baked_map_label(map));

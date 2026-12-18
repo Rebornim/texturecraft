@@ -5,7 +5,7 @@ use craft::ui::choice::{Segmented, SegmentedLayout};
 use craft::ui::contract::{Bind, Entry, Show as _};
 use egui::Ui;
 
-use crate::i18n::{n_, tr};
+use crate::i18n::{n_, tr, trf};
 use crate::project_form::NOT_AVAILABLE;
 use crate::shelf::{TABS, Tab};
 
@@ -42,7 +42,12 @@ pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
             Entry::new(Some(index), tr(label)).icon(IconId::new(icon)).enabled(enabled)
         })
         .collect();
-    entries.push(Entry::new(Some(FONTS_VALUE), tr(FONTS)).icon(IconId::new(FONTS_ICON)).enabled(false).disabled_reason(tr(NOT_AVAILABLE)));
+    entries.push(
+        Entry::new(Some(FONTS_VALUE), tr(FONTS))
+            .icon(IconId::new(FONTS_ICON))
+            .enabled(false)
+            .disabled_reason(trf("{filter}: {reason}", &[("filter", &tr(FONTS)), ("reason", &tr(NOT_AVAILABLE))])),
+    );
 
     Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::Wrap).show(ui);
     *tab = index_of(picked);

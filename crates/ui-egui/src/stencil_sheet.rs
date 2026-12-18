@@ -109,6 +109,7 @@ fn stencil_slot(app: &mut TextureCraftApp, ui: &mut Ui) {
         let shown = resource_picker::show(ui, tr("Stencil"), Bind::given(current.clone()), &tabs, &app.thumbs, |picker| {
             let picker = picker
                 .field(PickerField::Card)
+                .placeholder(tr("None"))
                 .detail(detail)
                 .tooltip(tr("S + left-drag rotates (with Shift in 15° steps), S + right-drag scales, S + middle-drag moves the stencil"));
             if has_stencil { picker.clear_part(tr("Clear stencil")) } else { picker }
@@ -280,6 +281,34 @@ fn paint_tiling(cx: &ContentPainterCx, rect: Rect, tile: bool) {
 mod tests {
     use super::*;
     use crate::thumbs::Thumbs;
+
+    fn visible_text(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let mut pending: Vec<_> = shapes.iter().map(|clipped| clipped.shape.clone()).collect();
+        let mut text = Vec::new();
+        while let Some(shape) = pending.pop() {
+            match shape {
+                egui::Shape::Text(shape) => text.push(shape.galley.text().to_owned()),
+                egui::Shape::Vec(shapes) => pending.extend(shapes),
+                _ => {}
+            }
+        }
+        text
+    }
+
+    #[test]
+    fn an_empty_stencil_slot_shows_none_and_its_pick_hint() {
+        let ctx = egui::Context::default();
+        let geometry = texturecraft_engine::geom::primitives::material_ball();
+        let session = texturecraft_engine::Session::new_project("Stencil slot label", geometry, "builtin:material_ball", None, 128).unwrap();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = TextureCraftApp::new(&cc, session);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| stencil_slot(&mut app, ui));
+        let text = visible_text(&output.shapes);
+        output.textures_delta.clear();
+
+        assert!(text.iter().any(|shown| shown == tr("None")), "an empty stencil is named None");
+        assert!(text.iter().any(|shown| shown == tr("Pick an image to paint through")), "the detail explains what the empty slot accepts");
+    }
 
     #[test]
     fn a_tiny_offset_tiled_stencil_repeats_across_the_placement_picture() {

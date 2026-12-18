@@ -118,7 +118,8 @@ impl BrushPicture {
         }
     }
 
-    fn kind(&self) -> u8 {
+    /// Which picture this is: the stroke, the stamp, the jitter strip or the alpha
+    pub(crate) fn kind(&self) -> u8 {
         match self {
             BrushPicture::Stroke { .. } => 0,
             BrushPicture::Stamp { .. } => 1,

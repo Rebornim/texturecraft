@@ -159,10 +159,11 @@ impl AppThumbKey {
         AppThumbKey::new(format!("custom:{}", file.display()), AppPicture::Custom(file.to_path_buf()))
     }
 
-    /// A brush picture of the brush panels, one per `place`: two brush pictures shown at once would otherwise replace
-    /// each other's picture every frame.
+    /// A brush picture of the brush panels, one per `place` and kind of picture: two brush pictures shown at once
+    /// would otherwise replace each other's picture every frame (the Orientation stamp and the jitter strip of one
+    /// sheet flickered between each other).
     pub(crate) fn brush(picture: BrushPicture, place: impl Hash + Debug) -> Self {
-        AppThumbKey::new(format!("brush-picture:{place:?}"), AppPicture::Brush(picture))
+        AppThumbKey::new(format!("brush-picture:{place:?}:{}", picture.kind()), AppPicture::Brush(picture))
     }
 
     /// `material` on the preview orb, one picture per `place`.
@@ -943,6 +944,26 @@ mod tests {
 
             assert!(outcomes.iter().all(|(cancelled, ended)| *cancelled == Ok(true) && *ended), "a cancelled render keeps running: {outcomes:?}");
         }
+    }
+
+    /// The brush sheet shows its Orientation stamp and its jitter strip from one place: each must keep a picture of its
+    /// own, or the two replace each other every frame and the stamp flickers (#1335)
+    #[test]
+    fn brush_pictures_of_one_place_keep_pictures_of_their_own() {
+        let brush = BrushSettings::default();
+        let tint = [u8::MAX; 3];
+        let place = "one sheet";
+        let keys = [
+            AppThumbKey::brush(BrushPicture::stroke(&brush, None, crate::brush_pictures::StrokeTint::Flat(tint)), place),
+            AppThumbKey::brush(BrushPicture::stamp(&brush, None, tint), place),
+            AppThumbKey::brush(BrushPicture::jitter(&brush, None, tint), place),
+            AppThumbKey::brush(BrushPicture::alpha(&brush, None, tint), place),
+        ];
+
+        for (at, key) in keys.iter().enumerate() {
+            assert!(keys.iter().skip(at + 1).all(|other| other != key), "two brush pictures of one place share a picture: {:?}", key.id);
+        }
+        assert!(AppThumbKey::brush(BrushPicture::stamp(&brush, None, tint), place) == keys[1], "a stamp stays the same picture as its inputs repeat");
     }
 
     #[test]

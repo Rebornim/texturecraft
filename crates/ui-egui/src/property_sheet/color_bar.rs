@@ -143,7 +143,10 @@ impl PropertySheet<'_> {
         if let Some(picked) = ColorPick::delivered(&ctx, id) {
             pick.picked = Some(picked);
         }
-        let clicked = response.clicked();
+        // The agent pointer opens the picker as its click on the bar would, and closes it once its command ran
+        crate::agent_aim::drawn_spot(self.ui, &format!("color_bar {label}"), bar);
+        let agent = crate::agent_aim::popup_wish(&ctx, &format!("color_bar {label}"));
+        let clicked = response.clicked() || (agent == Some(true) && !state.open) || (agent == Some(false) && state.open);
         let was_open = state.open;
         if clicked {
             if state.open {

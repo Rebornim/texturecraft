@@ -321,6 +321,7 @@ impl PropertySheet<'_> {
             let pill = Rect::from_min_size(pos2(self.left + index as f32 * (width + CHANNEL_PILL_GAP), rect.top()), vec2(width, CHANNEL_PILL_HEIGHT));
             let id = self.next_id();
             let response = self.ui.interact(pill, id, Sense::click());
+            crate::agent_aim::drawn_spot(self.ui, &format!("pill {name}"), pill);
             if response.clicked() {
                 clicked = Some((index, self.ui.input(|input| input.modifiers.alt)));
             }

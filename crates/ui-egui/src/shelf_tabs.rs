@@ -35,7 +35,9 @@ pub(crate) fn row(app: &mut TextureCraftApp, ui: &mut Ui, counts: &[usize], trai
             for (index, (_, icon, label)) in TABS.iter().enumerate() {
                 let selected = index == picked;
                 let enabled = selected || counts.get(index).is_some_and(|count| *count > 0);
-                if ui.add_enabled_ui(enabled, |ui| icon_button(ui, icon, tr(label), selected, size)).inner.clicked() {
+                let button = ui.add_enabled_ui(enabled, |ui| icon_button(ui, icon, tr(label), selected, size)).inner;
+                crate::agent_aim::drawn_spot(ui, &format!("shelf tab {label}"), button.rect);
+                if button.clicked() {
                     picked = if selected { NO_TYPE } else { index };
                 }
             }

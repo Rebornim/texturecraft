@@ -354,7 +354,7 @@ pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
         #[cfg(any(target_os = "macos", test))]
         let menus = if app.native_menu.is_some() { &[] } else { menus };
         for &top in menus {
-            ui.menu_button(tr(top), |ui| {
+            let shown = ui.menu_button(tr(top), |ui| {
                 ui.set_min_width(220.0);
                 let mut current_sub: Option<&str> = None;
                 let items: Vec<Item> = CATALOG.iter().filter(|i| i.menu == top).copied().collect();
@@ -392,7 +392,15 @@ pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
 
                     menu_item(app, &ctx, ui, item);
                 }
+                if top == "Viewport" {
+                    ui.separator();
+                    crate::agent_aim::submenu(ui, tr("Camera"), |ui| camera_menu(app, ui));
+                }
             });
+            // The agent pointer finds a menu by its name and opens it as its click would
+            let spot = format!("menubar {top}");
+            crate::agent_aim::drawn_spot(ui, &spot, shown.response.rect);
+            crate::agent_aim::steer_popup(&ctx, &spot, egui::Popup::default_response_id(&shown.response));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let mode = match app.ui.mode {
@@ -404,6 +412,50 @@ pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
         });
     });
 }
+
+/// Viewport > Camera: the fixed views, the projection, the rotation mode and the saved cameras, each a camera command
+fn camera_menu(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
+    let item = |app: &mut TextureCraftApp, ui: &mut egui::Ui, label: &str, id: &str, params: serde_json::Value, checked: Option<bool>| {
+        let mut button = egui::Button::new((menu_mark(ui, checked), label));
+        if let Some(shortcut) = app.bindings.menu_shortcut(id) {
+            button = button.shortcut_text(shortcut);
+        }
+        let response = ui.add(button);
+        crate::agent_aim::drawn_spot(ui, &format!("menu {label}"), response.rect);
+        if response.clicked() {
+            app.run(id, params);
+            ui.close();
+        }
+    };
+    for (label, id) in CAMERA_VIEWS {
+        item(app, ui, tr(label), id, serde_json::json!({}), None);
+    }
+    ui.separator();
+    let ortho = app.session.camera.ortho;
+    item(app, ui, tr("Perspective"), "camera.perspective", serde_json::json!({}), Some(!ortho));
+    item(app, ui, tr("Orthographic"), "camera.orthographic", serde_json::json!({}), Some(ortho));
+    ui.separator();
+    let free = app.session.camera.free;
+    item(app, ui, tr("Free rotation"), "camera.rotation.free", serde_json::json!({}), Some(free));
+    item(app, ui, tr("Constrained rotation"), "camera.rotation.constrained", serde_json::json!({}), Some(!free));
+    ui.separator();
+    item(app, ui, tr("Next camera"), "camera.next", serde_json::json!({}), None);
+    item(app, ui, tr("Previous camera"), "camera.previous", serde_json::json!({}), None);
+    let count = app.session.doc.project.cameras.len().min(9);
+    for number in 1..=count {
+        item(app, ui, &crate::i18n::trf("Go to camera {number}", &[("number", &number)]), &format!("camera.bookmark{number}"), serde_json::json!({}), None);
+    }
+}
+
+/// Viewport > Camera's fixed views
+pub(crate) const CAMERA_VIEWS: [(&str, &str); 6] = [
+    ("Front view", "camera.view.front"),
+    ("Back view", "camera.view.back"),
+    ("Left view", "camera.view.left"),
+    ("Right view", "camera.view.right"),
+    ("Top view", "camera.view.top"),
+    ("Bottom view", "camera.view.bottom"),
+];
 
 /// The check mark an item shows: view items, toolbars and Hide UI (None: not checkable)
 pub fn checked(app: &TextureCraftApp, id: &str) -> Option<bool> {
@@ -447,6 +499,7 @@ fn menu_item(app: &mut TextureCraftApp, ctx: &egui::Context, ui: &mut egui::Ui, 
         b.set_class(egui::Button::CLASS_SELECTED, false);
     }
     let mut response = ui.add_enabled(on, b);
+    crate::agent_aim::drawn_spot(ui, &format!("menu {}", item_label(app, item)), response.rect);
     if let Some(tip) = tooltip_of(item.id) {
         response = response.on_hover_text(tr(tip));
     }

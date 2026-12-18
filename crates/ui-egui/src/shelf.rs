@@ -552,6 +552,7 @@ fn entry_tile(app: &mut TextureCraftApp, ui: &mut Ui, ctx: &egui::Context, entry
         view,
     );
 
+    crate::agent_aim::drawn_spot(ui, &format!("shelf {}", entry.label()), response.rect);
     if selected || entry.in_use(app) {
         let tokens = Tokens::get(ctx);
         let width = if selected { SELECTED_OUTLINE_WIDTH } else { IN_USE_OUTLINE_WIDTH };

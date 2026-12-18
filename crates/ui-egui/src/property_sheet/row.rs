@@ -71,6 +71,7 @@ impl PropertySheet<'_> {
         let id = self.id.with(("section_reset", title));
         let sense = if changed { Sense::click() } else { Sense::hover() };
         let response = self.ui.interact(glyph, id, sense);
+        crate::agent_aim::drawn_spot(self.ui, &format!("reset {title}"), glyph);
 
         let label = crate::i18n::tr("Reset to defaults");
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, changed, format_args!("{title}: {label}")));

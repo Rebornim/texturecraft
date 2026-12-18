@@ -190,14 +190,21 @@ fn channel_list(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, tokens: &Tok
     painter.text(pos2(caret_x, rect.center().y), Align2::CENTER_CENTER, ic::CARET_DOWN, FontId::proportional(CHANNEL_CARET_SIZE), tokens.text);
 
     let channels = app.session.doc.project.texture_set(app.session.ts()).map(|set| set.channel_list()).unwrap_or_default();
-    egui::Popup::menu(&response).id(ui.scope_id().with("layer_channel_list")).width(rect.width()).gap(CHANNEL_LIST_GAP).show(|ui| {
+    let list = ui.scope_id().with("layer_channel_list");
+    crate::agent_aim::drawn_spot(ui, "layer_channel", rect);
+    crate::agent_aim::steer_popup(ui.ctx(), "layer_channel", list);
+    egui::Popup::menu(&response).id(list).width(rect.width()).gap(CHANNEL_LIST_GAP).show(|ui| {
         ui.set_min_width(rect.width());
-        if ui.selectable_label(app.ui.layer_material_view, tr("Material")).clicked() {
+        let material = ui.selectable_label(app.ui.layer_material_view, tr("Material"));
+        crate::agent_aim::drawn_spot(ui, &format!("channel {}", tr("Material")), material.rect);
+        if material.clicked() {
             app.ui.layer_material_view = true;
         }
         for channel in channels {
             let picked = !app.ui.layer_material_view && app.ui.layer_channel == channel;
-            if ui.selectable_label(picked, tr(channel.label())).clicked() {
+            let item = ui.selectable_label(picked, tr(channel.label()));
+            crate::agent_aim::drawn_spot(ui, &format!("channel {}", tr(channel.label())), item.rect);
+            if item.clicked() {
                 app.ui.layer_channel = channel;
                 app.ui.layer_material_view = false;
             }
@@ -225,6 +232,8 @@ pub(crate) fn menu_button(
     let response = tip_above(ui.interact(rect, ui.scope_id().with(("layer_toolbar_menu", label)), Sense::click()), label);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let popup = ui.scope_id().with(("layer_toolbar_menu_popup", label));
+    crate::agent_aim::drawn_spot(ui, &format!("menu button {label}"), rect);
+    crate::agent_aim::steer_popup(ui.ctx(), &format!("menu button {label}"), popup);
     let open = egui::Popup::is_id_open(ui.ctx(), popup);
     let painter = ui.painter();
     if response.hovered() && !open {
@@ -246,7 +255,9 @@ pub(crate) fn menu_button(
         let galley = egui::WidgetText::from(caption).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
         ui.painter().galley(pos2(head.left() + MENU_CAPTION_X, head.center().y - galley.size().y * 0.5), galley, tokens.text_dim);
         for item in &items {
-            if menu_row(ui, width, item, tokens).clicked() {
+            let row = menu_row(ui, width, item, tokens);
+            crate::agent_aim::drawn_spot(ui, &format!("menu {}", tr(item.short)), row.rect);
+            if row.clicked() {
                 picked = Some(if item.command == BITMAP { Pick::Bitmap } else { Pick::Run { command: item.command, params: item.params.clone() } });
                 ui.close();
             }
@@ -279,6 +290,8 @@ fn picker_button(ui: &mut Ui, rect: Rect, label: &str, icon: MenuIcon, popup: Id
     if response.clicked() {
         resource_picker::toggle(ui.ctx(), popup);
     }
+    crate::agent_aim::drawn_spot(ui, &format!("menu button {label}"), rect);
+    resource_picker::steer(ui.ctx(), &format!("menu button {label}"), popup);
     if response.hovered() || response.has_focus() || egui::Popup::is_id_open(ui.ctx(), popup) {
         ui.painter().rect_filled(rect, CornerRadius::same(CONTROL_ROUNDING), tokens.button);
     }

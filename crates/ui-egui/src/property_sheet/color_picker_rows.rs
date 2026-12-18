@@ -430,12 +430,24 @@ impl PropertySheet<'_> {
             if response.clicked() {
                 applied = Some(color);
             }
-            response.context_menu(|ui| {
-                if ui.button(tr("Remove swatch")).clicked() {
+            crate::agent_aim::drawn_spot(self.ui, &format!("swatch {index}"), chip);
+            let menu = |ui: &mut egui::Ui| {
+                let remove = ui.button(tr("Remove swatch"));
+                crate::agent_aim::drawn_spot(ui, &format!("menu {}", tr("Remove swatch")), remove.rect);
+                if remove.clicked() {
                     edit = Some(SwatchEdit::Remove(index));
                     ui.close();
                 }
-            });
+            };
+            // The agent pointer opens the same menu where it right-clicked the swatch
+            match crate::agent_aim::menu_at(self.ui.ctx(), &format!("swatch {index}")) {
+                Some(at) => {
+                    egui::Popup::menu(&response).open(true).anchor(egui::PopupAnchor::Position(at)).show(menu);
+                }
+                None => {
+                    response.context_menu(menu);
+                }
+            }
         }
 
         let add = chip_at(count);
@@ -443,6 +455,7 @@ impl PropertySheet<'_> {
         let add_id = self.next_id();
         let response = self.tip(self.ui.interact(add, add_id, Sense::click()), label);
         response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+        crate::agent_aim::drawn_spot(self.ui, "swatch_add", add);
         let (border, glyph) = if response.hovered() { (tokens.accent, tokens.text) } else { (tokens.field_border, tokens.text_dim) };
         let painter = self.ui.painter();
         painter.rect_stroke(add, CornerRadius::same(SWATCH_CHIP_RADIUS), Stroke::new(1.0, border), StrokeKind::Inside);

@@ -1173,10 +1173,12 @@ fn effect_row(
         let blends = effect.kind.blends();
         let copied = app.session.blending_clipboard.is_some();
         ui.add_enabled_ui(blends, |ui| {
-            ui.menu_button(tr("Blending options"), |ui| {
+            crate::agent_aim::submenu(ui, tr("Blending options"), |ui| {
                 let channel = row_channel.map(Channel::id);
                 let mut item = |ui: &mut Ui, label: &str, command: &str, enabled: bool| {
-                    if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                    let response = ui.add_enabled(enabled, egui::Button::new(label));
+                    crate::agent_aim::drawn_spot(ui, &format!("menu {label}"), response.rect);
+                    if response.clicked() {
                         app.run("layer.select", json!({"layer": layer.id.0, "target": effect_id.0}));
                         app.run(command, json!({"effect": effect_id.0, "channel": channel}));
                         ui.close();
@@ -1263,17 +1265,21 @@ fn geometry_mask_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer) {
 
     let lid = layer.id.0;
     let shown = layer.geometry_mask.clone().unwrap_or_else(|| parts.clone());
-    ui.menu_button(tr("Geometry mask"), |ui| {
+    crate::agent_aim::submenu(ui, tr("Geometry mask"), |ui| {
         for part in &parts {
             let mut on = shown.contains(part);
-            if ui.checkbox(&mut on, part.as_str()).changed() {
+            let response = ui.checkbox(&mut on, part.as_str());
+            crate::agent_aim::drawn_spot(ui, &format!("menu {part}"), response.rect);
+            if response.changed() {
                 let next: Vec<&String> = parts.iter().filter(|q| if *q == part { on } else { shown.contains(q) }).collect();
                 let value = if next.len() == parts.len() { Value::Null } else { json!(next) };
                 app.run("layer.set", json!({"layer": lid, "geometryMask": value}));
             }
         }
         ui.separator();
-        if ui.add_enabled(layer.geometry_mask.is_some(), egui::Button::new(tr("Show on all parts"))).clicked() {
+        let all = ui.add_enabled(layer.geometry_mask.is_some(), egui::Button::new(tr("Show on all parts")));
+        crate::agent_aim::drawn_spot(ui, &format!("menu {}", tr("Show on all parts")), all.rect);
+        if all.clicked() {
             app.run("layer.set", json!({"layer": lid, "geometryMask": null}));
             ui.close();
         }
@@ -1342,14 +1348,17 @@ fn blending_options_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer) 
     let shown = content.blend(app.ui.layer_channel);
     let copied: Vec<(Channel, ChannelBlend)> = content.channels.iter().map(|(c, b)| (*c, *b)).collect();
     let can_paste = app.ui.blend_clipboard.is_some() && !content.channels.is_empty();
-    ui.menu_button(tr("Blending options"), |ui| {
+    crate::agent_aim::submenu(ui, tr("Blending options"), |ui| {
         let apply = |app: &mut TextureCraftApp, ui: &mut Ui, label: &str, mode: bool, opacity: bool| {
             let Some(shown) = shown else {
-                ui.add_enabled(false, egui::Button::new(label));
+                let response = ui.add_enabled(false, egui::Button::new(label));
+                crate::agent_aim::drawn_spot(ui, &format!("menu {label}"), response.rect);
                 return;
             };
 
-            if ui.button(label).clicked() {
+            let response = ui.button(label);
+            crate::agent_aim::drawn_spot(ui, &format!("menu {label}"), response.rect);
+            if response.clicked() {
                 let mut params = json!({"layer": lid, "channel": "all"});
                 if mode {
                     params["mode"] = json!(format!("{:?}", shown.mode));
@@ -1365,11 +1374,15 @@ fn blending_options_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer) 
         apply(app, ui, tr("Apply opacity to all channels"), false, true);
         apply(app, ui, tr("Apply both to all channels"), true, true);
         ui.separator();
-        if ui.button(tr("Copy channel blending settings")).clicked() {
+        let copy = ui.button(tr("Copy channel blending settings"));
+        crate::agent_aim::drawn_spot(ui, &format!("menu {}", tr("Copy channel blending settings")), copy.rect);
+        if copy.clicked() {
             app.ui.blend_clipboard = Some(copied);
             ui.close();
         }
-        if ui.add_enabled(can_paste, egui::Button::new(tr("Paste channel blending settings"))).clicked() {
+        let paste = ui.add_enabled(can_paste, egui::Button::new(tr("Paste channel blending settings")));
+        crate::agent_aim::drawn_spot(ui, &format!("menu {}", tr("Paste channel blending settings")), paste.rect);
+        if paste.clicked() {
             if let Some(saved) = app.ui.blend_clipboard.clone() {
                 let channels: serde_json::Map<String, Value> =
                     saved.iter().map(|(c, b)| (c.id().to_string(), json!({"mode": format!("{:?}", b.mode), "opacity": b.opacity}))).collect();
@@ -1926,11 +1939,9 @@ fn height_mask_section(app: &mut TextureCraftApp, ui: &mut Ui, layer: LayerId) {
 
     section(ui, "sec_height_mask", tr("Mask with height"), true, |ui| {
         let mut on = height_mask.enabled;
-        if ui
-            .checkbox(&mut on, tr("Combine with the layer's height"))
-            .on_hover_text(tr("Partial mask values follow the layer's height: high parts show first"))
-            .changed()
-        {
+        let toggle = ui.checkbox(&mut on, tr("Combine with the layer's height"));
+        crate::agent_aim::drawn_spot(ui, "height_mask_toggle", toggle.rect);
+        if toggle.on_hover_text(tr("Partial mask values follow the layer's height: high parts show first")).changed() {
             app.run("layer.set", json!({"layer": layer.0, "heightMask": {"enabled": on}}));
         }
 

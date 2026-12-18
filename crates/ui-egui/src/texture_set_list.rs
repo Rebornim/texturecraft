@@ -354,11 +354,11 @@ fn set_row(app: &mut TextureCraftApp, ui: &mut Ui, state: &mut ListState, index:
         action = Some(RowAction::Select);
     }
     let menu_key = selected && std::mem::take(&mut state.menu_key);
-    context_menu(ui, &response, row, menu_key, tokens).or(action)
+    context_menu(ui, &response, index, row, menu_key, tokens).or(action)
 }
 
 /// The row's right-click menu in the toolbar menus' look, also from Shift+F10 or the Menu key (`menu_key` over the list)
-fn context_menu(ui: &Ui, response: &Response, row: &SetRow, menu_key: bool, tokens: &Tokens) -> Option<RowAction> {
+fn context_menu(ui: &Ui, response: &Response, index: usize, row: &SetRow, menu_key: bool, tokens: &Tokens) -> Option<RowAction> {
     let visibility = if row.visible { (ic::EYE_SLASH, "Hide Texture Set") } else { (ic::EYE, "Show Texture Set") };
     let entries = [
         (visibility.0, visibility.1, true, RowAction::ToggleVisible),
@@ -391,6 +391,10 @@ fn context_menu(ui: &Ui, response: &Response, row: &SetRow, menu_key: bool, toke
     if ui.data(|data| data.get_temp::<bool>(from_keyboard)).unwrap_or(false) {
         popup = popup.anchor(response);
     }
+    // The agent pointer opens the same menu where it right-clicked the row
+    if let Some(at) = crate::agent_aim::menu_at(ui.ctx(), &format!("ts {index}")) {
+        popup = popup.open(true).anchor(egui::PopupAnchor::Position(at));
+    }
 
     let mut picked = None;
     popup.show(|ui| {
@@ -398,7 +402,9 @@ fn context_menu(ui: &Ui, response: &Response, row: &SetRow, menu_key: bool, toke
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         ui.add_space(MENU_PADDING);
         for (item, (.., action)) in items.iter().zip(entries) {
-            if menu_row(ui, width, item, tokens).clicked() {
+            let row = menu_row(ui, width, item, tokens);
+            crate::agent_aim::drawn_spot(ui, &format!("menu {}", tr(item.short)), row.rect);
+            if row.clicked() {
                 picked = Some(action);
                 ui.close();
             }

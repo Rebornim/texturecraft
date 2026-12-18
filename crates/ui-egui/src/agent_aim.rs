@@ -103,8 +103,14 @@ struct Wish {
     unfold: Vec<LayerId>,
     /// The key (or the click with a key) the shared pointer shows beside it
     keys: Option<Keys>,
-    /// A popup the window opens, as a click on its button would
-    popup: Option<&'static str>,
+    /// A popup the window opens, as a click on its button would, until the command ran
+    popup: Option<String>,
+    /// A submenu of the menu the pointer opened, open while it is on its button and after
+    submenu: Option<String>,
+    /// The channel the Layers panel shows, as a pick in its channel list would (none: the whole material)
+    channel: Option<Option<Channel>>,
+    /// The shelf's type tab, as a click on it would
+    shelf_tab: Option<usize>,
 }
 
 /// Tells the agent pointer where the command it shows works now
@@ -116,11 +122,37 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
     // with the click on its item, which runs the command
     ctx.data_mut(|data| {
         data.remove::<Vec<(LayerId, bool)>>(eyes_key());
-        data.remove::<(LayerId, Pos2)>(menu_key());
+        data.remove::<(String, Pos2)>(menu_key());
+        data.remove::<String>(submenu_key());
     });
     let mut wish = Wish::default();
     let shown: &TextureCraftApp = app;
-    aim(ctx, |command, params, ran| Some(if ran { after(shown, ctx, command, params) } else { before(shown, ctx, command, params, at, count, &mut wish) }));
+    let mut done: Option<(String, Value)> = None;
+    aim(ctx, |command, params, ran| {
+        if ran {
+            done = Some((command.to_owned(), params.clone()));
+        }
+        Some(if ran { after(shown, ctx, command, params) } else { before(shown, ctx, command, params, at, count, &mut wish) })
+    });
+    // The popups the pointer opened close once the command it opened them for ran
+    if done.is_some() {
+        let held = ctx.data_mut(|data| data.remove_temp::<Vec<String>>(held_key())).unwrap_or_default();
+        for name in held {
+            ctx.data_mut(|data| data.insert_temp(popup_key(&name), false));
+        }
+    }
+    if let Some((command, params)) = &done {
+        show_new_effect(app, ctx, command, params);
+    }
+    if let Some(channel) = wish.channel {
+        match channel {
+            Some(channel) => (app.ui.layer_channel, app.ui.layer_material_view) = (channel, false),
+            None => app.ui.layer_material_view = true,
+        }
+    }
+    if let Some(tab) = wish.shelf_tab {
+        app.ui.shelf_tab = tab;
+    }
     match wish.opens {
         Some(Opens::Effects(layer, in_mask)) => app.layer_panel.expanded_effects = Some((layer, in_mask)),
         Some(Opens::Section(title)) => crate::property_sheet::ask_jump(ctx, &title),
@@ -155,21 +187,94 @@ pub(crate) fn point(app: &mut TextureCraftApp, ctx: &Context) {
         let _ = app.run(command, params);
     }
     if let Some(name) = wish.popup {
-        ctx.data_mut(|data| data.insert_temp(popup_key(name), true));
+        ctx.data_mut(|data| {
+            data.insert_temp(popup_key(&name), true);
+            let mut held = data.get_temp::<Vec<String>>(held_key()).unwrap_or_default();
+            if !held.contains(&name) {
+                held.push(name);
+            }
+            data.insert_temp(held_key(), held);
+        });
+    }
+    if let Some(name) = wish.submenu {
+        ctx.data_mut(|data| data.insert_temp(submenu_key(), name));
     }
 }
 
-/// Whether the agent pointer clicked the button of popup `name` this frame: the window opens it, as the click would
-pub(crate) fn take_popup(ctx: &Context, name: &str) -> bool {
+/// Once a command that made an effect ran, its layer's effects open and the list scrolls to its row, once
+fn show_new_effect(app: &mut TextureCraftApp, ctx: &Context, command: &str, params: &Value) {
+    if !(command.starts_with("effect.add") || matches!(command, "effect.duplicate" | "effect.paste")) {
+        return;
+    }
+    let Some(effect) = selected_effect(app) else { return };
+    let key = Id::unique(("agent pointer new effect", command, params.to_string(), effect.0));
+    if ctx.data(|data| data.get_temp::<bool>(key).is_some()) {
+        return;
+    }
+    ctx.data_mut(|data| data.insert_temp(key, true));
+    let project = &app.session.doc.project;
+    let Some((owner, _)) = project.effect(effect) else { return };
+    let in_mask = !project.layers.get(&owner).is_some_and(|layer| layer.content_effects.iter().any(|found| found.id == effect));
+    let folders = closed_folders(app, owner);
+    for folder in folders {
+        if let Some(LayerKind::Group { collapsed, .. }) = app.session.doc.project.layers.get_mut(&folder).map(|layer| &mut layer.kind) {
+            *collapsed = false;
+        }
+    }
+    app.layer_panel.expanded_effects = Some((owner, in_mask));
+    ctx.data_mut(|data| data.insert_temp(scroll_key(), (effect, false)));
+}
+
+/// Whether the agent pointer opens popup `name` this frame (its button clicked: true) or closes it (the command it
+/// opened it for ran: false), asked once
+pub(crate) fn popup_wish(ctx: &Context, name: &str) -> Option<bool> {
     ctx.data_mut(|data| {
-        let asked = data.get_temp::<bool>(popup_key(name)).is_some();
+        let asked = data.get_temp::<bool>(popup_key(name));
         data.remove::<bool>(popup_key(name));
         asked
     })
 }
 
+/// Opens or closes the egui popup `popup` as the agent pointer's clicks on its button would (see [`popup_wish`])
+pub(crate) fn steer_popup(ctx: &Context, name: &str, popup: Id) {
+    match popup_wish(ctx, name) {
+        Some(true) if !egui::Popup::is_id_open(ctx, popup) => egui::Popup::open_id(ctx, popup),
+        Some(false) if egui::Popup::is_id_open(ctx, popup) => egui::Popup::close_id(ctx, popup),
+        _ => {}
+    }
+}
+
 fn popup_key(name: &str) -> Id {
     Id::unique(("agent pointer popup", name))
+}
+
+/// The popups the pointer opened for the command it acts out, closed once it ran
+fn held_key() -> Id {
+    Id::unique("agent pointer held popups")
+}
+
+/// The submenu the pointer opened in the menu it opened, while it acts the command out
+fn submenu_key() -> Id {
+    Id::unique("agent pointer submenu")
+}
+
+/// Whether the agent pointer has opened the submenu `name` of the menu it opened
+pub(crate) fn submenu_open(ctx: &Context, name: &str) -> bool {
+    ctx.data(|data| data.get_temp::<String>(submenu_key())).is_some_and(|open| open == name)
+}
+
+/// A submenu's button: egui's own, which opens as it is hovered, or while the agent pointer opens it the same items in
+/// a menu beside the button, open until the command ran
+pub(crate) fn submenu(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    if submenu_open(ui.ctx(), label) {
+        let button = egui::Button::new(label).right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
+        let response = ui.add(button);
+        drawn_spot(ui, &format!("menu {label}"), response.rect);
+        egui::Popup::menu(&response).id(response.id.with("agent submenu")).open(true).align(egui::RectAlign::RIGHT_START).show(add);
+    } else {
+        let response = ui.menu_button(label, add).response;
+        drawn_spot(ui, &format!("menu {label}"), response.rect);
+    }
 }
 
 /// What every command's work has: its name, the app's accent and the canvas. The shared pointer keeps the name said
@@ -177,6 +282,21 @@ fn popup_key(name: &str) -> Id {
 fn base(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) -> Work {
     let accent = Some(crate::theme::Tokens::get(ctx).viewport_accent);
     Work { label: said(app, command, params), accent, canvas: Some(app.viewport_rect), looking: READS.contains(&command), ..Work::default() }
+}
+
+/// The most the pointer waits for what a command changed to show before it goes nowhere instead, in seconds
+const LATE: f64 = 0.7;
+
+/// Whether what a command changed showed in time
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Late {
+    Waiting,
+    Found,
+    GaveUp,
+}
+
+fn late_key() -> Id {
+    Id::unique("agent pointer late")
 }
 
 fn anchor() -> Id {
@@ -189,9 +309,9 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
     ctx.data_mut(|data| {
         data.remove::<bool>(opens_key(command, params));
         data.remove::<f32>(progress_key(command, params));
-        data.remove::<(LayerId, Pos2)>(progress_key(command, params));
+        data.remove::<(String, Pos2)>(progress_key(command, params));
         data.remove::<(usize, Vec<String>)>(once_key(command, params));
-        data.remove::<bool>(Id::unique(("agent pointer decide", command, params.to_string(), "tab")));
+        data.remove::<Vec<(String, bool)>>(decide_key(command, params));
     });
     // A question changed nothing: the pointer stays
     if READS.contains(&command) {
@@ -201,6 +321,22 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
     if sliders(ctx, command, params).is_empty() {
         work.changed = changed(app, ctx, command, params);
     }
+    // What changed comes promptly or not at all: a row that shows only later is not gone to late
+    let now = ctx.input(|input| input.time);
+    let said = format!("{command} {params}");
+    let (since, state) = match ctx.data(|data| data.get_temp::<(String, f64, Late)>(late_key())) {
+        Some((kept, since, state)) if kept == said => (since, state),
+        _ => (now, Late::Waiting),
+    };
+    let state = match state {
+        Late::Waiting if !work.changed.is_empty() => Late::Found,
+        Late::Waiting if now - since > LATE => Late::GaveUp,
+        other => other,
+    };
+    if state == Late::GaveUp {
+        work.changed.clear();
+    }
+    ctx.data_mut(|data| data.insert_temp(late_key(), (said, since, state)));
     // The pointer rests on the paint it left: it follows the model as the view turns
     let place = ctx.data(|data| data.get_temp::<Vec3>(anchor()));
     if let Some((at, hidden)) = place.and_then(|place| on_screen(app, place)) {
@@ -212,7 +348,10 @@ fn after(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) ->
 /// Before the command runs: the button that starts it, then the control or place it changes
 fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, at: Option<Pos2>, count: usize, wish: &mut Wish) -> Work {
     let mut work = base(app, ctx, command, params);
-    ctx.data_mut(|data| data.remove_temp::<Vec3>(anchor()));
+    ctx.data_mut(|data| {
+        data.remove_temp::<Vec3>(anchor());
+        data.remove::<(String, f64, Late)>(late_key());
+    });
     let doing = Doing { command, params, at, count };
     let arrived = |rect: Rect| doing.arrived(rect);
     let mut stops = Vec::new();
@@ -224,29 +363,17 @@ fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, a
         // Undo and redo are their keys, pressed where the pointer is
         stops.push(Stop::Stay);
     } else if command.starts_with("swatch.") {
-        // The swatches list shows only inside a colour picker
-        stops.push(Stop::Missing("the swatches list".to_owned()));
-    } else if command == "tool.material" {
-        // The brush's colour is its swatch in the Material section of Properties
-        let title = tr("Material");
-        let tab = spot(ctx, &format!("section_tab_{title}"));
-        let swatch = swatch(ctx, params);
-        if let Some(tab) = tab {
-            stops.push(Stop::Click(tab.center()));
-            if swatch.is_none() && arrived(tab) {
-                wish.opens = Some(Opens::Section(title.to_owned()));
-            }
-        }
-        stops.push(match (swatch, tab) {
-            (Some(swatch), _) => Stop::Click(swatch.center()),
-            (None, Some(tab)) => Stop::Click(tab.center() + vec2(0.0, BELOW_TAB)),
-            // Not on screen: nowhere, never another control or an empty place
-            (None, None) => nowhere(),
-        });
+        swatch_stops(ctx, &doing, wish, &mut stops);
+    } else if command == "tool.material" && (params.get("channel").is_some() || params.get("color").is_some()) {
+        brush_material_stops(ctx, &doing, wish, &mut stops);
     } else if command == "brush.preset.apply" {
         preset_stops(ctx, &doing, &arrived, wish, &mut stops);
     } else if command == "view.solo" {
         solo_stops(app, ctx, &doing, wish, &mut stops);
+    } else if let Some(items) = viewport_menu_items(app, command, params) {
+        menubar_route(ctx, &doing, "Viewport", items, wish, &mut stops);
+    } else if let Some(item) = camera_pick(app, command, params) {
+        popup_route(ctx, &doing, spot(ctx, "v3d_cam"), "v3d_cam", &[format!("menu {item}")], wish, &mut stops);
     } else if VIEW_MODES.contains(&command) {
         stops.push(spot(ctx, "v3d_mode").map_or_else(|| Stop::Missing("the view mode picker".to_owned()), |picker| Stop::Click(picker.center())));
     } else if ON_MODEL.contains(&command) {
@@ -254,7 +381,7 @@ fn before(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, a
     } else if command.starts_with("camera.") || command.starts_with("viewport.") {
         view_stops(app, ctx, command, params, &mut stops);
     } else if command.starts_with("textureSet.") {
-        set_stops(app, ctx, command, params, &mut stops);
+        set_stops(app, ctx, &doing, wish, &mut stops);
     } else if command.starts_with("folder.") {
         folder_stops(app, ctx, &doing, wish, &mut stops);
     } else if ["layer.", "effect.", "mask.", "material.apply"].iter().any(|group| command.starts_with(group)) {
@@ -334,6 +461,69 @@ fn once(ctx: &Context, doing: &Doing, what: &str) -> bool {
 fn did(ctx: &Context, doing: &Doing, what: &str) -> bool {
     let done = ctx.data(|data| data.get_temp::<(usize, Vec<String>)>(once_key(doing.command, doing.params)));
     done.is_some_and(|(count, done)| count == doing.count && done.iter().any(|did| did == what))
+}
+
+/// The items of the Viewport menu that do a command, its Camera submenu first where the item is in it
+fn viewport_menu_items(app: &TextureCraftApp, command: &str, params: &Value) -> Option<Vec<String>> {
+    let camera = |label: &str| Some(vec![tr("Camera").to_owned(), tr(label).to_owned()]);
+    let view = match command {
+        "camera.view" => params.get("view").and_then(Value::as_str).map(|view| format!("camera.view.{view}")),
+        _ if command.starts_with("camera.view.") => Some(command.to_owned()),
+        _ => None,
+    };
+    if let Some(view) = view {
+        return crate::menus::CAMERA_VIEWS.iter().find(|(_, id)| *id == view).and_then(|(label, _)| camera(label));
+    }
+    let free = match command {
+        "camera.rotation" => params.get("mode").and_then(Value::as_str).map(|mode| mode == "free"),
+        "camera.rotation.free" => Some(true),
+        "camera.rotation.constrained" => Some(false),
+        _ => None,
+    };
+    if let Some(free) = free {
+        return camera(if free { "Free rotation" } else { "Constrained rotation" });
+    }
+    if let Some(number) = command.strip_prefix("camera.bookmark").and_then(|number| number.parse::<usize>().ok()) {
+        return (number <= app.session.doc.project.cameras.len()).then(|| vec![tr("Camera").to_owned(), trf("Go to camera {number}", &[("number", &number)])]);
+    }
+    let plain = |label: &str| Some(vec![tr(label).to_owned()]);
+    match command {
+        "camera.perspective" => camera("Perspective"),
+        "camera.orthographic" => camera("Orthographic"),
+        "camera.next" => camera("Next camera"),
+        "camera.previous" => camera("Previous camera"),
+        "viewport.quickMask" => plain("Enable Quick Mask"),
+        "viewport.quickMask.edit" | "viewport.quickMask.toggleEdit" => plain("Edit Quick Mask"),
+        "viewport.quickMask.invert" => plain("Invert Quick Mask"),
+        _ => None,
+    }
+}
+
+/// The item of the 3D view's camera picker that does a command
+fn camera_pick(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> {
+    match command {
+        "camera.select" => match params.get("index").and_then(Value::as_u64) {
+            Some(index) => app.session.doc.project.cameras.get(index as usize).map(|camera| camera.name.clone()),
+            None => Some(tr(texturecraft_engine::camera_cmds::DEFAULT_CAMERA).to_owned()),
+        },
+        "camera.add" => Some(tr("Save view as camera").to_owned()),
+        _ => None,
+    }
+}
+
+/// A menu of the menu bar: its name opens it as the pointer gets there, then each item is clicked in turn, a submenu
+/// opening as the pointer gets to it. It closes once the command ran.
+fn menubar_route(ctx: &Context, doing: &Doing, top: &str, items: Vec<String>, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let name = format!("menubar {top}");
+    let Some(button) = spot(ctx, &name) else {
+        stops.push(Stop::Missing(format!("the {top} menu")));
+        return;
+    };
+    stops.push(Stop::Click(button.center()));
+    if doing.arrived(button) && once(ctx, doing, "open") {
+        wish.popup = Some(name);
+    }
+    stops.extend(menu_items(ctx, doing, items.into_iter().map(Stop::Control).collect(), wish));
 }
 
 /// Commands on the 3D view: its pickers, its buttons, a drag across it or the place they name. A command with no
@@ -443,8 +633,10 @@ fn tool_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Valu
         _ => {}
     }
     let drags = sliders(ctx, command, params);
-    // The brush's settings are its sliders: no button named "Brush" stands for them
-    if !(command == "tool.brush" && !drags.is_empty()) {
+    // The brush's settings are its sliders: no button named "Brush" stands for them; a click with the colour picker is
+    // on the model first, its result shows after
+    let picking = command == "tool.click" && app.session.tool.tool == Tool::ColorPicker;
+    if !(command == "tool.brush" && !drags.is_empty()) && !picking {
         stops.push(Stop::Control(String::new()));
     }
     stops.extend(drags.into_iter().map(Stop::Drag));
@@ -478,6 +670,79 @@ fn fill_mode_button(mode: Option<&str>) -> Option<&'static str> {
     })
 }
 
+/// The brush's colour, value or channel in the Material section of Properties: its tab first while the control is
+/// scrolled away (decided once), then its colour bar (the picker opens), its slider, or its channel pill
+fn brush_material_stops(ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let params = doing.params;
+    let channel = params.get("channel").and_then(Value::as_str).and_then(Channel::parse).unwrap_or(Channel::BaseColor);
+    let label = tr(channel.label());
+    let switched = params.get("solo").is_some() || params.get("enabled").is_some();
+    let pill = format!("pill {}", tr(crate::fill_material_panel::pill_name(channel)));
+    let bar = format!("color_bar {label}");
+    let value = params.get("value").and_then(Value::as_f64).filter(|_| !switched);
+    let shown = if switched {
+        spot(ctx, &pill).is_some()
+    } else if value.is_some() {
+        slider_shown(ctx, label)
+    } else {
+        spot(ctx, &bar).is_some()
+    };
+    let title = tr("Material");
+    let tab = spot(ctx, &format!("section_tab_{title}"));
+    if decide(ctx, doing, "tab", tab.is_some() && !shown)
+        && let Some(tab) = tab
+    {
+        stops.push(Stop::Click(tab.center()));
+        if doing.arrived(tab) && once(ctx, doing, "jump") {
+            wish.opens = Some(Opens::Section(title.to_owned()));
+        }
+    }
+    if params.get("solo").and_then(Value::as_bool) == Some(true) {
+        wish.keys = Some(Keys::brief(tr("Alt + click")));
+    }
+    if switched {
+        stops.push(spot(ctx, &pill).map_or_else(|| Stop::Later(pill.clone()), |rect| Stop::Click(rect.center())));
+    } else if let Some(value) = value {
+        stops.push(if slider_shown(ctx, label) { slider_stop(ctx, label, value as f32) } else { Stop::Later(label.to_owned()) });
+    } else {
+        // The colour bar opens its picker as the pointer clicks it; the picker closes once the colour is set
+        match spot(ctx, &bar) {
+            Some(rect) => {
+                stops.push(Stop::Click(rect.center()));
+                if doing.arrived(rect) && once(ctx, doing, "picker") {
+                    wish.popup = Some(bar);
+                }
+            }
+            None => stops.push(Stop::Later(bar)),
+        }
+    }
+}
+
+/// Swatches are in the colour picker of the brush's base colour: its bar opens the picker, then its + adds the
+/// colour, or a right-click on a swatch removes it
+fn swatch_stops(ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let bar = format!("color_bar {}", tr(Channel::BaseColor.label()));
+    let Some(button) = spot(ctx, &bar) else {
+        stops.push(Stop::Missing(tr("the base color picker, which holds the swatches").to_owned()));
+        return;
+    };
+    stops.push(Stop::Click(button.center()));
+    if (doing.arrived(button) && once(ctx, doing, "picker")) || did(ctx, doing, "picker") {
+        wish.popup = Some(bar);
+    }
+    match doing.command {
+        "swatch.add" => stops.push(spot(ctx, "swatch_add").map_or_else(|| Stop::Later("the add swatch button".to_owned()), Stop::Press)),
+        _ => {
+            let index = doing.params.get("index").and_then(Value::as_u64).unwrap_or(0);
+            let owner = format!("swatch {index}");
+            match spot(ctx, &owner) {
+                Some(chip) => menu_route(ctx, doing, &owner, chip, vec![Stop::Control(tr("Remove swatch").to_owned())], wish, stops),
+                None => stops.extend([Stop::Later(owner.clone()), Stop::Later(tr("Remove swatch").to_owned())]),
+            }
+        }
+    }
+}
+
 /// The Brush presets button, then the preset in the list it opens
 fn preset_stops(ctx: &Context, doing: &Doing, arrived: &dyn Fn(Rect) -> bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
     let Some(button) = spot(ctx, "brush_presets") else {
@@ -486,7 +751,7 @@ fn preset_stops(ctx: &Context, doing: &Doing, arrived: &dyn Fn(Rect) -> bool, wi
     };
     stops.push(Stop::Click(button.center()));
     if arrived(button) && once(ctx, doing, "presets") {
-        wish.popup = Some("brush_presets");
+        wish.popup = Some("brush_presets".to_owned());
     }
     stops.push(preset_label(doing.params).map_or_else(nowhere, |label| Stop::Control(label.to_owned())));
 }
@@ -513,17 +778,48 @@ fn solo_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, wish: &mut Wi
     }
 }
 
-/// Texture set commands: the set's row, its eye, or the panel's buttons
-fn set_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value, stops: &mut Vec<Stop>) {
+/// Texture set commands: the set's row, its eye, the panel's buttons and menus, or the row's right-click menu
+fn set_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Doing { command, params, .. } = *doing;
     let ts = params.get("ts").and_then(Value::as_u64).map_or(app.session.ts(), |ts| ts as usize);
+    let text = |key: &str| params.get(key).and_then(Value::as_str);
+    let row_menu = |item: &str, wish: &mut Wish, stops: &mut Vec<Stop>| match spot(ctx, &format!("texture_set_{ts}")) {
+        Some(row) => menu_route(ctx, doing, &format!("ts {ts}"), row, vec![Stop::Control(tr(item).to_owned())], wish, stops),
+        None => stops.push(nowhere()),
+    };
     match command {
         "textureSet.visible" => stops.push(spot(ctx, &format!("texture_set_eye_{ts}")).map_or_else(nowhere, |eye| Stop::Click(eye.center()))),
-        "textureSet.visibility" if params.get("mode").and_then(Value::as_str) == Some("solo") => {
+        "textureSet.visibility" if text("mode") == Some("solo") => {
             stops.extend(set_stop(app, ctx, ts).filter(|_| ts != app.session.ts()));
             stops.push(Stop::Control(tr("Show only the selected texture set").to_owned()));
         }
-        "textureSet.visibility" => stops.push(Stop::Control(tr("Show or hide texture sets").to_owned())),
+        "textureSet.visibility" => {
+            let item = match text("mode") {
+                Some("hideAll") => "Hide All",
+                Some("invert") => "Invert Show/Hide",
+                _ => "Show All",
+            };
+            let name = format!("menu button {}", tr("Show or hide texture sets"));
+            popup_route(ctx, doing, spot(ctx, &name), &name, &[format!("menu {}", tr(item))], wish, stops);
+        }
+        "textureSet.rename" if params.get("reset").and_then(Value::as_bool) == Some(true) => row_menu("Reset Name to Original", wish, stops),
+        "textureSet.rename" => row_menu("Edit Name", wish, stops),
+        "textureSet.settings" if params.get("description").is_some() => row_menu("Edit Description", wish, stops),
         _ => stops.push(set_stop(app, ctx, ts).unwrap_or_else(nowhere)),
+    }
+}
+
+/// A section of Properties: its tab first while what the command changes is out of view, decided once, which jumps
+/// Properties to the section as the pointer gets there
+fn section_first(ctx: &Context, doing: &Doing, title: &str, shown: bool, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let tab = spot(ctx, &format!("section_tab_{title}"));
+    if decide(ctx, doing, &format!("tab {title}"), tab.is_some() && !shown)
+        && let Some(tab) = tab
+    {
+        stops.push(Stop::Click(tab.center()));
+        if doing.arrived(tab) && once(ctx, doing, &format!("jump {title}")) {
+            wish.opens = Some(Opens::Section(title.to_owned()));
+        }
     }
 }
 
@@ -538,8 +834,9 @@ fn folder_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, wish: &mut 
         return;
     }
     // Its settings show in Properties once it is selected: selected first, while the pointer waits
-    select_first(app, ctx, doing, folder, json!("content"), StackTarget::Content, wish);
-    stops.extend(row_part(ctx, folder, Part::Row).map(|row| Stop::Click(row.center())));
+    let row = row_part(ctx, folder, Part::Row);
+    select_first(app, ctx, doing, (folder, row), json!("content"), StackTarget::Content, wish);
+    stops.extend(row.map(|row| Stop::Click(row.center())));
     let number = |key: &str| params.get(key).and_then(Value::as_f64).map(|value| value as f32);
     match command {
         "folder.contents.set" => {
@@ -552,7 +849,11 @@ fn folder_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, wish: &mut 
             }
         }
         "folder.randomizeSeeds" => stops.push(Stop::Control(tr("Randomize seeds").to_owned())),
-        "folder.contents.reset" => stops.push(Stop::Control(tr("Restore defaults").to_owned())),
+        "folder.contents.reset" => {
+            let reset = format!("reset {}", tr("Contents"));
+            section_first(ctx, doing, tr("Contents"), spot(ctx, &reset).is_some(), wish, stops);
+            stops.push(spot(ctx, &reset).map_or_else(|| Stop::Later(tr("the Contents section's reset").to_owned()), Stop::Press));
+        }
         _ => {}
     }
 }
@@ -565,11 +866,18 @@ fn slider_shown(ctx: &Context, label: &str) -> bool {
 
 /// A choice made once for a command, so the pointer's places keep their count while what decided it changes
 fn decide(ctx: &Context, doing: &Doing, what: &str, now: bool) -> bool {
-    let key = Id::unique(("agent pointer decide", doing.command, doing.params.to_string(), what));
-    ctx.data(|data| data.get_temp::<bool>(key)).unwrap_or_else(|| {
-        ctx.data_mut(|data| data.insert_temp(key, now));
-        now
-    })
+    let key = decide_key(doing.command, doing.params);
+    let mut kept = ctx.data(|data| data.get_temp::<Vec<(String, bool)>>(key)).unwrap_or_default();
+    if let Some((_, decided)) = kept.iter().find(|(said, _)| said == what) {
+        return *decided;
+    }
+    kept.push((what.to_owned(), now));
+    ctx.data_mut(|data| data.insert_temp(key, kept));
+    now
+}
+
+fn decide_key(command: &str, params: &Value) -> Id {
+    Id::unique(("agent pointer decide", command, params.to_string()))
 }
 
 /// A drag of the slider `label` from its value to `target`, or a click on the control with that name while no such
@@ -588,16 +896,27 @@ fn slider_at(slider: &Slider, value: f32) -> Pos2 {
     pos2(slider.track.start() + (slider.track.end() - slider.track.start()) * t, slider.y)
 }
 
-/// Selects a layer (on `target`) before the pointer sets off, so Properties shows what it will change, and waits
-/// while it comes
-fn select_first(app: &TextureCraftApp, ctx: &Context, doing: &Doing, layer: LayerId, target: Value, wanted: StackTarget, wish: &mut Wish) {
+/// A layer, its mask or one of its effects selected as the pointer clicks `on` (its row or thumbnail), which shows its
+/// settings in Properties; with nothing to click it is selected at once while the pointer waits
+fn select_first(
+    app: &TextureCraftApp,
+    ctx: &Context,
+    doing: &Doing,
+    (layer, on): (LayerId, Option<Rect>),
+    target: Value,
+    wanted: StackTarget,
+    wish: &mut Wish,
+) {
     if app.session.selected_layer() == Some(layer) && app.session.target == wanted {
         return;
     }
-    if once(ctx, doing, "select") {
+    let now = on.is_none_or(|on| doing.arrived(on));
+    if now && once(ctx, doing, "select") {
         wish.run.push(("layer.select", json!({"layer": layer.0, "target": target})));
     }
-    wish.coming = true;
+    if on.is_none() {
+        wish.coming = true;
+    }
 }
 
 /// Brings a layer's row into the Layers list: its texture set picked (and its row clicked), its folders opened and
@@ -650,20 +969,16 @@ fn closed_folders(app: &TextureCraftApp, layer: LayerId) -> Vec<LayerId> {
     closed
 }
 
-/// A right-click on `on` opens the menu of `owner` (a layer's or an effect's row) where the pointer pressed, then
-/// `item` is clicked in it; the menu stays a moment once the command ran
-fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop, wish: &mut Wish, stops: &mut Vec<Stop>) {
-    // An item the menu notes where it drew (its name in the access tree carries its shortcut too), lit as it is clicked
-    let item = match item {
-        Stop::Control(name) => spot(ctx, &format!("menu {name}")).map_or(Stop::Control(name), Stop::Press),
-        other => other,
-    };
+/// A right-click on `on` opens the menu of `owner` (a layer's or an effect's row, a texture set, a swatch) where the
+/// pointer pressed, then each of `items` is clicked in it, a submenu opening as the pointer gets to its button; the menu
+/// closes once the command ran
+fn menu_route(ctx: &Context, doing: &Doing, owner: &str, on: Rect, items: Vec<Stop>, wish: &mut Wish, stops: &mut Vec<Stop>) {
     stops.push(Stop::Click(on.center()));
     let key = progress_key(doing.command, doing.params);
-    let opened = ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(key)).or_else(|| {
+    let opened = ctx.data(|data| data.get_temp::<(String, Pos2)>(key)).or_else(|| {
         let spot = doing.at.filter(|_| doing.arrived(on))?;
-        ctx.data_mut(|data| data.insert_temp(key, (owner, spot)));
-        Some((owner, spot))
+        ctx.data_mut(|data| data.insert_temp(key, (owner.to_owned(), spot)));
+        Some((owner.to_owned(), spot))
     });
     match opened {
         Some(opened) => {
@@ -671,7 +986,47 @@ fn menu_route(ctx: &Context, doing: &Doing, owner: LayerId, on: Rect, item: Stop
         }
         None => wish.keys = Some(Keys::brief(tr("Right-click"))),
     }
-    stops.push(item);
+    stops.extend(menu_items(ctx, doing, items, wish));
+}
+
+/// The items of a menu the pointer opened: an item the menu notes where it drew (its name in the access tree carries
+/// its shortcut too) is lit as it is clicked; one that is a submenu opens as the pointer gets to it
+fn menu_items(ctx: &Context, doing: &Doing, items: Vec<Stop>, wish: &mut Wish) -> Vec<Stop> {
+    items
+        .into_iter()
+        .map(|item| match item {
+            Stop::Control(name) => match spot(ctx, &format!("menu {name}")) {
+                Some(rect) => {
+                    if SUBMENUS.contains(&name.as_str()) && (doing.arrived(rect) || did(ctx, doing, &format!("sub {name}"))) {
+                        once(ctx, doing, &format!("sub {name}"));
+                        wish.submenu = Some(name);
+                    }
+                    Stop::Press(rect)
+                }
+                None => Stop::Later(format!("menu item {name:?}")),
+            },
+            other => other,
+        })
+        .collect()
+}
+
+/// The submenus the pointer opens on its way to an item in them
+const SUBMENUS: [&str; 4] = ["Blending options", "Camera", "Copy settings to", "Geometry mask"];
+
+/// A click on `button` (a menu's, a list's or a picker's) opens popup `name` as the pointer gets there; then each of
+/// `items` (places the popup notes) is clicked in it, as each shows. The popup closes once the command ran.
+fn popup_route(ctx: &Context, doing: &Doing, button: Option<Rect>, name: &str, items: &[String], wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Some(button) = button else {
+        stops.push(Stop::Missing(name.to_owned()));
+        return;
+    };
+    stops.push(Stop::Click(button.center()));
+    if doing.arrived(button) && once(ctx, doing, &format!("open {name}")) {
+        wish.popup = Some(name.to_owned());
+    }
+    for item in items {
+        stops.push(spot(ctx, item).map_or_else(|| Stop::Later(item.clone()), Stop::Press));
+    }
 }
 
 /// The item of a layer row's right-click menu that does a command
@@ -690,7 +1045,6 @@ fn menu_item(app: &TextureCraftApp, command: &str, params: &Value, layer: LayerI
         "layer.flatten" if app.session.doc.project.layers.get(&layer).is_some_and(|layer| layer.is_group()) => "Flatten folder",
         "layer.flatten" => "Flatten layer",
         "layer.flattenInstances" => "Flatten all instances",
-        "layer.set" if params.get("geometryMask").is_some() => "Geometry mask",
         "effect.paste" => "Paste effect",
         "mask.add.white" => "Add white mask",
         "mask.add.black" => "Add black mask",
@@ -703,8 +1057,33 @@ fn menu_item(app: &TextureCraftApp, command: &str, params: &Value, layer: LayerI
         "mask.remove" => "Remove mask",
         "mask.copy" => "Copy mask",
         "mask.paste" => "Paste mask",
+        // Blending options: one channel's mode or opacity onto every channel, or a copied blending pasted
+        "layer.blend" if params.get("channel").and_then(Value::as_str) == Some("all") => {
+            match (params.get("mode").is_some(), params.get("opacity").is_some()) {
+                (true, true) => "Apply both to all channels",
+                (true, false) => "Apply blending mode to all channels",
+                (false, _) => "Apply opacity to all channels",
+            }
+        }
+        "layer.blending.set" => "Paste channel blending settings",
         _ => return None,
     })
+}
+
+/// The mesh part whose check in the Geometry mask menu turns a layer's shown parts into `wanted`; none when all show
+fn geometry_part(app: &TextureCraftApp, layer: LayerId, wanted: &Value) -> Option<String> {
+    let project = &app.session.doc.project;
+    let ts = project.locate(layer).map_or(app.session.ts(), |(ts, _, _)| ts);
+    let parts = texturecraft_engine::set_cmds::parts(&app.session, ts);
+    let shown = project.layers.get(&layer).and_then(|layer| layer.geometry_mask.clone()).unwrap_or_else(|| parts.clone());
+    let wanted: Vec<String> = wanted.as_array()?.iter().filter_map(Value::as_str).map(str::to_owned).collect();
+    parts.into_iter().find(|part| shown.contains(part) != wanted.contains(part))
+}
+
+/// The submenu of a layer row's right-click menu its item is in
+fn menu_submenu(command: &str, params: &Value) -> Option<&'static str> {
+    let all = params.get("channel").and_then(Value::as_str) == Some("all");
+    ((command == "layer.blend" && all) || command == "layer.blending.set").then_some("Blending options")
 }
 
 /// Commands on layers, effects and masks: the row they work on, the toolbar button or menu item that starts them,
@@ -768,12 +1147,23 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
                 Some(tag) => format!("layer_tag_{tag}"),
                 None => "layer_tag_none".to_owned(),
             };
-            let place = spot(ctx, &chip).unwrap_or(from);
-            menu_route(ctx, doing, layer, from, Stop::Click(place.center()), wish, stops);
+            let place = spot(ctx, &chip).map_or_else(|| Stop::Later(chip.clone()), Stop::Press);
+            menu_route(ctx, doing, &row_owner(layer), from, vec![place], wish, stops);
+            return;
+        }
+        if command == "layer.set"
+            && let Some(wanted) = params.get("geometryMask")
+        {
+            // Geometry mask: the part whose check changes, or Show on all parts
+            let item = geometry_part(app, layer, wanted).unwrap_or_else(|| tr("Show on all parts").to_owned());
+            let items = vec![Stop::Control(tr("Geometry mask").to_owned()), Stop::Control(item)];
+            menu_route(ctx, doing, &row_owner(layer), from, items, wish, stops);
             return;
         }
         if let Some(item) = menu_item(app, command, params, layer) {
-            menu_route(ctx, doing, layer, from, Stop::Control(tr(item).to_owned()), wish, stops);
+            let mut items: Vec<Stop> = menu_submenu(command, params).into_iter().map(|sub| Stop::Control(tr(sub).to_owned())).collect();
+            items.push(Stop::Control(tr(item).to_owned()));
+            menu_route(ctx, doing, &row_owner(layer), from, items, wish, stops);
             return;
         }
     }
@@ -787,9 +1177,21 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
         } else if let Some(layer) = named.first().copied().filter(|layer| Some(*layer) != selected)
             && let Some(rect) = row(layer)
         {
+            // The layer it goes on is clicked, which selects it, before its button
             stops.push(click(rect));
+            if arrived(rect) && once(ctx, doing, "pick") {
+                wish.run.push(("layer.select", json!({"layer": layer.0})));
+            }
         }
-        stops.push(Stop::Control(tr(button).to_owned()));
+        if command == "mask.smart.apply" {
+            smart_mask_stops(ctx, doing, wish, stops);
+            return;
+        }
+        let name = format!("menu button {}", tr(button));
+        match added_item(command, params) {
+            Some(item) => popup_route(ctx, doing, spot(ctx, &name), &name, &[item], wish, stops),
+            None => stops.push(Stop::Control(tr(button).to_owned())),
+        }
         return;
     }
 
@@ -839,10 +1241,11 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
                 stops.extend(from.map(click));
                 return;
             };
-            select_first(app, ctx, doing, layer, json!("mask"), StackTarget::Mask, wish);
-            stops.extend(row_part(ctx, layer, Part::Mask).or(from).map(click));
+            let on = row_part(ctx, layer, Part::Mask).or(from);
+            select_first(app, ctx, doing, (layer, on), json!("mask"), StackTarget::Mask, wish);
+            stops.extend(on.map(click));
             if height.get("enabled").is_some() {
-                stops.push(Stop::Control(tr("Combine with the layer's height").to_owned()));
+                stops.push(spot(ctx, "height_mask_toggle").map_or_else(|| Stop::Later(tr("Combine with the layer's height").to_owned()), Stop::Press));
             }
             let number = |key: &str| height.get(key).and_then(Value::as_f64).map(|value| value as f32);
             if let Some(contrast) = number("contrast") {
@@ -851,6 +1254,20 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
             if let Some(offset) = number("offset") {
                 stops.push(slider_stop(ctx, tr("Height offset"), offset));
             }
+        }
+        "layer.blend" if params.get("channel").and_then(Value::as_str).and_then(Channel::parse).is_some() => {
+            // One channel's blending: the channel picked in the list over the layers, then the row's mode or opacity
+            let channel = params.get("channel").and_then(Value::as_str).and_then(Channel::parse).unwrap_or(Channel::BaseColor);
+            let shown = !app.ui.layer_material_view && app.ui.layer_channel == channel;
+            let item = format!("channel {}", tr(channel.label()));
+            if decide(ctx, doing, "channel", !shown) {
+                popup_route(ctx, doing, spot(ctx, "layer_channel"), "layer_channel", std::slice::from_ref(&item), wish, stops);
+                if spot(ctx, &item).is_some_and(arrived) && once(ctx, doing, "pick channel") {
+                    wish.channel = Some(Some(channel));
+                }
+            }
+            let part = if params.get("mode").is_some() || params.get("blend").is_some() { Part::Mode } else { Part::Opacity };
+            stops.push(layer.and_then(|layer| row_part(ctx, layer, part)).or(from).map_or_else(nowhere, click));
         }
         _ if command.starts_with("layer.fill.") => fill_stops(app, ctx, doing, layer, arrived, wish, stops),
         _ => {
@@ -889,11 +1306,11 @@ fn fill_stops(
         stops.push(nowhere());
         return;
     };
-    match effect {
-        Some(effect) => select_first(app, ctx, doing, owner, json!(effect.0), StackTarget::Effect(effect), wish),
-        None => select_first(app, ctx, doing, owner, json!("content"), StackTarget::Content, wish),
-    }
     let row = effect.and_then(|effect| row_part(ctx, effect, Part::Row)).or_else(|| row_part(ctx, owner, Part::Row));
+    match effect {
+        Some(effect) => select_first(app, ctx, doing, (owner, row), json!(effect.0), StackTarget::Effect(effect), wish),
+        None => select_first(app, ctx, doing, (owner, row), json!("content"), StackTarget::Content, wish),
+    }
     stops.extend(row.map(|row| Stop::Click(row.center())));
     match command {
         "layer.fill.set" => {
@@ -916,17 +1333,44 @@ fn fill_stops(
             }
         }
         "layer.fill.projection" if params.get("projection").is_some() => {
-            // The Projection dropdown, named by the projection it shows
-            let shown = match effect.and_then(|effect| project.effect(effect)).map(|(_, effect)| &effect.kind) {
-                Some(EffectKind::Fill { projection, .. }) => Some(ProjectionKind::of(projection)),
-                _ => project.layers.get(&owner).and_then(|layer| match &layer.kind {
-                    LayerKind::Fill(fill) => Some(ProjectionKind::of(&fill.projection)),
-                    _ => None,
-                }),
-            };
-            stops.push(shown.map_or_else(nowhere, |kind| Stop::Control(tr(kind.label()).to_owned())));
+            // The Projection dropdown opens as the pointer clicks it, then the projection is picked in its list
+            let wanted = params.get("projection").and_then(Value::as_str).and_then(|id| ProjectionKind::ALL.into_iter().find(|kind| kind.id() == id));
+            let name = format!("dropdown {}", tr("Projection"));
+            section_first(ctx, doing, tr("Fill"), spot(ctx, &name).is_some(), wish, stops);
+            match wanted {
+                Some(kind) => popup_route(ctx, doing, spot(ctx, &name), &name, &[format!("option {}", tr(kind.label()))], wish, stops),
+                None => stops.push(Stop::Missing(tr("the projection").to_owned())),
+            }
         }
-        "layer.fill.resetProjection" => stops.push(Stop::Control(tr("Restore defaults").to_owned())),
+        "layer.fill.resetProjection" => {
+            let reset = format!("reset {}", tr("Fill"));
+            section_first(ctx, doing, tr("Fill"), spot(ctx, &reset).is_some(), wish, stops);
+            stops.push(spot(ctx, &reset).map_or_else(|| Stop::Later(tr("the Fill section's reset").to_owned()), Stop::Press));
+        }
+        "layer.fill.material" => {
+            // The material card's picker, then the material's tile in it; no material is the card's clear
+            let card = "material_card";
+            section_first(ctx, doing, tr("Material"), spot(ctx, card).is_some(), wish, stops);
+            match params.get("material").and_then(Value::as_str).and_then(texturecraft_engine::materials::find) {
+                Some(material) => popup_route(ctx, doing, spot(ctx, card), card, &[format!("tile {}", tr(material.label))], wish, stops),
+                None => stops.push(spot(ctx, card).map_or_else(|| Stop::Later(tr("the material card").to_owned()), Stop::Press)),
+            }
+        }
+        "layer.fill.copyChannel" => {
+            // A right-click on the channel's slot, then Copy settings to and the channel it goes to
+            let channel = |key: &str| params.get(key).and_then(Value::as_str).and_then(Channel::parse);
+            let (Some(from), Some(to)) = (channel("from"), channel("to")) else {
+                stops.push(nowhere());
+                return;
+            };
+            let owner = format!("slot {}", from.id());
+            section_first(ctx, doing, tr("Material"), spot(ctx, &owner).is_some(), wish, stops);
+            let items = vec![Stop::Control(tr("Copy settings to").to_owned()), Stop::Control(tr(to.label()).to_owned())];
+            match spot(ctx, &owner) {
+                Some(slot) => menu_route(ctx, doing, &owner, slot, items, wish, stops),
+                None => stops.extend([Stop::Later(owner.clone()), Stop::Later(tr("Copy settings to").to_owned()), Stop::Later(tr(to.label()).to_owned())]),
+            }
+        }
         _ => {}
     }
 }
@@ -970,7 +1414,7 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     let mut opening = false;
     if settings {
         // Its settings show in Properties once it is selected: selected first, while the pointer waits
-        select_first(app, ctx, doing, owner, json!(effect.0), StackTarget::Effect(effect), wish);
+        select_first(app, ctx, doing, (owner, row_part(ctx, effect, Part::Row)), json!(effect.0), StackTarget::Effect(effect), wish);
     } else if opens_effects(ctx, command, params, laid(ctx, effect, Part::Row).is_none())
         && let Some(disclosure) = row_part(ctx, owner, if in_mask { Part::Mask } else { Part::Thumb }).or_else(|| row_part(ctx, owner, Part::Row))
     {
@@ -997,10 +1441,16 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     let click = |rect: Rect| Stop::Click(rect.center());
     let at = |part: Part| place(part).map_or_else(missing, click);
     let has = |key: &str| params.get(key).is_some();
-    let menu = |item: &str, wish: &mut Wish, stops: &mut Vec<Stop>| match place(Part::Row) {
-        Some(row) => menu_route(ctx, doing, effect, row, Stop::Control(tr(item).to_owned()), wish, stops),
-        None if opening => stops.extend([missing(), Stop::Control(tr(item).to_owned())]),
-        None => stops.push(missing()),
+    let menu = |items: &[&str], wish: &mut Wish, stops: &mut Vec<Stop>| {
+        let items: Vec<Stop> = items.iter().map(|item| Stop::Control(tr(item).to_owned())).collect();
+        match place(Part::Row) {
+            Some(row) => menu_route(ctx, doing, &row_owner(effect), row, items, wish, stops),
+            None if opening => {
+                stops.push(missing());
+                stops.extend(items.into_iter().map(|_| missing()));
+            }
+            None => stops.push(missing()),
+        }
     };
     match command {
         "effect.set" if has("visible") => stops.push(at(Part::Eye)),
@@ -1020,10 +1470,19 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
             }));
         }
         "effect.remove" => stops.push(at(Part::Remove)),
-        "effect.copy" => menu("Copy effect", wish, stops),
-        "effect.cut" => menu("Cut effect", wish, stops),
-        "effect.duplicate" => menu("Duplicate effect", wish, stops),
-        _ if command.starts_with("effect.blending.") => menu("Blending options", wish, stops),
+        "effect.copy" => menu(&["Copy effect"], wish, stops),
+        "effect.cut" => menu(&["Cut effect"], wish, stops),
+        "effect.duplicate" => menu(&["Duplicate effect"], wish, stops),
+        _ if command.starts_with("effect.blending.") => {
+            let item = match command {
+                "effect.blending.modeToEveryChannel" => "Use this blend mode on every channel",
+                "effect.blending.opacityToEveryChannel" => "Use this opacity on every channel",
+                "effect.blending.bothToEveryChannel" => "Use both on every channel",
+                "effect.blending.copy" => "Copy channel blending",
+                _ => "Paste channel blending",
+            };
+            menu(&["Blending options", item], wish, stops);
+        }
         "effect.filter.restoreDefaults" => {
             stops.push(at(Part::Row));
             stops.push(Stop::Control(tr("Restore defaults").to_owned()));
@@ -1194,6 +1653,11 @@ fn menu_key() -> Id {
     Id::unique("agent pointer menu")
 }
 
+/// The owner key of a layer's or an effect's row menu
+fn row_owner(row: LayerId) -> String {
+    format!("row {}", row.0)
+}
+
 fn scroll_key() -> Id {
     Id::unique("agent pointer scroll")
 }
@@ -1218,7 +1682,12 @@ pub(crate) fn eye(ctx: &Context, layer: LayerId) -> Option<bool> {
 
 /// Where the pointer opened the right-click menu of a layer's or an effect's row, while it shows
 pub(crate) fn menu(ctx: &Context, row: LayerId) -> Option<Pos2> {
-    ctx.data(|data| data.get_temp::<(LayerId, Pos2)>(menu_key())).filter(|(id, _)| *id == row).map(|(_, at)| at)
+    menu_at(ctx, &row_owner(row))
+}
+
+/// Where the pointer opened the right-click menu of `owner` (`ts 1`, `swatch 0`), while it shows
+pub(crate) fn menu_at(ctx: &Context, owner: &str) -> Option<Pos2> {
+    ctx.data(|data| data.get_temp::<(String, Pos2)>(menu_key())).filter(|(id, _)| id == owner).map(|(_, at)| at)
 }
 
 /// Where the Layers panel scrolls a layer's row now, for the pointer: to the list's top or its middle; asked once
@@ -1260,6 +1729,51 @@ fn toolbar(command: &str) -> Option<&'static str> {
     })
 }
 
+/// The item a toolbar button's menu or picker shows for a command, as the place the menu notes
+fn added_item(command: &str, params: &Value) -> Option<String> {
+    let item = match command {
+        "effect.add.generator" => "Generator",
+        "effect.add.paint" | "effect.add.paintStroke" => "Paint",
+        "effect.add.fill" => "Fill",
+        "effect.add.levels" => "Levels",
+        "effect.add.compare" => "Compare mask",
+        "effect.add.filter" => "Filter",
+        "effect.add.colorSelection" => "Color selection",
+        "effect.add.anchor" => "Anchor point",
+        "mask.add.white" => "White",
+        "mask.add.black" => "Black",
+        "mask.add.bitmap" => "Bitmap",
+        "mask.add.colorSelection" => "Color selection",
+        "mask.add.heightCombination" => "Height combination",
+        "material.apply" => {
+            let material = params.get("material").and_then(Value::as_str).and_then(texturecraft_engine::materials::find)?;
+            return Some(format!("tile {}", tr(material.label)));
+        }
+        _ => return None,
+    };
+    Some(format!("menu {}", tr(item)))
+}
+
+/// A smart mask is a tile of the shelf's Smart masks tab: the tab, then the tile, whose click puts it on the selected
+/// layer
+fn smart_mask_stops(ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut Vec<Stop>) {
+    let Some(mask) = doing.params.get("name").and_then(Value::as_str).and_then(texturecraft_engine::smart_masks::find) else {
+        stops.push(Stop::Missing(tr("the smart mask").to_owned()));
+        return;
+    };
+    let label = "Smart masks";
+    let Some(tab) = spot(ctx, &format!("shelf tab {label}")) else {
+        stops.push(Stop::Missing(tr("the shelf's Smart masks tab").to_owned()));
+        return;
+    };
+    stops.push(Stop::Click(tab.center()));
+    if doing.arrived(tab) && once(ctx, doing, "tab") {
+        wish.shelf_tab = crate::shelf::TABS.iter().position(|(_, _, shown)| *shown == label);
+    }
+    let tile = format!("shelf {}", mask.label);
+    stops.push(spot(ctx, &tile).map_or_else(|| Stop::Later(tile.clone()), |rect| Stop::Click(rect.center())));
+}
+
 /// Commands that make a new layer, effect or mask, which is selected once they ran
 fn creates(command: &str) -> bool {
     ["layer.add", "effect.add", "mask.add"].iter().any(|group| command.starts_with(group))
@@ -1286,7 +1800,14 @@ fn changed(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Value) 
         "layer.select" if many.len() > 1 => Vec::new(),
         "layer.select" if params.get("all").is_some() => Vec::new(),
         "layer.visible" if many.len() > 1 => many.iter().map(|layer| row_part(ctx, *layer, Part::Row)).collect(),
-        _ if command == "tool.material" || command.starts_with("swatch.") => vec![swatch(ctx, params)],
+        "tool.material" => {
+            let channel = params.get("channel").and_then(Value::as_str).and_then(Channel::parse).unwrap_or(Channel::BaseColor);
+            let pill = spot(ctx, &format!("pill {}", tr(crate::fill_material_panel::pill_name(channel))));
+            let bar = spot(ctx, &format!("color_bar {}", tr(channel.label())));
+            let switched = params.get("solo").is_some() || params.get("enabled").is_some();
+            vec![if switched { pill } else { bar.or(swatch(ctx, params)) }]
+        }
+        _ if command.starts_with("swatch.") => vec![spot(ctx, &format!("color_bar {}", tr(Channel::BaseColor.label())))],
         _ if VIEW_MODES.contains(&command) => vec![spot(ctx, "v3d_mode")],
         _ if CAMERA_PICKS.contains(&command) => vec![spot(ctx, "v3d_cam")],
         _ if command.starts_with("textureSet.") => {
@@ -1663,7 +2184,7 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
             Some(format!("{layer_name}: {}", parts.join(", ")))
         }
         "layer.colorTag" => match number("tag") {
-            Some(tag) => with("{name} color tag {tag}", &[("name", &layer_name), ("tag", &((tag as i64) + 1))]),
+            Some(tag) => with("{name} color tag {tag}", &[("name", &layer_name), ("tag", &(tag as i64))]),
             None => with("Clear the color tag of {name}", &[("name", &layer_name)]),
         },
         "layer.duplicate" => with("Duplicate {name}", &[("name", &layer_name)]),
@@ -1836,6 +2357,7 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
         },
         "camera.view" => text("view").map(|view| trf("{side} view", &[("side", &words(view))])),
         "camera.rename" => text("name").and_then(|name| with("Rename the camera to {name}", &[("name", &name)])),
+        "camera.select" if params.get("index").is_none() => with("Camera: {name}", &[("name", &tr(texturecraft_engine::camera_cmds::DEFAULT_CAMERA))]),
         "camera.select" | "camera.remove" => {
             let index = number("index").map_or(0, |index| index as i64);
             let name = project.cameras.get(index as usize).map(|camera| camera.name.clone());
@@ -1908,6 +2430,10 @@ fn said(app: &TextureCraftApp, command: &str, params: &Value) -> Option<String> 
             None => None,
         },
         "camera.orbit" => number("dx").and_then(|turn| with("Orbit {turn} deg", &[("turn", &(turn.round() as i64))])),
+        // A smart material is named by the material it adds
+        "material.apply" => text("material")
+            .and_then(texturecraft_engine::materials::find)
+            .and_then(|material| with("Add smart material: {name}", &[("name", &tr(material.label))])),
         // What a toolbar button adds, and the layer it adds it to or its name
         _ if toolbar(command).is_some() && command != "layer.remove" => {
             let to = text("name").map_or(layer_name, str::to_owned);

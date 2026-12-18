@@ -155,6 +155,10 @@ impl PropertySheet<'_> {
         let button = self.control_box(x0, center_y);
         let response = self.dropdown_button(button, &name(current), picture.map(|draw| move |painter: &Painter, rect: Rect| draw(painter, rect, current)));
         self.ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(lead.text()));
+        // The agent pointer finds the dropdown by its row's name, and opens it as its click would
+        let spot = format!("dropdown {}", lead.text());
+        crate::agent_aim::drawn_spot(self.ui, &spot, response.rect);
+        crate::agent_aim::steer_popup(self.ui.ctx(), &spot, egui::Popup::default_response_id(&response));
         response
     }
 
@@ -266,6 +270,7 @@ impl PropertySheet<'_> {
                     let painter = ui.painter();
                     let chosen = option == current;
                     response.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, chosen, name(option)));
+                    crate::agent_aim::drawn_spot(ui, &format!("option {}", name(option)), rect);
                     if response.hovered() {
                         hovered = Some(option);
                     }

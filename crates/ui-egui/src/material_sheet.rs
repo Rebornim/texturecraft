@@ -45,22 +45,24 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
     let line = if channel.kind() == ChannelKind::NormalMap { tr("Flat") } else { tr("Uniform") };
 
     let mut reset = false;
-    Row::new().fill_width().show(ui, |ui, _| {
-        Picture::painter("", ThumbAspect::new(1, 1), |cx, rect| {
-            cx.data_shapes(vec![Shape::rect_filled(rect, CornerRadius::ZERO, shown_color(value))]);
-        })
-        .show(ui);
-        Stack::new().fill_width().show(ui, |ui, _| {
-            Text::new(slot.name()).show(ui);
-            Text::new(line).shade(Shade::Muted).show(ui);
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        Row::new().fill_width().show(ui, |ui, _| {
+            Picture::painter("", ThumbAspect::new(1, 1), |cx, rect| {
+                cx.data_shapes(vec![Shape::rect_filled(rect, CornerRadius::ZERO, shown_color(value))]);
+            })
+            .show(ui);
+            Stack::new().fill_width().show(ui, |ui, _| {
+                Text::new(slot.name()).show(ui);
+                Text::new(line).shade(Shade::Muted).show(ui);
+            });
+            let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults")).enabled(value != default).show(ui);
+            reset |= clicked(&button);
         });
-        let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults")).enabled(value != default).show(ui);
-        reset |= clicked(&button);
+        channel_value(app, ui, channel);
     });
     if reset {
         app.run("tool.material", json!({"channel": channel.id(), "value": default}));
     }
-    channel_value(app, ui, channel);
 }
 
 /// The control of one channel's value: a colour bar for a colour, a gray ramp with an invert button for a scalar; a normal paints flat and has none

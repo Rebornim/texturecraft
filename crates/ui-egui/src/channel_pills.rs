@@ -4,7 +4,6 @@
 use craft::ui::buttons::ToggleButton;
 use craft::ui::contract::{Bind, FieldLayout, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
 use craft::ui::form::Field;
-use craft::ui::layout_components::Row;
 use craft::ui::runtime::env::Label;
 use egui::Ui;
 use texturecraft_engine::core::Channel;
@@ -51,38 +50,48 @@ pub(crate) fn channel_pills(
         None => Field::new(label).layout(FieldLayout::Inside),
     };
     let shown = field.show(ui, |ui, _| {
-        Row::new()
-            .fill_width()
-            .show(ui, |ui, _| {
-                let mut picked = None;
-                for (index, name) in names.iter().enumerate() {
-                    let state = on.get(index).copied().unwrap_or(false);
-                    let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).sizing(Sizing::FillWidth);
-                    if let Some(hint) = &hint {
-                        pill = pill.tooltip(hint.clone());
-                    }
-                    let pill = pill.show(ui);
-                    if pill.clicks > 0 {
-                        picked = Some(PillPick { index, solo: pill.mods.alt });
-                    }
+        let mut picked = None;
+        ui.horizontal_wrapped(|ui| {
+            for (index, name) in names.iter().enumerate() {
+                let state = on.get(index).copied().unwrap_or(false);
+                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).sizing(Sizing::Content);
+                if let Some(hint) = &hint {
+                    pill = pill.tooltip(hint.clone());
                 }
-                picked
-            })
-            .inner
-            .flatten()
+                let pill = pill.show(ui);
+                if pill.clicks > 0 {
+                    picked = Some(PillPick { index, solo: pill.mods.alt });
+                }
+            }
+        });
+        picked
     });
     shown.inner.flatten()
 }
 
-/// A channel's name on its pill: the reference strip's short Title Case words, the full name where it has none
+/// A channel's full, localized name on its pill
 pub(crate) fn pill_name(channel: Channel) -> &'static str {
     match channel {
-        Channel::BaseColor => n_("Color"),
-        Channel::Metallic => n_("Metal"),
-        Channel::Roughness => n_("Rough"),
+        Channel::BaseColor => n_("Base color"),
+        Channel::Metallic => n_("Metallic"),
+        Channel::Roughness => n_("Roughness"),
         Channel::Normal => n_("Normal"),
         Channel::Height => n_("Height"),
         Channel::Opacity => n_("Opacity"),
         other => other.label(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pill_name;
+    use texturecraft_engine::core::Channel;
+
+    #[test]
+    fn pills_keep_the_full_material_channel_names() {
+        assert_eq!(pill_name(Channel::BaseColor), "Base color");
+        assert_eq!(pill_name(Channel::Metallic), "Metallic");
+        assert_eq!(pill_name(Channel::Roughness), "Roughness");
+        assert_eq!(pill_name(Channel::Height), "Height");
     }
 }

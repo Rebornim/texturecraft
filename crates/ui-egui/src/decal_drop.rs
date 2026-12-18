@@ -11,7 +11,7 @@ use crate::TextureCraftApp;
 use crate::i18n::tr;
 
 /// What the menu offers besides the texture set's channels: a new fill layer masked by the image
-const MASK_CHOICE: &str = "mask";
+pub(crate) const MASK_CHOICE: &str = "mask";
 
 /// An image dropped on the 3D view, placed as a decal once the menu at the drop point is picked
 #[derive(Clone, Debug, PartialEq)]
@@ -30,6 +30,14 @@ pub struct DecalDrop {
     pub screen_position: Pos2,
 }
 
+/// What an image dropped on `texture_set` can become: a mask, or one of the set's channels
+pub(crate) fn choices(app: &TextureCraftApp, texture_set: usize) -> Vec<Entry> {
+    let channels = app.session.doc.project.texture_set(texture_set).map(|set| set.channel_list()).unwrap_or_default();
+    let mut entries = vec![Entry::new(MASK_CHOICE, tr("Mask").to_owned()), Entry::separator()];
+    entries.extend(channels.into_iter().map(|channel| Entry::new(channel.id(), tr(channel.label()).to_owned())));
+    entries
+}
+
 /// Shows the waiting drop's menu (`app.decal_drop`) over the 3D view `canvas`. A pick places the decal; Escape, a press
 /// outside, or a change of camera drops it, so saved view pixels are never picked through another camera.
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, canvas: &Response) {
@@ -39,16 +47,12 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, canvas: &Response) {
         return;
     }
 
-    let channels = app.session.doc.project.texture_set(drop.texture_set).map(|set| set.channel_list()).unwrap_or_default();
-    let mut entries = vec![Entry::new(MASK_CHOICE, tr("Mask").to_owned()), Entry::separator()];
-    entries.extend(channels.into_iter().map(|channel| Entry::new(channel.id(), tr(channel.label()).to_owned())));
-
     let mut open = true;
     let picked = Menu::new(tr("Decal channel").to_owned())
         .open(Bind::bound(&mut open))
         .opened_by(canvas, Trigger::Manual)
         .anchor(Anchor::Point(drop.screen_position))
-        .pick(ui, &entries)
+        .pick(ui, &choices(app, drop.texture_set))
         .picked;
 
     // The menu writes `false` through its binding for every way it closes

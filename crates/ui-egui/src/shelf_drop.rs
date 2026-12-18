@@ -30,6 +30,8 @@ pub(crate) enum AssetZone {
 /// A shelf asset released over a view: what it is, the texture set under the release point (3D view, for what goes onto a set) and the point.
 pub(crate) struct ShelfDrop {
     pub(crate) asset: Asset,
+    /// Its name on the shelf
+    pub(crate) label: String,
     pub(crate) set: Option<usize>,
     pub(crate) at: Pos2,
 }
@@ -43,8 +45,7 @@ pub(crate) fn takes(zone: AssetZone, asset: &Asset) -> bool {
     match asset {
         Asset::Alpha(_) => true,
         Asset::Material(_) | Asset::Library(_) => zone != AssetZone::Brush,
-        Asset::Texture(_) => zone == AssetZone::View3d,
-        Asset::SmartMask(_) | Asset::SavedMask(_) | Asset::Filter(_) => false,
+        Asset::Texture(_) | Asset::SmartMask(_) | Asset::SavedMask(_) | Asset::Filter(_) => zone == AssetZone::View3d,
     }
 }
 
@@ -76,7 +77,7 @@ impl DropTarget<ShelfDrag> for ViewTarget<'_> {
 
         // The background of the 3D view takes nothing
         let set = if self.zone == AssetZone::View3d && payload.asset.goes_onto_set() { Some(set_at(self.app, self.rect, at)?) } else { None };
-        Some(ShelfDrop { asset: payload.asset.clone(), set, at })
+        Some(ShelfDrop { asset: payload.asset.clone(), label: payload.label.clone(), set, at })
     }
 
     fn mark(&self, _: &ShelfDrop) -> DropMark {
@@ -103,6 +104,23 @@ pub(crate) fn drop(app: &mut TextureCraftApp, drop: ShelfDrop, view: AssetZone) 
                 camera: app.session.camera,
                 screen_position: drop.at,
             });
+        }
+        (Asset::Filter(filter), Some(set)) => {
+            if app.run("textureSet.select", json!({"ts": set})).is_some() {
+                crate::stack_drop::add_filter_layer(app, filter, &drop.label, None);
+            }
+        }
+        (Asset::SmartMask(_) | Asset::SavedMask(_), Some(set)) => {
+            let params = if let Asset::SavedMask(path) = &drop.asset {
+                json!({"path": path})
+            } else if let Asset::SmartMask(name) = &drop.asset {
+                json!({"name": name})
+            } else {
+                return;
+            };
+            if app.run("textureSet.select", json!({"ts": set})).is_some() {
+                crate::stack_drop::add_smart_mask_layer(app, params);
+            }
         }
         (asset, Some(set)) => onto_set(app, set, asset),
         (asset, None) => crate::shelf::apply_dropped(app, asset),

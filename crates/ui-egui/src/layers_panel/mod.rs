@@ -144,6 +144,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 .document(app.session.project_id)
                 .thumbnails(&app.layer_thumbs, &pictures)
                 .takes_drop::<ShelfDrag>(move |drag, layer, position| events::accepts_shelf(model, drag, layer, position))
+                .mask_slot_takes::<ShelfDrag>(|drag, _| events::slot_accepts(drag))
                 .row_menu(move |target| menus::rows(app, target))
                 .trailing(blend::cell(app, &modes), |row, out: BlendPairOutput| {
                     edits.borrow_mut().extend(out.events.into_iter().map(|edit| (row.clone(), edit)));
@@ -173,6 +174,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     // The blend pairs' edits were collected while the rows borrowed the app
     blend::apply(app, &ctx, edits);
     events::apply(app, &ctx, out.events, out.menu_anchor);
+    crate::stack_drop::show(app, ui, &out.response);
 }
 
 /// Whether the selection targets the layer content (the content or one of its effects) rather

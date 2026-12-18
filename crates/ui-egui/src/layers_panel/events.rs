@@ -15,6 +15,7 @@ use texturecraft_engine::core::LayerId;
 use super::tree::{LayerKey, LayersModel, tag_of, toggle_stack};
 use crate::TextureCraftApp;
 use crate::shelf::{Asset, ShelfDrag};
+use crate::stack_drop::StackDrop;
 
 /// Apply the panel's events of this pass, in the order they happened. `menu_anchor` is where the
 /// row menu a `Menu` pick came from opened.
@@ -32,11 +33,42 @@ pub(super) fn apply(app: &mut TextureCraftApp, ctx: &Context, events: Vec<Layers
             LayersEvent::Delete(rows) => remove_effects(app, &rows),
             LayersEvent::HostDrop { payload, target, position, .. } => {
                 if let Some(drag) = payload.get::<ShelfDrag>() {
+                    let between = position != LayerPosition::Into;
                     // Only a folder takes a material inside; on another row's middle it goes directly below the row
                     let position = if position == LayerPosition::Into && !app.layers_view.model.is_folder(&target) { LayerPosition::After } else { position };
+                    match &drag.asset {
+                        Asset::Texture(_) | Asset::Alpha(_) => {
+                            let at = ctx.input(|input| input.pointer.latest_pos()).unwrap_or_default();
+                            app.stack_drop = Some(StackDrop {
+                                asset: drag.asset.clone(),
+                                label: drag.label.clone(),
+                                layer: target.0,
+                                position,
+                                texture_set: app.session.ts(),
+                                screen_position: at,
+                            });
+                            continue;
+                        }
+                        Asset::Filter(filter) if between => {
+                            crate::stack_drop::add_filter_layer(app, filter, &drag.label, Some((target.0, position)));
+                            continue;
+                        }
+                        _ => {}
+                    }
                     for (command, params) in crate::shelf_drop::onto_layer(&drag.asset, target.0, position) {
                         app.run(command, params);
                     }
+                }
+            }
+            LayersEvent::MaskSlotDrop { payload, target, .. } => {
+                if let Some(drag) = payload.get::<ShelfDrag>() {
+                    let layer = target.0.0;
+                    match &drag.asset {
+                        Asset::Texture(image) => app.run("mask.add.bitmap", json!({"layer": layer, "image": image})),
+                        Asset::Alpha(alpha) => app.run("mask.add.bitmap", json!({"layer": layer, "alpha": alpha})),
+                        Asset::Filter(filter) => app.run("effect.add.filter", json!({"layer": layer, "filter": filter, "target": "mask"})),
+                        _ => None,
+                    };
                 }
             }
             LayersEvent::Menu { target, command, .. } => super::menus::apply(app, ctx, &target, &command, menu_anchor),
@@ -60,14 +92,20 @@ pub(super) fn toggle_solo(app: &mut TextureCraftApp, layer: LayerId, ignore_mask
 /// Whether a shelf asset may drop `position` of the row of `layer`: a material anywhere (on the
 /// middle of a row that is not a folder it lands below the row), a smart mask on any row, a filter
 /// on a layer that is not a folder.
-pub(super) fn accepts_shelf(model: &LayersModel, drag: &ShelfDrag, layer: &LayerKey, _position: LayerPosition) -> bool {
+pub(super) fn accepts_shelf(model: &LayersModel, drag: &ShelfDrag, layer: &LayerKey, position: LayerPosition) -> bool {
     let folder = model.is_folder(layer);
     match &drag.asset {
         asset if asset.is_material() => true,
         Asset::SmartMask(_) | Asset::SavedMask(_) => true,
-        Asset::Filter(_) => !folder,
+        Asset::Filter(_) => !folder || position != LayerPosition::Into,
+        Asset::Texture(_) | Asset::Alpha(_) => true,
         _ => false,
     }
+}
+
+/// Whether the empty mask slot of a layer takes a shelf asset: what a new mask can start with.
+pub(super) fn slot_accepts(drag: &ShelfDrag) -> bool {
+    matches!(drag.asset, Asset::Texture(_) | Asset::Alpha(_) | Asset::Filter(_))
 }
 
 /// A click or a selection key: Shift selects the rows from the last clicked layer, Ctrl/Cmd adds

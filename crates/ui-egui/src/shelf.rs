@@ -76,7 +76,7 @@ impl Asset {
 
     /// Assets a 3D view drop puts on the texture set under the pointer
     pub fn goes_onto_set(&self) -> bool {
-        self.is_material() || matches!(self, Asset::Texture(_))
+        self.is_material() || matches!(self, Asset::Texture(_) | Asset::Filter(_) | Asset::SmartMask(_) | Asset::SavedMask(_))
     }
 }
 

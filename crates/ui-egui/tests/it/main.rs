@@ -11,6 +11,7 @@ mod bake_job_mesh;
 mod bake_live_preview;
 mod bake_mode;
 mod bake_presets;
+mod asset_drop_shots;
 mod bake_preview;
 mod bake_reset_menus;
 mod bake_set_selection;

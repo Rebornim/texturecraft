@@ -46,6 +46,7 @@ mod compare_properties;
 mod compare_settings;
 pub mod control;
 mod decal_drop;
+mod stack_drop;
 mod display_settings;
 pub mod dock;
 pub mod docking;
@@ -517,6 +518,8 @@ pub struct TextureCraftApp {
     pub(crate) viewport_tool: viewport::ViewportToolState,
     /// A material or smart material dragged from the shelf over the 3D view, placed as a decal on release.
     pub(crate) decal_drop: Option<decal_drop::DecalDrop>,
+    /// The image dropped on the layer stack that waits for its menu pick
+    pub(crate) stack_drop: Option<stack_drop::StackDrop>,
     /// The space the 3D canvas was last shown in (written by the 3D view each pass, beside `viewport_rect`).
     pub(crate) scene_space: Option<craft::ui::canvas::CanvasSpace>,
     /// The 3D view canvas's id, for the gizmo host's press checks (L-146 #48).
@@ -772,6 +775,7 @@ impl TextureCraftApp {
             picking_focus_distance: false,
             viewport_tool: Default::default(),
             decal_drop: None,
+            stack_drop: None,
             scene_space: None,
             scene_canvas: None,
             uv_canvas: None,

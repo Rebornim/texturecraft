@@ -452,6 +452,9 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
 pub fn checked(app: &TextureCraftApp, id: &str) -> Option<bool> {
     match id {
         "viewport.quickMask" => Some(!app.session.project_open || app.session.quick_mask.enabled),
+        "ui.mode.bake" => Some(app.ui.mode == Mode::Baking),
+        "ui.mode.paint" => Some(app.ui.mode == Mode::Painting),
+        "ui.mode.render" => Some(app.ui.mode == Mode::Rendering),
         "ui.navButtons" => Some(app.ui.nav_buttons),
         "ui.toolbar.docks" => Some(app.ui.toolbar_docks),
         "ui.toolbar.tools" => Some(app.ui.toolbar_tools),

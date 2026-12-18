@@ -47,7 +47,7 @@ pub(crate) fn tool_icon(tool: Tool) -> IconId {
 /// buttons stay at the end, outside the scroll, in every mode
 pub(crate) fn paint_bar(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mode = app.ui.mode;
-    Bar::new(tr("Tools"), BarKind::Options).trailing(move |ui: &mut Ui, _: &mut BodyCx<'_>| mode_buttons(ui, mode)).show(ui, |ui, _| {
+    Bar::new(tr("Tools"), BarKind::Options).trailing(move |ui: &mut Ui, _: &mut BodyCx<'_>| mode_buttons(ui)).show(ui, |ui, _| {
         if mode != Mode::Painting {
             other_mode_bar(app, ui, mode);
             return;
@@ -82,16 +82,17 @@ fn other_mode_bar(app: &mut TextureCraftApp, ui: &mut Ui, mode: Mode) {
 }
 
 /// Bake, Painting and Rendering, in reading order; each runs its mode command, which also greys it without a project
-fn mode_buttons(ui: &mut Ui, current: Mode) {
-    for (mode, icon, command, label) in [
-        (Mode::Baking, "atom", "ui.mode.bake", "Bake Mesh Maps (F8)"),
-        (Mode::Painting, "palette", "ui.mode.paint", "Painting (F9)"),
-        (Mode::Rendering, "aperture", "ui.mode.render", "Rendering (path traced) (F10)"),
+fn mode_buttons(ui: &mut Ui) {
+    for (icon, command, label) in [
+        ("atom", "ui.mode.bake", "Bake Mesh Maps (F8)"),
+        ("palette", "ui.mode.paint", "Painting (F9)"),
+        ("aperture", "ui.mode.render", "Rendering (path traced) (F10)"),
     ] {
-        IconButton::command(IconId::new(icon), command)
+        ToggleButton::command(command)
+            .icon(IconId::new(icon))
+            .icon_only()
             .label(tr(label))
             .tooltip(TooltipSpec::new(tr(label)))
-            .selected(current == mode)
             .active_look(ActiveLook::Solid)
             .id_salt(command)
             .show(ui);

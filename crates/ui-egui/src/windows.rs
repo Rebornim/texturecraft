@@ -1,7 +1,7 @@
 //! The app's dialogs and the file actions that need a picker
 
 use craft::ui::buttons::Link;
-use craft::ui::contract::{Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Show as _, ShowContainer as _};
 use craft::ui::dialog::{
     CloseAnswer, CloseScope, Dialog, DialogId, DialogResult, DialogStack, HeldOk, HoldsOk as _, HostedUnsavedChangesDialog, PromptChoice, StackDialog,
     StandardPrompt, UnsavedChangesDialog, dialog_id,
@@ -766,7 +766,8 @@ mod tests {
     fn about_is_a_single_page_with_one_version_prefix() {
         let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut h = harness();
-        open_about(h.state_mut(), &h.ctx);
+        let ctx = h.ctx.clone();
+        open_about(h.state_mut(), &ctx);
         h.run_steps(2);
 
         let version = trf("Version {version}", &[("version", &crate::os_window::display_version())]);

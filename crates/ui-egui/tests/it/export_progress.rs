@@ -440,3 +440,12 @@ fn open_output_directory_makes_a_missing_folder_first() {
     assert!(!failed, "the folder opens without an error");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn output_directory_browse_button_has_a_descriptive_accessible_name() {
+    let (h, dir) = harness("browse-name");
+
+    assert!(h.query_by_role_and_label(egui::Role::Button, "Browse output directory").is_some());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

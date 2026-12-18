@@ -678,7 +678,7 @@ pub(crate) fn init(
         reports,
         viewport_cache_bytes,
         lost: Arc::new(AtomicBool::new(false)),
-        dropped: DroppedSyncs::default(),
+        dropped: DroppedSyncs::waking(ctx.clone()),
         mesh_id: 0,
         sets: Vec::new(),
         shift: 0,

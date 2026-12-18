@@ -475,13 +475,72 @@ fn clicking_a_row_shows_that_maps_settings_without_changing_what_bakes() {
     select_map(&mut harness, "Opacity");
     harness.get_by_label("No Parameters");
     assert!(harness.query_by_label("Attenuation").is_none());
+    harness.get_by_label("Switch Texture Set");
+    harness.get_by_label("Switch Mesh Map");
+    harness.get_by_label("Opacity");
+    harness.get_by_label("Mesh Map Settings");
     assert_eq!(enabled_maps(&harness), before);
+
+    harness.get_by_role_and_label(Role::Button, "Switch Mesh Map").click();
+    harness.run_steps(2);
+    harness.get_by_label("Ambient Occlusion").click();
+    harness.run_steps(3);
+    harness.get_by_label("Attenuation");
 
     harness.get_by_role_and_label(Role::Button, "Common Settings").click();
     harness.run_steps(3);
 
     assert!(harness.state().ui.dock.is_visible(Panel::CommonSettings));
     assert_eq!(enabled_maps(&harness), before);
+}
+
+#[test]
+fn common_settings_keep_the_reference_labels_for_baking_controls() {
+    let mut harness = harness(Some(BakedMap::Normal));
+    harness.state_mut().ui.dock.focus(Panel::CommonSettings);
+    harness.run_steps(3);
+
+    for label in [
+        "Common Settings",
+        "Output Settings",
+        "Antialiasing",
+        "High-Poly Parameters",
+        "Match",
+        "Low Poly Mesh Suffix",
+        "High Poly Mesh Suffix",
+        "Ignore Backface Suffix",
+    ] {
+        harness.get_by_label(label);
+    }
+}
+
+#[test]
+fn mesh_map_names_are_full_in_the_baking_controls() {
+    let mut harness = harness(Some(BakedMap::Normal));
+    harness.state_mut().ui.dock.focus(Panel::MeshMapBakers);
+    harness.run_steps(3);
+
+    for name in ["Normal", "World Space Normal", "ID", "Ambient Occlusion", "Curvature", "Position", "Thickness", "Height", "Bent Normals", "Opacity"] {
+        harness.get_by_role_and_label(Role::ListItem, name);
+    }
+}
+
+#[test]
+fn high_poly_scene_keeps_its_boxed_list_and_named_remove_action() {
+    let mut harness = harness(None);
+    harness.state_mut().ui.dock.focus(Panel::CommonSettings);
+    harness.state_mut().session.add_high_poly_bytes("High.obj", b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".to_vec()).unwrap();
+    harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"C:\Models\Characters".into());
+    harness.run_steps(3);
+
+    harness.get_by_role_and_label(Role::List, "High Poly Scene");
+    let file = harness.get_by_label("High.obj");
+    assert!(file.accesskit_node().description().is_some_and(|description| description.contains("C:/Models/Characters")));
+    harness.get_by_label("Add High-Poly Meshes");
+    harness.get_by_role_and_label(Role::Button, "Remove High.obj").click();
+    harness.run_steps(3);
+
+    assert!(harness.state().session.doc.bake_meshes.high.is_empty(), "removing the file updates the high-poly scene");
 }
 
 #[test]

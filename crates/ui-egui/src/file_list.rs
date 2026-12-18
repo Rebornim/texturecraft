@@ -120,15 +120,18 @@ pub(crate) fn file_list(
             added |= can_add && button.clicked();
         })
         .show(ui, |ui, _| {
-            List::<String>::new(label.clone())
-                .select(SelectMode::None)
-                .sizing(Sizing::FillWidth)
-                .min_rows(min_rows)
-                .max_rows(tall)
-                .show_items(ui, &source, &mut |key, _| {
-                    source.index_of(key).and_then(|at| rows.get(at)).map_or_else(ListRow::spacer, |row| file_row(row, &remove_label))
-                })
-                .events
+            ui.group(|ui| {
+                List::<String>::new(label.clone())
+                    .select(SelectMode::None)
+                    .sizing(Sizing::FillWidth)
+                    .min_rows(min_rows)
+                    .max_rows(tall)
+                    .show_items(ui, &source, &mut |key, _| {
+                        source.index_of(key).and_then(|at| rows.get(at)).map_or_else(ListRow::spacer, |row| file_row(row, &remove_label))
+                    })
+                    .events
+            })
+            .inner
         });
 
     let mut answer = FileListResponse { add: added, removed: None };
@@ -148,16 +151,32 @@ pub(crate) fn file_list(
 /// name
 fn file_row(row: &FileRow<'_>, remove_label: &Label) -> ListRow<'static> {
     let full = match row.folder {
-        Some(folder) => format!("{}\n{folder}", row.name),
+        Some(folder) => format!("{}\n{}", row.name, display_folder(folder)),
         None => row.name.to_owned(),
     };
     let mut item = ListRow::new(row.name.to_owned()).icon(IconSpec::svg(IconId::new("cube"))).tooltip(full);
     if let Some(folder) = row.folder {
-        item = item.detail(folder.to_owned());
+        item = item.detail(display_folder(folder));
     }
     if row.loading {
         return item.ink(RowInk::Dimmed);
     }
     let name = format!("{} {}", remove_label.as_str(), row.name);
     item.trailing_part(REMOVE, TrailingFace::Icon(IconSpec::svg(IconId::new("close"))), name)
+}
+
+/// Show loaded file locations with the same forward-slash separators on every platform.
+fn display_folder(folder: &str) -> String {
+    folder.replace('\\', "/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_folder;
+
+    #[test]
+    fn file_list_folder_display_uses_forward_slashes() {
+        assert_eq!(display_folder(r"C:\Models\Characters\Material"), "C:/Models/Characters/Material");
+        assert_eq!(display_folder("models/characters/material"), "models/characters/material");
+    }
 }

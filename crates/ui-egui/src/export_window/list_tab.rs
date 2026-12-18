@@ -8,7 +8,9 @@ use craft::behavior::dock::SplitSize;
 use craft::behavior::{Axis, ColumnKey, ColumnWidth, DisplayOrder, ItemSource};
 use craft::theme::TypeRole;
 use craft::theme::variant::Tone;
-use craft::ui::contract::{CollectionEvent, ColumnSpec, Props as _, SelectMode, ShowCollection as _, ShowContainer as _, SizeLimits, WordSetCx as _};
+use craft::ui::contract::{
+    CollectionEvent, ColumnSpec, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, SizeLimits, WordSetCx as _,
+};
 use craft::ui::display::Text;
 use craft::ui::docking::SplitArea;
 use craft::ui::docking::SplitFramesCx as _;
@@ -272,6 +274,7 @@ fn console(ui: &mut Ui, log: &EventLog<'_>) {
     let _ = EventList::new(tr("Console")).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
         let Some(event) = log.event(icx.at) else { return ListRow::spacer() };
         let words = icx.words::<EventWords>();
+        let words = words.as_ref();
         let message = event.message_with_count(words, icx.format());
         let name = words.console_row_name.fill(&[("level", event.level.word(words)), ("message", &message)]);
         // Export messages often contain long paths. Put them in the row's wrapped text so a narrow console

@@ -146,6 +146,7 @@ impl TextureCraftApp {
         // A slider's track fills in the accent up to its thumb, as TextureCraft's sliders always did
         root.values.set(craft::ui::style::TrackFill::Accent);
         root.values.set(craft::ui::value_drag::KnobLook::Ring);
+        root.values.set(craft::ui::controls::disclosure::DisclosureLook::Chevron);
         root.values.set(craft::ui::notices::PassingToast::Compact);
         // Show or Hide Panels on another key leaves Tab to focus traversal and the shortcuts
         let tab = craft::keymap::Chord::parse("Tab").ok();

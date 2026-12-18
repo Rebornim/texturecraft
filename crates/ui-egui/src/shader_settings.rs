@@ -154,12 +154,12 @@ fn header(app: &mut TextureCraftApp, ui: &mut Ui) {
 fn shader_parameters(app: &mut TextureCraftApp, ui: &mut Ui) {
     let display = app.session.doc.project.display.clone();
 
-    let _ = Section::new(tr("Base Surface")).show(ui, |ui, _| {
+    let _ = Section::new(tr("Base Surface")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         shader_model(app, ui, &display);
         let look = SliderLook { label: tr("AO Intensity"), range: 0.0..=1.0, decimals: 2, hint: None };
         display_slider(app, ui, "aoIntensity", display.ao_intensity, look);
     });
-    let _ = Section::new(tr("Specular")).show(ui, |ui, _| {
+    let _ = Section::new(tr("Specular")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         checkbox_off(ui, tr("Enable anisotropy"), false);
         let look = SliderLook {
             label: tr("Index of refraction"),
@@ -187,8 +187,8 @@ fn shader_parameters(app: &mut TextureCraftApp, ui: &mut Ui) {
 
         checkbox_off(ui, tr("Enable specular color"), false);
     });
-    let _ = Section::new(tr("Transmission")).show(ui, |ui, _| checkbox_off(ui, tr("Enable transmission"), false));
-    let _ = Section::new(tr("Subsurface")).show(ui, |ui, _| {
+    let _ = Section::new(tr("Transmission")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| checkbox_off(ui, tr("Enable transmission"), false));
+    let _ = Section::new(tr("Subsurface")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         checkbox_off(ui, tr("Enable"), true);
         let look = SliderLook {
             label: tr("Subsurface radius"),
@@ -252,14 +252,14 @@ fn displacement(app: &mut TextureCraftApp, ui: &mut Ui) {
         tr("Offsets the textures by the height channel, at the height to normal strength"),
     );
 
-    let _ = Section::new(tr("Displacement")).show(ui, |ui, _| {
+    let _ = Section::new(tr("Displacement")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         // The height channel is the only source TextureCraft displaces by
         let entries = [Entry::new(0u8, tr("Height"))];
         let _ = Field::new(tr("Source Channel")).show(ui, |ui, _| Select::new(tr("Source Channel"), Bind::given(0u8), &entries).show(ui));
         select_off(ui, tr("Scale unit"), tr("Normalized"));
         slider_off(ui, tr("Scale amount"), 0.0, -1.0..=1.0, 0);
     });
-    let _ = Section::new(tr("Tessellation")).show(ui, |ui, _| {
+    let _ = Section::new(tr("Tessellation")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         select_off(ui, tr("Subdivision Mode"), tr("Uniform"));
         slider_off(ui, tr("Subdivision Count"), SUBDIVISION_COUNT_SHOWN, 1.0..=6.0, 0);
     });

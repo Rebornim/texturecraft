@@ -137,7 +137,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
     let enabled = !matches!(app.session.view, ViewMode::MeshMap(_));
     let mut import_hdr = false;
     let _ = Stack::new().enabled(enabled).show(ui, |ui, _| {
-        let _ = Section::fixed(tr("Environment")).show(ui, |ui, _| {
+        let _ = Section::fixed(tr("Environment")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
             let mut picked = display.clone();
             import_hdr = crate::environment_picker::show(app, ui, &mut picked);
             if picked.environment != display.environment {
@@ -168,7 +168,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
         });
 
         // The check box inside is named "Cast shadows" too, so the group takes a name of its own
-        let _ = Section::fixed(tr("Cast shadows")).description(tr("Cast shadows settings")).show(ui, |ui, _| {
+        let _ = Section::fixed(tr("Cast shadows")).strength(craft::ui::sections::HeaderStrength::Plain).description(tr("Cast shadows settings")).show(ui, |ui, _| {
             if let Some(on) = checkbox(ui, "Cast shadows", display.shadows, true, Some("Key light (shadow-casting light, direct only)")) {
                 set(app, json!({"shadows": on}));
             }
@@ -221,7 +221,7 @@ fn camera(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
     cameras(app, ui);
 
-    let _ = Section::fixed(tr("Depth of field")).show(ui, |ui, _| {
+    let _ = Section::fixed(tr("Depth of field")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         if let Some(on) = checkbox(ui, "Depth of field (viewport and Rendering mode)", display.dof.enabled, true, None) {
             set(app, json!({"dof": {"enabled": on}}));
         }
@@ -292,7 +292,7 @@ fn post_effects(app: &mut TextureCraftApp, ui: &mut Ui) {
     let defaults = DisplaySettings::default();
     let changed = fields(&display) != fields(&defaults);
     let mut reset = false;
-    let _ = Section::new(tr("Post effects"))
+    let _ = Section::new(tr("Post effects")).strength(craft::ui::sections::HeaderStrength::Plain)
         .initially_open(false)
         .controls(|ui, _| {
             reset = IconButton::new(IconId::new("reset")).label(tr("Post effects: Reset to defaults")).enabled(changed).show(ui).clicked();
@@ -337,7 +337,7 @@ fn render_settings(app: &mut TextureCraftApp, ui: &mut Ui) {
 
 /// The mesh wireframe and the single-channel views
 fn visualization(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let _ = Section::fixed(tr("Mesh wireframe")).show(ui, |ui, _| {
+    let _ = Section::fixed(tr("Mesh wireframe")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         // One switch for the mesh edges in the 3D view and the UV edges in the 2D view
         if let Some(on) = checkbox(ui, "Show mesh wireframe", app.ui.mesh_wireframe, true, None) {
             app.ui.mesh_wireframe = on;

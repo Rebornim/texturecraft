@@ -18,7 +18,8 @@ use craft::layers::ui::rows::LayerPropertyEdit;
 use craft::layers::ui::tree::{LayerRowKey, SubRowGroup};
 use craft::ui::contract::{ShowContainer as _, Tracked};
 use craft::ui::layout_components::Stack;
-use craft::ui::runtime::env::with_env;
+use craft::ui::runtime::env::{Env, with_env};
+use craft::ui::style::DataColor;
 use egui::Ui;
 use texturecraft_engine::thumbs::ThumbSnapshots;
 use texturecraft_engine::{Session, StackTarget};
@@ -53,6 +54,29 @@ pub(crate) struct LayersView {
     /// Whether the panel's last pass had the pointer over it with no widget holding the keyboard, so a Select All that
     /// pass fired selects every layer; `menus::run_fired` takes it once per frame.
     pub(crate) takes_select_all: bool,
+}
+
+/// How much of the accent the selected rows' fill takes, as the active layer's fill leaned toward the accent before #1068
+const SELECTED_ACCENT_SHARE: f32 = 0.3;
+
+/// TextureCraft's row marks from the theme's accent: the selected rows' fill leans toward it, an accent bar runs down
+/// their start edge, and a shown layer's eye sits on the soft accent, as the rows were drawn before #1068.
+struct RowMarks {
+    selected_tint: DataColor,
+    selected_edge: DataColor,
+    eye_fill: DataColor,
+}
+
+impl RowMarks {
+    fn of(ui: &Ui) -> Self {
+        let accent = &Env::of(ui).tokens.color.accent;
+        let color = |rgba: craft::theme::Rgba| egui::Color32::from(craft::theme::Srgba::from(rgba));
+        RowMarks {
+            selected_tint: DataColor::new(color(accent.solid).gamma_multiply(SELECTED_ACCENT_SHARE)),
+            selected_edge: DataColor::new(color(accent.solid)),
+            eye_fill: DataColor::new(color(accent.soft)),
+        }
+    }
 }
 
 impl LayersView {
@@ -133,10 +157,15 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             let edits: RefCell<Vec<(LayerRowKey<LayerKey>, LayerPropertyEdit)>> = RefCell::new(Vec::new());
             let modes = blend::modes();
             let mut settings = LayersSettings::default();
-            // Rows 40 points high with 36 point pictures, as before
-            settings.options.thumbnail_size = craft::ui::list::ThumbSize::Custom(craft::ui::list::ThumbPoints::new(40));
+            // Rows 52 points high with 38 point pictures, as before
+            settings.options.thumbnail_size = craft::ui::list::ThumbSize::Custom(craft::ui::list::ThumbPoints::new(52));
+            let marks = RowMarks::of(ui);
             let mut panel = LayersPanel::new(&view.model)
                 .settings(&settings)
+                .selected_tint(marks.selected_tint)
+                .selected_edge(marks.selected_edge)
+                .eye_fill(marks.eye_fill)
+                .quiet_mask_slot()
                 .blend_rows(false)
                 .filter_bar(false)
                 .deletable(false)

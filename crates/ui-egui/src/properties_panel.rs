@@ -100,7 +100,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 craft::ui::runtime::env::with_env(
                     ui,
                     |overrides| {
-                        overrides.values.set(craft::ui::contract::InspectorLabelColumn::at_least(90.0));
+                        overrides.values.set(craft::ui::contract::InspectorLabelColumn::at_least(if page == Some(TabbedPage::Tool) { 104.0 } else { 86.0 }));
                     },
                     |ui| properties_contents(&mut app, ui, jumped.get()),
                 );

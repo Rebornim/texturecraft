@@ -113,7 +113,7 @@ pub(crate) fn material_section(
 ) {
     // PLAN: assumed `JumpTabs::section(ui, key, jumped, estimate: Option<f32>, body)` (decision 14: `None` takes the section's last measured size)
     let _ = JumpTabs::section(ui, &tr("Material"), jumped.as_ref(), None, |ui| {
-        let _ = Section::new(tr("Material")).show(ui, |ui, _| material_rows(app, ui, fill, base, on, reader));
+        let _ = Section::fixed(tr("Material")).strength(craft::ui::sections::HeaderStrength::Capitals).ruled_header().show(ui, |ui, _| material_rows(app, ui, fill, base, on, reader));
     });
 }
 

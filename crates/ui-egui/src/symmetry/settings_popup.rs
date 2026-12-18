@@ -34,7 +34,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mut edited = app.session.tool.brush.symmetry;
     let mut edits = false;
 
-    Section::new(tr("Mirror symmetry")).show(ui, |ui, _| {
+    Section::new(tr("Mirror symmetry")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         Row::new().show(ui, |ui, _| {
             for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
                 let on = mirror(&mut edited, axis);
@@ -55,7 +55,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     if radial {
         let preview_color = super::view_overlay::color(app.ui.symmetry.color, u8::MAX);
-        Section::new(tr("Radial settings")).show(ui, |ui, _| {
+        Section::new(tr("Radial settings")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
             let axis = RadioGroup::new(tr("Axis"), Bind::given(edited.axis)).show(ui, |ui, _| {
                 Row::new().show(ui, |ui, _| {
                     for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
@@ -98,7 +98,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     let movable = movable_axes(&edited);
-    Section::new(tr("Axis position")).show(ui, |ui, _| {
+    Section::new(tr("Axis position")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
             let range = f64::from(-half_extent[axis])..=f64::from(half_extent[axis]);
             let position = SliderField::new(name, Bind::given(f64::from(edited.offset[axis])), range)
@@ -126,7 +126,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         ToggleButton::new(tr("Pick point"), Bind::bound(&mut app.picking_symmetry_plane)).enabled(movable.contains(&true)).show(ui);
     });
 
-    Section::new(tr("Display")).show(ui, |ui, _| {
+    Section::new(tr("Display")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
         let color = app.ui.symmetry.color;
         if let Some(edit) = crate::color_bar::color_bar(app, ui, tr("Symmetry color display"), None, color, ColorPopoverKind::Hanging) {
             app.ui.symmetry.color = edit.color;

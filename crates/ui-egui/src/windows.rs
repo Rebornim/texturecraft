@@ -1,6 +1,5 @@
 //! The app's dialogs and the file actions that need a picker
 
-use craft::ui::buttons::Link;
 use craft::ui::contract::{Show as _, ShowContainer as _};
 use craft::ui::dialog::{
     CloseAnswer, CloseScope, Dialog, DialogId, DialogResult, DialogStack, HeldOk, HoldsOk as _, HostedUnsavedChangesDialog, PromptChoice, StackDialog,
@@ -111,8 +110,8 @@ impl StackDialog for TextureCraftAbout {
             Text::new(trf("Version {version}", &[("version", &self.version)])).show(ui);
             Text::new(tr("3D texture painting: layers, masks, smart materials, mesh map baking and export.")).show(ui);
             Text::new(tr("Free and open source (MIT OR Apache-2.0), written in Rust.")).show(ui);
-            Link::new(tr("Join the ArtCraft community on Discord")).url("https://discord.gg/artcraft").show(ui);
-            Link::new("getartcraft.com/apps/texturecraft").url("https://getartcraft.com/apps/texturecraft").show(ui);
+            ui.add(egui::Hyperlink::from_label_and_url(tr("Join the ArtCraft community on Discord"), "https://discord.gg/artcraft").open_in_new_tab(true));
+            ui.add(egui::Hyperlink::from_label_and_url("getartcraft.com/apps/texturecraft", "https://getartcraft.com/apps/texturecraft").open_in_new_tab(true));
             Text::new(tr("Made by the ArtCraft team and community.")).show(ui);
         });
         output.closed.map(|_| DialogResult::Cancel)
@@ -775,6 +774,22 @@ mod tests {
         assert!(h.query_all_by_label("Models").count() == 0, "the single-page dialog has no models tab");
         assert!(h.get_all_by_label(&version).count() > 0, "the version is prefixed exactly once");
         assert!(h.query_all_by_label_contains("Version Version ").count() == 0, "the framework must not add a second prefix");
+    }
+
+    #[test]
+    fn about_links_open_in_new_tabs() {
+        let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut h = harness();
+        let ctx = h.ctx.clone();
+        open_about(h.state_mut(), &ctx);
+        h.run_steps(2);
+
+        h.get_by_role_and_label(egui::Role::Link, "Join the ArtCraft community on Discord").click();
+        let opened = h.ctx.output(|output| output.commands.clone());
+        assert!(
+            opened.contains(&egui::OutputCommand::OpenUrl(egui::OpenUrl::new_tab("https://discord.gg/artcraft"))),
+            "the Discord link opens in a new browser tab"
+        );
     }
 
     #[test]

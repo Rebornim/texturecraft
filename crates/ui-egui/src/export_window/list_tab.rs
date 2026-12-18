@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use craft::behavior::dock::SplitSize;
 use craft::behavior::{Axis, ColumnKey, ColumnWidth, DisplayOrder, ItemSource};
+use craft::theme::TypeRole;
 use craft::theme::variant::Tone;
 use craft::ui::contract::{CollectionEvent, ColumnSpec, Props as _, SelectMode, ShowCollection as _, ShowContainer as _, SizeLimits, WordSetCx as _};
 use craft::ui::docking::SplitArea;
@@ -263,9 +264,14 @@ fn file_tree(ui: &mut Ui, lines: &Lines<'_>, opened: &mut Vec<(String, bool)>) {
 
 /// The console: one line per event, oldest first, following the newest line
 fn console(ui: &mut Ui, log: &EventLog<'_>) {
-    let _ = EventList::new(tr("Console")).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
+    let _ = EventList::new(tr("Console")).empty(tr("No export activity yet").to_owned()).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
         let Some(event) = log.event(icx.at) else { return ListRow::spacer() };
-        event.console_row(&icx.words::<EventWords>(), icx.format())
+        let words = icx.words::<EventWords>();
+        let message = event.message_with_count(words, icx.format());
+        let name = words.console_row_name.fill(&[("level", event.level.word(words)), ("message", &message)]);
+        // Export messages often contain long paths. Put them in the row's wrapped text so a narrow console
+        // preserves the whole message instead of eliding its tail.
+        event.console_row(words, icx.format()).label("").lines(message).accessible_name(name).role(TypeRole::Body)
     });
 }
 

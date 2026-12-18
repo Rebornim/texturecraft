@@ -172,6 +172,29 @@ fn the_list_is_a_tree_per_texture_set_with_the_console_beside_it() {
 }
 
 #[test]
+fn the_empty_export_console_explains_that_no_activity_has_started() {
+    let (mut h, dir) = harness("empty-console");
+    h.state_mut().ui.export.tab = 2;
+    h.run_steps(4);
+
+    assert!(h.query_by_label("No export activity yet").is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn long_export_console_messages_wrap_and_remain_fully_named() {
+    let (mut h, dir) = harness("wrapped-console");
+    let message = format!("Saved texture {}end", "segment ".repeat(120));
+    h.state_mut().ui.export.tab = 2;
+    h.state_mut().ui.export.console.push(ConsoleLine::Step(message.clone()));
+    h.run_steps(4);
+
+    let row = h.query_all_by_label_contains(&message).next().expect("the wrapped console line is accessible");
+    assert!(row.rect().height() > 18.0, "the long message occupies wrapped lines, got {:?}", row.rect());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_settings_at_export_are_kept_while_it_runs() {
     let (mut h, dir) = harness("frozen");
     let moved = dir.with_extension("moved");

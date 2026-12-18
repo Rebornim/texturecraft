@@ -52,6 +52,39 @@ fn lines_read_source_and_message_without_a_time_stamp() {
 }
 
 #[test]
+fn log_channels_share_the_available_width() {
+    let h = app();
+    let general = h.get_by_role_and_label(egui::Role::RadioButton, "GENERAL").rect();
+    let assets = h.get_by_role_and_label(egui::Role::RadioButton, "ASSETS").rect();
+    assert!(general.left() >= 0.0 && assets.right() <= h.ctx.content_rect().right());
+    assert!((general.width() - assets.width()).abs() < 1.0, "{general:?} {assets:?}");
+    assert!(general.right() <= assets.left());
+}
+
+#[test]
+fn assets_keeps_its_filter_and_explains_an_empty_channel() {
+    let mut h = app();
+    h.state_mut().session.log.retain(|entry| !entry.is_asset());
+    h.get_by_role_and_label(egui::Role::RadioButton, "ASSETS").click();
+    h.run_steps(3);
+
+    assert!(h.query_by_label("Warnings").is_some(), "the unavailable warning filter remains visible");
+    assert!(h.query_by_label("No asset log messages").is_some());
+}
+
+#[test]
+fn long_log_lines_have_a_horizontal_scrollbar_and_keep_the_full_accessible_text() {
+    let mut h = app();
+    let message = "long ".repeat(300);
+    h.state_mut().session.log.clear();
+    h.state_mut().session.log.info("Exporter", message.as_str());
+    h.run_steps(4);
+
+    assert!(h.query_by_role_and_label(egui::Role::ScrollBar, "Log horizontal scrollbar").is_some());
+    assert!(h.query_all_by_label_contains(&message).next().is_some(), "the full row remains available to assistive technology");
+}
+
+#[test]
 fn log_copy_takes_precedence_over_a_rebound_shortcut() {
     let mut h = app();
     h.state_mut().run("layer.add.fill", serde_json::json!({})).unwrap();

@@ -14,6 +14,7 @@ use craft::ui::buttons::Button;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
+use craft::ui::display::Divider;
 use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
@@ -158,6 +159,7 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
             let shown: Vec<Channel> = channels.into_iter().filter(|channel| on.contains(channel)).collect();
             material_card(app, ui, link, layer, shown_look, salt);
             mapping_band(app, ui, fill, &shown, layer);
+            crate::mock_color_space::output_spaces(app, ui, fill);
             let texture_set = texture_set_size(app, link.size);
             let picked = resolution_band(ui, link.resolution.unwrap_or(CookResolution::TEXTURE_SET), texture_set).filter(|_| LINK_EDITABLE);
             if let Some(picked) = picked {
@@ -302,11 +304,10 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
         Source::Image { normal_format, .. } | Source::ImageTiles { normal_format, .. } if slot_of.kind() == ChannelKind::NormalMap => {
             let directx = *normal_format == NormalFormat::DirectX;
             let formats = [Entry::new(false, tr("OpenGL")), Entry::new(true, tr("DirectX"))];
-            let picked = Section::new(tr("Attributes"))
-                .initially_open(false)
-                .show(ui, |ui, _| Segmented::new(tr("Normal format"), Bind::given(directx), &formats).show(ui).events.committed().copied())
-                .inner
-                .flatten();
+            let picked = crate::mock_color_space::image_settings(ui, |ui| {
+                Segmented::new(tr("Normal format"), Bind::given(directx), &formats).show(ui).events.committed().copied()
+            })
+            .flatten();
             if let Some(directx) = picked {
                 app.run("layer.fill.set", set(json!({"normalFormat": if directx { "directX" } else { "openGl" }})));
             }
@@ -314,7 +315,11 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
         Source::Anchor { anchor, channel, .. } if slot_of == SourceSlot::Grayscale && !crate::dock::anchor_in_mask(app, *anchor) => {
             anchor_channel_row(app, ui, base, reader, *channel);
         }
-        Source::Image { .. } | Source::ImageTiles { .. } | Source::Anchor { .. } => {}
+        Source::Image { name, .. } => {
+            let srgb = app.session.images.get(name).is_some_and(|image| image.srgb);
+            let _ = crate::mock_color_space::image_settings(ui, |ui| crate::mock_color_space::space_row(ui, tr("Color space"), slot_of.kind(), srgb, slot_of.name()));
+        }
+        Source::ImageTiles { .. } | Source::Anchor { .. } => {}
     }
 }
 
@@ -331,6 +336,8 @@ fn copy_settings_menu(app: &mut TextureCraftApp, ui: &mut Ui, opener: &egui::Res
                 }
             }
         });
+        let _ = Divider::horizontal().show(ui);
+        crate::mock_color_space::group_rows(ui);
     });
     if let Some(destination) = copy_to.get() {
         app.run("layer.fill.copyChannel", with(base, json!({"from": channel.id(), "to": destination.id()})));
@@ -652,16 +659,35 @@ fn material_tabs() -> Vec<PickerTab<&'static str>> {
 fn mapping_band(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, shown: &[Channel], layer: LayerId) {
     let Some(link) = &fill.link else { return };
     let entries: Vec<Entry<String>> = fill.link_outputs().into_keys().map(|output| Entry::new(output.clone(), output)).collect();
-    let picks = Section::new(tr("Channels mapping")).show(ui, |ui, _| {
-        let mut picks = Vec::new();
-        for channel in shown {
-            let reads = link.output_of(*channel).to_owned();
-            if let Some(output) = Select::new(tr(channel.label()), Bind::given(reads), &entries).show(ui).events.committed() {
-                picks.push((*channel, output.clone()));
+    let button_below = crate::mock_color_space::flag(ui, "mock-restore-button");
+    let shown_transparency = ui.data(|data| data.get_temp::<String>(egui::Id::new("mock-transparency")));
+    let changed = !link.mapping.is_empty() || shown_transparency.is_some();
+    let picks = Section::new(tr("Channels mapping"))
+        .menu(|ui, _| crate::mock_color_space::group_rows(ui))
+        .controls(|ui, _| {
+            if !button_below {
+                crate::fill_panel::reset_button(ui, tr("Reset Channels mapping"), changed);
             }
-        }
-        picks
-    });
+        })
+        .show(ui, |ui, _| {
+            let mut picks = Vec::new();
+            for channel in shown {
+                let reads = link.output_of(*channel).to_owned();
+                if let Some(output) = Select::new(tr(channel.label()), Bind::given(reads), &entries).show(ui).events.committed() {
+                    picks.push((*channel, output.clone()));
+                }
+            }
+            let _ = Divider::horizontal().show(ui);
+            let mut outputs = vec![Entry::new(None, tr("None"))];
+            outputs.extend(fill.link_outputs().into_keys().map(|output| Entry::new(Some(output.clone()), output)));
+            if let Some(Some(output)) = Select::new(tr("Transparency"), Bind::given(shown_transparency.clone()), &outputs).show(ui).events.committed() {
+                ui.data_mut(|data| data.insert_temp(egui::Id::new("mock-transparency"), output.clone()));
+            }
+            if button_below {
+                let _ = craft::ui::buttons::Button::new(tr("Restore defaults")).enabled(changed).show(ui);
+            }
+            picks
+        });
     for (channel, output) in picks.inner.unwrap_or_default() {
         app.run("material.link.map", json!({"layer": layer.0, "channel": channel.id(), "output": output}));
     }

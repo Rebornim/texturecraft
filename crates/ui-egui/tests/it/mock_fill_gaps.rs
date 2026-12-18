@@ -145,3 +145,100 @@ fn before_menu() {
     right_click(&mut harness, at);
     save(&mut harness, "before-menu");
 }
+
+/// Opens the list of the first `label` and rests on `option`
+fn open_list(harness: &mut Harness<'_, TextureCraftApp>, label: &str, option: &str) {
+    let at = slot(harness, label);
+    click_at(harness, at);
+    harness.run_steps(SETTLE);
+    let at = place(harness, Role::ListBoxOption, option);
+    hover(harness, at);
+}
+
+#[test]
+#[ignore = "picture"]
+fn after_images() {
+    let (mut harness, _) = app(&[], false);
+    hover(&mut harness, REST);
+    save(&mut harness, "after-images");
+    open_list(&mut harness, "Color space", "ACEScg");
+    save(&mut harness, "after-images-list");
+    click(&mut harness, Role::ListBoxOption, "ACEScg");
+    hover(&mut harness, REST);
+    save(&mut harness, "after-images-picked");
+}
+
+#[test]
+#[ignore = "picture"]
+fn after_images_folded() {
+    let (mut harness, _) = app(&["mock-folded"], false);
+    hover(&mut harness, REST);
+    save(&mut harness, "after-images-folded");
+    let first = harness.get_all_by_role_and_label(Role::Heading, "Attributes").next().unwrap().rect().center();
+    click_at(&mut harness, first);
+    hover(&mut harness, REST);
+    save(&mut harness, "after-images-folded-open");
+}
+
+#[test]
+#[ignore = "picture"]
+fn after_mapping() {
+    let (mut harness, _) = app(&[], true);
+    hover(&mut harness, REST);
+    save(&mut harness, "after-mapping");
+    open_list(&mut harness, "Transparency", "wearMask");
+    save(&mut harness, "after-mapping-list");
+    click(&mut harness, Role::ListBoxOption, "wearMask");
+    let reset = harness.get_by_role_and_label(Role::Button, "Reset Channels mapping").rect().center();
+    hover(&mut harness, reset);
+    harness.run_steps(60);
+    save(&mut harness, "after-mapping-reset");
+}
+
+#[test]
+#[ignore = "picture"]
+fn after_mapping_button() {
+    let (mut harness, _) = app(&["mock-restore-button"], true);
+    open_list(&mut harness, "Transparency", "wearMask");
+    click(&mut harness, Role::ListBoxOption, "wearMask");
+    hover(&mut harness, REST);
+    save(&mut harness, "after-mapping-button");
+}
+
+#[test]
+#[ignore = "picture"]
+fn after_output_spaces() {
+    let (mut harness, _) = app(&[], true);
+    click(&mut harness, Role::Heading, "Color spaces");
+    hover(&mut harness, REST);
+    save(&mut harness, "after-outputs");
+    open_list(&mut harness, "baseColor", "Linear Rec.709");
+    save(&mut harness, "after-outputs-list");
+}
+
+#[test]
+#[ignore = "picture"]
+fn after_menus() {
+    let (mut harness, _) = app(&[], false);
+    let at = slot(&harness, "Roughness");
+    right_click(&mut harness, at);
+    save(&mut harness, "after-menu-slot");
+
+    let (mut harness, _) = app(&[], true);
+    let at = place(&harness, Role::Heading, "Channels mapping");
+    right_click(&mut harness, at);
+    let item = place(&harness, Role::MenuItem, "Close all groups");
+    hover(&mut harness, item);
+    save(&mut harness, "after-menu-group");
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(SETTLE);
+
+    // The real folds, one by one: what the row does in one go
+    for title in ["Resolution", "Channels mapping", "Material", "Symmetry", "Fill"] {
+        if harness.query_all_by_role_and_label(Role::Heading, title).next().is_some() && title != "Resolution" {
+            click(&mut harness, Role::Heading, title);
+        }
+    }
+    hover(&mut harness, REST);
+    save(&mut harness, "after-closed");
+}

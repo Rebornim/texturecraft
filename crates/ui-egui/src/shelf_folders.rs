@@ -2,10 +2,13 @@
 
 use std::collections::BTreeSet;
 
+use craft::behavior::IconId;
 use craft::ui::bars::BreadcrumbBar;
-use craft::ui::contract::{Entry, Show as _, ShowContainer as _};
-use craft::ui::display::Text;
+use craft::ui::buttons::IconButton;
+use craft::ui::contract::overlay::Trigger;
+use craft::ui::contract::{Entry, PopupKind, Show as _, ShowContainer as _};
 use craft::ui::layout_components::Row;
+use craft::ui::menu::Menu;
 use egui::Ui;
 
 use crate::i18n::tr;
@@ -72,9 +75,19 @@ pub(crate) fn breadcrumb(ui: &mut Ui, paths: &[Vec<String>], path: &mut Vec<Stri
             rows
         })
         .collect();
+    let mut library_entries = vec![Entry::new(Vec::new(), tr("All libraries")).checked(path.is_empty())];
+    library_entries.extend(
+        children(paths, &[]).into_iter().map(|child| Entry::new(vec![child.clone()], name(0, &child).to_owned()).checked(path.first() == Some(&child))),
+    );
+    let mut menus = menus;
+    menus[0].clear();
 
     Row::new().fill_width().show(ui, |ui, _| {
-        let _ = Text::new("›").show(ui);
+        let label = tr("Browse inside All libraries");
+        let button = IconButton::new(IconId::new(egui_phosphor::regular::CARET_RIGHT)).label(label).tooltip(label).popup(PopupKind::Menu).show(ui);
+        if let Some(picked) = Menu::new(tr("Library folder")).values().opened_by(&button.response, Trigger::Click).pick(ui, &library_entries).picked {
+            *path = picked;
+        }
         if let Some(picked) = BreadcrumbBar::with_menus(tr("Library folder"), &crumbs, &menus).show(ui).picked {
             *path = picked;
         }

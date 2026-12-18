@@ -61,6 +61,27 @@ fn the_search_narrows_the_picked_type_and_greys_types_without_matches() {
 }
 
 #[test]
+fn escape_clears_the_shelf_search_and_the_clear_button_remains_available() {
+    let mut harness = shelf(REFERENCE_WINDOW);
+    harness.state_mut().ui.shelf_filter = "rust".into();
+    harness.run_steps(3);
+
+    assert!(harness.query_by_role_and_label(egui::Role::Button, "Clear search").is_some(), "the explicit clear button remains available");
+    harness.get_by_role_and_label(egui::Role::TextInput, "Search").click();
+    harness.run_steps(2);
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
+
+    assert!(harness.state().ui.shelf_filter.is_empty(), "Escape clears the typed search");
+
+    harness.state_mut().ui.shelf_filter = "rust".into();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(egui::Role::Button, "Clear search").click();
+    harness.run_steps(3);
+    assert!(harness.state().ui.shelf_filter.is_empty(), "the external clear button still clears the search");
+}
+
+#[test]
 fn unavailable_project_images_do_not_make_textures_match() {
     let mut harness = shelf(REFERENCE_WINDOW);
     harness.state_mut().session.doc.resources.insert("unavailable-preview.png".into(), vec![0].into());

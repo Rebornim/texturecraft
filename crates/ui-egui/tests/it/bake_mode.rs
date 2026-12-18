@@ -475,15 +475,15 @@ fn clicking_a_row_shows_that_maps_settings_without_changing_what_bakes() {
     select_map(&mut harness, "Opacity");
     harness.get_by_label("No Parameters");
     assert!(harness.query_by_label("Attenuation").is_none());
-    harness.get_by_label("Switch Texture Set");
-    harness.get_by_label("Switch Mesh Map");
-    harness.get_by_label("Opacity");
-    harness.get_by_label("Mesh Map Settings");
+    harness.get_by_role_and_label(Role::Button, "Switch Texture Set");
+    harness.get_by_role_and_label(Role::Button, "Switch Mesh Map");
+    harness.get_by_role_and_label(Role::Label, "Opacity");
+    assert!(harness.query_all_by_label("Mesh Map Settings").next().is_some());
     assert_eq!(enabled_maps(&harness), before);
 
     harness.get_by_role_and_label(Role::Button, "Switch Mesh Map").click();
     harness.run_steps(2);
-    harness.get_by_label("Ambient Occlusion").click();
+    harness.get_by_role_and_label(Role::MenuItem, "Ambient Occlusion").click();
     harness.run_steps(3);
     harness.get_by_label("Attenuation");
 

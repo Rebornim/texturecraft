@@ -9,6 +9,13 @@ use crate::i18n::tr;
 
 /// Shows `content` in a horizontal scroll region with paging arrows only while its natural width overflows.
 pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut Ui) -> R) -> (Option<R>, bool) {
+    // Bars measure their body and then draw it; only the draw pass may register the interactive scroll area.
+    if ui.is_sizing_pass() {
+        let mut result = None;
+        ui.horizontal_centered(|ui| result = Some(content(ui)));
+        return (result, false);
+    }
+
     let overflow_id = ui.make_persistent_id(("toolbar_overflow", key));
     let pending_id = ui.make_persistent_id(("toolbar_overflow_delta", key));
     let overflowing = ui.data(|data| data.get_temp::<bool>(overflow_id)).unwrap_or(false);

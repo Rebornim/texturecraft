@@ -25,9 +25,6 @@ const DRAG_REACH: f32 = 0.35;
 /// How far a snap turn of the view drags across it, in points
 const SNAP_DRAG: f32 = 120.0;
 
-/// Where a swatch is looked for under its section's tab while the section is still scrolled away
-const BELOW_TAB: f32 = 90.0;
-
 /// The most rows a command on several layers visits
 const MOST_ROWS: usize = 4;
 
@@ -623,6 +620,15 @@ fn tool_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Valu
             stops.push(if points.is_empty() { nowhere() } else { Stop::Trace(points) });
             return;
         }
+        "tool.path" if params.get("corners").is_some() && params.get("points").is_none() && params.get("uvPoints").is_none() => {
+            // A corner is made at a point of the curve: the pointer goes to the first point whose corner changes
+            let path = &app.session.path;
+            let flags = params.get("corners").and_then(Value::as_array).cloned().unwrap_or_default();
+            let changed = (0..path.points.len()).find(|i| flags.get(*i).and_then(Value::as_bool).unwrap_or(false) != path.is_corner(*i));
+            let at = changed.filter(|_| !path.uv).and_then(|i| path.points.get(i)).and_then(|point| on_screen(app, *point)).map(|(at, _)| at);
+            stops.push(at.map_or_else(|| Stop::Missing(tr("the point of the path").to_owned()), Stop::Hop));
+            return;
+        }
         "tool.path" if params.get("points").is_some() => {
             // Each point of the curve is a click on the model
             let path = stroke_points(app, params);
@@ -1003,7 +1009,8 @@ fn menu_items(ctx: &Context, doing: &Doing, items: Vec<Stop>, wish: &mut Wish) -
                     }
                     Stop::Press(rect)
                 }
-                None => Stop::Later(format!("menu item {name:?}")),
+                // Not noted by the menu: the shared pointer finds it by its name
+                None => Stop::Control(name),
             },
             other => other,
         })
@@ -1016,8 +1023,10 @@ const SUBMENUS: [&str; 4] = ["Blending options", "Camera", "Copy settings to", "
 /// A click on `button` (a menu's, a list's or a picker's) opens popup `name` as the pointer gets there; then each of
 /// `items` (places the popup notes) is clicked in it, as each shows. The popup closes once the command ran.
 fn popup_route(ctx: &Context, doing: &Doing, button: Option<Rect>, name: &str, items: &[String], wish: &mut Wish, stops: &mut Vec<Stop>) {
+    // Not shown yet (its section is on the way): it and its items come later, so the pointer's places keep their count
     let Some(button) = button else {
-        stops.push(Stop::Missing(name.to_owned()));
+        stops.push(Stop::Later(name.to_owned()));
+        stops.extend(items.iter().map(|item| Stop::Later(item.clone())));
         return;
     };
     stops.push(Stop::Click(button.center()));
@@ -1174,7 +1183,7 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
             // What is removed is shown first, then the button that removes it
             let removed = if named.is_empty() { selected.into_iter().collect() } else { named };
             stops.extend(removed.into_iter().filter_map(row).take(MOST_ROWS).map(click));
-        } else if let Some(layer) = named.first().copied().filter(|layer| Some(*layer) != selected)
+        } else if let Some(layer) = named.first().copied().filter(|layer| Some(*layer) != selected || did(ctx, doing, "pick"))
             && let Some(rect) = row(layer)
         {
             // The layer it goes on is clicked, which selects it, before its button
@@ -1244,8 +1253,14 @@ fn layer_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &dy
             let on = row_part(ctx, layer, Part::Mask).or(from);
             select_first(app, ctx, doing, (layer, on), json!("mask"), StackTarget::Mask, wish);
             stops.extend(on.map(click));
-            if height.get("enabled").is_some() {
-                stops.push(spot(ctx, "height_mask_toggle").map_or_else(|| Stop::Later(tr("Combine with the layer's height").to_owned()), Stop::Press));
+            // Properties shows the switch only while it is on: turning it on has no control to go to
+            let on = project.content_layer(layer).is_some_and(|content| content.height_mask.enabled);
+            match height.get("enabled") {
+                Some(_) if !on => stops.push(Stop::Missing(tr("Combine with the layer's height").to_owned())),
+                Some(_) => {
+                    stops.push(spot(ctx, "height_mask_toggle").map_or_else(|| Stop::Later(tr("Combine with the layer's height").to_owned()), Stop::Press))
+                }
+                None => {}
             }
             let number = |key: &str| height.get(key).and_then(Value::as_f64).map(|value| value as f32);
             if let Some(contrast) = number("contrast") {
@@ -1437,7 +1452,8 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     // way, otherwise a row out of view is missing
     let place = |part: Part| row_part(ctx, effect, part);
     let what = "the effect's row".to_owned();
-    let missing = || if opening { Stop::Later(what.clone()) } else { Stop::Missing(what.clone()) };
+    let scrolling = laid(ctx, effect, Part::Row).is_some();
+    let missing = || if opening || scrolling { Stop::Later(what.clone()) } else { Stop::Missing(what.clone()) };
     let click = |rect: Rect| Stop::Click(rect.center());
     let at = |part: Part| place(part).map_or_else(missing, click);
     let has = |key: &str| params.get(key).is_some();
@@ -1762,12 +1778,18 @@ fn smart_mask_stops(ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut V
         return;
     };
     let label = "Smart masks";
-    let Some(tab) = spot(ctx, &format!("shelf tab {label}")) else {
-        stops.push(Stop::Missing(tr("the shelf's Smart masks tab").to_owned()));
-        return;
-    };
-    stops.push(Stop::Click(tab.center()));
-    if doing.arrived(tab) && once(ctx, doing, "tab") {
+    let name = format!("shelf tab {label}");
+    // A narrow shelf lists its types under its filter button
+    if decide(ctx, doing, "filter", spot(ctx, &name).is_none()) {
+        let filter = spot(ctx, "shelf filter");
+        stops.push(filter.map_or_else(|| Stop::Missing(tr("the shelf's type filter").to_owned()), |rect| Stop::Click(rect.center())));
+        if filter.is_some_and(|rect| doing.arrived(rect)) && once(ctx, doing, "filter") {
+            wish.popup = Some("shelf filter".to_owned());
+        }
+    }
+    let tab = spot(ctx, &name);
+    stops.push(tab.map_or_else(|| Stop::Later(name.clone()), Stop::Press));
+    if tab.is_some_and(|rect| doing.arrived(rect)) && once(ctx, doing, "tab") {
         wish.shelf_tab = crate::shelf::TABS.iter().position(|(_, _, shown)| *shown == label);
     }
     let tile = format!("shelf {}", mask.label);

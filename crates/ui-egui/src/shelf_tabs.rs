@@ -64,11 +64,16 @@ fn collapsed(ui: &mut Ui, picked: &mut usize, counts: &[usize], size: f32) {
         ui.painter().circle_filled(dot, FILTER_DOT_RADIUS_POINTS, tokens.accent);
     }
 
+    // The agent pointer opens the list as its click would
+    crate::agent_aim::drawn_spot(ui, "shelf filter", response.rect);
+    crate::agent_aim::steer_popup(ui.ctx(), "shelf filter", egui::Popup::default_response_id(&response));
     egui::Popup::menu(&response).show(|ui| {
         for (index, (_, _, label)) in TABS.iter().enumerate() {
             let selected = index == *picked;
             let enabled = selected || counts.get(index).is_some_and(|count| *count > 0);
-            if ui.add_enabled(enabled, egui::Button::selectable(selected, tr(label))).clicked() {
+            let button = ui.add_enabled(enabled, egui::Button::selectable(selected, tr(label)));
+            crate::agent_aim::drawn_spot(ui, &format!("shelf tab {label}"), button.rect);
+            if button.clicked() {
                 *picked = if selected { NO_TYPE } else { index };
                 ui.close();
             }

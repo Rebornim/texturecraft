@@ -1531,7 +1531,9 @@ fn mask_management_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, m
         if let Some(shortcut) = app.bindings.hint(command) {
             button = button.shortcut_text(shortcut.as_ref());
         }
-        if ui.add_enabled(has_mask, button).clicked() {
+        let response = ui.add_enabled(has_mask, button);
+        crate::agent_aim::drawn_spot(ui, &format!("menu {label}"), response.rect);
+        if response.clicked() {
             app.run("layer.select", json!({"layer": layer_id, "target": target}));
             app.run(command, json!({"layer": layer_id}));
             ui.close();

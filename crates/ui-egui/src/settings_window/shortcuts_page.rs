@@ -68,15 +68,19 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
 
     egui::ScrollArea::vertical().id_salt("settings_shortcuts_list").show(ui, |ui| {
         for (group, entries) in groups {
-            ui.heading(group);
-            for (label, shortcut) in entries {
-                ui.horizontal(|ui| {
-                    Text::new(label).show(ui);
-                    ui.add_space(12.0);
-                    Text::new(shortcut).show(ui);
-                });
-            }
-            ui.add_space(6.0);
+            ui.push_id(("shortcut-group", group.as_str()), |ui| {
+                ui.heading(&group);
+                for (row, (label, shortcut)) in entries.into_iter().enumerate() {
+                    ui.push_id(("shortcut-row", row), |ui| {
+                        ui.horizontal(|ui| {
+                            Text::new(label).show(ui);
+                            ui.add_space(12.0);
+                            Text::new(shortcut).show(ui);
+                        });
+                    });
+                }
+                ui.add_space(6.0);
+            });
         }
     });
 }

@@ -71,8 +71,8 @@ impl RowMarks {
         let accent = &Env::of(ui).tokens.color.accent;
         let color = |rgba: craft::theme::Rgba| egui::Color32::from(craft::theme::Srgba::from(rgba));
         RowMarks {
-            selected_tint: DataColor::new(color(accent.solid).gamma_multiply(SELECTED_ACCENT_SHARE)),
-            selected_edge: DataColor::new(color(accent.solid)),
+            selected_tint: DataColor::new(color(accent.border).gamma_multiply(SELECTED_ACCENT_SHARE)),
+            selected_edge: DataColor::new(color(accent.border)),
             eye_fill: DataColor::new(color(accent.soft)),
         }
     }

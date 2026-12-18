@@ -274,6 +274,11 @@ fn a_shortcut_edited_on_the_shortcuts_page_applies_on_ok() {
     let settings_ok = h.get_by_role_and_label(Role::Button, "OK").rect();
     click(&mut h, "Edit Shortcuts...");
 
+    // Narrow the virtualized command table to the row whose shortcut is being edited.
+    h.get_by_label("Search:").click();
+    h.get_by_label("Search:").type_text("Save project");
+    h.run_steps(3);
+
     // The dialog's chip for Save project's shortcut starts recording a replacement; F7 is free
     let save = texturecraft_ui_egui::keymap::bindings().iter().find(|b| b.id == "file.save").unwrap();
     let chip = format!("{}: ", save.label);

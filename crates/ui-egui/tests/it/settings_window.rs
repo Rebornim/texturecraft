@@ -250,12 +250,13 @@ fn resource_cpu_preferences_are_sliders_with_separate_core_notes() {
     h.state_mut().ui.prefs.reserved_cores = selected_reserved;
     open_settings(&mut h);
     let cores = cores as f64;
-    for label in ["Max CPU threads for work", "Cores kept for the UI"] {
-        let slider = h.get_by_role_and_label(Role::Slider, label);
-        slider.scroll_to_me();
-        h.run_steps(3);
-        assert!(h.query_by_label("16 cores in total").is_some() || h.query_by_label(&format!("{cores:.0} cores in total")).is_some());
-    }
+    h.get_by_role_and_label(Role::Slider, "Max CPU threads for work").scroll_to_me();
+    h.run_steps(3);
+    assert!(h.query_by_label(&format!("{cores:.0} cores in total")).is_some(), "the work limit names the machine's full core count");
+
+    h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").scroll_to_me();
+    h.run_steps(3);
+    assert!(h.query_by_label(&format!("of {cores:.0} total cores")).is_some(), "the reservation note distinguishes its machine-wide limit");
     assert_eq!(h.get_by_role_and_label(Role::Slider, "Max CPU threads for work").accesskit_node().numeric_value(), Some(selected_threads as f64));
     assert_eq!(h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").accesskit_node().numeric_value(), Some(selected_reserved as f64));
     assert!(h.query_by_label(&format!("{selected_threads} threads")).is_some(), "the work-thread slider shows its rounded value");

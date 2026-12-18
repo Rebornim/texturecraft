@@ -1,7 +1,7 @@
 //! Throwaway: the rows the color space, mapping and group-menu commits add, over stub state
 
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
-use craft::ui::form::Field;
+use craft::ui::form::{Field, FieldGroup};
 use craft::ui::menu::MenuItem;
 use craft::ui::pickers::Select;
 use craft::ui::sections::Section;
@@ -58,18 +58,20 @@ pub(crate) fn space_row(ui: &mut Ui, label: &str, kind: ChannelKind, srgb: bool,
 pub(crate) fn output_spaces(app: &TextureCraftApp, ui: &mut Ui, fill: &Fill) {
     let outputs = fill.link_outputs();
     let _ = Section::new(tr("Color spaces")).initially_open(false).menu(|ui, _| group_rows(ui)).show(ui, |ui, _| {
-        for (output, image) in &outputs {
-            let kind = Channel::ALL.iter().find(|channel| channel.id() == output.as_str()).map_or(ChannelKind::Scalar, |channel| channel.kind());
-            if kind == ChannelKind::NormalMap {
-                let formats = [Entry::new(false, tr("OpenGL")), Entry::new(true, tr("DirectX"))];
-                Field::new(output.clone()).show(ui, |ui, _| {
-                    let _ = Select::new(output.clone(), Bind::given(false), &formats).id_salt(("mock-normal", output)).show(ui);
-                });
-                continue;
+        FieldGroup::new(tr("Color spaces")).show(ui, |ui, _| {
+            for (output, image) in &outputs {
+                let kind = Channel::ALL.iter().find(|channel| channel.id() == output.as_str()).map_or(ChannelKind::Scalar, |channel| channel.kind());
+                if kind == ChannelKind::NormalMap {
+                    let formats = [Entry::new(false, tr("OpenGL")), Entry::new(true, tr("DirectX"))];
+                    Field::new(output.clone()).show(ui, |ui, _| {
+                        let _ = Select::new(output.clone(), Bind::given(false), &formats).id_salt(("mock-normal", output)).show(ui);
+                    });
+                    continue;
+                }
+                let srgb = app.session.images.get(image).is_some_and(|image| image.srgb);
+                space_row(ui, output, kind, srgb, output);
             }
-            let srgb = app.session.images.get(image).is_some_and(|image| image.srgb);
-            space_row(ui, output, kind, srgb, output);
-        }
+        });
     });
 }
 

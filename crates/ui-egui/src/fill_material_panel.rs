@@ -15,7 +15,7 @@ use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::Divider;
-use craft::ui::form::{Field, FieldDecimals, SliderField};
+use craft::ui::form::{Field, FieldGroup, FieldDecimals, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::patterns::presets::PickerField;
@@ -175,9 +175,11 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         }
         (None, FillMaterialMode::Material) => whole_material_card(app, ui, fill, base),
         _ => {
-            for channel in channels.into_iter().filter(|channel| on.contains(channel)) {
-                source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
-            }
+            FieldGroup::new(tr("Channels")).show(ui, |ui, _| {
+                for channel in channels.iter().copied().filter(|channel| on.contains(channel)) {
+                    source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
+                }
+            });
         }
     }
 }
@@ -675,22 +677,24 @@ fn mapping_band(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, shown: &[Ch
         })
         .show(ui, |ui, _| {
             let mut picks = Vec::new();
-            for channel in shown {
-                let reads = link.output_of(*channel).to_owned();
-                let name = tr(channel.label());
-                Field::new(name).show(ui, |ui, _| {
-                    if let Some(output) = Select::new(name, Bind::given(reads.clone()), &entries).show(ui).events.committed() {
-                        picks.push((*channel, output.clone()));
+            FieldGroup::new(tr("Channels mapping")).show(ui, |ui, _| {
+                for channel in shown {
+                    let reads = link.output_of(*channel).to_owned();
+                    let name = tr(channel.label());
+                    Field::new(name).show(ui, |ui, _| {
+                        if let Some(output) = Select::new(name, Bind::given(reads.clone()), &entries).show(ui).events.committed() {
+                            picks.push((*channel, output.clone()));
+                        }
+                    });
+                }
+                let _ = Divider::horizontal().show(ui);
+                let mut outputs = vec![Entry::new(None, tr("None"))];
+                outputs.extend(fill.link_outputs().into_keys().map(|output| Entry::new(Some(output.clone()), output)));
+                Field::new(tr("Transparency")).show(ui, |ui, _| {
+                    if let Some(Some(output)) = Select::new(tr("Transparency"), Bind::given(shown_transparency.clone()), &outputs).show(ui).events.committed() {
+                        ui.data_mut(|data| data.insert_temp(egui::Id::new("mock-transparency"), output.clone()));
                     }
                 });
-            }
-            let _ = Divider::horizontal().show(ui);
-            let mut outputs = vec![Entry::new(None, tr("None"))];
-            outputs.extend(fill.link_outputs().into_keys().map(|output| Entry::new(Some(output.clone()), output)));
-            Field::new(tr("Transparency")).show(ui, |ui, _| {
-                if let Some(Some(output)) = Select::new(tr("Transparency"), Bind::given(shown_transparency.clone()), &outputs).show(ui).events.committed() {
-                    ui.data_mut(|data| data.insert_temp(egui::Id::new("mock-transparency"), output.clone()));
-                }
             });
             if button_below {
                 let _ = craft::ui::buttons::Button::new(tr("Restore defaults")).enabled(changed).show(ui);

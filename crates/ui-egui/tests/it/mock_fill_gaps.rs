@@ -266,3 +266,27 @@ fn after_menus() {
     hover(&mut harness, REST);
     save(&mut harness, "after-closed");
 }
+
+/// Every kind of slot under each other: an image, a plain value and a pattern
+fn mixed(name: &str) {
+    let (mut harness, layer) = app(&[], false);
+    for settings in [json!({"channel": "metallic", "enabled": true, "value": 0.3}), json!({"channel": "roughness", "procedural": "Clouds"})] {
+        let mut settings = settings;
+        settings["layer"] = json!(layer.0);
+        harness.state_mut().run("layer.fill.set", settings).unwrap();
+    }
+    hover(&mut harness, REST);
+    save(&mut harness, name);
+}
+
+#[test]
+#[ignore = "picture"]
+fn after_mixed() {
+    mixed("after-mixed");
+}
+
+#[test]
+#[ignore = "picture"]
+fn before_mixed() {
+    mixed("before-mixed");
+}

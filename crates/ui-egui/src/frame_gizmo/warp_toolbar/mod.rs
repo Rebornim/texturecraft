@@ -194,7 +194,7 @@ mod tests {
     use egui::accesskit::Role;
     use egui::{Modifiers, Pos2, vec2};
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
     use serde_json::json;
     use texturecraft_engine::core::Projection;
     use texturecraft_engine::geom::glam::{Vec2, Vec3};
@@ -204,19 +204,48 @@ mod tests {
     use crate::frame_gizmo::tests::{drag, fill_app, gizmo, grab_at, projection};
     use crate::projection_gizmo::Gizmo;
 
+    /// The shared toolbar pages horizontally when the dock leaves too little room. Keep these
+    /// interaction tests on the visible control instead of clicking a clipped accessibility node.
+    fn show_toolbar_label(harness: &mut Harness<'_, TextureCraftApp>, role: Option<Role>, label: &str) {
+        for direction in ["Scroll right in tool options", "Scroll left in tool options"] {
+            for _ in 0..8 {
+                let visible = match role {
+                    Some(role) => harness.query_by_role_and_label(role, label).is_some_and(|node| !node.accesskit_node().is_hidden()),
+                    None => harness.query_by_label(label).is_some_and(|node| !node.accesskit_node().is_hidden()),
+                };
+                if visible {
+                    return;
+                }
+
+                let Some(page) = harness.query_by_label(direction).filter(|node| !node.accesskit_node().is_hidden()) else { break };
+                page.click();
+                harness.run_steps(2);
+            }
+        }
+
+        let visible = match role {
+            Some(role) => harness.query_by_role_and_label(role, label).is_some_and(|node| !node.accesskit_node().is_hidden()),
+            None => harness.query_by_label(label).is_some_and(|node| !node.accesskit_node().is_hidden()),
+        };
+        assert!(visible, "toolbar control {label:?} is reachable through its paging controls");
+    }
+
     fn click_label(harness: &mut Harness<'_, TextureCraftApp>, label: &str) {
+        show_toolbar_label(harness, None, label);
         harness.get_by_label(label).click();
         harness.run_steps(2);
     }
 
     /// Picks the gizmo mode `label`: an option of the bar's mode strip, not the Fill section's Scale row of the same name
     fn pick_mode(harness: &mut Harness<'_, TextureCraftApp>, label: &str) {
+        show_toolbar_label(harness, Some(Role::RadioButton), label);
         harness.get_by_role_and_label(Role::RadioButton, label).click();
         harness.run_steps(2);
     }
 
     /// Opens the menu button `opener` (of `role`) and picks its row `row`
     fn pick(harness: &mut Harness<'_, TextureCraftApp>, role: Role, opener: &str, row: &str) {
+        show_toolbar_label(harness, Some(role), opener);
         harness.get_by_role_and_label(role, opener).click();
         harness.run_steps(2);
         click_label(harness, row);

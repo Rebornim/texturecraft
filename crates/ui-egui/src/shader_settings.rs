@@ -136,7 +136,9 @@ fn header(ui: &mut Ui) {
     });
 
     // TextureCraft currently draws with only this shader, so show it as a full-width read-only bar.
-    let _ = Button::new(CURRENT_SHADER).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
+    let _ = Row::new().fill_width().show(ui, |ui, _| {
+        let _ = Button::new(CURRENT_SHADER).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
+    });
 
     let _ = Field::new(tr("Instance name"))
         .show(ui, |ui, _| TextField::new(tr("Instance name"), Bind::given(tr(INSTANCE_NAME).to_string())).enabled(false).tooltip(unavailable()).show(ui));

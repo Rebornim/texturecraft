@@ -8,7 +8,7 @@ use crate::TextureCraftApp;
 use crate::i18n::tr;
 
 /// What the menu offers besides the texture set's channels: a new fill layer masked by the image
-const MASK_CHOICE: &str = "mask";
+pub(crate) const MASK_CHOICE: &str = "mask";
 
 /// The most of the window's height the channel list takes before it scrolls
 const MENU_MAX_HEIGHT_SHARE: f32 = 0.6;
@@ -85,32 +85,9 @@ impl DecalDrop {
         let frame = ui.ctx().cumulative_frame_nr();
         ui.ctx().data_mut(|data| data.insert_temp(id, (drop.clone(), frame)));
 
-        let channels = app.session.doc.project.texture_set(drop.texture_set).map(|set| set.channel_list()).unwrap_or_default();
-        let mut picked = None;
-        let shown = egui::Popup::new(id, ui.ctx().clone(), egui::PopupAnchor::Position(drop.screen_position), response.layer_id)
-            .kind(egui::PopupKind::Menu)
-            .layout(egui::Layout::top_down_justified(egui::Align::Min))
-            .style(egui::containers::menu::menu_style)
-            .open(true)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                if ui.button(tr("Mask")).clicked() {
-                    picked = Some(MASK_CHOICE);
-                }
-                ui.separator();
+        let (picked, closes) = image_menu(app, ui, id, drop.texture_set, drop.screen_position, response.layer_id);
 
-                // Many channels scroll instead of running off the window
-                let max_height = ui.ctx().content_rect().height() * MENU_MAX_HEIGHT_SHARE;
-                egui::ScrollArea::vertical().max_height(max_height).show(ui, |ui| {
-                    for channel in channels {
-                        if ui.button(tr(channel.label())).clicked() {
-                            picked = Some(channel.id());
-                        }
-                    }
-                });
-            });
-
-        if picked.is_some() || shown.is_none_or(|menu| menu.response.should_close()) || crate::popup_drag::drag_outside_popups(ui.ctx()) {
+        if picked.is_some() || closes {
             Self::close(ui.ctx());
         }
 
@@ -127,4 +104,34 @@ impl DecalDrop {
             }),
         );
     }
+}
+
+/// What an image dropped on `texture_set` can become, as a menu at `position`: the pick (a mask, or a channel's id) and whether the menu closes
+pub(crate) fn image_menu(app: &TextureCraftApp, ui: &Ui, id: Id, texture_set: usize, position: Pos2, layer: egui::LayerId) -> (Option<&'static str>, bool) {
+    let channels = app.session.doc.project.texture_set(texture_set).map(|set| set.channel_list()).unwrap_or_default();
+    let mut picked = None;
+    let shown = egui::Popup::new(id, ui.ctx().clone(), egui::PopupAnchor::Position(position), layer)
+        .kind(egui::PopupKind::Menu)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .style(egui::containers::menu::menu_style)
+        .open(true)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            if ui.button(tr("Mask")).clicked() {
+                picked = Some(MASK_CHOICE);
+            }
+            ui.separator();
+
+            // Many channels scroll instead of running off the window
+            let max_height = ui.ctx().content_rect().height() * MENU_MAX_HEIGHT_SHARE;
+            egui::ScrollArea::vertical().max_height(max_height).show(ui, |ui| {
+                for channel in channels {
+                    if ui.button(tr(channel.label())).clicked() {
+                        picked = Some(channel.id());
+                    }
+                }
+            });
+        });
+    let closes = shown.is_none_or(|menu| menu.response.should_close()) || crate::popup_drag::drag_outside_popups(ui.ctx());
+    (picked, closes)
 }

@@ -44,6 +44,7 @@ mod compare_properties;
 mod compare_settings;
 pub mod control;
 mod decal_drop;
+mod stack_drop;
 mod dialog_layer;
 mod display_settings;
 pub mod dock;

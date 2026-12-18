@@ -20,6 +20,7 @@ use crate::past_end::PastEnd;
 use crate::property_sheet::{PropertySheet, SectionScope};
 use crate::shelf::{Asset, ShelfDrag};
 use crate::source_choice::SourceChoice;
+use crate::stack_drop::{StackDrop, StackPlace};
 use crate::tabbed_page::TabbedPage;
 use crate::theme::{Tokens, caption};
 use crate::widgets::{chip, color_swatch, combo, dnd_release, elided, icon_button, press_edit, section, slider, slider_edit};
@@ -58,6 +59,7 @@ pub(crate) fn layers(app: &mut TextureCraftApp, ui: &mut Ui) {
         return;
     }
 
+    StackDrop::show_menu(app, ui);
     ui.add_space(LAYER_TOOLBAR_GAP);
     let set = app.session.ts();
     let stack: Vec<LayerId> =
@@ -547,6 +549,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
 
     // Mask thumbnail, selectable on its own; or the slot that adds one
     let mask_rect;
+    let mut slot_drag = false;
     if let Some((mut mask_enabled, mask_background, mask_effect_count)) = mask {
         let mask_target = selected && !targets_content(app);
         mask_rect = Rect::from_min_size(pos2(x, rect.center().y - thumbnail_size * 0.5), vec2(thumbnail_size, thumbnail_size));
@@ -611,10 +614,30 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         let slot_size = thumbnail_size.min(MASK_SLOT_SIZE);
         mask_rect = Rect::from_min_size(pos2(x, rect.center().y - slot_size * 0.5), vec2(slot_size, slot_size));
         let slot = ui.interact(mask_rect, ui.scope_id().with(("mask_slot", layer.id.0)), Sense::click()).on_hover_text(tr("Add mask"));
-        let slot_color = if slot.hovered() { tokens.accent } else { tokens.field_border };
-        painter.rect_stroke(mask_rect, THUMBNAIL_ROUNDING, Stroke::new(THUMBNAIL_BORDER_WIDTH, slot_color), egui::StrokeKind::Inside);
-        if slot.hovered() {
-            painter.text(mask_rect.center(), egui::Align2::CENTER_CENTER, ic::PLUS, egui::FontId::proportional(EYE_FONT_SIZE), tokens.text);
+
+        // While an asset a mask can start with is dragged, every empty slot offers itself
+        let offered = egui::DragAndDrop::payload::<ShelfDrag>(ui.ctx()).is_some_and(|drag| crate::stack_drop::slot_takes(&drag.asset));
+        slot_drag = offered && slot.contains_pointer();
+        let (slot_width, slot_color) = if slot_drag {
+            (DROP_LINE_WIDTH, tokens.accent)
+        } else if slot.hovered() {
+            (THUMBNAIL_BORDER_WIDTH, tokens.accent)
+        } else if offered {
+            (THUMBNAIL_BORDER_WIDTH, tokens.text_dim)
+        } else {
+            (THUMBNAIL_BORDER_WIDTH, tokens.field_border)
+        };
+        painter.rect_stroke(mask_rect, THUMBNAIL_ROUNDING, Stroke::new(slot_width, slot_color), egui::StrokeKind::Inside);
+        if slot.hovered() || offered {
+            let plus = if slot.hovered() || slot_drag { tokens.text } else { tokens.text_dim };
+            painter.text(mask_rect.center(), egui::Align2::CENTER_CENTER, ic::PLUS, egui::FontId::proportional(EYE_FONT_SIZE), plus);
+        }
+        if slot_drag {
+            crate::shelf_drag_ghost::accept(ui.ctx());
+            if let Some(drag) = dnd_release::<ShelfDrag>(&slot) {
+                crate::stack_drop::fill_slot(app, layer.id, &drag.asset);
+                return;
+            }
         }
         egui::Popup::menu(&slot).show(|ui| crate::layer_toolbar::mask_slot_menu(app, ui, layer, picker));
     }
@@ -724,7 +747,11 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
     // A folder midpoint accepts child drops; a smart mask replaces the current mask
     let inside = layer.is_group()
         && ui.input(|input| input.pointer.hover_pos()).is_some_and(|pointer| (pointer.y - rect.center().y).abs() < row_height * FOLDER_DROP_ZONE);
-    let shelf = row.dnd_hover_payload::<ShelfDrag>().map(|drag| drag.asset.clone());
+    let shelf = if slot_drag { None } else { row.dnd_hover_payload::<ShelfDrag>().map(|drag| drag.asset.clone()) };
+    let pointer = ui.input(|input| input.pointer.latest_pos()).unwrap_or(rect.center());
+    let place = StackPlace::at(pointer, rect);
+    let shelf_image = matches!(shelf, Some(Asset::Texture(_) | Asset::Alpha(_)));
+    let shelf_new_filter = matches!(shelf, Some(Asset::Filter(_))) && place != StackPlace::Onto;
 
     // Several selected layers move together, so none of them is a place to drop them
     let in_drag = |app: &TextureCraftApp, dragged: u64| {
@@ -735,10 +762,13 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
     let shelf_material = shelf.as_ref().is_some_and(Asset::is_material);
     let shelf_mask = matches!(shelf, Some(Asset::SmartMask(_) | Asset::SavedMask(_)));
     let shelf_filter = matches!(shelf, Some(Asset::Filter(_))) && !layer.is_group();
-    if moving || shelf_material || shelf_mask || shelf_filter {
+    if moving || shelf_material || shelf_mask || shelf_filter || shelf_image || shelf_new_filter {
         crate::shelf_drag_ghost::accept(&row.ctx);
     }
-    if moving || shelf_material {
+    if shelf_image || shelf_new_filter {
+        let line = if place == StackPlace::Above { [rect.left_top(), rect.right_top()] } else { [rect.left_bottom(), rect.right_bottom()] };
+        painter.line_segment(line, drop_stroke);
+    } else if moving || shelf_material {
         if inside {
             painter.rect_stroke(rect, THUMBNAIL_ROUNDING, drop_stroke, egui::StrokeKind::Inside);
         } else if shelf_material {
@@ -759,7 +789,15 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
             None => app.run("layer.move", json!({"layer": *dragged, "above": layer.id.0, "inside": inside})),
         };
     }
-    match dnd_release::<ShelfDrag>(&row).map(|drag| drag.asset.clone()) {
+    let released = dnd_release::<ShelfDrag>(&row);
+    let label = released.as_ref().map(|drag| drag.label.clone()).unwrap_or_default();
+    match released.map(|drag| drag.asset.clone()) {
+        Some(Asset::Filter(filter)) if place != StackPlace::Onto => {
+            crate::stack_drop::add_filter_layer(app, filter, &label, Some((layer.id, place)));
+        }
+        Some(asset @ (Asset::Alpha(_) | Asset::Texture(_))) => {
+            StackDrop { asset, label, layer: Some(layer.id), place, texture_set: app.session.ts(), screen_position: pointer }.open(ui);
+        }
         Some(Asset::Material(material)) => {
             app.run("material.apply", shelf_drop_place(json!({"material": material}), layer.id, inside));
         }
@@ -776,7 +814,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
             app.run("layer.select", json!({"layer": layer.id.0}));
             app.run("effect.add.filter", json!({"layer": layer.id.0, "filter": filter, "target": "content"}));
         }
-        Some(Asset::Alpha(_) | Asset::Texture(_)) | None => {}
+        None => {}
     }
     row.context_menu(|ui| layer_context_menu(app, ui, layer, false, picker));
     crate::layer_toolbar::bitmap_picker(app, &row, picker, layer.id);

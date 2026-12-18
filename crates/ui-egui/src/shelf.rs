@@ -103,7 +103,7 @@ impl Asset {
 
     /// Assets a 3D view drop puts on the texture set under the pointer
     pub fn goes_onto_set(&self) -> bool {
-        self.is_material() || matches!(self, Asset::Texture(_))
+        self.is_material() || matches!(self, Asset::Texture(_) | Asset::Filter(_) | Asset::SmartMask(_) | Asset::SavedMask(_))
     }
 }
 
@@ -216,7 +216,7 @@ pub fn drop_target(app: &mut TextureCraftApp, ui: &Ui, response: &egui::Response
         Asset::Alpha(_) => true,
         Asset::Material(_) | Asset::Library(_) => zone != DropZone::Brush,
         Asset::Texture(_) => zone == DropZone::View3d,
-        Asset::SmartMask(_) | Asset::SavedMask(_) | Asset::Filter(_) => false,
+        Asset::SmartMask(_) | Asset::SavedMask(_) | Asset::Filter(_) => zone == DropZone::View3d,
     };
     let onto_set = |asset: &Asset| zone == DropZone::View3d && asset.goes_onto_set();
     if let Some(drag) = response.dnd_hover_payload::<ShelfDrag>().filter(|drag| accepts(drag)) {
@@ -250,7 +250,12 @@ pub fn drop_target(app: &mut TextureCraftApp, ui: &Ui, response: &egui::Response
             let Some(ts) = set_under_pointer(app, ui, response) else { return };
 
             if app.run("textureSet.select", json!({"ts": ts})).is_some() {
-                apply_dropped(app, asset);
+                match asset {
+                    Asset::Filter(filter) => crate::stack_drop::add_filter_layer(app, filter, &drag.label, None),
+                    Asset::SmartMask(name) => crate::stack_drop::add_smart_mask_layer(app, json!({"name": name})),
+                    Asset::SavedMask(path) => crate::stack_drop::add_smart_mask_layer(app, json!({"path": path})),
+                    _ => apply_dropped(app, asset),
+                }
             }
         }
         (asset, _) => apply_dropped(app, asset),

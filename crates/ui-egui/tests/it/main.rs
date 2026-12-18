@@ -2,6 +2,7 @@
 //! Keep feature tests in their own modules; the standalone ui_snapshots.rs target remains available.
 
 mod agent_requests;
+mod uv_unit_screens;
 mod alpha_parameters;
 mod alpha_slot;
 mod anchor_point;

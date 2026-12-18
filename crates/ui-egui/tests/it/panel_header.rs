@@ -77,5 +77,5 @@ fn every_channels_format_ends_on_one_column() {
 
     harness.get_by_role_and_label(Role::Button, "Base color format").click();
     harness.run_steps(SETTLE_FRAMES);
-    assert!(harness.query_by_role(Role::MenuItem).is_some(), "the aligned format gear still opens its choices");
+    assert!(harness.query_all_by_role(Role::MenuItem).next().is_some(), "the aligned format gear still opens its choices");
 }

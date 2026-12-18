@@ -510,7 +510,8 @@ mod tests {
 
         let apply = harness.get_by_role_and_label(egui::Role::Button, "Apply").rect();
         let cancel = harness.get_by_role_and_label(egui::Role::Button, "Cancel").rect();
-        assert!(cancel.right() < apply.left(), "Cancel precedes Apply in the dialog footer");
+        let ordered = if cfg!(target_os = "windows") { apply.right() < cancel.left() } else { cancel.right() < apply.left() };
+        assert!(ordered, "the dialog footer follows the platform button order");
 
         let x = |label: &str| harness.get_by_role_and_label(egui::Role::CheckBox, label).rect().left();
         assert!(x("Base color") < x("Coat weight") && x("Coat weight") < x("Height") && x("Height") < x("User0"));

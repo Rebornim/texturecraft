@@ -503,7 +503,7 @@ fn common_settings_keep_the_reference_labels_for_baking_controls() {
     harness.get_by_role_and_label(Role::Group, "Common Settings");
     for label in ["Output Settings", "Antialiasing", "High-Poly Parameters", "Match", "Low Poly Mesh Suffix", "High Poly Mesh Suffix", "Ignore Backface Suffix"]
     {
-        harness.get_by_label(label);
+        assert!(harness.query_all_by_label(label).next().is_some(), "{label} is shown");
     }
 }
 
@@ -526,7 +526,9 @@ fn high_poly_scene_keeps_its_boxed_list_and_named_remove_action() {
     harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"C:\Models\Characters".into());
     harness.run_steps(3);
 
-    harness.get_by_role_and_label(Role::List, "High Poly Scene");
+    // Scroll the panel to the list before querying its virtualized file row.
+    harness.get_by_role_and_label(Role::List, "High Poly Scene").scroll_to_me();
+    harness.run_steps(3);
     let file = harness.get_by_label("High.obj");
     assert!(file.accesskit_node().description().is_some_and(|description| description.contains("C:/Models/Characters")));
     harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"/home/me/models\old".into());

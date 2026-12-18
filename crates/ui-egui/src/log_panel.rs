@@ -8,7 +8,7 @@ use craft::theme::TypeRole;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::Segmented;
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec, WordSetCx as _};
-use craft::ui::display::Divider;
+use craft::ui::display::{Divider, Text};
 use craft::ui::list::{EventLevel, EventList, EventListLayout, EventLog, EventLogState, EventWords, ListRow, LogEvent};
 use craft::ui::menu::{Menu, MenuItem};
 use egui::Ui;
@@ -137,11 +137,15 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
         .horizontal_scroll_bar_label(tr("Log horizontal scrollbar"))
         .show(ui, |ui| {
             ui.set_min_width(content_width.max(ui.available_width()));
+            if events.is_empty() {
+                let message = match shown {
+                    LogChannel::General => tr("No general log messages"),
+                    LogChannel::Assets => tr("No asset log messages"),
+                };
+                Text::new(message.to_owned()).show(ui);
+                return;
+            }
             let list = EventList::new(tr("Log lines").to_owned())
-                .empty(match shown {
-                    LogChannel::General => tr("No general log messages").to_owned(),
-                    LogChannel::Assets => tr("No asset log messages").to_owned(),
-                })
                 .layout(EventListLayout::Console)
                 .selection(Bind::bound(&mut app.ui.log_selection))
                 .show_items(ui, &log, &mut |_, icx| match log.event(icx.at) {

@@ -9,6 +9,7 @@ use craft::behavior::{Axis, ColumnKey, ColumnWidth, DisplayOrder, ItemSource};
 use craft::theme::TypeRole;
 use craft::theme::variant::Tone;
 use craft::ui::contract::{CollectionEvent, ColumnSpec, Props as _, SelectMode, ShowCollection as _, ShowContainer as _, SizeLimits, WordSetCx as _};
+use craft::ui::display::Text;
 use craft::ui::docking::SplitArea;
 use craft::ui::docking::SplitFramesCx as _;
 use craft::ui::docking::tree::FrameRules;
@@ -264,7 +265,11 @@ fn file_tree(ui: &mut Ui, lines: &Lines<'_>, opened: &mut Vec<(String, bool)>) {
 
 /// The console: one line per event, oldest first, following the newest line
 fn console(ui: &mut Ui, log: &EventLog<'_>) {
-    let _ = EventList::new(tr("Console")).empty(tr("No export activity yet").to_owned()).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
+    if log.event(0).is_none() {
+        Text::new(tr("No export activity yet").to_owned()).show(ui);
+        return;
+    }
+    let _ = EventList::new(tr("Console")).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
         let Some(event) = log.event(icx.at) else { return ListRow::spacer() };
         let words = icx.words::<EventWords>();
         let message = event.message_with_count(words, icx.format());

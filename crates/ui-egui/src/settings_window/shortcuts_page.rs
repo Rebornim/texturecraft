@@ -4,7 +4,7 @@
 
 // PLAN: `mod shortcuts_page;` in settings_window.rs and the `PreferencesModel` calls (`custom_page` → `show`, `nested`, `nested_open`) are chrome-w10's, as is the draft's `shortcuts: Option<DialogState>` field; `craft-menu` joins ui-egui's Cargo.toml dependencies with them.
 
-use craft::keymap::{CommandDef, Trigger};
+use craft::keymap::{CommandDef, Platform, Trigger};
 use craft::menu::shortcuts::{Area, ClickCells, ConflictMode, DialogState, FixedRow, Options, Outcome, ShortcutsDialog};
 use craft::ui::buttons::Button;
 use craft::ui::contract::Show as _;
@@ -30,17 +30,19 @@ pub(crate) fn show(ui: &mut Ui, draft: &mut SettingsDraft) -> bool {
 fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     use craft::ui::display::Text;
 
+    let platform = Platform::current();
+    let resolved = keymap::resolved(stored, platform);
     let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for binding in keymap::bindings() {
         let group = tr(binding.group).to_owned();
-        let shortcut = keymap::shortcut(stored, binding).map(keymap::shown).map_or_else(|| tr("Unassigned").to_owned(), |key| key.into_owned());
+        let shortcut = keymap::resolved_shortcuts(&resolved, binding.id);
         if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
             entries.push((tr(binding.label).to_owned(), shortcut));
         } else {
             groups.push((group, vec![(tr(binding.label).to_owned(), shortcut)]));
         }
     }
-    for (gesture, action) in keymap::fixed_gestures(stored, craft::keymap::Platform::current()) {
+    for (gesture, action) in keymap::fixed_gestures(stored, platform) {
         let group = tr("Viewport and brush (fixed)").to_owned();
         if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
             entries.push((action, gesture));
@@ -48,7 +50,7 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
             groups.push((group, vec![(action, gesture)]));
         }
     }
-    for (label, shortcut) in keymap::mouse_reference(stored, craft::keymap::Platform::current()) {
+    for (label, shortcut) in keymap::mouse_reference(stored, platform) {
         let group = tr("Mouse").to_owned();
         if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
             entries.push((label, shortcut));
@@ -58,7 +60,7 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     }
     for binding in keymap::REFERENCE_ACTIONS.iter().chain(keymap::NOT_AVAILABLE_ACTIONS.iter().map(|(_, binding)| binding)) {
         let group = tr(binding.group).to_owned();
-        let shortcut = binding.default.map(keymap::shown).map_or_else(|| tr("Unassigned").to_owned(), |key| key.into_owned());
+        let shortcut = binding.default.map(|key| keymap::shown(key).into_owned()).unwrap_or_else(|| tr("Unassigned").to_owned());
         if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
             entries.push((tr(binding.label).to_owned(), shortcut));
         } else {
@@ -83,6 +85,23 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reference_shows_every_effective_binding_and_marks_empty_rows_unassigned() {
+        let mut stored = keymap::Keymap::new();
+        stored.insert("file.save".to_owned(), "F7\nF8".to_owned());
+        let resolved = keymap::resolved(&stored, Platform::Windows);
+        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), "F7, F8");
+
+        stored.insert("file.save".to_owned(), String::new());
+        let resolved = keymap::resolved(&stored, Platform::Windows);
+        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), tr("Unassigned"));
+    }
 }
 
 /// Shows the shortcuts dialog while it is open, and writes what it changed into the draft's shortcuts.

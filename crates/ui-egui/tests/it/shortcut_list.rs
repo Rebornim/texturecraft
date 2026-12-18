@@ -52,6 +52,18 @@ fn the_settings_page_lists_full_shortcut_names_and_current_keys() {
 }
 
 #[test]
+fn the_settings_reference_lists_all_effective_bindings() {
+    let mut h = harness();
+    h.state_mut().ui.keymap.insert("file.save".into(), "F7\nF8".into());
+    open_settings(&mut h);
+    h.get_by_role_and_label(Role::ListItem, "Shortcuts").click();
+    h.run_steps(4);
+
+    assert!(h.query_by_label("F7, F8").is_some(), "both effective shortcuts appear on the reference");
+    assert!(h.query_by_label("Ctrl+1").is_some(), "fixed reference rows keep their documented key");
+}
+
+#[test]
 fn help_shortcuts_opens_the_in_page_reference() {
     let mut h = harness();
     let ctx = h.ctx.clone();

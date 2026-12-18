@@ -243,15 +243,23 @@ fn cancel_drops_the_changes_and_ok_applies_and_keeps_them() {
 #[test]
 fn resource_cpu_preferences_are_sliders_with_separate_core_notes() {
     let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    let cores = texturecraft_engine::formats::available_save_resources().0.max(1);
+    let selected_threads = 3_u32.min(cores);
+    let selected_reserved = 2_u32.min(cores);
+    h.state_mut().ui.prefs.work_threads = selected_threads;
+    h.state_mut().ui.prefs.reserved_cores = selected_reserved;
     open_settings(&mut h);
-    let cores = texturecraft_engine::formats::available_save_resources().0.max(1) as f64;
+    let cores = cores as f64;
     for label in ["Max CPU threads for work", "Cores kept for the UI"] {
         let slider = h.get_by_role_and_label(Role::Slider, label);
         slider.scroll_to_me();
         h.run_steps(3);
         assert!(h.query_by_label("16 cores in total").is_some() || h.query_by_label(&format!("{cores:.0} cores in total")).is_some());
     }
-    assert_eq!(h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").accesskit_node().numeric_value(), Some(1.0));
+    assert_eq!(h.get_by_role_and_label(Role::Slider, "Max CPU threads for work").accesskit_node().numeric_value(), Some(selected_threads as f64));
+    assert_eq!(h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").accesskit_node().numeric_value(), Some(selected_reserved as f64));
+    assert!(h.query_by_label(&format!("{selected_threads} threads")).is_some(), "the work-thread slider shows its rounded value");
+    assert!(h.query_by_label(&format!("{selected_reserved} cores")).is_some(), "the UI-core slider shows its rounded value");
 
     h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").set_value_accesskit(2.0_f64.min(cores));
     h.run_steps(2);

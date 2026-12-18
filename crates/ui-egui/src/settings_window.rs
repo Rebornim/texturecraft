@@ -668,6 +668,8 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
             let changed = Row::new()
                 .show(ui, |ui, _| {
                     let response = Slider::new(Bind::bound(&mut threads), 1.0..=f64::from(cores)).step(1.0).show(ui);
+                    let selected = threads.round() as u32;
+                    Text::new(trf("{count} threads", &[("count", &selected)])).show(ui);
                     Text::new(host.shown.cores_note.clone()).shade(Shade::Muted).show(ui);
                     response.events.landed().is_some()
                 })
@@ -689,6 +691,8 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
             let changed = Row::new()
                 .show(ui, |ui, _| {
                     let response = Slider::new(Bind::bound(&mut reserved), 0.0..=f64::from(cores)).step(1.0).show(ui);
+                    let selected = reserved.round() as u32;
+                    Text::new(trf("{count} cores", &[("count", &selected)])).show(ui);
                     Text::new(host.shown.cores_note.clone()).shade(Shade::Muted).show(ui);
                     response.events.landed().is_some()
                 })

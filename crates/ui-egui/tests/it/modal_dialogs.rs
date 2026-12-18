@@ -51,7 +51,13 @@ fn open_about(h: &mut Harness<'_, TextureCraftApp>) {
 
 /// Closes About through its footer; framework Escape routing is tested by the dialog framework.
 fn close_dialog(h: &mut Harness<'_, TextureCraftApp>) {
-    h.get_by_role_and_label(Role::Dialog, "About TextureCraft").get_by_role_and_label(Role::Button, "Close").click();
+    let dialog = h.get_by_role_and_label(Role::Dialog, "About TextureCraft");
+    let dialog_center_y = dialog.rect().center().y;
+    dialog
+        .get_all_by_role_and_label(Role::Button, "Close")
+        .find(|button| button.rect().center().y > dialog_center_y)
+        .expect("the About dialog footer has its Close button")
+        .click();
     h.run_steps(3);
     assert!(h.state().framework_dialogs.is_empty(), "the dialog closed");
 }

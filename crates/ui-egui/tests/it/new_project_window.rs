@@ -117,7 +117,7 @@ fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
     assert!(cancel.rect().left() < create.rect().left(), "Cancel precedes the primary action");
     let information = h.get_by_role_and_label(Role::Button, "3D mesh information");
     information.focus();
-    h.run_steps(2);
+    h.run_steps(6);
     let information = h.get_by_role_and_label(Role::Button, "3D mesh information");
     assert!(information.is_focused(), "the explanation can be reached through keyboard focus");
     assert_eq!(

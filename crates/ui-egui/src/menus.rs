@@ -102,8 +102,8 @@ pub const CATALOG: &[Item] = &[
     it("File", "Remove Unused Resources", "file.removeUnused", None),
     sep("File"),
     it("File", "Import Resources", "resource.import", None),
-    it("File", "Export Textures...", "ui.export", Some("Ctrl+Shift+E")),
-    it("File", "Export Mesh...", "file.exportMesh", None),
+    it("File", "Export Textures", "ui.export", Some("Ctrl+Shift+E")),
+    it("File", "Export Mesh", "file.exportMesh", None),
     sep("File"),
     it("File", "Quit", "ui.quit", Some(crate::keymap::quit_shortcut(cfg!(target_os = "macos")))),
     it("Edit", "Undo", "edit.undo", Some("Ctrl+Z")),
@@ -594,7 +594,7 @@ pub(crate) fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui, _cx: &mut B
     if app.native_menu.is_some() {
         return;
     }
-    let _ = MenuBarUi::new(&app.menu_bar).show(ui);
+    let _ = MenuBarUi::new(&app.menu_bar).icons(false).show(ui);
 }
 
 /// Runs the app's catalog commands the runtime fired this frame: menu rows, keys in any of the app's windows, the palette.
@@ -644,6 +644,19 @@ pub(crate) fn run_fired(app: &mut TextureCraftApp, ctx: &egui::Context, fired: V
 
     for fired in fired {
         run_fired_command(app, ctx, &fired, over_layers);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CATALOG;
+
+    #[test]
+    fn classic_file_menu_labels_are_kept() {
+        let labels: Vec<&str> = CATALOG.iter().filter(|item| item.menu == "File").map(|item| item.label).collect();
+        assert!(labels.contains(&"Export Textures"));
+        assert!(labels.contains(&"Export Mesh"));
+        assert!(!labels.iter().any(|label| label.ends_with("...")));
     }
 }
 

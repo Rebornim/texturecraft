@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use craft::behavior::IconId;
 use craft::ui::bars::{Bar, BarKind, StatusMessage, StatusProgress};
-use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
+use craft::ui::buttons::{ActiveLook, IconButton, PopupMark, ToggleButton};
 use craft::ui::choice::Segmented;
 use craft::ui::contract::{Bind, BodyCx, Entry, MemoProps, PlainData, PopupKind, Props as _, Show as _, ShowContainer as _, TooltipSpec, Tracked, Trigger};
 use craft::ui::display::{Divider, Icon, Shade, Text};
@@ -12,7 +12,7 @@ use craft::ui::form::{SliderField, SliderFieldLayout};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::primitives::IconSpec;
-use craft::ui::rails::{LastUsed, RailFooter, RailTool as RailEntry, SlotId, ToolRail, ToolSlot};
+use craft::ui::rails::{LastUsed, RailFooter, RailTool as RailEntry, SlotId, ToolRail, ToolSlot, ToolTips};
 use craft::ui::runtime::commands::CommandRef;
 #[cfg(not(target_arch = "wasm32"))]
 use craft::ui::runtime::focus::FocusRequest;
@@ -83,10 +83,18 @@ fn other_mode_bar(app: &mut TextureCraftApp, ui: &mut Ui, mode: Mode) {
 
 /// Bake, Painting and Rendering, in reading order; each runs its mode command, which also greys it without a project
 fn mode_buttons(ui: &mut Ui, current: Mode) {
-    for (mode, icon, command) in
-        [(Mode::Baking, "atom", "ui.mode.bake"), (Mode::Painting, "palette", "ui.mode.paint"), (Mode::Rendering, "aperture", "ui.mode.render")]
-    {
-        IconButton::command(IconId::new(icon), command).selected(current == mode).id_salt(command).show(ui);
+    for (mode, icon, command, label) in [
+        (Mode::Baking, "atom", "ui.mode.bake", "Bake Mesh Maps (F8)"),
+        (Mode::Painting, "palette", "ui.mode.paint", "Painting (F9)"),
+        (Mode::Rendering, "aperture", "ui.mode.render", "Rendering (path traced) (F10)"),
+    ] {
+        IconButton::command(IconId::new(icon), command)
+            .label(tr(label))
+            .tooltip(TooltipSpec::new(tr(label)))
+            .selected(current == mode)
+            .active_look(ActiveLook::Solid)
+            .id_salt(command)
+            .show(ui);
     }
 }
 
@@ -348,6 +356,23 @@ pub(crate) fn shelf_cells() -> usize {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PlainData)]
 pub(crate) struct RailTool(#[plain_data(assume = "a fieldless engine enum owns no data")] pub Tool);
 
+/// The original shelf called Clone by the tool name regardless of which source mode its command currently uses.
+struct ShelfTips;
+
+impl ToolTips<RailTool> for ShelfTips {
+    fn has(&self, tool: &RailTool) -> bool {
+        tool.0 == Tool::Clone
+    }
+
+    fn show(&self, tool: &RailTool, ui: &mut Ui) {
+        if tool.0 == Tool::Clone {
+            Text::new(tr("Clone (Ctrl+6)")).show(ui);
+        }
+    }
+}
+
+static SHELF_TIPS: ShelfTips = ShelfTips;
+
 // The engine's `Tool` has no `Hash`; its stable id names it
 impl std::hash::Hash for RailTool {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
@@ -453,7 +478,7 @@ pub(crate) fn tool_shelf(app: &mut TextureCraftApp, ui: &mut Ui) {
         }
     };
     // Named apart from the top bar, which is the tools' options
-    let shown = ToolRail::new(tr("Tool shelf"), &app.shelf_rail.slots, &current, &app.shelf_rail.last_used).show_rail(ui, footer);
+    let shown = ToolRail::new(tr("Tool shelf"), &app.shelf_rail.slots, &current, &app.shelf_rail.last_used).tips(&SHELF_TIPS).show_rail(ui, footer);
 
     if let Some(last_used) = shown.last_used {
         app.shelf_rail.last_used.edit(|kept| *kept = last_used);

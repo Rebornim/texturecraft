@@ -1,10 +1,13 @@
 //! The app's dialogs and the file actions that need a picker
 
+use craft::ui::buttons::Link;
+use craft::ui::contract::{Props as _, Show as _, ShowContainer as _};
 use craft::ui::dialog::{
-    CloseAnswer, CloseScope, DialogId, DialogResult, HeldOk, HoldsOk as _, HostedUnsavedChangesDialog, PromptChoice, StackDialog as _, StandardPrompt,
-    UnsavedChangesDialog,
+    CloseAnswer, CloseScope, Dialog, DialogId, DialogResult, DialogStack, HeldOk, HoldsOk as _, HostedUnsavedChangesDialog, PromptChoice, StackDialog as _,
+    StandardPrompt, UnsavedChangesDialog, dialog_id,
 };
-use craft::ui::patterns::form_dialogs::{AboutInfo, AboutLayout, AboutLink, Credits, HostedAbout};
+use craft::ui::display::Text;
+use craft::ui::sections::{DialogRole, FooterButton};
 #[cfg(not(target_arch = "wasm32"))]
 use serde_json::json;
 
@@ -29,7 +32,6 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
     }
 
     crate::new_project_advanced::poll(app, &ctx);
-    about_links(app, &ctx);
     crate::settings_window::show(app, ui);
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -78,28 +80,43 @@ fn reset_ui(app: &mut TextureCraftApp) {
 /// Help ▸ About.
 pub(crate) fn open_about(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let name = crate::os_window::name();
-    let version = trf("Version {version}", &[("version", &crate::os_window::display_version())]);
-    let blurb = format!(
-        "{}\n{}",
-        tr("3D texture painting: layers, masks, smart materials, mesh map baking and export."),
-        tr("Free and open source (MIT OR Apache-2.0), written in Rust.")
-    );
-    // PLAN: HostedAbout titles the dialog from `app_name` with the framework's own words, so the app's translated
-    // "About TextureCraft" title (and a Nightly window's "About {app}") has no place to go; the framework's About title
-    // names the app the same way.
-    let info = AboutInfo::new(name.to_string(), blurb, version)
-        .community(AboutLink::new(tr("Join the ArtCraft community on Discord").to_owned(), "https://discord.gg/artcraft"))
-        .links([AboutLink::new("getartcraft.com/apps/texturecraft".to_owned(), "https://getartcraft.com/apps/texturecraft")])
-        .built_with(tr("Made by the ArtCraft team and community.").to_owned());
-    let _ = app.framework_dialogs.open_unless_open_in(ctx, HostedAbout::new(info, Credits::default()).layout(AboutLayout::Column));
+    let dialog = TextureCraftAbout::new(name, crate::os_window::display_version());
+    let _ = app.framework_dialogs.open_unless_open_in(ctx, dialog);
 }
 
-/// Opens the link the About dialog's user activated, and lets its answer go once it closed.
-fn about_links(app: &mut TextureCraftApp, ctx: &egui::Context) {
-    if let Some(url) = app.framework_dialogs.get_mut::<HostedAbout>().and_then(HostedAbout::take_link) {
-        ctx.open_url(egui::OpenUrl::new_tab(url));
+/// The single-page About surface from before the framework added unconditional credit tabs.
+struct TextureCraftAbout {
+    id: DialogId,
+    name: String,
+    version: String,
+}
+
+impl TextureCraftAbout {
+    fn new(name: impl Into<String>, version: impl Into<String>) -> Self {
+        TextureCraftAbout { id: dialog_id("help.about"), name: name.into(), version: version.into() }
     }
-    let _ = app.framework_dialogs.take::<HostedAbout>();
+}
+
+impl StackDialog for TextureCraftAbout {
+    type Result = ();
+
+    fn id(&self) -> DialogId {
+        self.id
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, _: &DialogStack) -> Option<DialogResult<()>> {
+        let title = if self.name == "TextureCraft" { tr("About TextureCraft").to_owned() } else { trf("About {app}", &[("app", &self.name)]) };
+        let output = Dialog::new(title).close_on_enter(true).buttons([FooterButton::new(tr("Close"), DialogRole::Cancel)]).show(ui, |ui, _| {
+            Text::new(self.name.clone()).show(ui);
+            Text::new(trf("Version {version}", &[("version", &self.version)])).show(ui);
+            Text::new(tr("3D texture painting: layers, masks, smart materials, mesh map baking and export.")).show(ui);
+            Text::new(tr("Free and open source (MIT OR Apache-2.0), written in Rust.")).show(ui);
+            Link::new(tr("Join the ArtCraft community on Discord")).url("https://discord.gg/artcraft").show(ui);
+            Link::new("getartcraft.com/apps/texturecraft").url("https://getartcraft.com/apps/texturecraft").show(ui);
+            Text::new(tr("Made by the ArtCraft team and community.")).show(ui);
+        });
+        output.closed.map(|_| DialogResult::Cancel)
+    }
 }
 
 fn discard_replaced_prompt(app: &mut TextureCraftApp) {
@@ -743,6 +760,31 @@ mod tests {
         h.state_mut().ui.prefs.language = "en".into();
         h.run_steps(2);
         h
+    }
+
+    #[test]
+    fn about_is_a_single_page_with_one_version_prefix() {
+        let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut h = harness();
+        open_about(h.state_mut(), &h.ctx);
+        h.run_steps(2);
+
+        let version = trf("Version {version}", &[("version", &crate::os_window::display_version())]);
+        assert!(h.get_all_by_label("Contributors").is_empty(), "the single-page dialog has no contributor tab");
+        assert!(h.get_all_by_label("Models").is_empty(), "the single-page dialog has no models tab");
+        assert!(!h.get_all_by_label(&version).is_empty(), "the version is prefixed exactly once");
+        assert!(h.get_all_by_label_contains("Version Version ").is_empty(), "the framework must not add a second prefix");
+    }
+
+    #[test]
+    fn mode_buttons_use_the_menu_names_and_shortcuts() {
+        let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut h = harness();
+        h.run_steps(2);
+
+        for label in ["Bake Mesh Maps (F8)", "Painting (F9)", "Rendering (path traced) (F10)"] {
+            assert!(!h.get_all_by_label(label).is_empty(), "mode button label and tooltip source: {label}");
+        }
     }
 
     /// The file picker waiting now is answered as cancelled

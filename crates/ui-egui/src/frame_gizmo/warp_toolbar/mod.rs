@@ -251,7 +251,9 @@ mod tests {
 
     /// Picks the gizmo mode `label`: an option of the bar's mode strip, not the Fill section's Scale row of the same name
     fn pick_mode(harness: &mut Harness<'_, TextureCraftApp>, label: &str) {
+        let expected = MODES.iter().find(|(_, _, mode_label)| *mode_label == label).map(|(mode, _, _)| *mode).expect("a gizmo mode label");
         click_toolbar_control(harness, Some(Role::RadioButton), label);
+        assert_eq!(harness.state().ui.warp_toolbar.mode, expected, "the visible {label:?} mode control activates");
     }
 
     /// Opens the menu button `opener` (of `role`) and picks its row `row`

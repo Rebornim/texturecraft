@@ -70,7 +70,7 @@ impl StackDrop {
 
 /// Whether an empty mask slot takes `asset`: what a new mask can start with
 pub(crate) fn slot_takes(asset: &Asset) -> bool {
-    matches!(asset, Asset::Texture(_) | Asset::Alpha(_) | Asset::Filter(_))
+    matches!(asset, Asset::Texture(_) | Asset::Alpha(_) | Asset::Filter(_) | Asset::SmartMask(_) | Asset::SavedMask(_))
 }
 
 /// MOCK: the shipped drop is one engine command, so it is one undo step
@@ -81,6 +81,8 @@ pub(crate) fn fill_slot(app: &mut TextureCraftApp, layer: LayerId, asset: &Asset
         Asset::Texture(image) => app.run("mask.add.bitmap", json!({"layer": layer, "image": image})),
         Asset::Alpha(alpha) => app.run("mask.add.bitmap", json!({"layer": layer, "alpha": alpha})),
         Asset::Filter(filter) => app.run("effect.add.filter", json!({"layer": layer, "filter": filter, "target": "mask"})),
+        Asset::SmartMask(name) => app.run("mask.smart.apply", json!({"layer": layer, "name": name})),
+        Asset::SavedMask(path) => app.run("mask.smart.apply", json!({"layer": layer, "path": path})),
         _ => None,
     };
 }

@@ -155,6 +155,7 @@ fn texture_between_rows() {
     save(&mut harness, "03-texture-menu-hover");
     button(&mut harness, item, true);
     button(&mut harness, item, false);
+    settle(&mut harness);
     save(&mut harness, "04-texture-result");
 }
 
@@ -166,6 +167,7 @@ fn texture_on_the_empty_mask_slot() {
     hold(&mut harness, TEXTURES, "checker.png", at);
     save(&mut harness, "05-slot-hover");
     button(&mut harness, at, false);
+    settle(&mut harness);
     save(&mut harness, "06-slot-result");
 }
 
@@ -177,6 +179,7 @@ fn filter_between_rows() {
     hold(&mut harness, FILTERS, "Blur", at);
     save(&mut harness, "07-filter-line");
     button(&mut harness, at, false);
+    settle(&mut harness);
     save(&mut harness, "08-filter-result");
 }
 

@@ -247,6 +247,7 @@ fn after_menus() {
             delta: egui::vec2(0.0, 5000.0),
             modifiers: egui::Modifiers::NONE,
             phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
         });
         harness.run_steps(60);
         click(&mut harness, Role::Tab, title);
@@ -259,6 +260,7 @@ fn after_menus() {
         delta: egui::vec2(0.0, 5000.0),
         modifiers: egui::Modifiers::NONE,
         phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
     });
     harness.run_steps(60);
     hover(&mut harness, REST);

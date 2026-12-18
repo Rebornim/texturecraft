@@ -12,7 +12,7 @@ use texturecraft_ui_egui::state::ViewLayout;
 type App = Harness<'static, TextureCraftApp>;
 
 fn before() -> bool {
-    true
+    std::env::var_os("TC_BEFORE").is_some()
 }
 
 /// Two UV tiles in one texture set, one mesh part on each
@@ -44,7 +44,7 @@ fn app(session: Session, size: egui::Vec2) -> App {
 
 fn save(harness: &mut App, name: &str) {
     harness.run_steps(6);
-    let prefix = "old";
+    let prefix = if before() { "old" } else { "oldmock" };
     let dir = std::path::PathBuf::from(std::env::var_os("TC_UI_SNAPSHOTS").expect("TC_UI_SNAPSHOTS"));
     std::fs::create_dir_all(&dir).unwrap();
     harness.render().unwrap().save(dir.join(format!("{prefix}-{name}.png"))).unwrap();
@@ -78,15 +78,8 @@ fn geometry_mask_section() {
     click(&mut harness, Role::CheckBox, "1001");
     save(&mut harness, "tool-one-tile-off");
 
-    harness.get_by_label("Mesh parts").click();
+    click_label(&mut harness, "Mesh parts");
     save(&mut harness, "tool-mesh-parts");
-    harness.get_by_label("UV tiles").click();
-    harness.run_steps(4);
-
-    let mut harness = geometry_app("List variant");
-    click(&mut harness, Role::CheckBox, "1001");
-    click(&mut harness, Role::ComboBox, "Limit by");
-    save(&mut harness, "tool-list-open");
 }
 
 #[test]
@@ -108,6 +101,11 @@ fn geometry_mask_menu() {
     save(&mut harness, "layer-menu");
 }
 
+fn click_label(harness: &mut App, label: &str) {
+    let at = harness.get_by_label(label).rect().center();
+    super::click_at(harness, at);
+}
+
 fn physical_size(harness: &mut App, name: &str) {
     save(harness, name);
     if before() {
@@ -116,9 +114,9 @@ fn physical_size(harness: &mut App, name: &str) {
 
     click(harness, Role::RadioButton, "Custom unit scale");
     save(harness, &format!("{name}-custom-empty"));
-    click(harness, Role::SpinButton, "1 unit");
+    let field = harness.get_by_role_and_label(Role::TextInput, "1 unit =").rect();
+    super::click_at(harness, field.center());
     harness.event(egui::Event::Text("2.54".into()));
-    let field = harness.get_by_role_and_label(Role::SpinButton, "1 unit").rect();
     harness.hover_at(field.right_center() + vec2(200.0, 40.0));
     harness.run_steps(2);
     save(harness, &format!("{name}-custom"));
@@ -134,7 +132,7 @@ fn new_project() {
     harness.state_mut().ui.new_project.file = Some("robot.fbx".into());
     harness.run_steps(4);
     save(&mut harness, "new-project-top");
-    harness.get_by_label("1 unit =").scroll_to_me();
+    harness.get_all_by_label("1 unit =").next().unwrap().scroll_to_me();
     harness.run_steps(30);
     physical_size(&mut harness, "new-project");
 }
@@ -147,7 +145,7 @@ fn project_configuration() {
     texturecraft_ui_egui::menus::invoke(harness.state_mut(), &ctx, "ui.projectConfig");
     harness.run_steps(6);
     save(&mut harness, "project-config-top");
-    harness.get_by_label("1 unit =").scroll_to_me();
+    harness.get_all_by_label("1 unit =").next().unwrap().scroll_to_me();
     harness.run_steps(30);
     physical_size(&mut harness, "project-config");
 }

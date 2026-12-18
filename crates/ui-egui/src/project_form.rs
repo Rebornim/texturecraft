@@ -174,20 +174,32 @@ pub(crate) fn auto_unwrap_row(ui: &mut Ui) {
 /// The Physical size section: the mesh file's own unit scale is what TextureCraft uses; a custom
 /// scale and physical-size fill layers are not available yet.
 pub(crate) fn physical_size(ui: &mut Ui, id: &str, default_open: bool) {
+    let scale_id = egui::Id::new((id, "mock_unit_scale"));
+    let (mut custom, mut size) = ui.data(|data| data.get_temp::<(bool, String)>(scale_id)).unwrap_or_default();
     const UNIT_FIELD_WIDTH_POINTS: f32 = 60.0;
 
     collapsible(ui, id, tr("Physical size"), default_open, Some(tr("The real-world size of one unit of the mesh")), |ui| {
-        check_row(ui, Some(tr("Use the unit scale stored in the mesh file")), |ui| ui.radio(true, tr("Use the mesh file’s unit scale")), |_| {});
+        check_row(ui, Some(tr("Use the unit scale stored in the mesh file")), |ui| {
+            if ui.radio(!custom, tr("Use the mesh file’s unit scale")).clicked() {
+                custom = false;
+            }
+        }, |_| {});
         check_row(
             ui,
             Some(tr("Set the size of one unit yourself")),
-            |ui| unavailable(ui.add_enabled(false, egui::RadioButton::new(false, tr("Custom unit scale")))),
+            |ui| {
+                if ui.radio(custom, tr("Custom unit scale")).clicked() {
+                    custom = true;
+                }
+            },
             |_| {},
         );
         ui.horizontal(|ui| {
             ui.add_space(3.0 * ROW_INDENT_POINTS);
-            ui.label(tr("1 unit ="));
-            unavailable(ui.add_enabled(false, egui::TextEdit::singleline(&mut String::new()).desired_width(UNIT_FIELD_WIDTH_POINTS)));
+            let name = ui.label(tr("1 unit =")).id;
+            ui.add_enabled(custom, egui::TextEdit::singleline(&mut size).desired_width(UNIT_FIELD_WIDTH_POINTS))
+                .on_disabled_hover_text(tr("Choose Custom unit scale first"))
+                .labelled_by(name);
             ui.label(tr("cm"));
         });
         check_row(
@@ -197,6 +209,7 @@ pub(crate) fn physical_size(ui: &mut Ui, id: &str, default_open: bool) {
             |_| {},
         );
     });
+    ui.data_mut(|data| data.insert_temp(scale_id, (custom, size)));
 }
 
 /// Rows of the OpenColorIO settings: (label, shown value, info). They are not available yet.

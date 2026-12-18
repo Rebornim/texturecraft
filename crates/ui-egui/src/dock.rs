@@ -1185,8 +1185,13 @@ fn finish_effect_rename(app: &mut TextureCraftApp) {
 
 /// The Geometry mask tool: what a click does, and the selected layer's parts.
 fn geometry_tool_section(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let tk = Tokens::get(ui.ctx());
     ui.label(caption(tr("Geometry mask")));
+    geometry_part_rows(app, ui);
+}
+
+/// The hint, the selected layer's parts and the button that shows it on all of them
+pub(crate) fn geometry_part_rows(app: &mut TextureCraftApp, ui: &mut Ui) {
+    let tk = Tokens::get(ui.ctx());
     ui.label(RichText::new(tr("Click a mesh part to show or hide the selected layer on it.")).color(tk.text_dim));
     let Some(layer) = app.session.selected_layer().and_then(|id| app.session.doc.project.layers.get(&id).cloned()) else { return };
     let ts = app.session.doc.project.locate(layer.id).map_or(app.session.ts(), |(ts, _, _)| ts);
@@ -1205,6 +1210,10 @@ fn geometry_tool_section(app: &mut TextureCraftApp, ui: &mut Ui) {
 fn geometry_mask_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer) {
     let ts = app.session.doc.project.locate(layer.id).map_or(app.session.ts(), |(ts, _, _)| ts);
     let parts = texturecraft_engine::set_cmds::parts(&app.session, ts);
+    if let Some(tiles) = crate::geometry_tiles::tiles(app, ts) {
+        tile_set_menu(app, ui, layer, &tiles, &parts);
+        return;
+    }
     if parts.len() < 2 {
         return;
     }
@@ -1222,6 +1231,36 @@ fn geometry_mask_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer) {
         }
         ui.separator();
         if ui.add_enabled(layer.geometry_mask.is_some(), egui::Button::new(tr("Show on all parts"))).clicked() {
+            app.run("layer.set", json!({"layer": lid, "geometryMask": null}));
+            ui.close();
+        }
+    });
+}
+
+/// The Geometry mask menu of a set with several UV tiles: its tiles, then its mesh parts; the list the layer is not limited by is disabled
+fn tile_set_menu(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, tiles: &[u32], parts: &[String]) {
+    let lid = layer.id.0;
+    let by_tiles = crate::geometry_tiles::limited(lid);
+    let by_parts = layer.geometry_mask.is_some();
+    ui.menu_button(tr("Geometry mask"), |ui| {
+        ui.label(caption(tr("UV tiles")));
+        for (index, tile) in tiles.iter().enumerate() {
+            let mut on = crate::geometry_tiles::shown(lid, index);
+            if ui.add_enabled(!by_parts, egui::Checkbox::new(&mut on, tile.to_string())).changed() {
+                crate::geometry_tiles::toggle(lid, index);
+            }
+        }
+        if parts.len() >= 2 {
+            ui.separator();
+            ui.label(caption(tr("Mesh parts")));
+            for part in parts {
+                let mut on = layer.geometry_mask.as_ref().is_none_or(|mask| mask.contains(part));
+                ui.add_enabled(!by_tiles, egui::Checkbox::new(&mut on, part.as_str()));
+            }
+        }
+        ui.separator();
+        if ui.add_enabled(by_tiles || by_parts, egui::Button::new(tr("Show everywhere"))).clicked() {
+            crate::geometry_tiles::show_all(lid);
             app.run("layer.set", json!({"layer": lid, "geometryMask": null}));
             ui.close();
         }
@@ -1687,6 +1726,8 @@ pub(crate) fn properties_title(app: &TextureCraftApp) -> String {
         // Polygon fill keeps its own properties wherever it can fill
         _ if tool == Tool::PolygonFill && tool_usable => tr(tool.label()).to_string(),
 
+        (Some(_), _) if tool == Tool::GeometryMask => tr("Geometry mask").to_string(),
+
         // Filters share a title even when the effect is renamed
         (Some(_), StackTarget::Effect(effect)) => project.effect(effect).map(|(_, found)| tr(effect_type_label(&found.kind)).to_string()).unwrap_or_default(),
         (Some(layer), StackTarget::Content) if matches!(layer.kind, LayerKind::Fill(_)) => tr("Fill").to_string(),
@@ -1767,6 +1808,10 @@ fn tabbed_page(app: &TextureCraftApp) -> Option<TabbedPage> {
         return None;
     }
 
+    if app.session.tool.tool == Tool::GeometryMask {
+        return None;
+    }
+
     let project = &app.session.doc.project;
     let layer = app.session.selected_layer().and_then(|id| project.layers.get(&id));
     let tool_shown = match (layer, app.session.target) {
@@ -1823,6 +1868,15 @@ pub(crate) fn properties_contents(app: &mut TextureCraftApp, ui: &mut Ui) {
     match (selected.and_then(|id| app.session.project().layers.get(&id)), app.session.target) {
         // Polygon fill keeps its own settings on any target it can fill
         _ if tool == Tool::PolygonFill && tool_usable => legacy_body(ui, |ui| polygon_fill_properties(app, ui)),
+        // The geometry mask belongs to the layer, whatever its kind
+        (Some(layer), _) if tool == Tool::GeometryMask => {
+            let id = layer.id;
+            let ts = app.session.doc.project.locate(id).map_or(app.session.ts(), |(ts, _, _)| ts);
+            match crate::geometry_tiles::tiles(app, ts) {
+                Some(tiles) => crate::geometry_tiles::section(app, ui, id.0, &tiles),
+                None => legacy_body(ui, |ui| geometry_tool_section(app, ui)),
+            }
+        }
         (Some(layer), StackTarget::Effect(effect)) if mask_fill_of(&app.session.doc.project, effect).is_some() => {
             let layer_id = layer.id;
             mask_fill_properties(app, ui, layer_id, effect);

@@ -387,7 +387,12 @@ fn tool_controls(app: &mut TextureCraftApp, ui: &mut egui::Ui, tokens: &Tokens) 
             ui.label(RichText::new(tr("Click the mesh to pick its material into the brush")).color(tokens.text_dim));
         }
         Tool::GeometryMask => {
-            ui.label(RichText::new(tr("Click a mesh part to show or hide the selected layer on it.")).color(tokens.text_dim));
+            let hint = if crate::geometry_tiles::by_tiles(app) {
+                tr("Tick UV tiles in Properties to show or hide the selected layer on them.")
+            } else {
+                tr("Click a mesh part to show or hide the selected layer on it.")
+            };
+            ui.label(RichText::new(hint).color(tokens.text_dim));
         }
     }
 }

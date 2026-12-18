@@ -64,6 +64,7 @@ mod filter_properties;
 mod filter_slot;
 mod filter_transform_rows;
 mod folder_properties;
+mod geometry_tiles;
 pub mod fonts;
 mod frame_gizmo;
 pub mod framework;

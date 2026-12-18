@@ -46,12 +46,13 @@ pub(crate) fn tool_icon(tool: Tool) -> IconId {
 /// The top bar: in Painting the selected tool's options (or the warp controls), a rule and the view buttons; the mode
 /// buttons stay at the end, outside the scroll, in every mode
 pub(crate) fn paint_bar(app: &mut TextureCraftApp, ui: &mut Ui) {
+    let mode = app.ui.mode;
     let mode_tips = [
         app.bindings.tip(tr("Bake Mesh Maps"), "ui.mode.bake"),
         app.bindings.tip(tr("Painting"), "ui.mode.paint"),
         app.bindings.tip(tr("Rendering (path traced)"), "ui.mode.render"),
     ];
-    Bar::new(tr("Tools"), BarKind::Options).trailing(move |ui: &mut Ui, _: &mut BodyCx<'_>| mode_buttons(ui, &mode_tips)).show(ui, |ui, _| {
+    Bar::new(tr("Tools"), BarKind::Options).trailing(move |ui: &mut Ui, _: &mut BodyCx<'_>| mode_buttons(ui, &mode_tips, mode)).show(ui, |ui, _| {
         let mode = app.ui.mode;
         if mode != Mode::Painting {
             other_mode_bar(app, ui, mode);
@@ -87,9 +88,12 @@ fn other_mode_bar(app: &mut TextureCraftApp, ui: &mut Ui, mode: Mode) {
 }
 
 /// Bake, Painting and Rendering, in reading order; each runs its mode command, which also greys it without a project
-fn mode_buttons(ui: &mut Ui, tips: &[String; 3]) {
-    for ((icon, command), tip) in [("atom", "ui.mode.bake"), ("palette", "ui.mode.paint"), ("aperture", "ui.mode.render")].into_iter().zip(tips) {
-        ToggleButton::command(command)
+fn mode_buttons(ui: &mut Ui, tips: &[String; 3], mode: Mode) {
+    for (((icon, command), tip), selected) in
+        [("atom", "ui.mode.bake"), ("palette", "ui.mode.paint"), ("aperture", "ui.mode.render")].into_iter().zip(tips).zip(mode_button_selection(mode))
+    {
+        ToggleButton::new(tip.clone(), Bind::given(selected))
+            .command(command)
             .icon(IconId::new(icon))
             .icon_only()
             .label(tip.clone())
@@ -97,6 +101,22 @@ fn mode_buttons(ui: &mut Ui, tips: &[String; 3]) {
             .active_look(ActiveLook::Solid)
             .id_salt(command)
             .show(ui);
+    }
+}
+
+fn mode_button_selection(mode: Mode) -> [bool; 3] {
+    [mode == Mode::Baking, mode == Mode::Painting, mode == Mode::Rendering]
+}
+
+#[cfg(test)]
+mod mode_button_tests {
+    use super::{Mode, mode_button_selection};
+
+    #[test]
+    fn mode_buttons_follow_the_mode_rendered_this_pass() {
+        assert_eq!(mode_button_selection(Mode::Baking), [true, false, false]);
+        assert_eq!(mode_button_selection(Mode::Painting), [false, true, false]);
+        assert_eq!(mode_button_selection(Mode::Rendering), [false, false, true]);
     }
 }
 

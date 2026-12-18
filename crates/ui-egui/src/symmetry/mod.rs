@@ -27,6 +27,8 @@ use crate::i18n::tr;
 
 /// The icon of the Symmetry toggle and of its settings button
 const ICON: &str = "flip_horizontal";
+/// Settings have a distinct gear icon from the Symmetry toggle.
+const SETTINGS_ICON: &str = "settings";
 
 /// Radial copies a brush gets when radial symmetry is enabled
 const DEFAULT_RADIAL_COUNT: u8 = 6;
@@ -93,7 +95,7 @@ pub(crate) fn toolbar_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     // No tooltip on the settings button; its label names it for screen readers
-    let settings = IconButton::new(IconId::new(ICON)).label(tr("Symmetry settings")).popup(PopupKind::Dialog).popup_mark(PopupMark::Menu).show(ui);
+    let settings = IconButton::new(IconId::new(SETTINGS_ICON)).label(tr("Symmetry settings")).popup(PopupKind::Dialog).popup_mark(PopupMark::Menu).show(ui);
     if settings.clicks != 0 {
         app.symmetry_settings_open = !app.symmetry_settings_open;
     }

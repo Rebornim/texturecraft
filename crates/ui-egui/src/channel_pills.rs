@@ -1,6 +1,7 @@
 //! The channel strip: one toggle per channel of the texture set, a click turning one on or off and an Alt-click
 //! soloing it
 
+use craft::theme::Variant;
 use craft::ui::buttons::ToggleButton;
 use craft::ui::contract::{Bind, FieldLayout, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
 use craft::ui::form::Field;
@@ -54,7 +55,7 @@ pub(crate) fn channel_pills(
         ui.horizontal_wrapped(|ui| {
             for (index, name) in names.iter().enumerate() {
                 let state = on.get(index).copied().unwrap_or(false);
-                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).sizing(Sizing::Content);
+                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).sizing(Sizing::Content);
                 if let Some(hint) = &hint {
                     pill = pill.tooltip(hint.clone());
                 }

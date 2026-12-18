@@ -88,6 +88,23 @@ pub(crate) fn channel_value(app: &mut TextureCraftApp, ui: &mut Ui, channel: Cha
     }
 }
 
+/// A channel value with its name shown beside the control, for callers without a channel-card heading
+pub(crate) fn labeled_channel_value(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
+    if channel.kind() != ChannelKind::Color {
+        channel_value(app, ui, channel);
+        return;
+    }
+
+    let slot = SourceSlot::Channel(channel);
+    let default = channel.default_value();
+    let value = app.session.tool.values.get(&channel).copied().unwrap_or(default);
+    Field::new(slot.name()).show(ui, |ui, _| {
+        if let Some(changed) = crate::color_bar::color_bar(app, ui, slot.name(), None, value, ColorPopoverKind::Hanging) {
+            app.run("tool.material", json!({"channel": channel.id(), "color": changed.color, "merge": changed.merge}));
+        }
+    });
+}
+
 /// A black-to-white slider over `range` with an invert button at its end; the value an edit or the invert gives, if either happened, with whether it continues the undo step its gesture opened (the invert is a step of its own). The invert mirrors the value inside the range: `1 - v` over 0..1, `-v` over -1..1.
 pub(crate) fn gray_ramp(ui: &mut Ui, label: impl Into<Label>, value: f32, range: RangeInclusive<f32>) -> Option<(f32, bool)> {
     let label: Label = label.into();

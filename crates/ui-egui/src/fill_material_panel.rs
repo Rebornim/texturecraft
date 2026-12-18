@@ -487,7 +487,7 @@ fn channel_gray_ramp(ui: &mut Ui, label: &str, value: f32, range: RangeInclusive
             .show(ui);
         events.extend(shown.events.iter().cloned());
     });
-    merged(ui.ctx(), &events).last().map(|(value, merge)| (value as f32, merge))
+    merged(ui.ctx(), &events).last().map(|&(value, merge)| (value as f32, merge))
 }
 
 /// The fill of a slider over `range`: a track that crosses zero fills from its centre, the others from the start

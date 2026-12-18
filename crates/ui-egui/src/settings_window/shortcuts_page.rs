@@ -28,7 +28,7 @@ pub(crate) fn show(ui: &mut Ui, draft: &mut SettingsDraft) -> bool {
 
 /// The reference list stays on the Settings page; editing remains in the framework dialog.
 fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
-    use craft::ui::text::Text;
+    use craft::ui::display::Text;
 
     let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for binding in keymap::bindings() {

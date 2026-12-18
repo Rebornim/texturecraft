@@ -659,8 +659,8 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
     match key {
         #[cfg(not(target_arch = "wasm32"))]
         key::WORK_THREADS => {
-            use craft::ui::style::Shade;
-            use craft::ui::text::Text;
+            use craft::ui::display::Shade;
+            use craft::ui::display::Text;
             use craft::ui::value_drag::Slider;
 
             let cores = host.shown.cores.max(1);
@@ -679,8 +679,8 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
         }
         #[cfg(not(target_arch = "wasm32"))]
         key::RESERVED_CORES => {
-            use craft::ui::style::Shade;
-            use craft::ui::text::Text;
+            use craft::ui::display::Shade;
+            use craft::ui::display::Text;
             use craft::ui::value_drag::Slider;
 
             let cores = host.shown.cores.max(1);

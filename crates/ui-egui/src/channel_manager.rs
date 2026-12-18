@@ -197,6 +197,9 @@ fn check(ui: &mut Ui, ticked: &mut [bool], channel: Channel) {
         .id_salt(("channel", channel.id()))
         .show(ui, |ui, _| {
             let mut checkbox = Checkbox::new(Bind::given(on)).label(tr(channel.label()));
+            if unread {
+                checkbox = checkbox.description(tr("Not used by the shader"));
+            }
 
             // Every set has Base color
             if channel == Channel::BaseColor {

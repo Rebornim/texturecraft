@@ -499,6 +499,8 @@ mod tests {
             harness.query_all_by_label("Not used by the shader").any(|marker| (marker.rect().center().y - row_y).abs() <= 1.0)
         };
 
+        let base_weight = harness.get_by_role_and_label(egui::Role::CheckBox, "Base weight");
+        assert_eq!(base_weight.accesskit_node().description().as_deref(), Some("Not used by the shader"));
         assert!(marked("Base weight"), "a channel the shader ignores is marked");
         assert!(!marked("User0"), "a user channel is not");
 

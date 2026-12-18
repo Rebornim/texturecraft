@@ -2,13 +2,13 @@
 //! have yet (shown disabled, with a hint that says so), the UV tile layout, physical size and colour management.
 
 use craft::behavior::IconId;
+use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Checkbox, Radio, RadioGroup};
 use craft::ui::contract::{Bind, Entry, Props, Show as _, ShowContainer as _, TooltipSpec};
-use craft::ui::display::{Icon, Shade, Text};
+use craft::ui::display::{Shade, Text};
 use craft::ui::form::Field;
 use craft::ui::layout_components::Row;
 use craft::ui::pickers::Select;
-use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::Label;
 use craft::ui::sections::{HeaderStrength, Section};
 use craft::ui::text::TextField;
@@ -30,7 +30,7 @@ pub(crate) const COLOR_MANAGEMENT_IDS: [(ColorManagement, &str); 2] = [(ColorMan
 pub(crate) fn info_field(label: String, info: String) -> Field<'static> {
     let accessible_name = trf("{field} information", &[("field", &label)]);
     Field::new(label).trailing(move |ui, _| {
-        Icon::new(IconSpec::svg(IconId::new("info"))).label(accessible_name.clone()).tooltip(TooltipSpec::new(info.clone())).show(ui);
+        IconButton::new(IconId::new("info")).label(accessible_name.clone()).tooltip(TooltipSpec::new(info.clone())).show(ui);
     })
 }
 

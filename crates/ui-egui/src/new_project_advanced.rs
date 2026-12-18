@@ -8,18 +8,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use craft::behavior::IconId;
 use craft::behavior::keyed;
-use craft::ui::buttons::Button;
+use craft::ui::buttons::{Button, IconButton};
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Entry, LabelScheme, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec};
 use craft::ui::dialog::DialogTitleAlign;
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, FieldRefusal, HeldAnswer, HeldOk, HoldsOk, StackDialog, dialog_id};
-use craft::ui::display::{Elide, Icon, Shade, Text};
+use craft::ui::display::{Elide, Shade, Text};
 use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::Row;
 use craft::ui::list::{List, ListRow};
 use craft::ui::patterns::form_dialogs::FormDialog;
 use craft::ui::pickers::Select;
-use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::Label;
 use craft::ui::runtime::env::with_env;
 use craft::ui::runtime::requests::{PathKind, PathRequest};
@@ -379,7 +378,7 @@ fn baked_maps(ui: &mut Ui, project: &mut NewProject) -> bool {
     Section::new(tr("Import baked maps"))
         .initially_open(true)
         .controls(|ui, _| {
-            Icon::new(IconSpec::svg(IconId::new("info")))
+            IconButton::new(IconId::new("info"))
                 .label(tr("Import baked maps information"))
                 .tooltip(TooltipSpec::new(tr("Import mesh normal maps and baked maps for all materials.")))
                 .show(ui);

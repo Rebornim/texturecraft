@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 
 use craft::ui::bars::BreadcrumbBar;
 use craft::ui::contract::{Entry, Show as _};
+use craft::ui::display::Text;
+use craft::ui::layout_components::Row;
 use egui::Ui;
 
 use crate::i18n::tr;
@@ -71,7 +73,10 @@ pub(crate) fn breadcrumb(ui: &mut Ui, paths: &[Vec<String>], path: &mut Vec<Stri
         })
         .collect();
 
-    if let Some(picked) = BreadcrumbBar::with_menus(tr("Library folder"), &crumbs, &menus).show(ui).picked {
-        *path = picked;
-    }
+    Row::new().fill_width().show(ui, |ui, _| {
+        let _ = Text::new("›").show(ui);
+        if let Some(picked) = BreadcrumbBar::with_menus(tr("Library folder"), &crumbs, &menus).show(ui).picked {
+            *path = picked;
+        }
+    });
 }

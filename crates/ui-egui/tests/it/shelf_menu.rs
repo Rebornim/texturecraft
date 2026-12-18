@@ -129,6 +129,16 @@ fn pick_from_menu(harness: &mut Harness<'_, TextureCraftApp>, tile: &str, row: &
 }
 
 #[test]
+fn asset_menu_keeps_description_values_in_separate_columns_and_offers_close() {
+    let mut harness = shelf(MATERIALS_TYPE);
+    right_click(&mut harness, "Asphalt");
+
+    assert!(harness.query_by_label("Asphalt").is_some(), "the value is its own text cell");
+    assert!(harness.query_by_label("Name Asphalt").is_none(), "the name and value do not run together");
+    assert!(harness.query_by_label("Close").is_some(), "the menu has an explicit close row");
+}
+
+#[test]
 fn favorites_come_first_newest_first_with_a_star_until_removed() {
     let mut plain: Vec<_> = MATERIALS.iter().filter(|material| !material.smart).collect();
     plain.sort_by_key(|material| material.label.to_lowercase());

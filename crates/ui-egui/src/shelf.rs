@@ -5,9 +5,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
+use craft::behavior::IconId;
 use craft::host::queue::Priority;
 use craft::i18n::matcher::Matcher;
-use craft::ui::contract::{Bind, LeastWidth, ListDrag, MemoKey, MemoProps, SelectMode, Show as _, ShowContainer as _};
+use craft::ui::buttons::IconButton;
+use craft::ui::contract::{Bind, LeastWidth, ListDrag, MemoKey, MemoProps, SelectMode, Show as _, ShowContainer as _, Sizing};
 use craft::ui::display::{PictureSize, Text};
 use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};
@@ -309,7 +311,17 @@ fn show(app: &mut TextureCraftApp, ui: &mut Ui, query: &mut ShelfQuery) {
             let mut guard = state.borrow_mut();
             let (app, query) = &mut *guard;
             crate::shelf_folders::breadcrumb(ui, &paths, &mut query.path);
-            let _ = TextField::search(tr("Search"), Bind::bound(&mut query.filter)).show(ui);
+            Row::new().fill_width().show(ui, |ui, _| {
+                let search = tr("Search");
+                let _ = TextField::new(search, Bind::bound(&mut query.filter))
+                    .leading(craft::ui::primitives::IconSpec::svg(IconId::new("search")))
+                    .placeholder(search)
+                    .sizing(Sizing::FillWidth)
+                    .show(ui);
+                if !query.filter.is_empty() && IconButton::new(IconId::new("x")).label(tr("Clear search")).tooltip(tr("Clear search")).show(ui).clicked() {
+                    query.filter.clear();
+                }
+            });
             // The type row at the start, the thumbnail size menu at its end
             Row::new().fill_width().align(RowAlign::SpaceBetween).show(ui, |ui, _| {
                 crate::shelf_tabs::row(ui, &mut query.tab, &counts);

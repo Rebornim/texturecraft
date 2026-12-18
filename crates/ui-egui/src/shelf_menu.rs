@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use craft::ui::contract::{Bind, Show};
 use craft::ui::display::{Divider, Text};
+use craft::ui::layout::RowAlign;
+use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::text::TextField;
 use egui::Ui;
@@ -82,7 +84,10 @@ pub(crate) fn body(app: &TextureCraftApp, ui: &mut Ui, key: &ShelfKey, ran: &Ref
         }
     }
     for (label, value) in shown {
-        let _ = Text::new(format!("{label} {value}")).show(ui);
+        Row::new().fill_width().align(RowAlign::SpaceBetween).show(ui, |ui, _| {
+            let _ = Text::new(*label).show(ui);
+            let _ = Text::new(value.clone()).show(ui);
+        });
     }
     let _ = Divider::horizontal().show(ui);
 
@@ -130,6 +135,8 @@ pub(crate) fn body(app: &TextureCraftApp, ui: &mut Ui, key: &ShelfKey, ran: &Ref
         let _ = Divider::horizontal().show(ui);
         row(ui, ran, tr("Add as decal (view center)"), MenuAction::AddDecal);
     }
+
+    let _ = MenuItem::new(tr("Close")).show(ui);
 }
 
 /// Runs what the menu of tile `key` recorded.

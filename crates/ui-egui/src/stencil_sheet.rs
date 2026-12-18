@@ -109,7 +109,7 @@ fn stencil_slot(app: &mut TextureCraftApp, ui: &mut Ui) {
         let shown = resource_picker::show(ui, tr("Stencil"), Bind::given(current.clone()), &tabs, &app.thumbs, |picker| {
             let picker = picker
                 .field(PickerField::Card)
-                .placeholder(tr("Stencil"))
+                .placeholder(tr("None"))
                 .detail(detail)
                 .tooltip(tr("S + left-drag rotates (with Shift in 15° steps), S + right-drag scales, S + middle-drag moves the stencil"));
             if has_stencil { picker.clear_part(tr("Clear stencil")) } else { picker }
@@ -296,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_stencil_slot_shows_its_title_and_pick_hint() {
+    fn an_empty_stencil_slot_shows_none_and_its_pick_hint() {
         let ctx = egui::Context::default();
         let geometry = texturecraft_engine::geom::primitives::material_ball();
         let session = texturecraft_engine::Session::new_project("Stencil slot label", geometry, "builtin:material_ball", None, 128).unwrap();
@@ -305,7 +305,7 @@ mod tests {
         let output = ctx.run_ui(egui::RawInput::default(), |ui| stencil_slot(&mut app, ui));
         let text = visible_text(&output.shapes);
 
-        assert!(text.iter().any(|shown| shown == tr("Stencil")), "the empty card keeps its slot name");
+        assert!(text.iter().any(|shown| shown == tr("None")), "an empty stencil is named None");
         assert!(text.iter().any(|shown| shown == tr("Pick an image to paint through")), "the detail explains what the empty slot accepts");
     }
 

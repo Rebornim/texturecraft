@@ -825,6 +825,6 @@ mod tests {
 
         assert!(text.iter().any(|shown| shown == tr("Base color")), "the visible card title names its channel");
         assert!(text.iter().any(|shown| shown == tr("Roughness")), "other channels keep their own visible title");
-        assert!(text.iter().any(|shown| shown == tr("Uniform value")), "the source remains identified in the detail");
+        assert!(text.iter().any(|shown| shown == tr("Uniform")), "the source remains identified in the detail");
     }
 }

@@ -222,6 +222,8 @@ pub fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         (progress.is_none() && tab != ExportTab::Templates).then(|| trf("{n} textures selected for export", &[("n", &planned_texture_count(&app.ui.export))]));
     let actions = if project_open { footer_actions(progress.is_some(), ticked, draft_valid) } else { Vec::new() };
 
+    let show_reset = tab == ExportTab::Settings && progress.is_none();
+
     // Escape in a field leaves the field first and keeps the window; the next Escape is Cancel (L-152). The window
     // opens on its first stop, not in a field, so an Escape before the user enters a field is Cancel at once.
     let mut dialog = Dialog::new(tr("Export textures"))
@@ -235,7 +237,6 @@ pub fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     // Without a project there is nothing to export: the text and no buttons
     if project_open {
-        let show_reset = tab == ExportTab::Settings && progress.is_none();
         dialog = dialog
             .buttons(actions.iter().map(|(_, button)| button.clone()))
             .footer(|ui, _| footer_content(ui, progress, count.as_deref(), show_reset, &reset_clicked));

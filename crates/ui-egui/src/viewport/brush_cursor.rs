@@ -25,6 +25,9 @@ const CURSOR_OUTLINE_SEGMENTS: usize = 48;
 /// Below this hardness the hardness ring would sit on the centre mark, so it is left out
 const MIN_RING_HARDNESS: f32 = 0.05;
 
+/// The radius of the outline's centre dot, in points
+const CENTRE_DOT_RADIUS: f32 = 1.5;
+
 /// The pointer over the canvas of `target` while the brush is equipped: the brush tip in the 2D view (through `view`,
 /// at the pointer's pen pressure, which shrinks it towards the brush's minimum size as painting does), the hidden
 /// pointer over the model in the 3D view (where [`paint`] draws the outline), and the hidden pointer while a Ctrl+drag
@@ -133,8 +136,10 @@ pub(crate) fn paint(app: &TextureCraftApp, draw: &Draw<'_>, cx: &ToolContext<'_>
 
 /// One outline on the model at `position` with surface `normal` and world `radius`.
 fn outline_at(app: &TextureCraftApp, draw: &Draw<'_>, rect: Rect, position: Vec3, normal: Vec3, radius: f32) {
+    // The pointer's own colour (`overlay.cursor`, which the theme pins apart from the accent) on the halo: the thin
+    // light circle the outline was before the move to craft-libs, not the accent the overlay stroke follows
     let halo = draw.role(|colors| colors.overlay.halo);
-    let line = draw.role(|colors| colors.overlay.stroke);
+    let line = draw.role(|colors| colors.overlay.cursor);
     let outline = PaintShape::Path(outline_3d(app, rect, position, normal, radius, 1.0));
     draw.stroke(&outline, StrokeWidth::Thick, halo);
     draw.stroke(&outline, StrokeWidth::Thin, line);
@@ -144,13 +149,9 @@ fn outline_at(app: &TextureCraftApp, draw: &Draw<'_>, rect: Rect, position: Vec3
         draw.dashed(&outline_3d(app, rect, position, normal, radius, hardness), draw.dashes(), StrokeWidth::Thin, line);
     }
 
-    // The centre mark is the 2D cursor's: a crosshair of the framework's centre arm.
+    // The centre mark is a dot, as the 2D cursor's is
     if let Some(centre) = project(app, rect, position) {
-        let arm = PaintedCursor::CENTRE_ARM;
-        for (dx, dy) in [(arm, 0.0), (0.0, arm)] {
-            let mark = PaintShape::Path(vec![centre - egui::vec2(dx, dy), centre + egui::vec2(dx, dy)]);
-            draw.stroke(&mark, StrokeWidth::Thin, line);
-        }
+        draw.fill(&PaintShape::Circle(centre, CENTRE_DOT_RADIUS), line);
     }
 }
 

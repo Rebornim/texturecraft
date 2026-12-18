@@ -2,7 +2,7 @@
 
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::json;
 use texturecraft_engine::execute;
 use texturecraft_engine::geom::glam::Vec2;
@@ -80,10 +80,10 @@ fn gap_below(harness: &Harness<'_, TextureCraftApp>, name: &str) -> Pos2 {
 fn slot(harness: &Harness<'_, TextureCraftApp>, name: &str) -> Pos2 {
     let row = row(harness, name);
     let inside = |node: &egui_kittest::Node<'_>| {
-        let label = node.label().unwrap_or_default().to_lowercase();
+        let label = node.accesskit_node().label().unwrap_or_default().to_lowercase();
         row.contains(node.rect().center()) && node.rect().width() < 60.0 && label.contains("mask")
     };
-    let found: Vec<_> = harness.get_all_by(|node| node.label().is_some()).filter(inside).map(|node| (node.label(), node.rect())).collect();
+    let found: Vec<_> = harness.get_all_by(|node| node.label().is_some()).filter(inside).map(|node| (node.accesskit_node().label(), node.rect())).collect();
     eprintln!("row {row:?}, mask parts {found:?}");
     found.first().map_or(egui::pos2(row.left() + 96.0, row.center().y), |(_, rect)| rect.center())
 }

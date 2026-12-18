@@ -43,6 +43,14 @@ pub(crate) fn tiles(app: &TextureCraftApp, ts: usize) -> Option<Vec<u32>> {
     app.session.doc.project.texture_sets.get(ts).map(|set| set.uv_tiles.clone()).filter(|tiles| tiles.len() >= 2)
 }
 
+/// Whether the selected layer is limited by UV tiles rather than mesh parts
+pub(crate) fn by_tiles(app: &TextureCraftApp) -> bool {
+    app.session.selected_layer().is_some_and(|id| {
+        let ts = app.session.doc.project.locate(id).map_or(app.session.ts(), |(ts, _, _)| ts);
+        tiles(app, ts).is_some() && limit(id.0).by == LimitBy::UvTiles
+    })
+}
+
 pub(crate) fn shown(layer: u64, index: usize) -> bool {
     limit(layer).hidden & (1 << index) == 0
 }

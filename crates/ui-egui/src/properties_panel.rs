@@ -36,6 +36,8 @@ pub(crate) fn properties_title(app: &TextureCraftApp) -> String {
         // Polygon fill keeps its own properties wherever it can fill
         _ if tool == Tool::PolygonFill && tool_usable => tr(tool.label()).to_string(),
 
+        (Some(_), _) if tool == Tool::GeometryMask => tr("Geometry mask").to_string(),
+
         // Filters share a title even when the effect is renamed
         (Some(_), StackTarget::Effect(effect)) => project.effect(effect).map(|(_, found)| tr(effect_type_label(&found.kind)).to_string()).unwrap_or_default(),
         (Some(layer), StackTarget::Content) if matches!(layer.kind, LayerKind::Fill(_)) => tr("Fill").to_string(),
@@ -131,6 +133,10 @@ fn tabbed_page(app: &TextureCraftApp) -> Option<TabbedPage> {
         return None;
     }
 
+    if app.session.tool.tool == Tool::GeometryMask {
+        return None;
+    }
+
     let project = &app.session.doc.project;
     let layer = app.session.selected_layer().and_then(|id| project.layers.get(&id));
     let tool_shown = match (layer, app.session.target) {
@@ -171,6 +177,8 @@ pub(crate) fn properties_contents(app: &mut TextureCraftApp, ui: &mut Ui, jumped
     match (selected.and_then(|id| app.session.project().layers.get(&id)), app.session.target) {
         // Polygon fill keeps its own settings on any target it can fill
         _ if tool == Tool::PolygonFill && tool_usable => crate::polygon_fill_panel::show(app, ui),
+        // The geometry mask belongs to the layer, whatever its kind
+        (Some(_), _) if tool == Tool::GeometryMask => crate::tool_header::tool_header(app, ui),
         (Some(layer), StackTarget::Effect(effect)) if mask_fill_of(&app.session.doc.project, effect).is_some() => {
             let layer_id = layer.id;
             // PLAN: assumed `jumped: Option<&'static str>` as the last parameter (decision 13, properties-w6)

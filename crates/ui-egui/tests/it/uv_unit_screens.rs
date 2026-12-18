@@ -67,7 +67,11 @@ fn geometry_app(name: &str) -> App {
 fn geometry_mask_section() {
     let mut harness = geometry_app("Tiles");
     save(&mut harness, "tool-start");
+    let paint = harness.state().session.doc.project.texture_sets[0].stack.iter().copied().find(|id| Some(*id) != harness.state().session.selected_layer());
     if before() {
+        let layer = paint.unwrap().0;
+        execute(&mut harness.state_mut().session, "layer.select", &json!({"layer": layer})).unwrap();
+        save(&mut harness, "tool-paint-layer");
         return;
     }
 
@@ -127,7 +131,8 @@ fn project_configuration() {
     let ctx = harness.ctx.clone();
     texturecraft_ui_egui::menus::invoke(harness.state_mut(), &ctx, "ui.projectConfig");
     harness.run_steps(6);
-    harness.get_by_label("Physical size").click();
+    let header = harness.get_all_by_label("Physical size").min_by(|a, b| a.rect().height().total_cmp(&b.rect().height())).unwrap();
+    header.click();
     harness.run_steps(20);
     physical_size(&mut harness, "project-config");
 }

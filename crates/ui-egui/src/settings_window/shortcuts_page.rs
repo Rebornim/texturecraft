@@ -4,7 +4,9 @@
 
 // PLAN: `mod shortcuts_page;` in settings_window.rs and the `PreferencesModel` calls (`custom_page` → `show`, `nested`, `nested_open`) are chrome-w10's, as is the draft's `shortcuts: Option<DialogState>` field; `craft-menu` joins ui-egui's Cargo.toml dependencies with them.
 
-use craft::keymap::{CommandDef, Platform, Trigger};
+#[cfg(test)]
+use craft::keymap::Platform;
+use craft::keymap::{CommandDef, Trigger};
 use craft::menu::shortcuts::{Area, ClickCells, ConflictMode, DialogState, FixedRow, Options, Outcome, ShortcutsDialog};
 use craft::ui::buttons::Button;
 use craft::ui::contract::Show as _;

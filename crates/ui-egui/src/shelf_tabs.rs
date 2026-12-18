@@ -32,7 +32,7 @@ pub(crate) fn index_of(picked: Option<usize>) -> usize {
 /// The row; `counts[i]` is how many assets of `TABS[i]` match the search. A type without matches is disabled unless it is the picked one, so it can still be cleared
 pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
     let mut picked = tab_at(*tab);
-    let mut entries: Vec<Entry<Option<usize>>> = TABS
+    let entries: Vec<Entry<Option<usize>>> = TABS
         .iter()
         .enumerate()
         .map(|(index, (_, icon, label))| {

@@ -156,6 +156,7 @@ impl PropertySheet<'_> {
             let response = self.ui.interact(rect, id, Sense::click());
             let on = index == selected;
             response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, *option));
+            crate::agent_aim::drawn_spot(self.ui, &format!("segment {option}"), rect);
             if response.clicked() && !on {
                 picked = Some(index);
             }

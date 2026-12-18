@@ -93,6 +93,10 @@ pub(crate) fn material_section(app: &mut TextureCraftApp, sheet: &mut PropertySh
     if let Some(picked) = sheet.orb_switch(&orb, &modes, mode) {
         sheet.ui.data_mut(|data| data.insert_temp(mode_id, picked));
     }
+    // The agent pointer clicked the Material side on its way to the material
+    if crate::agent_aim::popup_wish(sheet.ui.ctx(), "fill material side") == Some(true) {
+        sheet.ui.data_mut(|data| data.insert_temp(mode_id, MATERIAL_MODE));
+    }
 
     match link {
         Some((link, layer)) if mode == MATERIAL_MODE => {

@@ -1366,6 +1366,15 @@ fn fill_stops(
             // The material card's picker, then the material's tile in it; no material is the card's clear
             let card = "material_card";
             section_first(ctx, doing, tr("Material"), spot(ctx, card).is_some(), wish, stops);
+            // The card shows on the Material side of the section's switch
+            if decide(ctx, doing, "side", spot(ctx, card).is_none()) {
+                let side = format!("segment {}", tr("Material"));
+                let found = spot(ctx, &side);
+                stops.push(found.map_or_else(|| Stop::Later(side.clone()), Stop::Press));
+                if found.is_some_and(|rect| doing.arrived(rect)) && once(ctx, doing, "side") {
+                    wish.popup = Some("fill material side".to_owned());
+                }
+            }
             match params.get("material").and_then(Value::as_str).and_then(texturecraft_engine::materials::find) {
                 Some(material) => popup_route(ctx, doing, spot(ctx, card), card, &[format!("tile {}", tr(material.label))], wish, stops),
                 None => stops.push(spot(ctx, card).map_or_else(|| Stop::Later(tr("the material card").to_owned()), Stop::Press)),
@@ -1791,6 +1800,8 @@ fn smart_mask_stops(ctx: &Context, doing: &Doing, wish: &mut Wish, stops: &mut V
     stops.push(tab.map_or_else(|| Stop::Later(name.clone()), Stop::Press));
     if tab.is_some_and(|rect| doing.arrived(rect)) && once(ctx, doing, "tab") {
         wish.shelf_tab = crate::shelf::TABS.iter().position(|(_, _, shown)| *shown == label);
+        // The type list closes with the click on its item, as it does for a person
+        ctx.data_mut(|data| data.insert_temp(popup_key("shelf filter"), false));
     }
     let tile = format!("shelf {}", mask.label);
     stops.push(spot(ctx, &tile).map_or_else(|| Stop::Later(tile.clone()), |rect| Stop::Click(rect.center())));

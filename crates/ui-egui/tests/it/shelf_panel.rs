@@ -82,11 +82,11 @@ fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
         assert!(panel.contains_rect(filter.rect()), "the {kind} filter remains within the Assets panel");
     }
     let fonts = button(&harness, "Fonts");
-    assert!(fonts.rect().width() > 0.0, "the unavailable Fonts filter remains visible in the wrapped row");
+    assert!(fonts.rect().width() > 0.0, "the unavailable Fonts filter remains visible beside the type filters");
     assert!(fonts.accesskit_node().is_disabled(), "the Fonts filter cannot be selected yet");
     assert_eq!(
         fonts.accesskit_node().description().as_deref(),
-        Some("Fonts: Not available yet"),
+        Some("Not available yet"),
         "the disabled filter announces both its name and why it is unavailable"
     );
     assert!(panel.contains_rect(fonts.rect()), "the disabled Fonts filter remains within the Assets panel");

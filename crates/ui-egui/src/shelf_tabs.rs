@@ -1,23 +1,21 @@
 //! The shelf's type row: one icon per type, none picked shows every type; a type without matches is greyed and the row folds into one menu button when narrow
 
 use craft::behavior::cursor::IconId;
+use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, SegmentedLayout};
-use craft::ui::contract::{Bind, Entry, Show as _};
+use craft::ui::contract::{Bind, Entry, Show as _, TooltipSpec};
 use egui::Ui;
 
-use crate::i18n::{n_, tr, trf};
+use crate::i18n::{n_, tr};
 use crate::project_form::NOT_AVAILABLE;
 use crate::shelf::{TABS, Tab};
 
 // PLAN: assumed `IconId::new(glyph)` names the phosphor glyphs `TABS` carries (the app's icon set registers them by glyph), and the module paths `craft::ui::choice` / `craft::ui::contract` as `automation/src/ui/agents/mod.rs` imports them.
 
-/// The icon of the Fonts entry
+/// The icon of the disabled Fonts filter
 const FONTS_ICON: &str = egui_phosphor::regular::TEXT_AA;
-/// The entry after the types, greyed until fonts are assets
+/// The filter label, disabled until fonts are assets
 const FONTS: &str = n_("Fonts");
-/// The value of the Fonts entry: past every type and past [`NO_TYPE`], so no pick can write it
-const FONTS_VALUE: usize = TABS.len() + 1;
-
 /// `app.ui.shelf_tab` while no type is picked: every type shows
 pub(crate) const NO_TYPE: usize = TABS.len();
 
@@ -42,14 +40,13 @@ pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
             Entry::new(Some(index), tr(label)).icon(IconId::new(icon)).enabled(enabled)
         })
         .collect();
-    entries.push(
-        Entry::new(Some(FONTS_VALUE), tr(FONTS))
-            .icon(IconId::new(FONTS_ICON))
-            .enabled(false)
-            .disabled_reason(trf("{filter}: {reason}", &[("filter", &tr(FONTS)), ("reason", &tr(NOT_AVAILABLE))])),
-    );
-
     Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::Wrap).show(ui);
+    let reason = tr(NOT_AVAILABLE).to_owned();
+    IconButton::new(IconId::new(FONTS_ICON))
+        .label(tr(FONTS).to_owned())
+        .enabled(false)
+        .tooltip(TooltipSpec::new(reason.clone()).disabled_text(reason))
+        .show(ui);
     *tab = index_of(picked);
 }
 

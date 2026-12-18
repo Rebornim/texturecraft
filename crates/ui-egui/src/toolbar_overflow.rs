@@ -13,8 +13,11 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
     if ui.is_sizing_pass() {
         let mut result = None;
         ui.horizontal_centered(|ui| {
-            // Match ScrollArea's content child and inner frame so controls keep the same IDs and inset in both passes.
-            egui::Frame::NONE.inner_margin(ui.spacing().scroll.content_margin).show(ui, |ui| result = Some(content(ui)));
+            // ScrollArea creates its content child before the frame. Mirror both scopes so controls keep their IDs
+            // and inset in sizing and draw passes.
+            let rect = ui.available_rect_before_wrap();
+            let mut scroll = ui.new_child(egui::UiBuilder::new().ui_stack_info(egui::UiStackInfo::new(egui::UiKind::ScrollArea)).max_rect(rect));
+            egui::Frame::NONE.inner_margin(ui.spacing().scroll.content_margin).show(&mut scroll, |ui| result = Some(content(ui)));
         });
         return (result, false);
     }

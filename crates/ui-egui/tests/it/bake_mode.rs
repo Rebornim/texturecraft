@@ -475,13 +475,79 @@ fn clicking_a_row_shows_that_maps_settings_without_changing_what_bakes() {
     select_map(&mut harness, "Opacity");
     harness.get_by_label("No Parameters");
     assert!(harness.query_by_label("Attenuation").is_none());
+    harness.get_by_role_and_label(Role::Button, "Switch Texture Set");
+    harness.get_by_role_and_label(Role::Button, "Switch Mesh Map");
+    harness.get_by_role_and_label(Role::Label, "Opacity");
+    assert!(harness.query_all_by_label("Mesh Map Settings").next().is_some());
     assert_eq!(enabled_maps(&harness), before);
+
+    harness.get_by_role_and_label(Role::Button, "Switch Mesh Map").click();
+    harness.run_steps(2);
+    harness.get_by_role_and_label(Role::MenuItem, "Ambient Occlusion").click();
+    harness.run_steps(3);
+    harness.get_by_label("Attenuation");
 
     harness.get_by_role_and_label(Role::Button, "Common Settings").click();
     harness.run_steps(3);
 
     assert!(harness.state().ui.dock.is_visible(Panel::CommonSettings));
     assert_eq!(enabled_maps(&harness), before);
+}
+
+#[test]
+fn common_settings_keep_the_reference_labels_for_baking_controls() {
+    let mut harness = harness(Some(BakedMap::Normal));
+    harness.state_mut().ui.dock.focus(Panel::CommonSettings);
+    harness.run_steps(3);
+
+    harness.get_by_role_and_label(Role::Group, "Common Settings");
+    for label in ["Output Settings", "Antialiasing", "High-Poly Parameters", "Match", "Low Poly Mesh Suffix", "High Poly Mesh Suffix", "Ignore Backface Suffix"]
+    {
+        assert!(harness.query_all_by_label(label).next().is_some(), "{label} is shown");
+    }
+}
+
+#[test]
+fn mesh_map_names_are_full_in_the_baking_controls() {
+    let mut harness = harness(Some(BakedMap::Normal));
+    harness.state_mut().ui.dock.focus(Panel::MeshMapBakers);
+    harness.run_steps(3);
+
+    for name in ["Normal", "World Space Normal", "ID", "Ambient Occlusion", "Curvature", "Position", "Thickness", "Height", "Bent Normals", "Opacity"] {
+        harness.get_by_role_and_label(Role::ListItem, name);
+    }
+}
+
+#[test]
+fn high_poly_scene_keeps_its_boxed_list_and_named_remove_action() {
+    let mut harness = harness(None);
+    harness.state_mut().ui.dock.focus(Panel::CommonSettings);
+    harness.state_mut().session.add_high_poly_bytes("High.obj", b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".to_vec()).unwrap();
+    harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"C:\Models\Characters".into());
+    harness.run_steps(3);
+
+    // Reveal the panel section first, then scroll the list to materialize its virtualized row.
+    harness.get_by_role_and_label(Role::Group, "High-Poly Parameters").scroll_to_me();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::List, "High Poly Scene").scroll_to_me();
+    harness.run_steps(3);
+    let file = harness
+        .query_all_by_label_contains("High.obj")
+        .find(|node| node.accesskit_node().role() == Role::ListItem)
+        .expect("the high-poly file row keeps its name in the accessible label");
+    assert!(file.accesskit_node().description().is_some_and(|description| description.contains("C:/Models/Characters")));
+    harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"/home/me/models\old".into());
+    harness.run_steps(3);
+    let file = harness
+        .query_all_by_label_contains("High.obj")
+        .find(|node| node.accesskit_node().role() == Role::ListItem)
+        .expect("the high-poly file row keeps its name in the accessible label");
+    assert!(file.accesskit_node().description().is_some_and(|description| description.contains(r"/home/me/models\old")));
+    harness.get_by_label("Add High-Poly Meshes");
+    harness.get_by_role_and_label(Role::Button, "Remove High.obj").click();
+    harness.run_steps(3);
+
+    assert!(harness.state().session.doc.bake_meshes.high.is_empty(), "removing the file updates the high-poly scene");
 }
 
 #[test]

@@ -22,7 +22,8 @@ fn painting_tool_options_and_view_controls_are_reachable_with_the_overflow_arrow
 
     for _ in 0..8 {
         let Some(right) = harness.query_by_label("Scroll right in tool options") else { break };
-        click_at(&mut harness, right.rect().center());
+        let center = right.rect().center();
+        click_at(&mut harness, center);
         harness.run_steps(SETTLE_FRAMES);
     }
 

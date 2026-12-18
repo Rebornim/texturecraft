@@ -244,8 +244,8 @@ fn cancel_drops_the_changes_and_ok_applies_and_keeps_them() {
 fn resource_cpu_preferences_are_sliders_with_separate_core_notes() {
     let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
     let cores = texturecraft_engine::formats::available_save_resources().0.max(1);
-    let selected_threads = 3_u32.min(cores);
-    let selected_reserved = 2_u32.min(cores);
+    let selected_threads = cores.min(3) as u32;
+    let selected_reserved = cores.min(2) as u32;
     h.state_mut().ui.prefs.work_threads = selected_threads;
     h.state_mut().ui.prefs.reserved_cores = selected_reserved;
     open_settings(&mut h);

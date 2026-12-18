@@ -315,7 +315,7 @@ fn mesh_maps(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) ->
         let channel = mesh_map_color(map);
         let shown = DropAction::<ShelfDrag>::new(slot_takes(AssetZone::ImageSlot)).id_salt(("tss_mesh_map", map.id())).show(ui, |ui, _| {
             resource_picker::show(ui, label, Bind::given(present.then_some(MapSource::Baked)), &tabs, &app.thumbs, |picker| {
-                let picker = picker.field(PickerField::Card).detail(detail.clone());
+                let picker = picker.field(PickerField::Card).placeholder(label.clone()).display_name(label.clone()).detail(detail.clone());
                 if !present {
                     return picker;
                 }
@@ -431,6 +431,19 @@ mod tests {
         click_at(harness, at);
     }
 
+    fn visible_text(harness: &Harness<'static, TextureCraftApp>) -> Vec<String> {
+        let mut pending: Vec<_> = harness.output().shapes.into_iter().map(|clipped| clipped.shape).collect();
+        let mut text = Vec::new();
+        while let Some(shape) = pending.pop() {
+            match shape {
+                egui::Shape::Text(shape) => text.push(shape.galley.text().to_owned()),
+                egui::Shape::Vec(shapes) => pending.extend(shapes),
+                _ => {}
+            }
+        }
+        text
+    }
+
     #[test]
     fn typing_in_the_description_again_after_leaving_it_is_its_own_undo_step() {
         let mut harness = harness("material_ball");
@@ -487,5 +500,16 @@ mod tests {
 
         assert!(marked("Base weight"), "a channel the shader ignores is marked");
         assert!(!marked("User0"), "a user channel is not");
+    }
+
+    #[test]
+    fn every_mesh_map_slot_shows_its_map_name() {
+        let harness = harness("material_ball");
+        let text = visible_text(&harness);
+
+        for map in BakedMap::ALL {
+            let label = tr(baked_map_label(map));
+            assert!(text.iter().any(|shown| shown == label), "mesh map slot title {label:?} is visible");
+        }
     }
 }

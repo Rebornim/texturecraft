@@ -3,11 +3,11 @@
 use craft::color_ui::ui::ColorPopoverKind;
 use craft::ui::buttons::{Button, ToggleButton};
 use craft::ui::choice::{Checkbox, Radio, RadioGroup};
-use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::{Picture, PictureSize};
 use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::layout_components::{Row, Stack};
-use craft::ui::list::{ThumbAspect, ThumbSize};
+use craft::ui::list::{ThumbAspect, ThumbPoints, ThumbSize};
 use craft::ui::primitives::{ContentPainterCx, PaintShape, StrokeWidth};
 use craft::ui::sections::Section;
 use craft::ui::style::{Corners, DataColor, SurfaceKind};
@@ -21,6 +21,12 @@ use crate::theme::AXIS_NAMES;
 
 /// The Manipulator size slider's range
 const MANIPULATOR_SIZES: std::ops::RangeInclusive<f64> = 0.1..=1.0;
+
+/// The radial preview's size in the older settings surface
+const RADIAL_PREVIEW_SIZE: u16 = 96;
+
+/// A compact color control beside its visible label
+const SYMMETRY_COLOR_WIDTH: u16 = 80;
 
 /// Decimals of the axis position fields and of the Manipulator size field
 const OFFSET_DECIMALS: usize = 2;
@@ -91,7 +97,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
                 let copies = edited;
                 Picture::painter(tr("Radial copies"), ThumbAspect::SQUARE, move |cx, rect| copies_preview(cx, rect, &copies, preview_color))
-                    .extent(PictureSize::Thumb(ThumbSize::Large))
+                    .extent(PictureSize::Thumb(ThumbSize::Custom(ThumbPoints::new(RADIAL_PREVIEW_SIZE))))
                     .show(ui);
             });
         });
@@ -128,9 +134,14 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     Section::new(tr("Display")).show(ui, |ui, _| {
         let color = app.ui.symmetry.color;
-        if let Some(edit) = crate::color_bar::color_bar(app, ui, tr("Symmetry color display"), None, color, ColorPopoverKind::Hanging) {
-            app.ui.symmetry.color = edit.color;
-        }
+        Row::new().show(ui, |ui, _| {
+            Text::new(tr("Symmetry color display")).show(ui);
+            Stack::new().width(LeastWidth::Points(SYMMETRY_COLOR_WIDTH)).show(ui, |ui, _| {
+                if let Some(edit) = crate::color_bar::color_bar(app, ui, tr("Symmetry color display"), None, color, ColorPopoverKind::Hanging) {
+                    app.ui.symmetry.color = edit.color;
+                }
+            });
+        });
         if edited.x || edited.y || edited.z {
             check(ui, tr("Show plane"), &mut app.ui.symmetry.show_plane, true);
         }
@@ -184,7 +195,7 @@ fn copies_preview(cx: &ContentPainterCx, rect: Rect, symmetry: &Symmetry, copy_c
     let ring = rect.width().min(rect.height()) * RING_FRACTION;
     let ink = cx.ink();
     cx.with_draw(|draw| {
-        draw.surface(rect, SurfaceKind::Well, Corners::All);
+        draw.surface(rect, SurfaceKind::Canvas, Corners::All);
         for copy in 0..symmetry.radial {
             // Screen y points down: positive angles turn counter-clockwise
             let angle = symmetry.radial_angle(copy);

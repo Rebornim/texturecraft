@@ -168,6 +168,37 @@ fn radial_axis_edits_preserve_combined_symmetry() {
 }
 
 #[test]
+fn the_symmetry_popup_keeps_its_visible_color_label_and_large_radial_preview() {
+    let mut harness = app_harness();
+    harness.state_mut().run("tool.brush", json!({"symmetryX": true, "symmetryRadial": 6})).unwrap();
+    settings_button(&harness).click();
+    harness.run_steps(2);
+
+    let label = harness.get_by_role_and_label(egui::accesskit::Role::Label, "Symmetry color display");
+    assert!(label.rect().is_positive(), "the color name is visible beside its swatch");
+    let swatch = harness.get_by_role_and_label(egui::accesskit::Role::ColorWell, "Symmetry color display");
+    assert!(swatch.rect().width() <= 80.0, "the color swatch is a compact control, not a full-width bar: {:?}", swatch.rect());
+    let preview = harness.get_by_label("Radial copies");
+    assert!(preview.rect().width() >= 90.0, "the radial preview retains its 96-point target size: {:?}", preview.rect());
+}
+
+#[test]
+fn symmetry_center_buttons_are_disabled_for_inactive_axes() {
+    let mut harness = app_harness();
+    harness.state_mut().run("tool.brush", json!({"symmetryX": true})).unwrap();
+    settings_button(&harness).click();
+    harness.run_steps(2);
+
+    assert!(!harness.get_by_role_and_label(egui::accesskit::Role::Button, "Center X").accesskit_node().is_disabled());
+    for axis in ["Y", "Z"] {
+        assert!(
+            harness.get_by_role_and_label(egui::accesskit::Role::Button, &format!("Center {axis}")).accesskit_node().is_disabled(),
+            "an inactive axis cannot be centered",
+        );
+    }
+}
+
+#[test]
 fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     let mut harness = app_harness();
     harness.state_mut().run("tool.brush", json!({"symmetryOn": false})).unwrap();

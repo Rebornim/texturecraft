@@ -74,7 +74,7 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     egui::ScrollArea::vertical().id_salt("settings_shortcuts_list").show(ui, |ui| {
         for (group, entries) in groups {
             ui.push_id(("shortcut-group", group.as_str()), |ui| {
-                Text::new(group.as_str()).role(TypeRole::Heading).show(ui);
+                Text::new(group.clone()).role(TypeRole::Heading).show(ui);
                 for (row, (label, shortcut)) in entries.into_iter().enumerate() {
                     ui.push_id(("shortcut-row", row), |ui| {
                         ui.horizontal(|ui| {

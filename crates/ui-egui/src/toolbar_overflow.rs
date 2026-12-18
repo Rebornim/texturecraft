@@ -5,6 +5,8 @@ use craft::ui::buttons::IconButton;
 use craft::ui::contract::{Props as _, Show as _, TooltipSpec};
 use egui::{Ui, vec2};
 
+use crate::i18n::tr;
+
 /// Shows `content` in a horizontal scroll region with paging arrows only while its natural width overflows.
 pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut Ui) -> R) -> (Option<R>, bool) {
     let overflow_id = ui.make_persistent_id(("toolbar_overflow", key));
@@ -60,5 +62,5 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
 }
 
 fn arrow(ui: &mut Ui, icon: &'static str, label: &'static str) -> bool {
-    IconButton::new(IconId::new(icon)).label(label).tooltip(TooltipSpec::new(label)).show(ui).clicked()
+    IconButton::new(IconId::new(icon)).label(tr(label)).tooltip(TooltipSpec::new(tr(label))).show(ui).clicked()
 }

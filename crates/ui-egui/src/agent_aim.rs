@@ -622,7 +622,7 @@ fn tool_stops(app: &TextureCraftApp, ctx: &Context, command: &str, params: &Valu
         }
         "tool.path" if params.get("corners").is_some() && params.get("points").is_none() && params.get("uvPoints").is_none() => {
             // A corner is made at a point of the curve: the pointer goes to the first point whose corner changes
-            let path = &app.session.path;
+            let path = &app.session.tool.path;
             let flags = params.get("corners").and_then(Value::as_array).cloned().unwrap_or_default();
             let changed = (0..path.points.len()).find(|i| flags.get(*i).and_then(Value::as_bool).unwrap_or(false) != path.is_corner(*i));
             let at = changed.filter(|_| !path.uv).and_then(|i| path.points.get(i)).and_then(|point| on_screen(app, *point)).map(|(at, _)| at);

@@ -820,7 +820,7 @@ pub fn shown(text: &str) -> Cow<'_, str> {
     display_for(text, Platform::current())
 }
 
-fn display_for(text: &str, platform: Platform) -> Cow<'_, str> {
+pub(crate) fn display_for(text: &str, platform: Platform) -> Cow<'_, str> {
     match text {
         "Plus" => Cow::Borrowed("+"),
         "Minus" => Cow::Borrowed("-"),

@@ -967,7 +967,7 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
     if settings {
         // Its settings show in Properties once it is selected: selected first, while the pointer waits
         select_first(app, ctx, doing, owner, json!(effect.0), StackTarget::Effect(effect), wish);
-    } else if opens_effects(ctx, command, params, row_part(ctx, effect, Part::Row).is_none())
+    } else if opens_effects(ctx, command, params, laid(ctx, effect, Part::Row).is_none())
         && let Some(disclosure) = row_part(ctx, owner, if in_mask { Part::Mask } else { Part::Thumb }).or_else(|| row_part(ctx, owner, Part::Row))
     {
         // Folded: the disclosure on the layer's thumbnail opens its effects
@@ -979,9 +979,10 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
         }
     }
 
-    // The list shows the row but out of view: it scrolls to the middle while the pointer waits
+    // The list lays the row out but out of view: it scrolls to the middle, asked each frame until it shows, while the
+    // pointer waits
     if row_part(ctx, effect, Part::Row).is_none() && laid(ctx, effect, Part::Row).is_some() {
-        wish.scroll = Some((effect, scroll_once(command, params, effect)));
+        ctx.data_mut(|data| data.insert_temp(scroll_key(), (effect, false)));
         wish.coming = true;
     }
     // A part of the effect's own row as the list shows it, never another row: while its layer opens it comes on the

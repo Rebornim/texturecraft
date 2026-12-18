@@ -74,7 +74,8 @@ fn button(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2, pressed: b
 }
 
 /// Drag the shelf tile `label` over `at`
-fn hold(harness: &mut Harness<'_, TextureCraftApp>, _tab: usize, label: &str, at: Pos2) {
+fn hold(harness: &mut Harness<'_, TextureCraftApp>, tab: usize, label: &str, at: Pos2) {
+    harness.state_mut().ui.shelf_tab = tab;
     harness.state_mut().ui.shelf_filter = label.trim_end_matches(".png").into();
     for _ in 0..4 {
         harness.run_steps(8);

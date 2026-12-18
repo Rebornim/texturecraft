@@ -1023,3 +1023,19 @@ fn a_layer_row_holds_its_blend_mode_over_its_opacity() {
     assert!(mode.max.y <= opacity.min.y + 0.5, "the mode {mode:?} sits over the opacity {opacity:?}");
     assert!(mode.union(opacity).width() < row.width() * 0.5, "the blend column {:?} leaves the name most of the row {row:?}", mode.union(opacity));
 }
+
+/// A mask effect needs room for both blend controls beside its remove button at the default dock width (#1333).
+#[test]
+fn a_mask_effect_keeps_its_blend_controls_beside_remove() {
+    let (mut h, _) = harness();
+    let mask = thumb(&h, "Masked fill", true);
+    click(&mut h, mask);
+    let row = super::layer_row(&h, "Effect M").rect();
+    let mode = h.get_by_label("Blend Mode of Effect M").rect();
+    let opacity = h.get_by_label("Opacity of Effect M").rect();
+    let remove = h.get_by_label("Remove Effect M").rect();
+    for cell in [mode, opacity, remove] {
+        assert!(cell.is_positive() && row.expand(0.5).contains_rect(cell), "{cell:?} fits in {row:?}");
+    }
+    assert!(mode.right() <= opacity.left() && opacity.right() <= remove.left(), "{mode:?}, {opacity:?} and {remove:?} stay separate");
+}

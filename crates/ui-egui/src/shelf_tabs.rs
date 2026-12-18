@@ -42,7 +42,7 @@ pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
             Entry::new(Some(index), tr(label)).icon(IconId::new(icon)).enabled(enabled)
         })
         .collect();
-    entries.push(Entry::new(Some(FONTS_VALUE), tr(FONTS)).icon(IconId::new(FONTS_ICON)).disabled_reason(tr(NOT_AVAILABLE)).menu_only(true));
+    entries.push(Entry::new(Some(FONTS_VALUE), tr(FONTS)).icon(IconId::new(FONTS_ICON)).enabled(false).disabled_reason(tr(NOT_AVAILABLE)));
 
     Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::Wrap).show(ui);
     *tab = index_of(picked);

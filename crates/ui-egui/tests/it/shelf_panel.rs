@@ -73,11 +73,14 @@ fn unavailable_project_images_do_not_make_textures_match() {
 
 #[test]
 fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
-    let harness = shelf(egui::vec2(1000.0, 700.0));
+    let mut harness = shelf(egui::vec2(1000.0, 700.0));
 
     for kind in ["Materials", "Smart materials", "Smart masks", "Filters", "Brushes", "Alphas", "Textures", "Environments"] {
         assert!(!button(&harness, kind).accesskit_node().is_disabled(), "the {kind} filter is individually reachable");
     }
+    let fonts = button(&harness, "Fonts");
+    assert!(fonts.rect().width() > 0.0, "the unavailable Fonts filter remains visible in the wrapped row");
+    assert!(fonts.accesskit_node().is_disabled(), "the Fonts filter cannot be selected yet");
     for action in ["Saved searches", "Filter by path", "Import resources...", "New Assets panel", "Reset query", "Refresh"] {
         assert!(button(&harness, action).rect().width() > 0.0, "the {action} footer action is visible");
     }

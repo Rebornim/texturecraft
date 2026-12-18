@@ -69,7 +69,7 @@ fn each_channel_that_is_on_gets_a_card_whose_reset_returns_the_channels_default(
 
     assert_eq!(tool_value(&harness, Channel::Metallic), Channel::Metallic.default_value(), "⟲ goes back to the channel's default");
 
-    click_widget(&mut harness, Role::Button, "Metal");
+    click_widget(&mut harness, Role::Button, "Metallic");
 
     assert!(!harness.state().session.tool.enabled.contains(&Channel::Metallic), "off in the strip, the brush stops painting Metallic");
     assert!(card_row(&harness, "Metallic").is_none(), "a channel that is off has no card");

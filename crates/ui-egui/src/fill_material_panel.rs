@@ -8,13 +8,14 @@ use std::sync::Arc;
 
 use craft::behavior::{EditEvent, IconId, Mixed};
 // PLAN: `craft` (the facade) is not yet a dependency of texturecraft-ui-egui; chrome-w19 adds the colour crates (ct.A6) and owns Cargo.toml
-use craft::color_ui::ui::ColorPopoverKind;
+use craft::color_ui::ui::{ColorPopoverKind, TrackRamp};
+use craft::theme::Srgba;
 #[cfg(not(target_arch = "wasm32"))]
 use craft::ui::buttons::Button;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
-use craft::ui::form::{FieldDecimals, SliderField};
+use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::patterns::presets::PickerField;
@@ -23,7 +24,7 @@ use craft::ui::primitives::FacePaint;
 use craft::ui::runtime::env::Label;
 use craft::ui::sections::{DropAction, JumpTabs, Section};
 use craft::ui::text::TextField;
-use craft::ui::value_drag::SliderFill;
+use craft::ui::value_drag::{SliderFill, TrackFace};
 use egui::{Color32, Ui};
 use serde_json::{Value, json};
 use texturecraft_engine::Session;
@@ -174,7 +175,9 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         (None, FillMaterialMode::Material) => whole_material_card(app, ui, fill, base),
         _ => {
             for channel in channels.into_iter().filter(|channel| on.contains(channel)) {
-                source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
+                egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
+                    source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
+                });
             }
         }
     }
@@ -447,13 +450,37 @@ fn uniform_rows(app: &mut TextureCraftApp, ui: &mut Ui, slot_of: SourceSlot, val
 
     let gray = value[0];
     // PLAN: assumed pp.A12 `slider_row(ui, label, value, range, decimals, fill: SliderFill)` (decision 22)
-    if let Some((edited, merge)) = slider_row(ui, label, gray, slot_of.range(), PATTERN_DECIMALS, range_fill(&slot_of.range())) {
+    let range = slot_of.range();
+    let fill = range_fill(&range);
+    let edited = if matches!(slot_of, SourceSlot::Channel(_)) {
+        channel_gray_ramp(ui, label, gray, range, fill)
+    } else {
+        slider_row(ui, label, gray, range, PATTERN_DECIMALS, fill)
+    };
+    if let Some((edited, merge)) = edited {
         app.run("layer.fill.set", set(json!({"value": edited, "merge": merge})));
     }
     if IconButton::new(INVERT_ICON).label(tr("Invert")).show(ui).clicked() {
         let inverted = if slot_of.kind() == ChannelKind::Signed { -gray } else { 1.0 - gray };
         app.run("layer.fill.set", set(json!({"value": inverted})));
     }
+}
+
+/// A channel's scalar source track, showing its full black-to-white value range within the channel card
+fn channel_gray_ramp(ui: &mut Ui, label: &str, value: f32, range: RangeInclusive<f32>, fill: SliderFill) -> Option<(f32, bool)> {
+    let mut events = Vec::new();
+    Field::new(label.to_owned()).show(ui, |ui, _| {
+        let ramp = TrackFace::new(TrackRamp::new(vec![Srgba::rgb(0.0, 0.0, 0.0), Srgba::rgb(1.0, 1.0, 1.0)], false));
+        let shown = SliderField::new(Label::Empty, Bind::given(f64::from(value)), f64::from(*range.start())..=f64::from(*range.end()))
+            .layout(SliderFieldLayout::Inline)
+            .step(0.01)
+            .field_decimals(FieldDecimals::Fixed(PATTERN_DECIMALS))
+            .fill(fill)
+            .track_face(ramp)
+            .show(ui);
+        events.extend(shown.events.iter().cloned());
+    });
+    merged(ui.ctx(), &events).last().map(|&(value, merge)| (value as f32, merge))
 }
 
 /// The fill of a slider over `range`: a track that crosses zero fills from its centre, the others from the start
@@ -525,8 +552,17 @@ fn procedural_rows(
                 if let Some(changed) = color_bar(app, ui, label, None, value, ColorPopoverKind::Window) {
                     edits.push((key, json!(changed.color), changed.merge));
                 }
-            } else if let Some((gray, merge)) = slider_row(ui, label, value[0], slot_of.range(), PATTERN_DECIMALS, range_fill(&slot_of.range())) {
-                edits.push((key, json!([gray, gray, gray]), merge));
+            } else {
+                let range = slot_of.range();
+                let fill = range_fill(&range);
+                let edited = if matches!(slot_of, SourceSlot::Channel(_)) {
+                    channel_gray_ramp(ui, label, value[0], range, fill)
+                } else {
+                    slider_row(ui, label, value[0], range, PATTERN_DECIMALS, fill)
+                };
+                if let Some((gray, merge)) = edited {
+                    edits.push((key, json!([gray, gray, gray]), merge));
+                }
             }
         }
         edits

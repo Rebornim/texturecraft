@@ -12,7 +12,10 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
     // Bars measure their body and then draw it; only the draw pass may register the interactive scroll area.
     if ui.is_sizing_pass() {
         let mut result = None;
-        ui.horizontal_centered(|ui| result = Some(content(ui)));
+        ui.horizontal_centered(|ui| {
+            // Match ScrollArea's content child and inner frame so controls keep the same IDs and inset in both passes.
+            egui::Frame::NONE.inner_margin(ui.spacing().scroll.content_margin).show(ui, |ui| result = Some(content(ui)));
+        });
         return (result, false);
     }
 

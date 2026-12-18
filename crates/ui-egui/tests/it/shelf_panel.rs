@@ -86,7 +86,7 @@ fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
     assert!(fonts.accesskit_node().is_disabled(), "the Fonts filter cannot be selected yet");
     assert_eq!(
         fonts.accesskit_node().description().as_deref(),
-        Some("Not available yet"),
+        Some("The Fonts filter is not available yet"),
         "the disabled filter announces both its name and why it is unavailable"
     );
     assert!(panel.contains_rect(fonts.rect()), "the disabled Fonts filter remains within the Assets panel");

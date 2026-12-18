@@ -7,7 +7,6 @@ use craft::ui::contract::{Bind, Entry, Props as _, Show as _, TooltipSpec};
 use egui::Ui;
 
 use crate::i18n::{n_, tr};
-use crate::project_form::NOT_AVAILABLE;
 use crate::shelf::{TABS, Tab};
 
 // PLAN: assumed `IconId::new(glyph)` names the phosphor glyphs `TABS` carries (the app's icon set registers them by glyph), and the module paths `craft::ui::choice` / `craft::ui::contract` as `automation/src/ui/agents/mod.rs` imports them.
@@ -16,6 +15,8 @@ use crate::shelf::{TABS, Tab};
 const FONTS_ICON: &str = egui_phosphor::regular::TEXT_AA;
 /// The filter label, disabled until fonts are assets
 const FONTS: &str = n_("Fonts");
+/// The reason the Fonts filter is disabled
+const FONTS_UNAVAILABLE: &str = n_("The Fonts filter is not available yet");
 /// `app.ui.shelf_tab` while no type is picked: every type shows
 pub(crate) const NO_TYPE: usize = TABS.len();
 
@@ -41,7 +42,7 @@ pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
         })
         .collect();
     Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::Wrap).show(ui);
-    let reason = tr(NOT_AVAILABLE).to_owned();
+    let reason = tr(FONTS_UNAVAILABLE).to_owned();
     IconButton::new(IconId::new(FONTS_ICON))
         .label(tr(FONTS).to_owned())
         .enabled(false)

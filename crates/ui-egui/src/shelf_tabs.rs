@@ -3,7 +3,7 @@
 use craft::behavior::cursor::IconId;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, SegmentedLayout};
-use craft::ui::contract::{Bind, Entry, Show as _, TooltipSpec};
+use craft::ui::contract::{Bind, Entry, Props as _, Show as _, TooltipSpec};
 use egui::Ui;
 
 use crate::i18n::{n_, tr};

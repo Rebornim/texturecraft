@@ -133,7 +133,7 @@ fn place_layer(app: &mut TextureCraftApp, layer: u64, target: Option<LayerId>, p
     let params = match (target, place) {
         (Some(target), StackPlace::Above) => json!({"layer": layer, "above": target.0}),
         (Some(target), _) => {
-            let under = stack.iter().take_while(|id| **id != target).rfind(|id| id.0 != layer);
+            let under = stack.iter().take_while(|id| **id != target).filter(|id| id.0 != layer).last();
             under.map_or(json!({"layer": layer, "index": 0}), |under| json!({"layer": layer, "above": under.0}))
         }
         (None, _) => json!({"layer": layer, "index": 0}),

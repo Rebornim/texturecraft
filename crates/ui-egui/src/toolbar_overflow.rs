@@ -14,9 +14,9 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
     let overflowing = ui.data(|data| data.get_temp::<bool>(overflow_id)).unwrap_or(false);
     let pending = ui.data_mut(|data| data.get_temp::<f32>(pending_id).unwrap_or_default());
     let (left_label, right_label) = match key {
-        "painting_options" => ("Scroll left in tool options", "Scroll right in tool options"),
-        "layer_toolbar" => ("Scroll left in Layer toolbar", "Scroll right in Layer toolbar"),
-        _ => ("Scroll left", "Scroll right"),
+        "painting_options" => (tr("Scroll left in tool options"), tr("Scroll right in tool options")),
+        "layer_toolbar" => (tr("Scroll left in Layer toolbar"), tr("Scroll right in Layer toolbar")),
+        _ => (tr("Scroll left"), tr("Scroll right")),
     };
     let mut result = None;
     let mut overflows_now = false;
@@ -61,6 +61,6 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
     (result, overflows_now)
 }
 
-fn arrow(ui: &mut Ui, icon: &'static str, label: &'static str) -> bool {
-    IconButton::new(IconId::new(icon)).label(tr(label)).tooltip(TooltipSpec::new(tr(label))).show(ui).clicked()
+fn arrow(ui: &mut Ui, icon: &'static str, label: String) -> bool {
+    IconButton::new(IconId::new(icon)).label(label.clone()).tooltip(TooltipSpec::new(label)).show(ui).clicked()
 }

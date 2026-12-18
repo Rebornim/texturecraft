@@ -209,7 +209,9 @@ mod tests {
     fn show_toolbar_label(harness: &mut Harness<'_, TextureCraftApp>, role: Option<Role>, label: &str) {
         let control_visible = |harness: &Harness<'_, TextureCraftApp>| {
             let viewport = crate::toolbar_overflow::viewport_rect(&harness.ctx, "painting_options");
-            let visible = |node: &egui_kittest::Node<'_>| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect()));
+            let visible = |node: &egui_kittest::Node<'_>| {
+                !node.accesskit_node().is_hidden() && node.rect().is_positive() && viewport.is_some_and(|view| view.contains_rect(node.rect()))
+            };
             match role {
                 Some(role) => harness.query_all_by_role_and_label(role, label).any(|node| visible(&node)),
                 None => harness.query_all_by_label(label).any(|node| visible(&node)),
@@ -236,7 +238,9 @@ mod tests {
     fn click_toolbar_control(harness: &mut Harness<'_, TextureCraftApp>, role: Option<Role>, label: &str) {
         show_toolbar_label(harness, role, label);
         let viewport = crate::toolbar_overflow::viewport_rect(&harness.ctx, "painting_options");
-        let visible = |node: &egui_kittest::Node<'_>| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect()));
+        let visible = |node: &egui_kittest::Node<'_>| {
+            !node.accesskit_node().is_hidden() && node.rect().is_positive() && viewport.is_some_and(|view| view.contains_rect(node.rect()))
+        };
         let control = match role {
             Some(role) => harness.query_all_by_role_and_label(role, label).find(visible),
             None => harness.query_all_by_label(label).find(visible),
@@ -257,9 +261,9 @@ mod tests {
     }
 
     /// Opens the menu button `opener` (of `role`) and picks its row `row`
-    fn pick(harness: &mut Harness<'_, TextureCraftApp>, role: Role, opener: &str, row: &str) {
+    fn pick(harness: &mut Harness<'_, TextureCraftApp>, role: Role, opener: &str, row_role: Role, row: &str) {
         click_toolbar_control(harness, Some(role), opener);
-        harness.get_by_role_and_label(Role::MenuItem, row).click();
+        harness.get_by_role_and_label(row_role, row).click();
         harness.run_steps(2);
     }
 
@@ -398,7 +402,7 @@ mod tests {
         assert!(arrow(&harness).dot(frame_arrow) < 0.95, "an object space arrow turns with the frame");
 
         harness.state_mut().run("layer.decal.set", json!({"layer": layer.0, "rotation": 0}));
-        pick(&mut harness, Role::ComboBox, "Space", "World space");
+        pick(&mut harness, Role::ComboBox, "Space", Role::MenuItemRadio, "World space");
         let world_arrow = arrow(&harness);
         turn(&mut harness);
 
@@ -444,12 +448,12 @@ mod tests {
         assert_eq!(warp_parts(&harness, layer).0.flip, [false, true], "each button toggles its own direction");
         assert_eq!(harness.state().session.history_labels().len(), steps + 3);
 
-        pick(&mut harness, Role::Button, "Reset", "Reset warp transform");
+        pick(&mut harness, Role::Button, "Reset", Role::MenuItem, "Reset warp transform");
 
         let (frame, corners) = warp_parts(&harness, layer);
         assert_eq!((frame, corners), (fitted, pulled), "the frame goes back and the corners stay");
 
-        pick(&mut harness, Role::Button, "Reset", "Reset all vertices");
+        pick(&mut harness, Role::Button, "Reset", Role::MenuItem, "Reset all vertices");
 
         assert_eq!(warp_parts(&harness, layer).1, Projection::FRAME_CORNERS);
         assert_eq!(harness.state().session.history_labels().len(), steps + 5);

@@ -771,10 +771,10 @@ mod tests {
         h.run_steps(2);
 
         let version = trf("Version {version}", &[("version", &crate::os_window::display_version())]);
-        assert!(h.get_all_by_label("Contributors").count() == 0, "the single-page dialog has no contributor tab");
-        assert!(h.get_all_by_label("Models").count() == 0, "the single-page dialog has no models tab");
+        assert!(h.query_all_by_label("Contributors").count() == 0, "the single-page dialog has no contributor tab");
+        assert!(h.query_all_by_label("Models").count() == 0, "the single-page dialog has no models tab");
         assert!(h.get_all_by_label(&version).count() > 0, "the version is prefixed exactly once");
-        assert!(h.get_all_by_label_contains("Version Version ").count() == 0, "the framework must not add a second prefix");
+        assert!(h.query_all_by_label_contains("Version Version ").count() == 0, "the framework must not add a second prefix");
     }
 
     #[test]

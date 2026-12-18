@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde_json::{Value, json};
 use texturecraft_engine::compose::BakedMaps;
-use texturecraft_engine::core::{BakedMap, Channel, CookResolution, LayerId, LayerKind, NormalFormat, Source};
+use texturecraft_engine::core::{BakedMap, Channel, CookResolution, ImageColorSpace, LayerId, LayerKind, NormalFormat, Source};
 use texturecraft_engine::formats::mcmat::mesh_map_png;
 use texturecraft_engine::geom::primitives;
 use texturecraft_engine::link_cmds::{CookedMap, CookedMaterial, LinkMemoryBudget};
@@ -270,6 +270,71 @@ fn channels_read_the_output_they_are_mapped_to() {
     execute(&mut old, "file.removeUnused", &Value::Null).unwrap();
 
     assert_eq!(old.doc.resources.len(), kept, "outputs no channel reads are kept");
+}
+
+/// An output's color space belongs to the output: every channel reading it follows, through remaps and re-cooks
+#[test]
+fn an_outputs_color_space_survives_remaps_and_cooks() {
+    const COLOR: &str = "baseColor";
+    let mut s = session();
+    let id = install(&mut s);
+    let run = |s: &mut Session, command: &str, mut params: Value| {
+        params["layer"] = json!(id.0);
+        execute(s, command, &params)
+    };
+    let space = |s: &Session, channel: Channel| match &s.doc.project.layer(id).unwrap().kind {
+        LayerKind::Fill(fill) => fill.source(channel).color_space(),
+        other => panic!("not a fill: {other:?}"),
+    };
+
+    for refused in [
+        json!({"output": "no such output", "colorSpace": "raw"}),
+        json!({"output": "roughness", "colorSpace": "ACEScg"}),
+        json!({"output": COLOR, "normalFormat": "directX"}),
+        json!({"output": COLOR}),
+    ] {
+        assert!(run(&mut s, "material.link.colorSpace", refused.clone()).is_err(), "{refused}");
+    }
+
+    run(&mut s, "material.link.colorSpace", json!({"output": COLOR, "colorSpace": "sRGB"})).unwrap();
+    let steps = s.history_labels().len();
+    run(&mut s, "material.link.colorSpace", json!({"output": COLOR, "colorSpace": "sRGB"})).unwrap();
+
+    assert_eq!(s.history_labels().len(), steps, "the space it already has adds no undo step");
+    assert_eq!(space(&s, Channel::BaseColor), Some(ImageColorSpace::Srgb));
+
+    // Roughness follows the output it is mapped to: the gray of the decoded color
+    run(&mut s, "material.link.map", json!({"channel": "roughness", "output": COLOR})).unwrap();
+    let decoded = texturecraft_engine::texel::srgb_to_linear(0.5);
+
+    assert!((roughness(&mut s) - decoded).abs() < 2e-3);
+
+    s.apply_link_cook(id, &cooked(0.75, 0.5), false).unwrap();
+
+    assert!((roughness(&mut s) - decoded).abs() < 2e-3, "a re-cook keeps the output's space");
+
+    // Setting it on a channel that reads the output sets the output's
+    run(&mut s, "layer.fill.set", json!({"channel": "roughness", "colorSpace": "raw"})).unwrap();
+
+    assert_eq!(link(&s, id).color_space_of(COLOR), ImageColorSpace::Raw);
+    assert_eq!(space(&s, Channel::BaseColor), Some(ImageColorSpace::Raw));
+
+    execute(&mut s, "edit.undo", &Value::Null).unwrap();
+
+    assert_eq!(space(&s, Channel::BaseColor), Some(ImageColorSpace::Srgb), "both channels go back in one step");
+
+    // Its own output again, which has no choice
+    run(&mut s, "material.link.map", json!({"channel": "roughness", "output": "roughness"})).unwrap();
+
+    assert_eq!(space(&s, Channel::Roughness), Some(ImageColorSpace::Auto));
+
+    let saved = Session::from_project_bytes(&s.to_project_bytes().unwrap()).unwrap();
+
+    assert_eq!(link(&saved, id), link(&s, id));
+
+    run(&mut s, "material.link.colorSpace", json!({"output": COLOR, "colorSpace": "auto"})).unwrap();
+
+    assert!(serde_json::to_value(link(&s, id)).unwrap().get("color_spaces").is_none(), "a link without choices saves as before");
 }
 
 /// The cook size: relative sizes follow the texture set, a fixed size is stored and cooked at

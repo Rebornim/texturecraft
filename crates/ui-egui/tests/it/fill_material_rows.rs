@@ -244,6 +244,7 @@ fn link_fill(harness: &mut Harness<'_, TextureCraftApp>, layer: LayerId, params:
         resolution: None,
         mapping: Default::default(),
         outputs: outputs.iter().map(|(output, image)| ((*output).to_owned(), (*image).to_owned())).collect(),
+        color_spaces: Default::default(),
     };
     if let Some(LayerKind::Fill(fill)) = harness.state_mut().session.doc.project.layers.get_mut(&layer).map(|layer| &mut layer.kind) {
         fill.link = Some(Box::new(link));
@@ -544,4 +545,33 @@ fn an_image_picks_its_color_space_under_its_slot() {
     let gray_options = options(&harness);
 
     assert!(gray_options.len() < color_options.len() && !gray_options.iter().any(|option| option == "ACEScg"), "gray has no primaries: {gray_options:?}");
+}
+
+/// A fill linked to a material with one image as `outputs`, every output of a channel read by that channel
+fn app_with_outputs(outputs: &[&str]) -> (Harness<'static, TextureCraftApp>, LayerId) {
+    let (mut harness, layer) = app_with_fill(json!({}));
+    let image = import_gray(&mut harness, "cooked.png");
+    for output in outputs.iter().filter(|output| Channel::parse(output).is_some()) {
+        let settings = json!({"layer": layer.0, "channel": output, "enabled": true, "image": image});
+        harness.state_mut().run("layer.fill.set", settings).unwrap();
+    }
+    let outputs: Vec<(&str, &str)> = outputs.iter().map(|output| (*output, image.as_str())).collect();
+    link_fill(&mut harness, layer, Vec::new(), &outputs);
+    (harness, layer)
+}
+
+/// The linked material of the fill `layer`
+fn link_of(harness: &Harness<'_, TextureCraftApp>, layer: LayerId) -> MaterialLink {
+    *fill_of(harness, layer).link.unwrap()
+}
+
+#[test]
+fn a_material_output_picks_its_color_space() {
+    let (mut harness, layer) = app_with_outputs(&["baseColor", "wearMask"]);
+
+    click_below(&mut harness, Role::Heading, "Color spaces");
+    click_below(&mut harness, Role::ComboBox, "wearMask");
+    click(&mut harness, Role::ListBoxOption, "Raw");
+
+    assert_eq!(link_of(&harness, layer).color_space_of("wearMask"), ImageColorSpace::Raw);
 }

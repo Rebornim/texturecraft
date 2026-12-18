@@ -634,6 +634,7 @@ mod tests {
             resolution: None,
             mapping: BTreeMap::new(),
             outputs: BTreeMap::from([("basecolor".to_string(), package.clone())]),
+            color_spaces: BTreeMap::new(),
         };
         let effect_id = session.doc.project.alloc_id();
         let material = Effect::new(effect_id, EffectKind::Material(Fill { link: Some(Box::new(link)), ..Fill::default() }));

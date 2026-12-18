@@ -41,7 +41,7 @@ use crate::channel_pills::{channel_pills, pill_name};
 use crate::color_bar::{ColorEdit, color_bar};
 use crate::dock::{anchors_below, project_effect_anchors_below, with};
 use crate::edit_merge::merged;
-use crate::fill_color_space::image_row;
+use crate::fill_color_space::{image_row, output_rows};
 use crate::fill_panel::fill_key;
 use crate::filter_rows::slider_row;
 use crate::i18n::tr;
@@ -158,6 +158,7 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
             let shown: Vec<Channel> = channels.into_iter().filter(|channel| on.contains(channel)).collect();
             material_card(app, ui, link, layer, shown_look, salt);
             mapping_band(app, ui, fill, &shown, layer);
+            output_rows(app, ui, fill, layer);
             let texture_set = texture_set_size(app, link.size);
             let picked = resolution_band(ui, link.resolution.unwrap_or(CookResolution::TEXTURE_SET), texture_set).filter(|_| LINK_EDITABLE);
             if let Some(picked) = picked {

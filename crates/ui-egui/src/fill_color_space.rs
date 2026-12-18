@@ -1,14 +1,16 @@
-//! How a fill's images are read: the Color space row under an image, or a normal map's Normal format
+//! How a fill's images are read: the Color space row under an image (a normal map's Normal format), and the Color spaces group of a linked material's outputs
 
 use craft::ui::choice::Segmented;
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
-use craft::ui::form::Field;
+use craft::ui::form::{Field, FieldGroup};
 use craft::ui::pickers::Select;
+use craft::ui::sections::Section;
 use egui::Ui;
 use serde_json::{Value, json};
-use texturecraft_engine::core::{ChannelKind, ImageColorSpace, NormalFormat, Source};
+use texturecraft_engine::core::{ChannelKind, Fill, ImageColorSpace, LayerId, NormalFormat, Source};
 
 use crate::TextureCraftApp;
+use crate::dock::with;
 use crate::i18n::{tr, trf};
 use crate::source_slot::SourceSlot;
 
@@ -27,7 +29,7 @@ pub(crate) fn image_row(app: &mut TextureCraftApp, ui: &mut Ui, source: &Source,
             .inner
             .flatten();
         if let Some(directx) = picked.filter(|picked| *picked != directx) {
-            app.run("layer.fill.set", set(json!({"normalFormat": if directx { "directX" } else { "openGl" }})));
+            app.run("layer.fill.set", set(json!({"normalFormat": normal_format_id(directx)})));
         }
         return;
     }
@@ -36,6 +38,56 @@ pub(crate) fn image_row(app: &mut TextureCraftApp, ui: &mut Ui, source: &Source,
     if let Some(picked) = space_row(ui, tr("Color space"), slot_of.name(), slot_of.kind(), srgb, *color_space) {
         app.run("layer.fill.set", set(json!({"colorSpace": picked.id()})));
     }
+}
+
+/// The Color spaces group of a linked material: one row per output, which every channel reading the output follows
+pub(crate) fn output_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, layer: LayerId) {
+    let Some(link) = &fill.link else { return };
+    let outputs = fill.link_outputs();
+    if outputs.is_empty() {
+        return;
+    }
+
+    let picked = Section::new(tr("Color spaces")).initially_open(false).show(ui, |ui, _| {
+        let mut picked = None;
+        FieldGroup::new(tr("Color spaces")).show(ui, |ui, _| {
+            for (output, image) in &outputs {
+                let kind = fill.output_kind(output);
+                let edit = if kind == ChannelKind::NormalMap {
+                    normal_output_row(ui, fill, output).map(|format| json!({"normalFormat": format}))
+                } else {
+                    let srgb = app.session.images.get(image).map(|image| image.srgb);
+                    space_row(ui, output, output, kind, srgb, link.color_space_of(output)).map(|space| json!({"colorSpace": space.id()}))
+                };
+                if let Some(edit) = edit {
+                    picked = Some((output.clone(), edit));
+                }
+            }
+        });
+        picked
+    });
+    if let Some((output, edit)) = picked.inner.flatten() {
+        app.run("material.link.colorSpace", with(&json!({"layer": layer.0, "output": output}), edit));
+    }
+}
+
+/// The Normal format list of normal output `output`, off while no channel reads it; the other format picked this pass
+fn normal_output_row(ui: &mut Ui, fill: &Fill, output: &str) -> Option<&'static str> {
+    let reader = fill.output_readers(output).into_iter().find(|channel| channel.kind() == ChannelKind::NormalMap);
+    let directx = reader.is_some_and(|channel| matches!(fill.source(channel), Source::Image { normal_format: NormalFormat::DirectX, .. }));
+    let formats = [Entry::new(false, tr("OpenGL")), Entry::new(true, tr("DirectX"))];
+    let picked = Field::new(output.to_owned())
+        .id_salt(("normal_format", output))
+        .enabled(reader.is_some())
+        .show(ui, |ui, _| Select::new(output.to_owned(), Bind::given(directx), &formats).show(ui).events.committed().copied())
+        .inner
+        .flatten();
+    picked.filter(|picked| *picked != directx).map(normal_format_id)
+}
+
+/// The command value of a normal format
+fn normal_format_id(directx: bool) -> &'static str {
+    if directx { "directX" } else { "openGl" }
 }
 
 /// A list of the color spaces a channel of `kind` offers, in the field `label`; `srgb` is whether the image's file says sRGB (None: not loaded). The other space picked this pass

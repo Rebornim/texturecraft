@@ -9,11 +9,11 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use serde_json::{Map, Value, json};
-use texturecraft_core::{Channel, CookResolution, Fill, Layer, LayerId, LayerKind, LinkParam, MaterialLink, Source};
+use texturecraft_core::{Channel, ChannelKind, CookResolution, Fill, Layer, LayerId, LayerKind, LinkParam, MaterialLink, Source};
 use texturecraft_formats::RamReservation as CookReservation;
 use texturecraft_formats::mcmat::{MCRAFT_EXT, is_mcmat, is_mcraft, validate_mcmat_version};
 
-use crate::commands::{CommandSpec, bad, boolp, channel_param, has_layer, layer_param, strp};
+use crate::commands::{CommandSpec, bad, boolp, channel_param, color_space_param, has_layer, layer_param, normal_format_param, strp};
 use crate::materials::Place;
 use crate::{EngineError, Result, Session, cmd};
 
@@ -80,6 +80,15 @@ pub fn specs() -> Vec<CommandSpec> {
             "{layer?, channel, output} — makes a channel of a MaterialCraft material layer read another output of the material (an output id such as \"roughness\")",
             has_layer,
             map
+        ),
+        cmd!(
+            "material.link.colorSpace",
+            "Set material output color space",
+            [],
+            None,
+            "{layer?, output, colorSpace?: auto|raw|sRGB|Linear Rec.709|ACEScg|ACES2065-1 (how every channel reading the output reads it, kept through re-cooks and mapping changes; a grayscale output takes auto, raw or sRGB), normalFormat?: openGl|directX (the convention on every normal channel reading the output)}",
+            has_layer,
+            color_space
         ),
         cmd!(
             "material.link.resolution",
@@ -225,11 +234,7 @@ fn map(s: &mut Session, p: &Value) -> Result<Value> {
         let LayerKind::Fill(fill) = &mut s.doc.project.layer_mut(id)?.kind else { return Ok(()) };
         let outputs = fill.link_outputs();
         let image = outputs.get(output).ok_or_else(|| bad(CMD, format!("the material has no output `{output}`")))?.clone();
-        let normal_format = match fill.sources.get(&channel) {
-            Some(Source::Image { normal_format, .. }) => *normal_format,
-            _ => Default::default(),
-        };
-        fill.sources.insert(channel, Source::Image { name: image, normal_format, color_space: Default::default() });
+        fill.point_at_output(channel, output, image);
         if let Some(link) = &mut fill.link {
             if output == channel.id() {
                 link.mapping.remove(&channel);
@@ -243,6 +248,55 @@ fn map(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(())
     })?;
     Ok(json!({"layer": id.0, "channel": channel.id(), "output": output}))
+}
+
+fn color_space(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "material.link.colorSpace";
+    let id = layer_param(s, CMD, p)?;
+    let output = strp(p, "output").ok_or_else(|| bad(CMD, "`output` is required"))?;
+    link_of(s, CMD, id)?;
+    let LayerKind::Fill(fill) = &s.doc.project.layer(id)?.kind else { return Err(bad(CMD, "not a fill layer")) };
+    let outputs = fill.link_outputs();
+    if !outputs.contains_key(output) {
+        return Err(bad(CMD, format!("the material has no output `{output}`")));
+    }
+
+    let normal_format = normal_format_param(CMD, p)?;
+    let color_space = color_space_param(CMD, p, fill.output_kind(output))?;
+    if normal_format.is_none() && color_space.is_none() {
+        return Err(bad(CMD, "give `colorSpace`, or `normalFormat` for an output a normal channel reads"));
+    }
+
+    let normals: Vec<Channel> = fill.output_readers(output).into_iter().filter(|channel| channel.kind() == ChannelKind::NormalMap).collect();
+    if normal_format.is_some() && normals.is_empty() {
+        return Err(bad(CMD, format!("no normal channel reads output `{output}`")));
+    }
+
+    let mut changed = fill.clone();
+    if let Some(color_space) = color_space {
+        changed.set_output_color_space(output, color_space);
+    }
+    for channel in normals {
+        if let (Some(Source::Image { normal_format, .. }), Some(format)) = (changed.sources.get_mut(&channel), normal_format) {
+            *normal_format = format;
+        }
+    }
+
+    // Setting what the output already has adds no undo step
+    if changed == *fill {
+        return Ok(json!({"layer": id.0, "output": output, "changed": false}));
+    }
+
+    // A link saved before outputs were listed names them by its sources, which may change later
+    if let Some(link) = &mut changed.link {
+        link.outputs = outputs;
+    }
+
+    s.edit("Material: Color space", |s| {
+        s.doc.project.layer_mut(id)?.kind = LayerKind::Fill(changed);
+        Ok(())
+    })?;
+    Ok(json!({"layer": id.0, "output": output, "changed": true}))
 }
 
 /// The `relative` or `fixed` param of `material.link.resolution`; `Some(None)` is the texture set's own size
@@ -557,6 +611,7 @@ impl Session {
                 resolution: None,
                 mapping: BTreeMap::new(),
                 outputs: BTreeMap::new(),
+                color_spaces: BTreeMap::new(),
             };
             let mut fill = Fill { link: Some(Box::new(link)), ..Fill::default() };
             let names = put_maps(s, &stem, &m.maps, &mut fill);
@@ -749,19 +804,18 @@ fn put_maps(s: &mut Session, stem: &str, maps: &[CookedMap], fill: &mut Fill) ->
     }
 
     // Both callers cook a linked fill; one without a link only keeps the stored maps
-    let Some(link) = fill.link.as_mut() else { return names };
+    let Some(link) = &fill.link else { return names };
     let channels: BTreeSet<Channel> = maps.iter().map(|map| map.channel).chain(link.mapping.keys().copied()).collect();
-    for channel in channels {
-        let Some(name) = outputs.get(link.output_of(channel)) else { continue };
+    let read: Vec<(Channel, String)> = channels.into_iter().map(|channel| (channel, link.output_of(channel).to_string())).collect();
+    for (channel, output) in read {
+        let Some(name) = outputs.get(&output) else { continue };
 
-        // A normal map the user marked DirectX stays marked through re-cooks
-        let normal_format = match fill.sources.get(&channel) {
-            Some(Source::Image { normal_format, .. }) => *normal_format,
-            _ => Default::default(),
-        };
-        fill.sources.insert(channel, Source::Image { name: name.clone(), normal_format, color_space: Default::default() });
+        // A normal map the user marked DirectX stays marked through re-cooks, and an output keeps its color space
+        fill.point_at_output(channel, &output, name.clone());
     }
-    link.outputs = outputs;
+    if let Some(link) = fill.link.as_mut() {
+        link.outputs = outputs;
+    }
     names
 }
 

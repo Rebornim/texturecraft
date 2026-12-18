@@ -850,12 +850,20 @@ pub struct MaterialLink {
     /// The image resource of each output of the last cook, by output id. Empty in projects saved before channels could be mapped: there each channel's source is its own output
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, String>,
+    /// The color space an output is read in, by output id, where that is not automatic; it follows the output to every channel reading it
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub color_spaces: BTreeMap<String, ImageColorSpace>,
 }
 
 impl MaterialLink {
     /// The output channel `c` reads
     pub fn output_of(&self, c: Channel) -> &str {
         self.mapping.get(&c).map_or(c.id(), String::as_str)
+    }
+
+    /// The color space output `output` is read in
+    pub fn color_space_of(&self, output: &str) -> ImageColorSpace {
+        self.color_spaces.get(output).copied().unwrap_or_default()
     }
 }
 
@@ -915,6 +923,52 @@ impl Fill {
                 _ => None,
             })
             .collect()
+    }
+}
+
+impl Fill {
+    /// The output of the linked material channel `c` reads now (None for a source set by hand)
+    pub fn output_read_by(&self, c: Channel) -> Option<String> {
+        let Some(Source::Image { name, .. }) = self.sources.get(&c) else { return None };
+        self.link_outputs().into_iter().find_map(|(output, image)| (image == *name).then_some(output))
+    }
+
+    /// The channels reading output `output` of the linked material now
+    pub fn output_readers(&self, output: &str) -> Vec<Channel> {
+        let Some(image) = self.link_outputs().remove(output) else { return Vec::new() };
+        self.sources.iter().filter(|(_, source)| matches!(source, Source::Image { name, .. } if *name == image)).map(|(c, _)| *c).collect()
+    }
+
+    /// The kind whose color spaces output `output` offers: color where a color channel reads it, else the kind of the channel it is named for, else gray
+    pub fn output_kind(&self, output: &str) -> ChannelKind {
+        let read_as_color = self.output_readers(output).iter().any(|c| c.kind() == ChannelKind::Color);
+        if read_as_color { ChannelKind::Color } else { Channel::parse(output).map_or(ChannelKind::Scalar, Channel::kind) }
+    }
+
+    /// Make channel `c` read `image`, the linked material's output `output`: in the output's color space, keeping the channel's own normal format
+    pub fn point_at_output(&mut self, c: Channel, output: &str, image: String) {
+        let normal_format = match self.sources.get(&c) {
+            Some(Source::Image { normal_format, .. }) => *normal_format,
+            _ => Default::default(),
+        };
+        let color_space = self.link.as_ref().map(|link| link.color_space_of(output)).unwrap_or_default().kept_for(c.kind());
+        self.sources.insert(c, Source::Image { name: image, normal_format, color_space });
+    }
+
+    /// Read output `output` in `color_space` on every channel reading it, now and after later cooks
+    pub fn set_output_color_space(&mut self, output: &str, color_space: ImageColorSpace) {
+        for c in self.output_readers(output) {
+            if let Some(read) = self.sources.get_mut(&c).and_then(Source::color_space_mut) {
+                *read = color_space.kept_for(c.kind());
+            }
+        }
+
+        let Some(link) = &mut self.link else { return };
+        if color_space.is_auto() {
+            link.color_spaces.remove(output);
+        } else {
+            link.color_spaces.insert(output.to_string(), color_space);
+        }
     }
 }
 

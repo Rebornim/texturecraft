@@ -711,6 +711,13 @@ fn fill_set(session: &mut Session, params: &Value) -> Result<Value> {
                 None => fill.sources.get_mut(&channel).and_then(Source::color_space_mut),
             };
             *read.ok_or_else(|| bad(FILL_SET, "`colorSpace` needs an image on the channel"))? = color_space;
+
+            // On a linked material the choice belongs to the output, so every channel reading it follows
+            if source.is_none()
+                && let Some(output) = fill.output_read_by(channel)
+            {
+                fill.set_output_color_space(&output, color_space);
+            }
         }
 
         // A channel set on its own (its source or its gradient map): the sources are no longer one whole material

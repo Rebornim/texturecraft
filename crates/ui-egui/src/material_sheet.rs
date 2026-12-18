@@ -45,7 +45,7 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
     let line = if channel.kind() == ChannelKind::NormalMap { tr("Flat") } else { tr("Uniform") };
 
     let mut reset = false;
-    egui::Frame::group(ui.style()).show(ui, |ui| {
+    egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
         Row::new().fill_width().show(ui, |ui, _| {
             Picture::painter("", ThumbAspect::new(1, 1), |cx, rect| {
                 cx.data_shapes(vec![Shape::rect_filled(rect, CornerRadius::ZERO, shown_color(value))]);

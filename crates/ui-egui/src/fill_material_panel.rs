@@ -175,7 +175,9 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         (None, FillMaterialMode::Material) => whole_material_card(app, ui, fill, base),
         _ => {
             for channel in channels.into_iter().filter(|channel| on.contains(channel)) {
-                source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
+                egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
+                    source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
+                });
             }
         }
     }
@@ -227,15 +229,6 @@ pub(crate) fn source_line(app: &TextureCraftApp, source: &Source) -> String {
 
 /// One source's card (a channel's, a mask fill's grayscale or a filter's image input): its slot (the card opens the source picker, takes a texture dropped from the shelf), then the source's own settings; `in_card`: only its slot and Scale and Contrast, inside the card open now
 pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Source, base: &Value, slot_of: SourceSlot, reader: LayerId, in_card: bool) {
-    if matches!(slot_of, SourceSlot::Channel(_)) && !in_card {
-        egui::Frame::group(ui.style()).show(ui, |ui| source_card_content(app, ui, source, base, slot_of, reader, in_card));
-    } else {
-        source_card_content(app, ui, source, base, slot_of, reader, in_card);
-    }
-}
-
-/// One source card's picker and settings, inside its channel surface when shown as a channel card
-fn source_card_content(app: &mut TextureCraftApp, ui: &mut Ui, source: &Source, base: &Value, slot_of: SourceSlot, reader: LayerId, in_card: bool) {
     let set = |extra: Value| with(base, with(&slot_of.fields(), extra));
     let line = source_line(app, source);
     let uniform = matches!(source, Source::Uniform(_));

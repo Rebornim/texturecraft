@@ -531,11 +531,17 @@ fn high_poly_scene_keeps_its_boxed_list_and_named_remove_action() {
     harness.run_steps(3);
     harness.get_by_role_and_label(Role::List, "High Poly Scene").scroll_to_me();
     harness.run_steps(3);
-    let file = harness.get_by_label("High.obj");
+    let file = harness
+        .query_all_by_label_contains("High.obj")
+        .find(|node| node.accesskit_node().role() == Role::ListItem)
+        .expect("the high-poly file row keeps its name in the accessible label");
     assert!(file.accesskit_node().description().is_some_and(|description| description.contains("C:/Models/Characters")));
     harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"/home/me/models\old".into());
     harness.run_steps(3);
-    let file = harness.get_by_label("High.obj");
+    let file = harness
+        .query_all_by_label_contains("High.obj")
+        .find(|node| node.accesskit_node().role() == Role::ListItem)
+        .expect("the high-poly file row keeps its name in the accessible label");
     assert!(file.accesskit_node().description().is_some_and(|description| description.contains(r"/home/me/models\old")));
     harness.get_by_label("Add High-Poly Meshes");
     harness.get_by_role_and_label(Role::Button, "Remove High.obj").click();

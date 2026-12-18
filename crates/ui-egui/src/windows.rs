@@ -785,6 +785,7 @@ mod tests {
         h.run_steps(2);
 
         h.get_by_role_and_label(egui::Role::Link, "Join the ArtCraft community on Discord").click();
+        h.step();
         let opened = h.ctx.output(|output| output.commands.clone());
         assert!(
             opened.contains(&egui::OutputCommand::OpenUrl(egui::OpenUrl::new_tab("https://discord.gg/artcraft"))),

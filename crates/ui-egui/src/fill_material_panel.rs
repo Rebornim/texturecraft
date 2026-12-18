@@ -228,6 +228,7 @@ pub(crate) fn source_line(app: &TextureCraftApp, source: &Source) -> String {
 pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Source, base: &Value, slot_of: SourceSlot, reader: LayerId, in_card: bool) {
     let set = |extra: Value| with(base, with(&slot_of.fields(), extra));
     let line = source_line(app, source);
+    let mask_anchor = matches!((slot_of, source), (SourceSlot::Grayscale, Source::Anchor { anchor, .. }) if crate::dock::anchor_in_mask(app, *anchor));
     let uniform = matches!(source, Source::Uniform(_));
     let reset = match source {
         Source::Procedural { pattern, .. } => Some(differs_from_defaults(pattern)),
@@ -250,7 +251,8 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
     let thumbs = &app.thumbs;
     let shown = DropAction::new(slot_takes(AssetZone::ImageSlot)).show(ui, |ui, _| {
         resource_picker::show(ui, slot_of.name(), Bind::given(Some(current.clone())), &tabs, thumbs, |picker| {
-            let picker = picker.field(PickerField::Card).display_name(slot_of.name()).detail(line.clone()).reveal_current(current != SourceChoice::Uniform);
+            let picker = picker.field(PickerField::Card).reveal_current(current != SourceChoice::Uniform);
+            let picker = if mask_anchor { picker.display_name(line.clone()) } else { picker.display_name(slot_of.name()).detail(line.clone()) };
             let picker = if uniform { picker } else { picker.clear_part(tr("Clear")) };
             match reset {
                 Some(changed) => picker.reset_part(changed),

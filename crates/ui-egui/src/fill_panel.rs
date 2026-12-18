@@ -28,7 +28,8 @@ use crate::TextureCraftApp;
 use crate::dock::with;
 use crate::edit_merge::last_edit;
 use crate::fill_pictures::{
-    angle_picture, backface_picture, crop_picture, depth_picture, filtering_picture, projection_picture, warp_preview, window_preview, wrap_picture,
+    angle_picture, backface_picture, crop_picture, depth_picture, filtering_picture, projection_picture, triplanar_picture, warp_preview, window_preview,
+    wrap_picture,
 };
 use crate::fill_symmetry_panel::{AXIS_HUES, AXIS_NAMES};
 use crate::filter_rows::{ChoiceLook, SliderNumber, angle_in, angle_row, choice_row, slider_in, slider_ranged, slider_row};
@@ -454,6 +455,9 @@ fn preview(
     colors: PreviewColors,
 ) -> Picture<'static> {
     let name = tr("Projection preview");
+    if matches!(projection, Projection::Triplanar { .. }) {
+        return Picture::painter(name, ThumbAspect::SQUARE, triplanar_picture);
+    }
     if let Some((corners, size, turn)) = warp {
         let shown = format!("{corners:?} {size:?} {turn} {placement:?}");
         return Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| warp_preview(cx, rect, corners, size, turn, placement))

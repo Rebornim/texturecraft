@@ -79,7 +79,7 @@ pub(crate) fn projection_picture(cx: &ContentPainterCx, rect: Rect, kind: Projec
 }
 
 /// A checker-textured triplanar cube and the small projection dial shown beside it
-fn triplanar_picture(cx: &ContentPainterCx, rect: Rect) {
+pub(crate) fn triplanar_picture(cx: &ContentPainterCx, rect: Rect) {
     let h = rect.height();
     let center = pos2(rect.center().x - h * 0.14, rect.center().y);
     let points = [

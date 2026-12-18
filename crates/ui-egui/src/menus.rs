@@ -572,7 +572,9 @@ pub(crate) fn sync(app: &mut TextureCraftApp, ctx: &egui::Context) {
     let states = command_states(app, ctx);
     apply_state(&mut app.menu_bar, |command| match states.get(command) {
         Some(state) => ItemState::default().enabled(state.is_enabled()).checked(state.is_checked()),
-        None => ItemState::default(),
+        // The keymap leaves out the items with no function yet, so they have no state there: they stay greyed, as
+        // `enabled` reports them
+        None => ItemState::default().enabled(!UNAVAILABLE.contains(&command.id.as_str())),
     });
     apply_keymap(&mut app.menu_bar, app.bindings.map());
 

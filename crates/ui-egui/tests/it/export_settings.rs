@@ -79,7 +79,7 @@ fn closing_or_escape_is_cancel() {
     for escape in [false, true] {
         let mut h = harness();
         let folder = std::path::PathBuf::from(r"\\studio\projects\textures");
-        click(&mut h, "…");
+        click(&mut h, "Browse output directory");
         // The folder pick is answered through the control channel, as a script does
         let ctx = h.ctx.clone();
         let reply = texturecraft_ui_egui::control::handle(h.state_mut(), &ctx, "ui.pick", &serde_json::json!({"folder": folder}));

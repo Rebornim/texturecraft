@@ -418,7 +418,7 @@ fn built_in_create_buttons_remain_read_only() {
     h.get_by_role_and_label(egui::Role::Button, "Gray").click();
     h.run_steps(4);
 
-    assert_eq!(h.state().session.export_preset("Unreal Engine (Packed)").unwrap(), &before, "the built-in remains read-only");
+    assert_eq!(h.state().session.export_preset("Unreal Engine (Packed)").unwrap(), before, "the built-in remains read-only");
 }
 
 /// Escape on the question a drop asks closes it and assigns nothing, and the export window stays open; the close

@@ -13,7 +13,7 @@ use craft::ui::contract::{Bind, LeastWidth, ListDrag, MemoKey, MemoProps, Select
 use craft::ui::display::{PictureSize, Text};
 use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};
-use craft::ui::patterns::presets::{PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetRowMenu, PresetSource, PresetState};
+use craft::ui::patterns::presets::{PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetRowMenu, PresetSource, PresetState, PresetTiles};
 use craft::ui::runtime::env::Env;
 use craft::ui::sections::Panel;
 use craft::ui::text::TextField;
@@ -439,8 +439,9 @@ fn grid(app: &mut TextureCraftApp, ui: &mut Ui, input: &GridInput<'_>) {
             .select(SelectMode::Single)
             .selection(Bind::kept())
             .thumb_range(TileZoom::Ladder)
+            .tiles(PresetTiles::Thumbnails)
             .list_style(PresetListStyle::Zoom)
-            .caption_place(CaptionPlace::Below)
+            .caption_place(CaptionPlace::BelowWrapped)
             .current(current)
             .drags(true)
             .drag_payload(|drag: &ListDrag<ShelfKey>| {

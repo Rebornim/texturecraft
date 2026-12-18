@@ -113,6 +113,14 @@ fn the_thumbnail_size_menu_switches_to_the_list() {
 }
 
 #[test]
+fn asset_grid_keeps_room_for_wrapped_names() {
+    let harness = shelf(REFERENCE_WINDOW);
+    let tile = crate::shelf_tile(&harness, "Aluminium Brushed");
+
+    assert!(tile.rect().height() > 80.0, "the medium asset tile reserves its two-line caption band");
+}
+
+#[test]
 fn a_saved_search_restores_its_query() {
     let mut harness = shelf(REFERENCE_WINDOW);
     button(&harness, "Saved searches").click();

@@ -213,7 +213,7 @@ fn cancel_drops_the_changes_and_ok_applies_and_keeps_them() {
     );
 
     h.get_by_role_and_label(Role::SpinButton, "Autosave every").set_value_accesskit(25.0);
-    h.get_by_role_and_label(Role::SpinButton, "Max CPU threads for work").set_value_accesskit(1.0);
+    h.get_by_role_and_label(Role::Slider, "Max CPU threads for work").set_value_accesskit(1.0);
     h.get_by_role_and_label(Role::SpinButton, "Max project size on open").set_value_accesskit(12.0);
     h.run_steps(2);
     // Two check boxes say "Inverse direction" (each in a field group of that name); the first is zoom's
@@ -227,7 +227,7 @@ fn cancel_drops_the_changes_and_ok_applies_and_keeps_them() {
     let prefs = h.state().ui.prefs.clone();
     assert!(!h.state().ui.windows.settings, "OK closes the window");
 
-    // The slider's end stores 0, which is the only step on a one-core machine
+    // The slider's end stores 0, which means every available thread.
     let (cores, _) = texturecraft_engine::formats::available_save_resources();
     let expected_work_threads = if cores <= 1 { 0 } else { 1 };
     assert_eq!((prefs.autosave_minutes, prefs.work_threads, prefs.project_open_limit_gib), (25, expected_work_threads, 12));
@@ -238,6 +238,24 @@ fn cancel_drops_the_changes_and_ok_applies_and_keeps_them() {
     eframe::App::save(h.state_mut(), &mut storage);
     let restored: UiState = serde_json::from_str(&storage.values["ui.json"]).unwrap();
     assert_eq!(restored.prefs, prefs, "the settings are kept between runs");
+}
+
+#[test]
+fn resource_cpu_preferences_are_sliders_with_separate_core_notes() {
+    let mut h = harness(texturecraft_engine::sample_session(128, 32).unwrap());
+    open_settings(&mut h);
+    let cores = texturecraft_engine::formats::available_save_resources().0.max(1) as f64;
+    for label in ["Max CPU threads for work", "Cores kept for the UI"] {
+        let slider = h.get_by_role_and_label(Role::Slider, label);
+        slider.scroll_to_me();
+        h.run_steps(3);
+        assert!(h.query_by_label("16 cores in total").is_some() || h.query_by_label(&format!("{cores:.0} cores in total")).is_some());
+    }
+    assert_eq!(h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").accesskit_node().numeric_value(), Some(1.0));
+
+    h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").set_value_accesskit(2.0_f64.min(cores));
+    h.run_steps(2);
+    assert_eq!(h.state().ui.windows.settings_draft.as_ref().unwrap().prefs.reserved_cores, 2_u32.min(cores as u32));
 }
 
 #[test]

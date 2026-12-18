@@ -36,6 +36,34 @@ fn open_shortcuts_dialog(h: &mut Harness<'static, TextureCraftApp>) {
     h.run_steps(4);
 }
 
+#[test]
+fn the_settings_page_lists_full_shortcut_names_and_current_keys() {
+    let mut h = harness();
+    open_settings(&mut h);
+    h.get_by_role_and_label(Role::ListItem, "Shortcuts").click();
+    h.run_steps(4);
+
+    assert!(h.query_by_label("Toggle transform handles").is_some());
+    assert!(h.query_by_label("Move with transform handles").is_some());
+    assert!(h.query_by_label("Q").is_some());
+    assert!(h.query_by_label("W").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, "Edit Shortcuts...").is_some());
+    assert!(h.query_by_role_and_label(Role::Window, "Keyboard Shortcuts").is_none());
+}
+
+#[test]
+fn help_shortcuts_opens_the_in_page_reference() {
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    let reply = texturecraft_ui_egui::control::handle(h.state_mut(), &ctx, "ui.menu.invoke", &json!({"id": "ui.help.shortcuts"}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    h.run_steps(4);
+
+    assert!(h.query_by_label("Toggle transform handles").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, "Edit Shortcuts...").is_some());
+    assert!(h.query_by_role_and_label(Role::Window, "Keyboard Shortcuts").is_none());
+}
+
 /// Types `query` into the dialog's search field in place of what it held.
 fn search(h: &mut Harness<'static, TextureCraftApp>, query: &str) {
     h.get_by_label("Search:").click();

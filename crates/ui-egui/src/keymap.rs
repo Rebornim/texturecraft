@@ -216,6 +216,11 @@ pub fn shortcut<'a>(keymap: &'a Keymap, b: &'a Binding) -> Option<&'a str> {
     shortcut_for(keymap, b, Platform::current())
 }
 
+/// The configurable mouse rows shown beside keyboard bindings in the Settings reference.
+pub(crate) fn mouse_reference(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
+    Mouse::reference_rows(&resolved(keymap, platform))
+}
+
 fn shortcut_for<'a>(keymap: &'a Keymap, b: &Binding, platform: Platform) -> Option<&'a str> {
     match keymap.get(b.id) {
         Some(s) => s.lines().find(|line| !is_click(line)),
@@ -392,7 +397,9 @@ pub(crate) fn catalog(stored: &Overrides, platform: Platform) -> Vec<CommandDef>
     bindings()
         .iter()
         .map(|binding| {
-            let mut command = CommandDef::new(binding.id, tr(binding.label), home_scope(binding.id));
+            // Supplying the readable group path keeps the dialog independent of internal panel scope ids.
+            let mut command = CommandDef::new(binding.id, tr(binding.label), home_scope(binding.id))
+                .with_path(vec![tr(binding.group).to_owned(), tr(binding.label).to_owned()]);
             if let Some(chord) = default_for(binding, platform).and_then(parse)
                 && (!yields_to_saved(binding.id)
                     || (unclaimed(stored, platform, chord)

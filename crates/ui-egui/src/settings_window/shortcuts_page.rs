@@ -1,11 +1,11 @@
-//! Settings ▸ Shortcuts: a short explanation and Edit Shortcuts…, which opens the framework's
-//! shortcuts dialog nested over the Settings window. The dialog edits the draft's shortcuts, and the
-//! draft holds the dialog's state, so closing the Settings window ends a recording with it.
+//! Settings ▸ Shortcuts: the complete read-only reference stays on the page, and Edit Shortcuts…
+//! opens the framework's editor over the Settings window. The draft holds that dialog's state, so
+//! closing the Settings window ends a recording with it.
 
 // PLAN: `mod shortcuts_page;` in settings_window.rs and the `PreferencesModel` calls (`custom_page` → `show`, `nested`, `nested_open`) are chrome-w10's, as is the draft's `shortcuts: Option<DialogState>` field; `craft-menu` joins ui-egui's Cargo.toml dependencies with them.
 
 use craft::keymap::{CommandDef, Trigger};
-use craft::menu::shortcuts::{ClickCells, ConflictMode, DialogState, FixedRow, Options, Outcome, ShortcutsDialog};
+use craft::menu::shortcuts::{Area, ClickCells, ConflictMode, DialogState, FixedRow, Options, Outcome, ShortcutsDialog};
 use craft::ui::buttons::Button;
 use craft::ui::contract::Show as _;
 
@@ -21,7 +21,64 @@ pub(crate) fn show(ui: &mut Ui, draft: &mut SettingsDraft) -> bool {
     if opened {
         open_on(draft);
     }
+    ui.add_space(8.0);
+    show_list(ui, &draft.keymap);
     opened
+}
+
+/// The reference list stays on the Settings page; editing remains in the framework dialog.
+fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
+    use craft::ui::text::Text;
+
+    let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    for binding in keymap::bindings() {
+        let group = tr(binding.group).to_owned();
+        let shortcut = keymap::shortcut(stored, binding).map(keymap::shown).map_or_else(|| tr("Unassigned").to_owned(), |key| key.into_owned());
+        if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
+            entries.push((tr(binding.label).to_owned(), shortcut));
+        } else {
+            groups.push((group, vec![(tr(binding.label).to_owned(), shortcut)]));
+        }
+    }
+    for (gesture, action) in keymap::fixed_gestures(stored, craft::keymap::Platform::current()) {
+        let group = tr("Viewport and brush (fixed)").to_owned();
+        if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
+            entries.push((action, gesture));
+        } else {
+            groups.push((group, vec![(action, gesture)]));
+        }
+    }
+    for (label, shortcut) in keymap::mouse_reference(stored, craft::keymap::Platform::current()) {
+        let group = tr("Mouse").to_owned();
+        if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
+            entries.push((label, shortcut));
+        } else {
+            groups.push((group, vec![(label, shortcut)]));
+        }
+    }
+    for binding in keymap::REFERENCE_ACTIONS.iter().chain(keymap::NOT_AVAILABLE_ACTIONS.iter().map(|(_, binding)| binding)) {
+        let group = tr(binding.group).to_owned();
+        let shortcut = binding.default.map(keymap::shown).map_or_else(|| tr("Unassigned").to_owned(), |key| key.into_owned());
+        if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
+            entries.push((tr(binding.label).to_owned(), shortcut));
+        } else {
+            groups.push((group, vec![(tr(binding.label).to_owned(), shortcut)]));
+        }
+    }
+
+    egui::ScrollArea::vertical().id_salt("settings_shortcuts_list").show(ui, |ui| {
+        for (group, entries) in groups {
+            ui.heading(group);
+            for (label, shortcut) in entries {
+                ui.horizontal(|ui| {
+                    Text::new(label).show(ui);
+                    ui.add_space(12.0);
+                    Text::new(shortcut).show(ui);
+                });
+            }
+            ui.add_space(6.0);
+        }
+    });
 }
 
 /// Shows the shortcuts dialog while it is open, and writes what it changed into the draft's shortcuts.
@@ -67,8 +124,12 @@ pub(crate) fn open_on(draft: &mut SettingsDraft) {
 fn options(keymap: &keymap::Keymap, platform: craft::keymap::Platform) -> Options {
     Options::default().with(|o| {
         o.title = Some(tr("Keyboard Shortcuts").to_owned());
+        o.size = Some(egui::vec2(1120.0, 760.0));
+        o.own_areas = true;
+        o.areas = vec![Area::new("all", "All Commands", |_| true)];
         o.conflicts = ConflictMode::Steal;
         o.clicks = ClickCells::Column;
+        o.cap_names = craft::menu::shortcuts::CapNames::Wrapped;
         o.fixed = fixed_rows(keymap, platform);
         o.accept = Some(Box::new(|_: &CommandDef, binding: &craft::keymap::Binding| match binding.trigger.chord().and_then(keymap::reserved_by) {
             Some(row) => Err(trf("Reserved for {action}", &[("action", &tr(row.label))])),

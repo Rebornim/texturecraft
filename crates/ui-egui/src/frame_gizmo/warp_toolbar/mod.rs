@@ -207,17 +207,18 @@ mod tests {
     /// The shared toolbar pages horizontally when the dock leaves too little room. Keep these
     /// interaction tests on the visible control instead of clicking a clipped accessibility node.
     fn show_toolbar_label(harness: &mut Harness<'_, TextureCraftApp>, role: Option<Role>, label: &str) {
-        let control_rect = |harness: &Harness<'_, TextureCraftApp>| match role {
-            Some(role) => harness.query_by_role_and_label(role, label).filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect()),
-            None => harness.query_by_label(label).filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect()),
-        };
-        let control_fits_in_view = |harness: &Harness<'_, TextureCraftApp>, rect: egui::Rect| {
-            crate::toolbar_overflow::viewport_rect(&harness.ctx, "painting_options").is_some_and(|view| view.contains_rect(rect))
+        let control_visible = |harness: &Harness<'_, TextureCraftApp>| {
+            let viewport = crate::toolbar_overflow::viewport_rect(&harness.ctx, "painting_options");
+            let visible = |node: &egui_kittest::Node<'_>| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect()));
+            match role {
+                Some(role) => harness.query_all_by_role_and_label(role, label).any(|node| visible(&node)),
+                None => harness.query_all_by_label(label).any(|node| visible(&node)),
+            }
         };
 
         for direction in ["Scroll right in tool options", "Scroll left in tool options"] {
             for _ in 0..8 {
-                if control_rect(harness).is_some_and(|rect| control_fits_in_view(harness, rect)) {
+                if control_visible(harness) {
                     return;
                 }
 
@@ -227,26 +228,20 @@ mod tests {
             }
         }
 
-        let visible = control_rect(harness).is_some_and(|rect| control_fits_in_view(harness, rect));
+        let visible = control_visible(harness);
         assert!(visible, "toolbar control {label:?} is reachable through its paging controls");
     }
 
-    /// Click the same visible toolbar node that `show_toolbar_label` found, rather than a clipped duplicate query match.
+    /// Click the visible toolbar node, ignoring clipped duplicate labels.
     fn click_toolbar_control(harness: &mut Harness<'_, TextureCraftApp>, role: Option<Role>, label: &str) {
         show_toolbar_label(harness, role, label);
         let viewport = crate::toolbar_overflow::viewport_rect(&harness.ctx, "painting_options");
-        match role {
-            Some(role) => harness
-                .query_by_role_and_label(role, label)
-                .filter(|node| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect())))
-                .expect("the visible toolbar control remains in the access tree")
-                .click(),
-            None => harness
-                .query_by_label(label)
-                .filter(|node| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect())))
-                .expect("the visible toolbar control remains in the access tree")
-                .click(),
-        }
+        let visible = |node: &egui_kittest::Node<'_>| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect()));
+        let control = match role {
+            Some(role) => harness.query_all_by_role_and_label(role, label).find(visible),
+            None => harness.query_all_by_label(label).find(visible),
+        };
+        control.expect("the visible toolbar control remains in the access tree").click();
         harness.run_steps(2);
     }
 

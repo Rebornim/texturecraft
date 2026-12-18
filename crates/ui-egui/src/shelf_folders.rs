@@ -6,7 +6,7 @@ use craft::behavior::IconId;
 use craft::ui::bars::BreadcrumbBar;
 use craft::ui::buttons::IconButton;
 use craft::ui::contract::overlay::Trigger;
-use craft::ui::contract::{Entry, PopupKind, Show as _, ShowContainer as _};
+use craft::ui::contract::{Entry, PopupKind, Props as _, Show as _, ShowContainer as _};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::Menu;
 use egui::Ui;

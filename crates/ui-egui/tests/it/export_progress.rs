@@ -143,6 +143,7 @@ fn the_list_is_a_tree_per_texture_set_with_the_console_beside_it() {
     assert!(h.query_all_by_label("256x256 (Texture Set size)").next().is_some());
     assert!(h.query_all_by_label("png").next().is_some() && h.query_all_by_label("16 bits").next().is_some());
     assert!(h.query_by_label("Include all").is_none() && h.query_by_label("Reset all").is_none());
+    assert!(h.query_all_by_label("Console").count() >= 2, "the visible console has a heading as well as its panel name");
     h.state_mut().ui.export.console.push(ConsoleLine::Step("Console probe line".into()));
     h.run_steps(3);
     assert!(h.query_all_by_label_contains("Console probe line").next().is_some(), "the console sits beside the tree");

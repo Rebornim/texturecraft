@@ -110,11 +110,20 @@ impl StackDialog for TextureCraftAbout {
             Text::new(trf("Version {version}", &[("version", &self.version)])).show(ui);
             Text::new(tr("3D texture painting: layers, masks, smart materials, mesh map baking and export.")).show(ui);
             Text::new(tr("Free and open source (MIT OR Apache-2.0), written in Rust.")).show(ui);
-            ui.add(egui::Hyperlink::from_label_and_url(tr("Join the ArtCraft community on Discord"), "https://discord.gg/artcraft").open_in_new_tab(true));
-            ui.add(egui::Hyperlink::from_label_and_url("getartcraft.com/apps/texturecraft", "https://getartcraft.com/apps/texturecraft").open_in_new_tab(true));
+            about_link(ui, tr("Join the ArtCraft community on Discord"), "https://discord.gg/artcraft");
+            about_link(ui, "getartcraft.com/apps/texturecraft", "https://getartcraft.com/apps/texturecraft");
             Text::new(tr("Made by the ArtCraft team and community.")).show(ui);
         });
         output.closed.map(|_| DialogResult::Cancel)
+    }
+}
+
+/// Sizes a link without registering a raw egui interaction in the dialog's measurement pass.
+fn about_link(ui: &mut egui::Ui, label: &'static str, url: &'static str) {
+    if ui.is_sizing_pass() {
+        Text::new(label).show(ui);
+    } else {
+        ui.add(egui::Hyperlink::from_label_and_url(label, url).open_in_new_tab(true));
     }
 }
 

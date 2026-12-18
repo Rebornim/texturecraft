@@ -467,7 +467,7 @@ mod tests {
     fn texture_set_settings_keep_the_three_open_caps_headings() {
         let harness = harness("material_ball");
         for heading in ["GENERAL PROPERTIES", "CHANNELS", "MESH MAPS"] {
-            assert!(harness.query_by_label(heading).is_some(), "the settings panel shows {heading}");
+            assert!(harness.query_by_role_and_label(egui::Role::Heading, heading).is_some(), "the settings panel shows {heading}");
         }
     }
 
@@ -494,7 +494,10 @@ mod tests {
 
         // The dialog opens on the frame after the click and lays itself out before its checks are in the tree
         harness.run_steps(4);
-        let marked = |label: &str| harness.get_by_role_and_label(egui::Role::CheckBox, label).accesskit_node().description().is_some();
+        let marked = |label: &str| {
+            let row_y = harness.get_by_role_and_label(egui::Role::CheckBox, label).rect().center().y;
+            harness.query_all_by_label("Not used by the shader").any(|marker| (marker.rect().center().y - row_y).abs() <= 1.0)
+        };
 
         assert!(marked("Base weight"), "a channel the shader ignores is marked");
         assert!(!marked("User0"), "a user channel is not");

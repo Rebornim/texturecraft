@@ -67,7 +67,9 @@ pub(crate) fn show_all(layer: u64) {
 /// The Geometry mask section in a set with several UV tiles: what the mask chooses by, then one check per tile or the mesh parts
 pub(crate) fn section(app: &mut TextureCraftApp, ui: &mut Ui, layer: u64, tiles: &[u32]) {
     PropertySheet::show(ui, ("geometry_tiles", layer), |sheet| {
+        sheet.space(10.0);
         sheet.embed(|ui| ui.label(crate::theme::caption(tr("Geometry mask"))));
+        sheet.space(4.0);
         let current = limit(layer).by;
         let name = |by: LimitBy| if by == LimitBy::UvTiles { tr("UV tiles") } else { tr("Mesh parts") };
         let modes = [LimitBy::UvTiles, LimitBy::MeshParts];
@@ -80,6 +82,7 @@ pub(crate) fn section(app: &mut TextureCraftApp, ui: &mut Ui, layer: u64, tiles:
             set_limit(layer, Limit { by, hidden: 0 });
         }
         if current == LimitBy::MeshParts {
+            sheet.space(4.0);
             sheet.embed(|ui| crate::dock::geometry_part_rows(app, ui));
             return;
         }
@@ -90,6 +93,7 @@ pub(crate) fn section(app: &mut TextureCraftApp, ui: &mut Ui, layer: u64, tiles:
                 toggle(layer, index);
             }
         }
+        sheet.space(4.0);
         let show = egui::Button::new(tr("Show on all UV tiles"));
         if sheet.embed(|ui| ui.add_enabled(limited(layer), show)).clicked() {
             show_all(layer);

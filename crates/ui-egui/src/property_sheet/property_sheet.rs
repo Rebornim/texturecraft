@@ -150,7 +150,7 @@ impl<'u> PropertySheet<'u> {
     }
 
     /// Leaves `height` pixels of air
-    pub(super) fn space(&mut self, height: f32) {
+    pub(crate) fn space(&mut self, height: f32) {
         self.ui.add_space(height);
     }
 

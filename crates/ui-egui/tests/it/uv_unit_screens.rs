@@ -110,7 +110,7 @@ fn geometry_mask_menu() {
     harness.get_by_label(&row).click_secondary();
     harness.run_steps(6);
     save(&mut harness, "layer-menu-closed");
-    let at = harness.get_all_by_label_contains("Geometry mask").map(|node| node.rect()).max_by(|a, b| a.left().total_cmp(&b.left())).unwrap().center();
+    let at = harness.get_all_by_label_contains("Geometry mask").map(|node| node.rect()).filter(|rect| rect.top() < 455.0).max_by(|a, b| a.left().total_cmp(&b.left())).unwrap().center();
     harness.hover_at(at);
     harness.run_steps(10);
     super::click_at(&mut harness, at);

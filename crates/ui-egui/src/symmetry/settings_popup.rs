@@ -4,7 +4,7 @@ use craft::color_ui::ui::ColorPopoverKind;
 use craft::ui::buttons::{Button, ToggleButton};
 use craft::ui::choice::{Checkbox, Radio, RadioGroup};
 use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _};
-use craft::ui::display::{Picture, PictureSize};
+use craft::ui::display::{Picture, PictureSize, Text};
 use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbPoints, ThumbSize};

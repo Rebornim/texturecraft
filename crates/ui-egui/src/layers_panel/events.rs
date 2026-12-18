@@ -63,6 +63,7 @@ pub(super) fn apply(app: &mut TextureCraftApp, ctx: &Context, events: Vec<Layers
             LayersEvent::MaskSlotDrop { payload, target, .. } => {
                 if let Some(drag) = payload.get::<ShelfDrag>() {
                     let layer = target.0.0;
+                    app.run("layer.select", json!({"layer": layer}));
                     match &drag.asset {
                         Asset::Texture(image) => app.run("mask.add.bitmap", json!({"layer": layer, "image": image})),
                         Asset::Alpha(alpha) => app.run("mask.add.bitmap", json!({"layer": layer, "alpha": alpha})),

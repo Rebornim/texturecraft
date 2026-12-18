@@ -35,7 +35,12 @@ fn scene() -> Harness<'static, TextureCraftApp> {
             app.ui.layout = texturecraft_ui_egui::state::ViewLayout::Only3D;
             app
         });
-    harness.run_steps(6);
+    // The 3D view and the list settle only once a frame was drawn
+    for _ in 0..4 {
+        harness.run_steps(8);
+        harness.render().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
     harness
 }
 
@@ -45,6 +50,22 @@ fn save(harness: &mut Harness<'_, TextureCraftApp>, name: &str) {
     if let Some(directory) = std::env::var_os("TC_UI_SNAPSHOTS") {
         image.save(std::path::Path::new(&directory).join(format!("{name}.png"))).unwrap();
     }
+}
+
+fn settle(harness: &mut Harness<'_, TextureCraftApp>) {
+    // Away from the model, so no brush outline covers the result
+    harness.hover_at(egui::pos2(700.0, 945.0));
+    for _ in 0..4 {
+        harness.run_steps(8);
+        harness.render().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
+fn report(harness: &Harness<'_, TextureCraftApp>) {
+    let session = &harness.state().session;
+    let names: Vec<_> = session.doc.project.texture_sets[0].stack.iter().map(|id| session.doc.project.layer(*id).unwrap().name.clone()).collect();
+    eprintln!("stack {names:?}, undo {:?}", session.history_labels());
 }
 
 fn button(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2, pressed: bool) {
@@ -155,6 +176,8 @@ fn filter_on_the_model() {
     hold(&mut harness, FILTERS, "Blur", at);
     save(&mut harness, "09-filter-model-drag");
     button(&mut harness, at, false);
+    report(&harness);
+    settle(&mut harness);
     save(&mut harness, "10-filter-model-result");
 }
 
@@ -166,5 +189,26 @@ fn smart_mask_on_the_model() {
     hold(&mut harness, SMART_MASKS, "Edges Worn", at);
     save(&mut harness, "11-smart-mask-model-drag");
     button(&mut harness, at, false);
+    report(&harness);
+    settle(&mut harness);
     save(&mut harness, "12-smart-mask-model-result");
+}
+
+#[test]
+#[ignore = "renders pictures; set TC_UI_SNAPSHOTS"]
+fn texture_between_rows_as_mask() {
+    let mut harness = scene();
+    let at = gap_below(&harness, "Paint 2");
+    hold(&mut harness, TEXTURES, "checker.png", at);
+    button(&mut harness, at, false);
+    harness.run_steps(4);
+    let Some(item) = harness.query_all_by_label("Mask").map(|node| node.rect().center()).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at))) else {
+        return;
+    };
+    harness.hover_at(item);
+    button(&mut harness, item, true);
+    button(&mut harness, item, false);
+    report(&harness);
+    settle(&mut harness);
+    save(&mut harness, "13-texture-mask-result");
 }

@@ -67,6 +67,8 @@ fn add_layer(app: &mut TextureCraftApp, drop: &StackDrop, choice: &str) {
     if choice == MASK_CHOICE {
         app.run("mask.add.bitmap", json!({"layer": layer, "image": image}));
     }
+    let name = std::path::Path::new(&drop.label).file_stem().and_then(|stem| stem.to_str()).unwrap_or(&drop.label).to_owned();
+    app.run("layer.rename", json!({"layer": layer, "name": name}));
     place(app, layer, drop.layer, drop.position);
 }
 

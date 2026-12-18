@@ -212,3 +212,25 @@ fn texture_between_rows_as_mask() {
     settle(&mut harness);
     save(&mut harness, "13-texture-mask-result");
 }
+
+fn diag(tab: usize, label: &str, held: bool, steps: usize) {
+    let mut harness = scene();
+    let at = model(&harness);
+    hold(&mut harness, tab, label, at);
+    if held {
+        save(&mut harness, "diag");
+    }
+    eprintln!("DIAG release {label} held {held} steps {steps}");
+    button(&mut harness, at, false);
+    harness.run_steps(steps);
+    report(&harness);
+}
+
+#[test]
+#[ignore = "diagnosis"]
+fn diag_drops() {
+    diag(FILTERS, "Blur", true, 8);
+    diag(FILTERS, "Blur", false, 8);
+    diag(0, "Copper", true, 8);
+    diag(0, "Copper", false, 8);
+}

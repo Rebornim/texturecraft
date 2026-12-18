@@ -75,6 +75,7 @@ impl DropTarget<ShelfDrag> for ViewTarget<'_> {
             return None;
         }
 
+        eprintln!("DIAG accept {:?} at {at:?} set {:?} loading {}", payload.asset, set_at(self.app, self.rect, at), self.app.loading());
         // The background of the 3D view takes nothing
         let set = if self.zone == AssetZone::View3d && payload.asset.goes_onto_set() { Some(set_at(self.app, self.rect, at)?) } else { None };
         Some(ShelfDrop { asset: payload.asset.clone(), label: payload.label.clone(), set, at })
@@ -93,6 +94,7 @@ pub(crate) fn view_target(app: &TextureCraftApp, ui: &mut Ui, layer: UiLayer, re
 
 /// What a drop on `view` does: a texture on a set opens the decal drop, a material goes to the set under the point, the rest applies as a click.
 pub(crate) fn drop(app: &mut TextureCraftApp, drop: ShelfDrop, view: AssetZone) {
+    eprintln!("DIAG drop {:?} set {:?}", drop.asset, drop.set);
     match (&drop.asset, drop.set) {
         (Asset::Texture(name), Some(texture_set)) if view == AssetZone::View3d => {
             let rect = app.viewport_rect;

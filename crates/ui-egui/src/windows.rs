@@ -770,10 +770,10 @@ mod tests {
         h.run_steps(2);
 
         let version = trf("Version {version}", &[("version", &crate::os_window::display_version())]);
-        assert!(h.get_all_by_label("Contributors").is_empty(), "the single-page dialog has no contributor tab");
-        assert!(h.get_all_by_label("Models").is_empty(), "the single-page dialog has no models tab");
-        assert!(!h.get_all_by_label(&version).is_empty(), "the version is prefixed exactly once");
-        assert!(h.get_all_by_label_contains("Version Version ").is_empty(), "the framework must not add a second prefix");
+        assert!(h.get_all_by_label("Contributors").count() == 0, "the single-page dialog has no contributor tab");
+        assert!(h.get_all_by_label("Models").count() == 0, "the single-page dialog has no models tab");
+        assert!(h.get_all_by_label(&version).count() > 0, "the version is prefixed exactly once");
+        assert!(h.get_all_by_label_contains("Version Version ").count() == 0, "the framework must not add a second prefix");
     }
 
     #[test]
@@ -783,7 +783,7 @@ mod tests {
         h.run_steps(2);
 
         for label in ["Bake Mesh Maps (F8)", "Painting (F9)", "Rendering (path traced) (F10)"] {
-            assert!(!h.get_all_by_label(label).is_empty(), "mode button label and tooltip source: {label}");
+            assert!(h.get_all_by_label(label).count() > 0, "mode button label and tooltip source: {label}");
         }
     }
 

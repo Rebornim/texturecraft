@@ -7,7 +7,6 @@ use serde_json::json;
 use texturecraft_engine::execute;
 use texturecraft_engine::geom::glam::Vec2;
 use texturecraft_ui_egui::TextureCraftApp;
-use texturecraft_ui_egui::shelf::{Asset, ShelfDrag};
 
 const SMART_MASKS: usize = 2;
 const FILTERS: usize = 3;
@@ -74,17 +73,26 @@ fn button(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2, pressed: b
     harness.run_steps(2);
 }
 
-/// Hold the shelf asset `label` of type `tab` over `at`
-fn hold(harness: &mut Harness<'_, TextureCraftApp>, tab: usize, label: &str, at: Pos2) {
-    let asset = match tab {
-        SMART_MASKS => Asset::SmartMask("edge_wear"),
-        FILTERS => Asset::Filter("blur"),
-        _ => Asset::Texture(label.to_owned()),
-    };
-    harness.hover_at(at - egui::vec2(60.0, 0.0));
-    harness.event(Event::PointerButton { pos: at - egui::vec2(60.0, 0.0), button: PointerButton::Middle, pressed: false, modifiers: Modifiers::NONE });
-    harness.run_steps(1);
-    egui::DragAndDrop::set_payload(&harness.ctx, ShelfDrag { asset, label: label.to_owned(), thumb: None });
+/// Drag the shelf tile `label` over `at`
+fn hold(harness: &mut Harness<'_, TextureCraftApp>, _tab: usize, label: &str, at: Pos2) {
+    harness.state_mut().ui.shelf_filter = label.trim_end_matches(".png").into();
+    for _ in 0..4 {
+        harness.run_steps(8);
+        harness.render().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    let tile = harness
+        .query_all_by_label(label)
+        .map(|node| node.rect())
+        .filter(|rect| rect.right() < 300.0 && rect.top() > 120.0 && rect.height() > 40.0)
+        .min_by(|a, b| a.top().total_cmp(&b.top()).then(a.left().total_cmp(&b.left())))
+        .expect("the asset's tile")
+        .center();
+    harness.hover_at(tile);
+    harness.run_steps(2);
+    button(harness, tile, true);
+    harness.hover_at(tile + egui::vec2(24.0, 0.0));
+    harness.run_steps(2);
     harness.hover_at(at);
     harness.run_steps(3);
 }

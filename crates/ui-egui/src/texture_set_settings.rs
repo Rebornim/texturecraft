@@ -72,9 +72,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         Panel::new(tr("Texture Set Settings"))
             .id_salt(("texture_set_settings", ts))
             .show(ui, |ui, _| {
-                let mut edits = Section::new(tr("General Properties")).show(ui, |ui, _| general(ui, ts, &set, tile, &sizes)).inner.unwrap_or_default();
-                edits.extend(Section::new(tr("Channels")).show(ui, |ui, _| channels(ui, app, ts, &set)).inner.unwrap_or_default());
-                edits.extend(Section::new(tr("Mesh Maps")).show(ui, |ui, _| mesh_maps(ui, app, ts, &set)).inner.unwrap_or_default());
+                let mut edits =
+                    Section::fixed(tr("General Properties").to_uppercase()).show(ui, |ui, _| general(ui, ts, &set, tile, &sizes)).inner.unwrap_or_default();
+                edits.extend(Section::fixed(tr("Channels").to_uppercase()).show(ui, |ui, _| channels(ui, app, ts, &set)).inner.unwrap_or_default());
+                edits.extend(Section::fixed(tr("Mesh Maps").to_uppercase()).show(ui, |ui, _| mesh_maps(ui, app, ts, &set)).inner.unwrap_or_default());
                 edits
             })
             .inner
@@ -95,7 +96,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 /// Name, description, size (of the UV tile picked in the list, else of the set), UV tiles and shader
 fn general(ui: &mut Ui, ts: usize, set: &TextureSet, tile: Option<u32>, sizes: &[Entry<u32>]) -> Vec<Edit> {
     let mut edits = Vec::new();
-    Field::new(tr("Name")).value(set.name.clone()).show(ui, |ui, _| {
+    Field::new(tr("Name")).value(set.name.clone()).layout(FieldLayout::Beside).show(ui, |ui, _| {
         Text::new(set.name.clone()).show(ui);
     });
 
@@ -114,7 +115,7 @@ fn general(ui: &mut Ui, ts: usize, set: &TextureSet, tile: Option<u32>, sizes: &
 
     if let Some(udim) = tile {
         let label = trf("Size of UV tile {udim}", &[("udim", &udim)]);
-        if let Some(size) = select_row_in(ui, label, set.tile_resolution(udim), sizes, FieldLayout::Above) {
+        if let Some(size) = select_row_in(ui, label, set.tile_resolution(udim), sizes, FieldLayout::Beside) {
             edits.push(Edit::Run("textureSet.tile.resolution", json!({"ts": ts, "tile": udim, "resolution": size})));
         }
     } else {
@@ -137,7 +138,7 @@ fn general(ui: &mut Ui, ts: usize, set: &TextureSet, tile: Option<u32>, sizes: &
 fn size_pair(ui: &mut Ui, ts: usize, set: &TextureSet, sizes: &[Entry<u32>]) -> Option<Edit> {
     let square = set.resolution == set.height();
     Field::new(tr("Size"))
-        .layout(FieldLayout::Above)
+        .layout(FieldLayout::Beside)
         .show(ui, |ui, _| {
             Row::new()
                 .show(ui, |ui, _| {
@@ -190,6 +191,7 @@ fn channels(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) -> 
     // A drag is one gesture: its first change opens the undo step and the rest merge into it
     let range = f64::from(*HEIGHT_STRENGTH_RANGE.start())..=f64::from(*HEIGHT_STRENGTH_RANGE.end());
     let strength = Field::new(tr("Height to normal strength"))
+        .layout(FieldLayout::Beside)
         .show(ui, |ui, _| {
             let dragged = SliderField::new(tr("Height to normal strength"), Bind::given(f64::from(set.height_strength)), range.clone())
                 .layout(SliderFieldLayout::Inline)
@@ -209,6 +211,7 @@ fn channels(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) -> 
     let occlusion = AoMixing::ALL.map(|mixing| Entry::new(mixing, tr(if mixing == AoMixing::Multiply { "Multiply" } else { "None" })));
     let label = tr("Ambient occlusion mixing");
     let picked = Field::new(label)
+        .layout(FieldLayout::Beside)
         .show(ui, |ui, _| {
             let select = Select::new(label, Bind::given(set.ao_mixing), &occlusion);
             let select = if has_occlusion {
@@ -254,7 +257,7 @@ fn channel_list(ui: &mut Ui, ts: usize, set: &TextureSet) -> Vec<Edit> {
         let (_, channel, format) = rows[*key];
         let name = tr(channel.label());
         let gear = IconButton::new(IconId::new("settings")).label(trf("{channel} format", &[("channel", &name)]));
-        let mut row = ListRow::new(name).strong(true).layer(true).detail(format.label()).trailing_field(gear, move |out| {
+        let mut row = ListRow::new(name).strong(true).layer(true).trailing(format.label()).trailing_field(gear, move |out| {
             gear_sink.borrow_mut().push((channel, format, out.response.clone()));
         });
         let remove = IconButton::new(IconId::new("close")).label(trf("Remove {channel}", &[("channel", &name)]));
@@ -461,6 +464,14 @@ mod tests {
     }
 
     #[test]
+    fn texture_set_settings_keep_the_three_open_caps_headings() {
+        let harness = harness("material_ball");
+        for heading in ["GENERAL PROPERTIES", "CHANNELS", "MESH MAPS"] {
+            assert!(harness.query_by_label(heading).is_some(), "the settings panel shows {heading}");
+        }
+    }
+
+    #[test]
     fn a_uv_tile_picked_in_the_list_is_what_size_edits() {
         let mut harness = harness("udim_plane");
         let tiles = harness.state().session.doc.project.texture_sets[0].uv_tiles.clone();
@@ -487,5 +498,15 @@ mod tests {
 
         assert!(marked("Base weight"), "a channel the shader ignores is marked");
         assert!(!marked("User0"), "a user channel is not");
+
+        let apply = harness.get_by_role_and_label(egui::Role::Button, "Apply").rect();
+        let cancel = harness.get_by_role_and_label(egui::Role::Button, "Cancel").rect();
+        assert!(cancel.right() < apply.left(), "Cancel precedes Apply in the dialog footer");
+
+        let x = |label: &str| harness.get_by_role_and_label(egui::Role::CheckBox, label).rect().left();
+        assert!(x("Base color") < x("Coat weight") && x("Coat weight") < x("Height") && x("Height") < x("User0"));
+        for title in ["BASE", "COAT", "GEOMETRY", "USER"] {
+            assert!(harness.query_by_label(title).is_some(), "the dialog shows the open {title} group");
+        }
     }
 }

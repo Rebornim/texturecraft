@@ -5,10 +5,10 @@ use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _, TooltipSpec};
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, FieldRefusal, StackDialog, dialog_id};
 use craft::ui::display::{Icon, Shade, Text};
+use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::patterns::form_dialogs::FormDialog;
 use craft::ui::primitives::IconSpec;
-use craft::ui::sections::GroupBox;
 use egui::Ui;
 use serde_json::{Value, json};
 use texturecraft_engine::core::{Channel, ChannelGroup, TextureSet};
@@ -83,7 +83,9 @@ impl StackDialog for ChannelsDialog {
         let all_sets = &mut self.all_sets;
         let shown = FormDialog::new(tr("Add or remove channels"), Bind::bound(&mut self.ticked))
             .ok_label(tr("Apply"))
+            .button_places(1, 0)
             .closable(true)
+            .shaped(|dialog| dialog.overlay(|overlay| overlay.size(egui::vec2(960.0, 620.0))))
             .footer_extra(move |ui| footer(ui, all_sets))
             .show(ui, |ui, _, ticked| {
                 columns(ui, ticked);
@@ -155,30 +157,29 @@ pub(crate) fn poll(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
 /// The groups side by side, a check per channel
 fn columns(ui: &mut Ui, ticked: &mut [bool]) {
-    Row::new().show(ui, |ui, _| {
+    Row::new().fill_width().show(ui, |ui, _| {
         for groups in COLUMNS {
-            Stack::new().show(ui, |ui, _| {
+            Stack::new().fill_width().show(ui, |ui, _| {
                 for group in groups {
-                    GroupBox::new(tr(group.label()), None).show(ui, |ui, _| {
-                        let channels = group.channels();
-                        if *group != ChannelGroup::User {
-                            for channel in channels {
-                                check(ui, ticked, *channel);
-                            }
-                            return;
+                    Text::new(tr(group.label()).to_uppercase()).show(ui);
+                    let channels = group.channels();
+                    if *group != ChannelGroup::User {
+                        for channel in channels {
+                            check(ui, ticked, *channel);
                         }
+                        continue;
+                    }
 
-                        // The User group's many rows run in two columns
-                        let (first, rest) = channels.split_at(channels.len().div_ceil(2));
-                        Row::new().show(ui, |ui, _| {
-                            for half in [first, rest] {
-                                Stack::new().show(ui, |ui, _| {
-                                    for channel in half {
-                                        check(ui, ticked, *channel);
-                                    }
-                                });
-                            }
-                        });
+                    // The User group's many rows run in two columns
+                    let (first, rest) = channels.split_at(channels.len().div_ceil(2));
+                    Row::new().show(ui, |ui, _| {
+                        for half in [first, rest] {
+                            Stack::new().show(ui, |ui, _| {
+                                for channel in half {
+                                    check(ui, ticked, *channel);
+                                }
+                            });
+                        }
                     });
                 }
             });
@@ -191,6 +192,8 @@ fn check(ui: &mut Ui, ticked: &mut [bool], channel: Channel) {
     let Some(on) = ticked.get(channel.index()).copied() else { return };
     let unread = unread(channel);
     let toggled = Row::new()
+        .fill_width()
+        .align(RowAlign::SpaceBetween)
         .id_salt(("channel", channel.id()))
         .show(ui, |ui, _| {
             let mut checkbox = Checkbox::new(Bind::given(on)).label(tr(channel.label()));
@@ -200,12 +203,9 @@ fn check(ui: &mut Ui, ticked: &mut [bool], channel: Channel) {
                 let reason = tr("Base color can't be removed");
                 checkbox = checkbox.enabled(false).tooltip(TooltipSpec::new(reason).disabled_text(reason));
             }
-            if unread {
-                checkbox = checkbox.description(tr("Not used by the shader"));
-            }
             let toggled = checkbox.show(ui).value().copied();
             if unread {
-                Icon::new(IconSpec::svg(IconId::new("ban"))).show(ui);
+                Icon::new(IconSpec::svg(IconId::new("ban"))).label(tr("Not used by the shader")).show(ui);
             }
             toggled
         })

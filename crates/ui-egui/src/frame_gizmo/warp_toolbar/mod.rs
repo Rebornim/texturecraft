@@ -231,24 +231,37 @@ mod tests {
         assert!(visible, "toolbar control {label:?} is reachable through its paging controls");
     }
 
-    fn click_label(harness: &mut Harness<'_, TextureCraftApp>, label: &str) {
-        show_toolbar_label(harness, None, label);
-        harness.get_by_label(label).click();
+    /// Click the same visible toolbar node that `show_toolbar_label` found, rather than a clipped duplicate query match.
+    fn click_toolbar_control(harness: &mut Harness<'_, TextureCraftApp>, role: Option<Role>, label: &str) {
+        show_toolbar_label(harness, role, label);
+        let viewport = crate::toolbar_overflow::viewport_rect(&harness.ctx, "painting_options");
+        match role {
+            Some(role) => harness
+                .query_by_role_and_label(role, label)
+                .filter(|node| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect())))
+                .expect("the visible toolbar control remains in the access tree")
+                .click(),
+            None => harness
+                .query_by_label(label)
+                .filter(|node| !node.accesskit_node().is_hidden() && viewport.is_some_and(|view| view.contains_rect(node.rect())))
+                .expect("the visible toolbar control remains in the access tree")
+                .click(),
+        }
         harness.run_steps(2);
+    }
+
+    fn click_label(harness: &mut Harness<'_, TextureCraftApp>, label: &str) {
+        click_toolbar_control(harness, None, label);
     }
 
     /// Picks the gizmo mode `label`: an option of the bar's mode strip, not the Fill section's Scale row of the same name
     fn pick_mode(harness: &mut Harness<'_, TextureCraftApp>, label: &str) {
-        show_toolbar_label(harness, Some(Role::RadioButton), label);
-        harness.get_by_role_and_label(Role::RadioButton, label).click();
-        harness.run_steps(2);
+        click_toolbar_control(harness, Some(Role::RadioButton), label);
     }
 
     /// Opens the menu button `opener` (of `role`) and picks its row `row`
     fn pick(harness: &mut Harness<'_, TextureCraftApp>, role: Role, opener: &str, row: &str) {
-        show_toolbar_label(harness, Some(role), opener);
-        harness.get_by_role_and_label(role, opener).click();
-        harness.run_steps(2);
+        click_toolbar_control(harness, Some(role), opener);
         harness.get_by_role_and_label(Role::MenuItem, row).click();
         harness.run_steps(2);
     }

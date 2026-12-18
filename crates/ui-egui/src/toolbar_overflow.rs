@@ -57,7 +57,7 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
                 content(scroll)
             });
         #[cfg(test)]
-        ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new(("toolbar_overflow_viewport", key)), output.inner_rect));
+        ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique(("toolbar_overflow_viewport", key)), output.inner_rect));
         ui.data_mut(|data| data.insert_temp(pending_id, 0.0_f32));
         overflows_now = output.content_size.x > start_width + 1.0;
         result = Some(output.inner);
@@ -78,7 +78,7 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
 
 #[cfg(test)]
 pub(crate) fn viewport_rect(ctx: &egui::Context, key: &'static str) -> Option<egui::Rect> {
-    ctx.data(|data| data.get_temp(egui::Id::new(("toolbar_overflow_viewport", key))))
+    ctx.data(|data| data.get_temp(egui::Id::unique(("toolbar_overflow_viewport", key))))
 }
 
 fn arrow(ui: &mut Ui, icon: &'static str, label: &'static str) -> bool {

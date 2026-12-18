@@ -360,7 +360,7 @@ pub fn mesh_map_settings_panel(app: &mut TextureCraftApp, ui: &mut Ui) {
     let active = app.session.ts();
     let names: Vec<String> = app.session.doc.project.texture_sets.iter().map(|set| set.name.clone()).collect();
 
-    let menus = vec![
+    let menus = [
         names.iter().enumerate().map(|(index, name)| Entry::new(Crumb::Set(index), name.clone())).collect::<Vec<_>>(),
         BakedMap::ALL.into_iter().map(|map| Entry::new(Crumb::Map(map), tr(crate::i18n::baked_map_label(map)))).collect::<Vec<_>>(),
     ];

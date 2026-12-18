@@ -207,23 +207,17 @@ mod tests {
     /// The shared toolbar pages horizontally when the dock leaves too little room. Keep these
     /// interaction tests on the visible control instead of clicking a clipped accessibility node.
     fn show_toolbar_label(harness: &mut Harness<'_, TextureCraftApp>, role: Option<Role>, label: &str) {
-        let control_center = |harness: &Harness<'_, TextureCraftApp>| match role {
-            Some(role) => harness.query_by_role_and_label(role, label).filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect().center()),
-            None => harness.query_by_label(label).filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect().center()),
+        let control_rect = |harness: &Harness<'_, TextureCraftApp>| match role {
+            Some(role) => harness.query_by_role_and_label(role, label).filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect()),
+            None => harness.query_by_label(label).filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect()),
         };
-        let center_is_in_toolbar_view = |harness: &Harness<'_, TextureCraftApp>, center: Pos2| {
-            let left = harness.query_by_label("Scroll left in tool options").filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect().right());
-            let right = harness.query_by_label("Scroll right in tool options").filter(|node| !node.accesskit_node().is_hidden()).map(|node| node.rect().left());
-            match (left, right) {
-                (Some(left), Some(right)) => (left..=right).contains(&center.x),
-                // With no paging controls the toolbar fits, so its controls are all in view.
-                _ => true,
-            }
+        let control_fits_in_view = |harness: &Harness<'_, TextureCraftApp>, rect: egui::Rect| {
+            crate::toolbar_overflow::viewport_rect(&harness.ctx, "painting_options").is_some_and(|view| view.contains_rect(rect))
         };
 
         for direction in ["Scroll right in tool options", "Scroll left in tool options"] {
             for _ in 0..8 {
-                if control_center(harness).is_some_and(|center| center_is_in_toolbar_view(harness, center)) {
+                if control_rect(harness).is_some_and(|rect| control_fits_in_view(harness, rect)) {
                     return;
                 }
 
@@ -233,7 +227,7 @@ mod tests {
             }
         }
 
-        let visible = control_center(harness).is_some_and(|center| center_is_in_toolbar_view(harness, center));
+        let visible = control_rect(harness).is_some_and(|rect| control_fits_in_view(harness, rect));
         assert!(visible, "toolbar control {label:?} is reachable through its paging controls");
     }
 

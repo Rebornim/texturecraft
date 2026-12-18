@@ -42,6 +42,8 @@ fn export_resource_writes_the_image_as_imported() {
     let mut bytes = Vec::new();
     image::RgbaImage::from_pixel(4, 4, image::Rgba([180, 90, 40, 255])).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
     let name = harness.state_mut().session.import_resource_bytes("plate.png", bytes.clone()).unwrap();
+    // Keep the imported image in the visible virtualized grid so the test can interact with it.
+    harness.state_mut().ui.shelf_filter = name.clone();
     harness.run_steps(3);
     let dir = super::temp_dir::TempDir::new("shelf-export-resource");
     let target = dir.join("exported.png");
@@ -98,6 +100,8 @@ fn a_project_image_menu_renames_it_keeping_its_star_and_greys_reload_without_a_f
     let mut bytes = Vec::new();
     image::RgbaImage::from_pixel(4, 4, image::Rgba([180, 90, 40, 255])).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
     let name = harness.state_mut().session.import_resource_bytes("plate.png", bytes).unwrap();
+    // Keep the imported image in the visible virtualized grid so the test can interact with it.
+    harness.state_mut().ui.shelf_filter = name.clone();
     harness.run_steps(3);
     pick_from_menu(&mut harness, &name, "Add to favorites");
 

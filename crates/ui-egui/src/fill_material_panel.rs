@@ -29,8 +29,8 @@ use serde_json::{Value, json};
 use texturecraft_engine::Session;
 use texturecraft_engine::compose::ImageRes;
 use texturecraft_engine::core::{
-    Channel, ChannelKind, CookResolution, Fill, LayerId, LayerKind, LinkParam, MaterialLink, NormalFormat, OutputResolution, Procedural, ProceduralKind,
-    ResolutionMode, Source,
+    Channel, ChannelKind, CookResolution, Fill, LayerId, LinkParam, MaterialLink, NormalFormat, OutputResolution, Procedural, ProceduralKind, ResolutionMode,
+    Source,
 };
 use texturecraft_engine::fill_material_cmds::whole_materials;
 use texturecraft_engine::materials::find;

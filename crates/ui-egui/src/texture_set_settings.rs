@@ -315,7 +315,7 @@ fn mesh_maps(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) ->
         let channel = mesh_map_color(map);
         let shown = DropAction::<ShelfDrag>::new(slot_takes(AssetZone::ImageSlot)).id_salt(("tss_mesh_map", map.id())).show(ui, |ui, _| {
             resource_picker::show(ui, label, Bind::given(present.then_some(MapSource::Baked)), &tabs, &app.thumbs, |picker| {
-                let picker = picker.field(PickerField::Card).placeholder(label.clone()).display_name(label.clone()).detail(detail.clone());
+                let picker = picker.field(PickerField::Card).placeholder(label).display_name(label).detail(detail.clone());
                 if !present {
                     return picker;
                 }

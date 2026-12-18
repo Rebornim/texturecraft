@@ -30,7 +30,7 @@ pub(crate) fn footer(app: &mut TextureCraftApp, ui: &mut Ui, query: &mut ShelfQu
         FooterAction::new(icon(ic::X_CIRCLE), tr("Reset query")),
         FooterAction::new(icon(ic::ARROWS_CLOCKWISE), tr("Refresh")).popup(PopupKind::Dialog).expanded(open),
     ];
-    let out = FooterBar::actions(actions).at_start(2).show_footer(ui);
+    let out = FooterBar::actions(actions).at_start(6).show_footer(ui);
     let responses = &out.responses;
 
     if responses[0].clicked() {

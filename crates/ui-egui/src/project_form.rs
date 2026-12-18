@@ -91,9 +91,9 @@ pub(crate) fn physical_size_section(ui: &mut Ui, id: &str, open: bool, scale: &m
             Radio::new(true).label(tr("Custom unit scale")).tooltip(tr("Set the size of one unit yourself")).show(ui);
         });
         let custom = scale.custom;
-        Field::new(tr("1 unit =")).show(ui, |ui, _| {
+        Field::new(tr("1 unit")).show(ui, |ui, _| {
             Row::new().show(ui, |ui, _| {
-                let field = NumberField::new(tr("1 unit ="), Bind::bound(&mut scale.cm)).range(UNIT_CM_RANGE).enabled(custom);
+                let field = NumberField::new(tr("1 unit"), Bind::bound(&mut scale.cm)).range(UNIT_CM_RANGE).enabled(custom);
                 let field = if custom { field } else { field.tooltip(tr("Choose Custom unit scale first")) };
                 field.show(ui);
                 Text::new(tr("cm")).show(ui);

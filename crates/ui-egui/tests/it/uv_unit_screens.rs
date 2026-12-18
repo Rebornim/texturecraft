@@ -78,7 +78,13 @@ fn geometry_mask_section() {
     click(&mut harness, Role::CheckBox, "1001");
     save(&mut harness, "tool-one-tile-off");
 
+    harness.get_by_label("Mesh parts").click();
+    save(&mut harness, "tool-mesh-parts");
+    harness.get_by_label("UV tiles").click();
+    harness.run_steps(4);
+
     let mut harness = geometry_app("List variant");
+    click(&mut harness, Role::CheckBox, "1001");
     click(&mut harness, Role::ComboBox, "Limit by");
     save(&mut harness, "tool-list-open");
 }
@@ -106,8 +112,10 @@ fn physical_size(harness: &mut App, name: &str) {
 
     click(harness, Role::RadioButton, "Custom unit scale");
     save(harness, &format!("{name}-custom-empty"));
-    click(harness, Role::SpinButton, "1 unit =");
+    click(harness, Role::SpinButton, "1 unit");
     harness.event(egui::Event::Text("2.54".into()));
+    let field = harness.get_by_role_and_label(Role::SpinButton, "1 unit").rect();
+    harness.hover_at(field.right_center() + vec2(200.0, 40.0));
     harness.run_steps(2);
     save(harness, &format!("{name}-custom"));
 }

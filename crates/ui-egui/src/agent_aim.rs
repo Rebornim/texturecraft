@@ -944,8 +944,9 @@ fn effect_stops(app: &TextureCraftApp, ctx: &Context, doing: &Doing, arrived: &d
         stops.push(nowhere());
         return;
     };
-    // The owner's row comes into the list first: never the selected layer's
-    if !bring(app, ctx, doing, owner, wish, stops) {
+    // The owner's row comes into the list first, never the selected layer's; once the list lays out the effect's own
+    // row (its layer open, in the set shown) the effect's row is the one that must show
+    if laid(ctx, effect, Part::Row).is_none() && !bring(app, ctx, doing, owner, wish, stops) {
         return;
     }
     let in_mask = !project.layers.get(&owner).is_some_and(|layer| layer.content_effects.iter().any(|found| found.id == effect));

@@ -61,6 +61,6 @@ pub(crate) fn show<R>(ui: &mut Ui, key: &'static str, content: impl FnOnce(&mut 
     (result, overflows_now)
 }
 
-fn arrow(ui: &mut Ui, icon: &'static str, label: String) -> bool {
-    IconButton::new(IconId::new(icon)).label(label.clone()).tooltip(TooltipSpec::new(label)).show(ui).clicked()
+fn arrow(ui: &mut Ui, icon: &'static str, label: &'static str) -> bool {
+    IconButton::new(IconId::new(icon)).label(label).tooltip(TooltipSpec::new(label)).show(ui).clicked()
 }

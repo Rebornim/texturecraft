@@ -106,7 +106,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     // PLAN: assumed the output of `Bar::show` carries the bar's `Response` as `response`, as `BarOutput` does
     let bar: Rect = shown.response.rect;
-    let action = shown.inner.flatten().or(remove.then_some(ToolbarAction::Run("layer.remove")));
+    let action = shown.inner.flatten().flatten().or(remove.then_some(ToolbarAction::Run("layer.remove")));
     match action {
         Some(ToolbarAction::View(LayerView::Material)) => app.ui.layer_material_view = true,
         Some(ToolbarAction::View(LayerView::Channel(channel))) => {

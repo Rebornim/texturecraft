@@ -139,17 +139,18 @@ pub(crate) fn color_management_section(ui: &mut Ui, id: &str, value: &mut ColorM
     let modes: Vec<Entry<ColorManagement>> = COLOR_MANAGEMENT_IDS.iter().map(|(mode, _)| Entry::new(*mode, tr(mode.label()))).collect();
     Section::new(tr("Color management")).id_salt(id).show(ui, |ui, _| {
         Section::fixed(tr("Configuration")).strength(HeaderStrength::Caption).show(ui, |ui, _| {
-            info_field(tr("Color management"), tr("Legacy works in linear sRGB. OpenColorIO manages color through a configuration")).show(ui, |ui, _| {
-                let open_color_io = *value == ColorManagement::OpenColorIo;
-                let select = Select::new(tr("Color management"), Bind::bound(&mut *value), &modes);
-                let select = if open_color_io { select.tooltip(tr(OCIO_NOT_AVAILABLE)) } else { select };
-                select.show(ui);
-            });
+            info_field(tr("Color management").to_owned(), tr("Legacy works in linear sRGB. OpenColorIO manages color through a configuration").to_owned())
+                .show(ui, |ui, _| {
+                    let open_color_io = *value == ColorManagement::OpenColorIo;
+                    let select = Select::new(tr("Color management"), Bind::bound(&mut *value), &modes);
+                    let select = if open_color_io { select.tooltip(tr(OCIO_NOT_AVAILABLE)) } else { select };
+                    select.show(ui);
+                });
             if *value == ColorManagement::OpenColorIo {
                 for (label, shown, info) in OCIO_CONFIGURATION {
                     disabled_select(ui, id, tr(label), tr(shown), info.map(tr));
                 }
-                info_field(tr("Configuration file"), tr("A custom OpenColorIO configuration file")).show(ui, |ui, _| {
+                info_field(tr("Configuration file").to_owned(), tr("A custom OpenColorIO configuration file").to_owned()).show(ui, |ui, _| {
                     unavailable(TextField::new(tr("Configuration file"), Bind::given(String::new()))).show(ui);
                 });
             }
@@ -158,7 +159,7 @@ pub(crate) fn color_management_section(ui: &mut Ui, id: &str, value: &mut ColorM
         let open_color_io = *value == ColorManagement::OpenColorIo;
         Section::fixed(tr("Color settings")).strength(HeaderStrength::Caption).show(ui, |ui, _| {
             let working_space = if open_color_io { "ACEScg" } else { "Linear - sRGB Chrominance (ITU-R BT.709)" };
-            info_field(tr("Working color space"), tr("The color space layers are blended in")).value(working_space).show(ui, |ui, _| {
+            info_field(tr("Working color space").to_owned(), tr("The color space layers are blended in").to_owned()).value(working_space).show(ui, |ui, _| {
                 Text::new(working_space).shade(Shade::Normal).show(ui);
             });
             if open_color_io {

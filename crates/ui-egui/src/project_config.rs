@@ -21,6 +21,7 @@ use craft::ui::layout_components::Row;
 use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::patterns::form_dialogs::{FormCx, FormDialog};
 use craft::ui::pickers::Select;
+use craft::ui::runtime::env::with_env;
 use craft::ui::runtime::requests::{PathKind, PathRequest};
 use craft::ui::sections::{DialogFooterLook, HeaderStrength, Section, TitleRow};
 use craft::ui::text::TextField;
@@ -297,15 +298,20 @@ impl StackDialog for ProjectConfigDialog {
 
     fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<()>> {
         let facts = &self.facts;
-        let mut shown = FormDialog::new(tr("Project Configuration"), Bind::bound(&mut self.value))
-            .held(&mut self.held)
-            .button_places(1, 0)
-            .env(|values| {
-                values.set(LabelScheme::Inspector);
-                values.set(DialogTitleAlign::Centre);
-                values.set(DialogFooterLook::End);
-            })
-            .show(ui, |ui, form, config| body(ui, form, config, facts));
+        let mut shown = with_env(
+            ui,
+            |overrides| {
+                overrides.values.set(LabelScheme::Inspector);
+                overrides.values.set(DialogTitleAlign::Centre);
+                overrides.values.set(DialogFooterLook::End);
+            },
+            |ui| {
+                FormDialog::new(tr("Project Configuration"), Bind::bound(&mut self.value))
+                    .held(&mut self.held)
+                    .button_places(1, 0)
+                    .show(ui, |ui, form, config| body(ui, form, config, facts))
+            },
+        );
         if let Some(request) = shown.requests.take_path() {
             self.path_request = Some(request);
         }
@@ -411,7 +417,7 @@ fn mesh_rows(ui: &mut Ui, form: &mut FormCx<'_, '_>, config: &mut ProjectConfig,
     let field = if missing {
         Field::new(tr("3D mesh")).help(Help::Status(Tone::Bad, tr("File not found").into()))
     } else {
-        info_field(tr("3D mesh"), tr("The mesh file the project is built on. Select... chooses another one, read when you press OK."))
+        info_field(tr("3D mesh").to_owned(), tr("The mesh file the project is built on. Select... chooses another one, read when you press OK.").to_owned())
     };
 
     field.show(ui, |ui, _| {
@@ -439,8 +445,8 @@ fn mesh_rows(ui: &mut Ui, form: &mut FormCx<'_, '_>, config: &mut ProjectConfig,
 /// PROJECT SETTINGS: the name, the normal map format, tangent space, the UV tiles and the import settings.
 fn settings_rows(ui: &mut Ui, config: &mut ProjectConfig, facts: &ProjectFacts) {
     let name = config.draft_name.clone().unwrap_or_else(|| facts.name.clone());
-    let name_help = tr("The name $project stands for in export file names. The project file keeps its own name.");
-    info_field(tr("Project name"), name_help).show(ui, |ui, _| {
+    let name_help = tr("The name $project stands for in export file names. The project file keeps its own name.").to_owned();
+    info_field(tr("Project name").to_owned(), name_help).show(ui, |ui, _| {
         if let Some(typed) = TextField::new(tr("Project name"), Bind::given(name.clone())).show(ui).value() {
             config.draft_name = Some(typed.clone());
         }
@@ -448,8 +454,8 @@ fn settings_rows(ui: &mut Ui, config: &mut ProjectConfig, facts: &ProjectFacts) 
 
     let shown_format = config.normal_format.unwrap_or(facts.normal_format);
     let formats = FORMAT_KEYS.map(|(format, _)| Entry::new(format, format_name(format)));
-    let format_help = tr("Green channel convention of normal maps: OpenGL (Y+) or DirectX (Y-). Imported and exported normal maps follow it.");
-    info_field(tr("Normal map format"), format_help).show(ui, |ui, _| {
+    let format_help = tr("Green channel convention of normal maps: OpenGL (Y+) or DirectX (Y-). Imported and exported normal maps follow it.").to_owned();
+    info_field(tr("Normal map format").to_owned(), format_help).show(ui, |ui, _| {
         let picked = Select::new(tr("Normal map format"), Bind::given(shown_format), &formats).tooltip(tr(FORMAT_TOOLTIP)).show(ui);
         if let Some(format) = picked.value().copied() {
             config.normal_format = (format != facts.normal_format).then_some(format);

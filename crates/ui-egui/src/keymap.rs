@@ -216,6 +216,32 @@ pub fn shortcut<'a>(keymap: &'a Keymap, b: &'a Binding) -> Option<&'a str> {
     shortcut_for(keymap, b, Platform::current())
 }
 
+/// The configurable mouse rows shown beside keyboard bindings in the Settings reference.
+pub(crate) fn mouse_reference(keymap: &Keymap, platform: Platform) -> Vec<(String, String)> {
+    Mouse::reference_rows(&resolved(keymap, platform))
+}
+
+/// The shortcut reference's displayed bindings for one command after defaults and stored overrides resolve.
+pub(crate) fn resolved_shortcuts(map: &craft::keymap::Keymap, id: &str, platform: Platform) -> String {
+    let bindings = map
+        .bindings(&CommandRef::new(id))
+        .into_iter()
+        .map(|binding| {
+            let text = binding.text(&home_scope(id));
+            let display =
+                |trigger: &str| binding.trigger.as_click().map(|click| click.display(platform)).unwrap_or_else(|| display_for(trigger, platform).into_owned());
+            match text.split_once(": ") {
+                Some((scope, trigger)) => format!("{scope}: {}", display(trigger)),
+                None => display(&text),
+            }
+        })
+        .collect::<Vec<_>>();
+    if bindings.is_empty() {
+        return tr("Unassigned").to_owned();
+    }
+    bindings.join(", ")
+}
+
 fn shortcut_for<'a>(keymap: &'a Keymap, b: &Binding, platform: Platform) -> Option<&'a str> {
     match keymap.get(b.id) {
         Some(s) => s.lines().find(|line| !is_click(line)),
@@ -392,7 +418,9 @@ pub(crate) fn catalog(stored: &Overrides, platform: Platform) -> Vec<CommandDef>
     bindings()
         .iter()
         .map(|binding| {
-            let mut command = CommandDef::new(binding.id, tr(binding.label), home_scope(binding.id));
+            // Supplying the readable group path keeps the dialog independent of internal panel scope ids.
+            let mut command = CommandDef::new(binding.id, tr(binding.label), home_scope(binding.id))
+                .with_path(vec![tr(binding.group).to_owned(), tr(binding.label).to_owned()]);
             if let Some(chord) = default_for(binding, platform).and_then(parse)
                 && (!yields_to_saved(binding.id)
                     || (unclaimed(stored, platform, chord)
@@ -792,7 +820,7 @@ pub fn shown(text: &str) -> Cow<'_, str> {
     display_for(text, Platform::current())
 }
 
-fn display_for(text: &str, platform: Platform) -> Cow<'_, str> {
+pub(crate) fn display_for(text: &str, platform: Platform) -> Cow<'_, str> {
     match text {
         "Plus" => Cow::Borrowed("+"),
         "Minus" => Cow::Borrowed("-"),

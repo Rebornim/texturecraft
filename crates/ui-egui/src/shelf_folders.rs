@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use craft::ui::bars::BreadcrumbBar;
-use craft::ui::contract::{Entry, Show as _};
+use craft::ui::contract::{Entry, Show as _, ShowContainer as _};
 use craft::ui::display::Text;
 use craft::ui::layout_components::Row;
 use egui::Ui;

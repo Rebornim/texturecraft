@@ -9,7 +9,7 @@ use craft::behavior::IconId;
 use craft::host::queue::Priority;
 use craft::i18n::matcher::Matcher;
 use craft::ui::buttons::IconButton;
-use craft::ui::contract::{Bind, LeastWidth, ListDrag, MemoKey, MemoProps, SelectMode, Show as _, ShowContainer as _, Sizing};
+use craft::ui::contract::{Bind, LeastWidth, ListDrag, MemoKey, MemoProps, Props as _, SelectMode, Show as _, ShowContainer as _, Sizing};
 use craft::ui::display::{PictureSize, Text};
 use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};

@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 
-use craft::ui::contract::{Bind, Show};
+use craft::ui::contract::{Bind, Show, ShowContainer as _};
 use craft::ui::display::{Divider, Text};
 use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::Row;

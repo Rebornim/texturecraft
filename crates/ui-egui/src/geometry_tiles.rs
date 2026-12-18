@@ -67,11 +67,16 @@ pub(crate) fn show_all(layer: u64) {
 /// The Geometry mask section in a set with several UV tiles: what the mask chooses by, then one check per tile or the mesh parts
 pub(crate) fn section(app: &mut TextureCraftApp, ui: &mut Ui, layer: u64, tiles: &[u32]) {
     PropertySheet::show(ui, ("geometry_tiles", layer), |sheet| {
-        sheet.section(tr("Geometry mask"), false);
+        sheet.embed(|ui| ui.label(crate::theme::caption(tr("Geometry mask"))));
         let current = limit(layer).by;
-        let modes = [tr("UV tiles"), tr("Mesh parts")];
-        if let Some(index) = sheet.switch(tr("Limit by"), &modes, usize::from(current == LimitBy::MeshParts)) {
-            let by = if index == 0 { LimitBy::UvTiles } else { LimitBy::MeshParts };
+        let name = |by: LimitBy| if by == LimitBy::UvTiles { tr("UV tiles") } else { tr("Mesh parts") };
+        let modes = [LimitBy::UvTiles, LimitBy::MeshParts];
+        let picked = if app.session.doc.project.name == "List variant" {
+            sheet.dropdown(tr("Limit by"), current, &modes, |by| name(by).to_owned(), None).0
+        } else {
+            sheet.switch(tr("Limit by"), &modes.map(name), usize::from(current == LimitBy::MeshParts)).map(|index| modes[index])
+        };
+        if let Some(by) = picked.filter(|by| *by != current) {
             set_limit(layer, Limit { by, hidden: 0 });
         }
         if current == LimitBy::MeshParts {
@@ -85,7 +90,8 @@ pub(crate) fn section(app: &mut TextureCraftApp, ui: &mut Ui, layer: u64, tiles:
                 toggle(layer, index);
             }
         }
-        if sheet.button_enabled(egui_phosphor::regular::EYE, tr("Show on all UV tiles"), false, limited(layer)).clicked() {
+        let show = egui::Button::new(tr("Show on all UV tiles"));
+        if sheet.embed(|ui| ui.add_enabled(limited(layer), show)).clicked() {
             show_all(layer);
         }
     });

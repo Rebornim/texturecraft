@@ -88,12 +88,14 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             // Lay out the actual footer first so it cannot make the window grow each frame
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                let can_create = app.ui.new_project.file.is_some();
+                let has_mesh = app.ui.new_project.file.is_some();
+                let can_create = has_mesh && crate::project_form::unit_scale_complete(ui, "np_physical_size");
+                let reason = if has_mesh { tr("Type the size of one unit first") } else { tr("Select a 3D mesh first") };
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         create = ui
                             .add_enabled(can_create, primary_button(ui, tr("Create")).min_size(vec2(BUTTON_WIDTH_POINTS, 0.0)))
-                            .on_disabled_hover_text(tr("Select a 3D mesh first"))
+                            .on_disabled_hover_text(reason)
                             .clicked();
                         cancel = ui.add(egui::Button::new(tr("Cancel")).min_size(vec2(BUTTON_WIDTH_POINTS, 0.0))).clicked();
                     });

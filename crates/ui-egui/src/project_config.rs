@@ -160,7 +160,9 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ok |= ui.add(primary_button(ui, tr("OK")).min_size(egui::vec2(BUTTON_WIDTH_POINTS, 0.0))).clicked();
+                    let complete = crate::project_form::unit_scale_complete(ui, "project_config_physical_size");
+                    let button = primary_button(ui, tr("OK")).min_size(egui::vec2(BUTTON_WIDTH_POINTS, 0.0));
+                    ok |= ui.add_enabled(complete, button).on_disabled_hover_text(tr("Type the size of one unit first")).clicked();
                     cancel = ui.add(egui::Button::new(tr("Cancel")).min_size(egui::vec2(BUTTON_WIDTH_POINTS, 0.0))).clicked();
                 });
             });

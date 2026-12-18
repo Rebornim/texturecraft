@@ -171,10 +171,20 @@ pub(crate) fn auto_unwrap_row(ui: &mut Ui) {
     );
 }
 
+fn unit_scale_id(id: &str) -> egui::Id {
+    egui::Id::unique((id, "mock_unit_scale"))
+}
+
+/// Whether the Physical size section `id` is complete: a custom scale needs a size
+pub(crate) fn unit_scale_complete(ui: &Ui, id: &str) -> bool {
+    let (custom, size) = ui.data(|data| data.get_temp::<(bool, String)>(unit_scale_id(id))).unwrap_or_default();
+    !custom || size.parse::<f64>().is_ok_and(|cm| cm > 0.0)
+}
+
 /// The Physical size section: the mesh file's own unit scale is what TextureCraft uses; a custom
 /// scale and physical-size fill layers are not available yet.
 pub(crate) fn physical_size(ui: &mut Ui, id: &str, default_open: bool) {
-    let scale_id = egui::Id::new((id, "mock_unit_scale"));
+    let scale_id = unit_scale_id(id);
     let (mut custom, mut size) = ui.data(|data| data.get_temp::<(bool, String)>(scale_id)).unwrap_or_default();
     const UNIT_FIELD_WIDTH_POINTS: f32 = 60.0;
 

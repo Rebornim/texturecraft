@@ -76,10 +76,27 @@ fn geometry_mask_section() {
     }
 
     click(&mut harness, Role::CheckBox, "1001");
+    let row = harness.get_by_role_and_label(Role::CheckBox, "1001").rect();
+    harness.hover_at(row.left_center() + vec2(90.0, 4.0));
     save(&mut harness, "tool-one-tile-off");
 
     click_label(&mut harness, "Mesh parts");
+    let body = harness.get_by_label_contains("Lid").rect();
+    harness.hover_at(body.right_center() + vec2(60.0, 4.0));
     save(&mut harness, "tool-mesh-parts");
+}
+
+#[test]
+#[ignore = "pictures"]
+fn limit_by_list() {
+    if before() {
+        return;
+    }
+    let mut harness = geometry_app("List variant");
+    save(&mut harness, "tool-list");
+    let at = harness.get_by_role_and_label(Role::ComboBox, "UV tiles").rect().center();
+    super::click_at(&mut harness, at);
+    save(&mut harness, "tool-list-open");
 }
 
 #[test]
@@ -93,7 +110,7 @@ fn geometry_mask_menu() {
     harness.get_by_label(&row).click_secondary();
     harness.run_steps(6);
     save(&mut harness, "layer-menu-closed");
-    let at = harness.get_all_by_label_contains("Geometry mask").map(|node| node.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap().center();
+    let at = harness.get_all_by_label_contains("Geometry mask").map(|node| node.rect()).max_by(|a, b| a.left().total_cmp(&b.left())).unwrap().center();
     harness.hover_at(at);
     harness.run_steps(10);
     super::click_at(&mut harness, at);
@@ -145,6 +162,9 @@ fn project_configuration() {
     texturecraft_ui_egui::menus::invoke(harness.state_mut(), &ctx, "ui.projectConfig");
     harness.run_steps(6);
     save(&mut harness, "project-config-top");
+    let header = harness.get_all_by_label("Physical size").next().unwrap().rect().center();
+    super::click_at(&mut harness, header);
+    harness.run_steps(20);
     harness.get_all_by_label("1 unit =").next().unwrap().scroll_to_me();
     harness.run_steps(30);
     physical_size(&mut harness, "project-config");

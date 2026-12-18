@@ -105,6 +105,47 @@ fn create_keeps_the_mesh_buffer_for_retry_and_drops_it_after_success() {
 }
 
 #[test]
+fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
+    let mut h = harness();
+    h.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    let placeholder = h.get_by_label("No file selected");
+    let select = h.get_by_role_and_label(Role::Button, "Select...");
+    let cancel = h.get_by_role_and_label(Role::Button, "Cancel");
+    let create = h.get_by_role_and_label(Role::Button, "Create");
+
+    assert!(placeholder.rect().right() <= select.rect().left(), "the full placeholder sits before Select...");
+    assert!(cancel.rect().left() < create.rect().left(), "Cancel precedes the primary action");
+    let mut information_has_keyboard_focus = false;
+    for _ in 0..64 {
+        if h.get_by_role_and_label(Role::Button, "3D mesh information").is_focused() {
+            information_has_keyboard_focus = true;
+            break;
+        }
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+    }
+    assert!(information_has_keyboard_focus, "Tab navigation reaches the mesh explanation");
+    h.run_steps(6);
+    let information = h.get_by_role_and_label(Role::Button, "3D mesh information");
+    assert!(information.is_focused(), "the explanation can be reached through keyboard focus");
+    assert_eq!(
+        information.accesskit_node().description().as_deref(),
+        Some("The mesh file to paint. Create is available once one is selected."),
+        "assistive technology receives the same explanation as the tooltip",
+    );
+    assert!(
+        h.query_by_label("The mesh file to paint. Create is available once one is selected.").is_some(),
+        "the tooltip is also shown when the keyboard focuses the control"
+    );
+    let baked_maps_info = h.get_by_role_and_label(Role::Button, "Import baked maps information");
+    assert_eq!(
+        baked_maps_info.accesskit_node().description().as_deref(),
+        Some("Import mesh normal maps and baked maps for all materials."),
+        "the advanced-form explanation is exposed through the focusable button",
+    );
+}
+
+#[test]
 fn replacing_the_project_through_the_command_discards_a_pending_pbr_import() {
     let dir = TempDir::new("new-project-pending-pbr");
     let mut h = harness();

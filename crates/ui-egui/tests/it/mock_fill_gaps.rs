@@ -114,6 +114,11 @@ fn slot(harness: &Harness<'_, TextureCraftApp>, label: &str) -> egui::Pos2 {
 const REST: egui::Pos2 = egui::pos2(700.0, 30.0);
 
 fn save(harness: &mut Harness<'_, TextureCraftApp>, name: &str) {
+    // The orb and the slot pictures arrive from worker threads
+    for _ in 0..30 {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        harness.run_steps(1);
+    }
     let picture = harness.render().unwrap();
     if let Some(directory) = std::env::var_os("TC_UI_SNAPSHOTS") {
         picture.save(std::path::Path::new(&directory).join(format!("{name}.png"))).unwrap();
@@ -234,11 +239,28 @@ fn after_menus() {
     harness.run_steps(SETTLE);
 
     // The real folds, one by one: what the row does in one go
-    for title in ["Resolution", "Channels mapping", "Material", "Symmetry", "Fill"] {
-        if harness.query_all_by_role_and_label(Role::Heading, title).next().is_some() && title != "Resolution" {
-            click(&mut harness, Role::Heading, title);
-        }
+    for title in ["Material", "Symmetry", "Fill"] {
+        let at = place(&harness, Role::Tab, "Fill");
+        harness.hover_at(at + egui::vec2(0.0, 200.0));
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 5000.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+        });
+        harness.run_steps(60);
+        click(&mut harness, Role::Tab, title);
+        click(&mut harness, Role::Heading, title);
     }
+    let at = place(&harness, Role::Tab, "Fill");
+    harness.hover_at(at + egui::vec2(0.0, 60.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 5000.0),
+        modifiers: egui::Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+    });
+    harness.run_steps(60);
     hover(&mut harness, REST);
     save(&mut harness, "after-closed");
 }

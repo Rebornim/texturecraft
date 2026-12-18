@@ -1,6 +1,7 @@
 //! Throwaway: the rows the color space, mapping and group-menu commits add, over stub state
 
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
+use craft::ui::form::Field;
 use craft::ui::menu::MenuItem;
 use craft::ui::pickers::Select;
 use craft::ui::sections::Section;
@@ -44,7 +45,10 @@ pub(crate) fn space_row(ui: &mut Ui, label: &str, kind: ChannelKind, srgb: bool,
     entries.extend(spaces.iter().map(|space| Entry::new(Space::Named(*space), space.name())));
     let id = egui::Id::new(("mock-space", salt));
     let current = ui.data(|data| data.get_temp::<Space>(id)).unwrap_or(Space::Automatic);
-    let picked = Select::new(label.to_owned(), Bind::given(current), &entries).id_salt(id).show(ui).events.committed().copied();
+    let mut picked = None;
+    Field::new(label.to_owned()).id_salt(("field", id)).show(ui, |ui, _| {
+        picked = Select::new(label.to_owned(), Bind::given(current), &entries).id_salt(id).show(ui).events.committed().copied();
+    });
     if let Some(picked) = picked {
         ui.data_mut(|data| data.insert_temp(id, picked));
     }
@@ -58,7 +62,9 @@ pub(crate) fn output_spaces(app: &TextureCraftApp, ui: &mut Ui, fill: &Fill) {
             let kind = Channel::ALL.iter().find(|channel| channel.id() == output.as_str()).map_or(ChannelKind::Scalar, |channel| channel.kind());
             if kind == ChannelKind::NormalMap {
                 let formats = [Entry::new(false, tr("OpenGL")), Entry::new(true, tr("DirectX"))];
-                let _ = Select::new(output.clone(), Bind::given(false), &formats).id_salt(("mock-normal", output)).show(ui);
+                Field::new(output.clone()).show(ui, |ui, _| {
+                    let _ = Select::new(output.clone(), Bind::given(false), &formats).id_salt(("mock-normal", output)).show(ui);
+                });
                 continue;
             }
             let srgb = app.session.images.get(image).is_some_and(|image| image.srgb);

@@ -817,11 +817,12 @@ mod tests {
             LayerKind::Fill(fill) => (fill.source(Channel::BaseColor).clone(), fill.source(Channel::Roughness).clone()),
             _ => panic!("the added layer is a fill"),
         };
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             source_card(&mut app, ui, &base_color, &json!({"layer": layer}), SourceSlot::Channel(Channel::BaseColor), id, false);
             source_card(&mut app, ui, &roughness, &json!({"layer": layer}), SourceSlot::Channel(Channel::Roughness), id, false);
         });
         let text = visible_text(&output.shapes);
+        output.textures_delta.clear();
 
         assert!(text.iter().any(|shown| shown == tr("Base color")), "the visible card title names its channel");
         assert!(text.iter().any(|shown| shown == tr("Roughness")), "other channels keep their own visible title");

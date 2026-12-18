@@ -302,8 +302,9 @@ mod tests {
         let session = texturecraft_engine::Session::new_project("Stencil slot label", geometry, "builtin:material_ball", None, 128).unwrap();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app = TextureCraftApp::new(&cc, session);
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| stencil_slot(&mut app, ui));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| stencil_slot(&mut app, ui));
         let text = visible_text(&output.shapes);
+        output.textures_delta.clear();
 
         assert!(text.iter().any(|shown| shown == tr("None")), "an empty stencil is named None");
         assert!(text.iter().any(|shown| shown == tr("Pick an image to paint through")), "the detail explains what the empty slot accepts");

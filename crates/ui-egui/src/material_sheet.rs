@@ -96,13 +96,7 @@ pub(crate) fn labeled_channel_value(app: &mut TextureCraftApp, ui: &mut Ui, chan
     }
 
     let slot = SourceSlot::Channel(channel);
-    let default = channel.default_value();
-    let value = app.session.tool.values.get(&channel).copied().unwrap_or(default);
-    Field::new(slot.name()).show(ui, |ui, _| {
-        if let Some(changed) = crate::color_bar::color_bar(app, ui, slot.name(), None, value, ColorPopoverKind::Hanging) {
-            app.run("tool.material", json!({"channel": channel.id(), "color": changed.color, "merge": changed.merge}));
-        }
-    });
+    Field::new(slot.name()).show(ui, |ui, _| channel_value(app, ui, channel));
 }
 
 /// A black-to-white slider over `range` with an invert button at its end; the value an edit or the invert gives, if either happened, with whether it continues the undo step its gesture opened (the invert is a step of its own). The invert mirrors the value inside the range: `1 - v` over 0..1, `-v` over -1..1.

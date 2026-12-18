@@ -128,7 +128,7 @@ fn checkbox(ui: &mut Ui, label: &'static str, on: bool, enabled: bool, tip: Opti
 fn choice<T: craft::behavior::Value + 'static>(ui: &mut Ui, label: &'static str, current: T, entries: &[Entry<T>], enabled: bool) -> Option<T> {
     let mut picked = None;
     let _ = Field::new(tr(label)).show(ui, |ui, _| {
-        picked = Select::new(tr(label), Bind::given(current), entries).enabled(enabled).show(ui).events.committed().cloned();
+        picked = Select::new(tr(label), Bind::given(current.clone()), entries).enabled(enabled).show(ui).events.committed().cloned();
     });
     picked
 }

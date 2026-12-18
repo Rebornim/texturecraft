@@ -6,17 +6,19 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use craft::behavior::IconId;
 use craft::behavior::keyed;
 use craft::ui::buttons::Button;
 use craft::ui::choice::Checkbox;
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowCollection as _, ShowContainer as _};
+use craft::ui::contract::{Bind, Entry, LabelScheme, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec};
+use craft::ui::dialog::DialogTitleAlign;
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, FieldRefusal, HeldAnswer, HeldOk, HoldsOk, StackDialog, dialog_id};
-use craft::ui::display::{Elide, Shade, Text};
-use craft::ui::form::{Field, Help};
+use craft::ui::display::{Elide, HAlign, Icon, Shade, Text};
 use craft::ui::layout_components::Row;
 use craft::ui::list::{List, ListRow};
 use craft::ui::patterns::form_dialogs::FormDialog;
 use craft::ui::pickers::Select;
+use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::Label;
 use craft::ui::runtime::requests::{PathKind, PathRequest};
 use craft::ui::sections::{HeaderStrength, Section};
@@ -28,7 +30,9 @@ use texturecraft_engine::template_cmds::template_label;
 
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
-use crate::project_form::{COLOR_MANAGEMENT_IDS, color_management_section, physical_size_section, tangent_space_field, unavailable, uv_layout_radios};
+use crate::project_form::{
+    COLOR_MANAGEMENT_IDS, color_management_section, info_field, physical_size_section, tangent_space_field, unavailable, uv_layout_radios,
+};
 use crate::state::{Mode, NewProject, Unsaved};
 
 /// Each normal map format with its command id and label
@@ -145,6 +149,11 @@ impl StackDialog for NewProjectDialog {
         let shown = FormDialog::new(tr("New Project"), Bind::bound(value))
             .held(held)
             .ok_label(tr("Create"))
+            .button_places(1, 0)
+            .env(|values| {
+                values.set(LabelScheme::Inspector);
+                values.set(DialogTitleAlign::Centre);
+            })
             .ok_enabled(can_create)
             .ok_reason(tr("Select a 3D mesh first"))
             .show(ui, |ui, form, project| {
@@ -272,35 +281,31 @@ fn basic_settings(
 ) -> bool {
     let mut pick_mesh = false;
     Section::fixed(tr("Basic settings").to_uppercase()).show(ui, |ui, _| {
-        Field::new(tr("3D mesh")).help(Help::Text(tr("The mesh file to paint. Create is available once one is selected.").into())).show(ui, |ui, _| {
-            Row::new().show(ui, |ui, _| {
-                pick_mesh |= Button::new(tr("Select...")).show(ui).clicked();
-                match &project.file {
-                    Some(path) => Text::new(file_name(path)).elide(Elide::Path).tooltip(path.clone()).show(ui),
-                    None => Text::new(tr("No file selected")).italic().shade(Shade::Muted).show(ui),
+        info_field(tr("3D mesh"), tr("The mesh file to paint. Create is available once one is selected.")).show(ui, |ui, _| {
+            Row::new().fill_width().show(ui, |ui, _| {
+                let shown_file = match &project.file {
+                    Some(path) => Text::new(file_name(path)).elide(Elide::Path).tooltip(path.clone()),
+                    None => Text::new(tr("No file selected")).italic().shade(Shade::Muted),
                 };
+                shown_file.sizing(Sizing::FillWidth).align(HAlign::End).show(ui);
+                pick_mesh |= Button::new(tr("Select...")).show(ui).clicked();
             });
         });
 
-        Field::new(tr("Project template"))
-            .help(Help::Text(tr("Templates set the starting channels, resolution, normal map format and shader settings.").into()))
-            .show(ui, |ui, _| {
-                let picked = Select::new(tr("Project template"), Bind::given(project.template.clone()), template_entries)
-                    .unlisted_label(project.template.clone())
-                    .show(ui)
-                    .value()
-                    .cloned();
-                if let Some(name) = picked.filter(|name| *name != project.template) {
-                    NewProjectDialog::pick_template(templates, project, &name);
-                }
-            });
+        info_field(tr("Project template"), tr("Templates set the starting channels, resolution, normal map format and shader settings.")).show(ui, |ui, _| {
+            let picked = Select::new(tr("Project template"), Bind::given(project.template.clone()), template_entries)
+                .unlisted_label(project.template.clone())
+                .show(ui)
+                .value()
+                .cloned();
+            if let Some(name) = picked.filter(|name| *name != project.template) {
+                NewProjectDialog::pick_template(templates, project, &name);
+            }
+        });
 
-        Field::new(tr("Document resolution (px)")).help(Help::Text(tr("The texture size of every texture set. It can be changed later.").into())).show(
-            ui,
-            |ui, _| {
-                Select::new(tr("Document resolution (px)"), Bind::bound(&mut project.resolution), resolution_entries).show(ui);
-            },
-        );
+        info_field(tr("Document resolution (px)"), tr("The texture size of every texture set. It can be changed later.")).show(ui, |ui, _| {
+            Select::new(tr("Document resolution (px)"), Bind::bound(&mut project.resolution), resolution_entries).show(ui);
+        });
     });
     pick_mesh
 }
@@ -310,15 +315,17 @@ fn basic_settings(
 fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: NormalFormat, normal_entries: &[Entry<NormalFormat>]) -> bool {
     let mut add_maps = false;
     Section::new(tr("Advanced settings").to_uppercase()).initially_open(true).show(ui, |ui, _| {
-        Field::new(tr("Normal map format"))
-            .help(Help::Text(tr("Green channel convention of normal maps: OpenGL (Y+) or DirectX (Y-). Imported and exported normal maps follow it.").into()))
-            .show(ui, |ui, _| {
-                let shown = project.normal_format.unwrap_or(template_format);
-                let picked = Select::new(tr("Normal map format"), Bind::given(shown), normal_entries).show(ui).value().copied();
-                if let Some(format) = picked.filter(|format| *format != shown) {
-                    project.normal_format = Some(format);
-                }
-            });
+        info_field(
+            tr("Normal map format"),
+            tr("Green channel convention of normal maps: OpenGL (Y+) or DirectX (Y-). Imported and exported normal maps follow it."),
+        )
+        .show(ui, |ui, _| {
+            let shown = project.normal_format.unwrap_or(template_format);
+            let picked = Select::new(tr("Normal map format"), Bind::given(shown), normal_entries).show(ui).value().copied();
+            if let Some(format) = picked.filter(|format| *format != shown) {
+                project.normal_format = Some(format);
+            }
+        });
         tangent_space_field(ui);
 
         Section::fixed(tr("UV Tile settings (UDIMs)"))
@@ -355,9 +362,13 @@ fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: Nor
 /// pressed.
 fn baked_maps(ui: &mut Ui, project: &mut NewProject) -> bool {
     let mut add = false;
-    Section::new(tr("Import baked maps")).initially_open(true).show(ui, |ui, _| {
-        Text::new(tr("Import mesh normal maps and baked maps for all materials.")).show(ui);
-        Row::new().show(ui, |ui, _| {
+    Section::new(tr("Import baked maps"))
+        .initially_open(true)
+        .controls(|ui, _| {
+            Icon::new(IconSpec::svg(IconId::new("info")))
+                .label(tr("Import baked maps information"))
+                .tooltip(TooltipSpec::new(tr("Import mesh normal maps and baked maps for all materials.")))
+                .show(ui);
             // The browser has no file paths to import maps from.
             let add_button = Button::new(tr("Add"));
             if cfg!(target_arch = "wasm32") {
@@ -368,18 +379,19 @@ fn baked_maps(ui: &mut Ui, project: &mut NewProject) -> bool {
             if Button::new(tr("Clear")).enabled(!project.baked_maps.is_empty()).show(ui).clicked() {
                 project.baked_maps.clear();
             }
+        })
+        .show(ui, |ui, _| {
+            // Room for the same number of rows at least and at most (ruling #26, L-148d)
+            List::new(tr("Baked map files")).min_rows(BAKED_MAP_ROWS).max_rows(BAKED_MAP_ROWS).show_items(
+                ui,
+                &keyed(&project.baked_maps, String::clone),
+                &mut |path, _| ListRow::new(file_name(path)).tooltip(path.clone()),
+            );
+            Text::new(tr("Normal map filename: <texture set>_normal"))
+                .shade(Shade::Muted)
+                .tooltip(tr("Name each file after its texture set, like Body_normal.png"))
+                .show(ui);
         });
-        // Room for the same number of rows at least and at most (ruling #26, L-148d)
-        List::new(tr("Baked map files")).min_rows(BAKED_MAP_ROWS).max_rows(BAKED_MAP_ROWS).show_items(
-            ui,
-            &keyed(&project.baked_maps, String::clone),
-            &mut |path, _| ListRow::new(file_name(path)).tooltip(path.clone()),
-        );
-        Text::new(tr("Normal map filename: <texture set>_normal"))
-            .shade(Shade::Muted)
-            .tooltip(tr("Name each file after its texture set, like Body_normal.png"))
-            .show(ui);
-    });
     add
 }
 

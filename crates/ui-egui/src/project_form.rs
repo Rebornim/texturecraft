@@ -1,19 +1,21 @@
 //! Sections and fields that New Project and Edit > Project Configuration share: the settings the engine does not
 //! have yet (shown disabled, with a hint that says so), the UV tile layout, physical size and colour management.
 
+use craft::behavior::IconId;
 use craft::ui::choice::{Checkbox, Radio, RadioGroup};
-use craft::ui::contract::{Bind, Entry, Props, Show as _, ShowContainer as _};
-use craft::ui::display::{Shade, Text};
-use craft::ui::form::{Field, Help};
+use craft::ui::contract::{Bind, Entry, Props, Show as _, ShowContainer as _, TooltipSpec};
+use craft::ui::display::{Icon, Shade, Text};
+use craft::ui::form::Field;
 use craft::ui::layout_components::Row;
 use craft::ui::pickers::Select;
+use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::Label;
 use craft::ui::sections::{HeaderStrength, Section};
 use craft::ui::text::TextField;
 use egui::Ui;
 
 pub use crate::color_management::ColorManagement;
-use crate::i18n::{n_, tr};
+use crate::i18n::{n_, tr, trf};
 
 /// Hint of a control whose function TextureCraft does not have yet.
 pub(crate) const NOT_AVAILABLE: &str = n_("Not available yet");
@@ -23,6 +25,14 @@ pub const OCIO_NOT_AVAILABLE: &str = n_("OpenColorIO is not available yet. The p
 
 /// Each colour management mode with the id automation reads and sets it by.
 pub(crate) const COLOR_MANAGEMENT_IDS: [(ColorManagement, &str); 2] = [(ColorManagement::Legacy, "legacy"), (ColorManagement::OpenColorIo, "openColorIo")];
+
+/// A form field whose explanation is available from an information icon rather than taking space below its control.
+pub(crate) fn info_field(label: String, info: String) -> Field<'static> {
+    let accessible_name = trf("{field} information", &[("field", &label)]);
+    Field::new(label).trailing(move |ui, _| {
+        Icon::new(IconSpec::svg(IconId::new("info"))).label(accessible_name.clone()).tooltip(TooltipSpec::new(info.clone())).show(ui);
+    })
+}
 
 /// `control` disabled, with the not-available hint as its tooltip.
 pub(crate) fn unavailable<C: Props>(control: C) -> C {
@@ -105,7 +115,7 @@ fn disabled_select(ui: &mut Ui, id: &str, label: &'static str, value: &'static s
     let entries = [Entry::new((), value)];
     let field = Field::new(label);
     let field = match info {
-        Some(info) => field.help(Help::Text(info.into())),
+        Some(info) => info_field(label.to_owned(), info.to_owned()),
         None => field,
     };
     field.show(ui, |ui, _| {
@@ -129,19 +139,17 @@ pub(crate) fn color_management_section(ui: &mut Ui, id: &str, value: &mut ColorM
     let modes: Vec<Entry<ColorManagement>> = COLOR_MANAGEMENT_IDS.iter().map(|(mode, _)| Entry::new(*mode, tr(mode.label()))).collect();
     Section::new(tr("Color management")).id_salt(id).show(ui, |ui, _| {
         Section::fixed(tr("Configuration")).strength(HeaderStrength::Caption).show(ui, |ui, _| {
-            Field::new(tr("Color management"))
-                .help(Help::Text(tr("Legacy works in linear sRGB. OpenColorIO manages color through a configuration").into()))
-                .show(ui, |ui, _| {
-                    let open_color_io = *value == ColorManagement::OpenColorIo;
-                    let select = Select::new(tr("Color management"), Bind::bound(&mut *value), &modes);
-                    let select = if open_color_io { select.tooltip(tr(OCIO_NOT_AVAILABLE)) } else { select };
-                    select.show(ui);
-                });
+            info_field(tr("Color management"), tr("Legacy works in linear sRGB. OpenColorIO manages color through a configuration")).show(ui, |ui, _| {
+                let open_color_io = *value == ColorManagement::OpenColorIo;
+                let select = Select::new(tr("Color management"), Bind::bound(&mut *value), &modes);
+                let select = if open_color_io { select.tooltip(tr(OCIO_NOT_AVAILABLE)) } else { select };
+                select.show(ui);
+            });
             if *value == ColorManagement::OpenColorIo {
                 for (label, shown, info) in OCIO_CONFIGURATION {
                     disabled_select(ui, id, tr(label), tr(shown), info.map(tr));
                 }
-                Field::new(tr("Configuration file")).help(Help::Text(tr("A custom OpenColorIO configuration file").into())).show(ui, |ui, _| {
+                info_field(tr("Configuration file"), tr("A custom OpenColorIO configuration file")).show(ui, |ui, _| {
                     unavailable(TextField::new(tr("Configuration file"), Bind::given(String::new()))).show(ui);
                 });
             }
@@ -150,12 +158,9 @@ pub(crate) fn color_management_section(ui: &mut Ui, id: &str, value: &mut ColorM
         let open_color_io = *value == ColorManagement::OpenColorIo;
         Section::fixed(tr("Color settings")).strength(HeaderStrength::Caption).show(ui, |ui, _| {
             let working_space = if open_color_io { "ACEScg" } else { "Linear - sRGB Chrominance (ITU-R BT.709)" };
-            Field::new(tr("Working color space")).help(Help::Text(tr("The color space layers are blended in").into())).value(working_space).show(
-                ui,
-                |ui, _| {
-                    Text::new(working_space).shade(Shade::Normal).show(ui);
-                },
-            );
+            info_field(tr("Working color space"), tr("The color space layers are blended in")).value(working_space).show(ui, |ui, _| {
+                Text::new(working_space).shade(Shade::Normal).show(ui);
+            });
             if open_color_io {
                 disabled_select(ui, id, tr("Standard sRGB color space"), "sRGB Encoded Rec.709 (sRGB)", Some(tr("The color space of sRGB images and colors")));
             }

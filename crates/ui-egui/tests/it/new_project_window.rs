@@ -105,6 +105,19 @@ fn create_keeps_the_mesh_buffer_for_retry_and_drops_it_after_success() {
 }
 
 #[test]
+fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
+    let h = harness();
+    let placeholder = h.get_by_label("No file selected");
+    let select = h.get_by_role_and_label(Role::Button, "Select...");
+    let cancel = h.get_by_role_and_label(Role::Button, "Cancel");
+    let create = h.get_by_role_and_label(Role::Button, "Create");
+
+    assert!(placeholder.rect().right() <= select.rect().left(), "the full placeholder sits before Select...");
+    assert!(cancel.rect().left() < create.rect().left(), "Cancel precedes the primary action");
+    assert!(h.query_by_label("3D mesh information").is_some(), "the field explanation remains available through a named information control");
+}
+
+#[test]
 fn replacing_the_project_through_the_command_discards_a_pending_pbr_import() {
     let dir = TempDir::new("new-project-pending-pbr");
     let mut h = harness();

@@ -223,7 +223,9 @@ pub(crate) fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
     if !app.framework_dialogs.is_open::<HostedUnsavedChangesDialog>() {
         let scope = if pending == Unsaved::Quit { CloseScope::Quit } else { CloseScope::Close };
-        let question = UnsavedChangesDialog::new(scope, app.session.doc.project.name.clone());
+        let name = app.session.doc.project.name.clone();
+        let question =
+            UnsavedChangesDialog::new(scope, name.clone()).title(tr("Unsaved Changes")).message(trf("Save the changes to {name} first?", &[("name", &name)]));
         app.framework_dialogs.open(HostedUnsavedChangesDialog::new(question).held_ok());
         ctx.request_repaint();
     }

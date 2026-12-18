@@ -739,12 +739,7 @@ fn physical_size_starts_open_and_cancel_precedes_ok() {
     let mut h = app_on_a_quad(&dir);
     open_window(&mut h);
 
-    let middle = egui::pos2(800.0, 480.0);
-    let physical_size = h
-        .get_all_by_label("Physical size")
-        .min_by(|a, b| a.rect().center().distance(middle).total_cmp(&b.rect().center().distance(middle)))
-        .expect("Physical size in the dialog");
-    assert_eq!(physical_size.accesskit_node().data().is_expanded(), Some(true));
+    assert!(h.query_by_label("Custom unit scale").is_some(), "the initially open section shows its contents");
     let cancel = in_window(&h, Role::Button, "Cancel");
     let ok = in_window(&h, Role::Button, "OK");
     assert!(cancel.rect().left() < ok.rect().left(), "Cancel precedes the primary action");

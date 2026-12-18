@@ -6,7 +6,7 @@ use craft::behavior::IconId;
 use craft::color_ui::ui::ColorPopoverKind;
 use craft::ui::buttons::Button;
 use craft::ui::choice::Checkbox;
-use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, RowAlign, Show as _, ShowContainer as _, TooltipSpec};
+use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, RowAlign, Show as _, ShowContainer as _, Sizing, TooltipSpec};
 use craft::ui::form::{Field, FieldDecimals, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::pickers::Select;
@@ -131,13 +131,13 @@ fn header(ui: &mut Ui) {
     // Undo and Redo share the row's width in equal halves
     let _ = Row::new().fill_width().show(ui, |ui, _| {
         for label in ["Undo", "Redo"] {
-            let _ = Button::new(tr(label)).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
+            let _ = Button::new(tr(label)).sizing(Sizing::FillWidth).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
         }
     });
 
     // TextureCraft currently draws with only this shader, so show it as a full-width read-only bar.
     let _ = Row::new().fill_width().show(ui, |ui, _| {
-        let _ = Button::new(CURRENT_SHADER).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
+        let _ = Button::new(CURRENT_SHADER).sizing(Sizing::FillWidth).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
     });
 
     let _ = Field::new(tr("Instance name"))

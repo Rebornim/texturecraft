@@ -87,23 +87,6 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     });
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_reference_shows_every_effective_binding_and_marks_empty_rows_unassigned() {
-        let mut stored = keymap::Keymap::new();
-        stored.insert("file.save".to_owned(), "F7\nF8".to_owned());
-        let resolved = keymap::resolved(&stored, Platform::Windows);
-        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), "F7, F8");
-
-        stored.insert("file.save".to_owned(), String::new());
-        let resolved = keymap::resolved(&stored, Platform::Windows);
-        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), tr("Unassigned"));
-    }
-}
-
 /// Shows the shortcuts dialog while it is open, and writes what it changed into the draft's shortcuts.
 /// Called on every pass of the Settings window; the dialog takes only its own pass's input.
 pub(crate) fn nested(ui: &mut Ui, draft: &mut SettingsDraft) {
@@ -178,4 +161,21 @@ fn fixed_rows(keymap: &keymap::Keymap, platform: craft::keymap::Platform) -> Vec
     let unavailable = unavailable.map(|row| keyed(row.group, row.label, row.default.unwrap_or("")));
 
     gestures.chain(unavailable).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reference_shows_every_effective_binding_and_marks_empty_rows_unassigned() {
+        let mut stored = keymap::Keymap::new();
+        stored.insert("file.save".to_owned(), "F7\nF8".to_owned());
+        let resolved = keymap::resolved(&stored, Platform::Windows);
+        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), "F7, F8");
+
+        stored.insert("file.save".to_owned(), String::new());
+        let resolved = keymap::resolved(&stored, Platform::Windows);
+        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), tr("Unassigned"));
+    }
 }

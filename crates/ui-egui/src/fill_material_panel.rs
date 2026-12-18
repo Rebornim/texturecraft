@@ -762,6 +762,7 @@ fn slider_events(ui: &mut Ui, label: String, value: f32, range: RangeInclusive<f
 #[cfg(test)]
 mod tests {
     use super::*;
+    use texturecraft_engine::core::LayerKind;
 
     fn visible_text(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
         let mut pending: Vec<_> = shapes.iter().map(|clipped| clipped.shape.clone()).collect();

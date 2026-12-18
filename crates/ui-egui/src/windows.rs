@@ -3,7 +3,7 @@
 use craft::ui::buttons::Link;
 use craft::ui::contract::{Props as _, Show as _, ShowContainer as _};
 use craft::ui::dialog::{
-    CloseAnswer, CloseScope, Dialog, DialogId, DialogResult, DialogStack, HeldOk, HoldsOk as _, HostedUnsavedChangesDialog, PromptChoice, StackDialog as _,
+    CloseAnswer, CloseScope, Dialog, DialogId, DialogResult, DialogStack, HeldOk, HoldsOk as _, HostedUnsavedChangesDialog, PromptChoice, StackDialog,
     StandardPrompt, UnsavedChangesDialog, dialog_id,
 };
 use craft::ui::display::Text;

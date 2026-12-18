@@ -34,6 +34,7 @@ const UI_SOLO: &str = "ui.solo";
 const UI_SOLO_MASK: &str = "ui.soloMask";
 const UI_GEOMETRY: &str = "ui.geometry";
 const UI_GEOMETRY_ALL: &str = "ui.geometryAll";
+const UI_GEOMETRY_TILE: &str = "ui.geometryTile";
 #[cfg(not(target_arch = "wasm32"))]
 const UI_EXPORT_MASK: &str = "ui.exportMask";
 const UI_COPY_MASK_IMAGE: &str = "ui.copyMaskImage";
@@ -327,6 +328,9 @@ fn layer_rows(app: &TextureCraftApp, layer: &Layer, content_thumbnail: bool) -> 
 fn geometry_mask_rows(app: &TextureCraftApp, layer: &Layer) -> Option<MenuRow<String>> {
     let ts = app.session.doc.project.locate(layer.id).map_or(app.session.ts(), |(ts, _, _)| ts);
     let parts = texturecraft_engine::set_cmds::parts(&app.session, ts);
+    if let Some(tiles) = crate::geometry_tiles::tiles(app, ts) {
+        return Some(MenuRow::Submenu(tr("Geometry mask").into(), tile_set_rows(app, layer, &tiles, &parts)));
+    }
     if parts.len() < 2 {
         return None;
     }
@@ -336,6 +340,31 @@ fn geometry_mask_rows(app: &TextureCraftApp, layer: &Layer) -> Option<MenuRow<St
     rows.push(separator());
     rows.push(item(app, "Show on all parts", UI_GEOMETRY_ALL, None, layer.geometry_mask.is_some(), false));
     Some(MenuRow::Submenu(tr("Geometry mask").into(), rows))
+}
+
+/// The Geometry mask rows of a layer in a set with several UV tiles: its tiles, then its mesh parts. A layer is limited
+/// by one of them, so the other list is disabled until the layer shows everywhere again.
+fn tile_set_rows(app: &TextureCraftApp, layer: &Layer, tiles: &[u32], parts: &[String]) -> Vec<MenuRow<String>> {
+    let by_tiles = crate::geometry_tiles::limited(layer.id.0);
+    let by_parts = layer.geometry_mask.is_some();
+    let mut rows = vec![MenuRow::Entry(Entry::heading(tr("UV tiles")))];
+    rows.extend(tiles.iter().enumerate().map(|(index, tile)| {
+        let entry = Entry::new(format!("{UI_GEOMETRY_TILE}#{index}"), tile.to_string());
+        MenuRow::Entry(entry.enabled(!by_parts).checked(crate::geometry_tiles::shown(layer.id.0, index)))
+    }));
+
+    if parts.len() >= 2 {
+        let shown = |part: &String| layer.geometry_mask.as_ref().is_none_or(|mask| mask.contains(part));
+        rows.push(separator());
+        rows.push(MenuRow::Entry(Entry::heading(tr("Mesh parts"))));
+        rows.extend(
+            parts.iter().map(|part| MenuRow::Entry(Entry::new(format!("{UI_GEOMETRY}#{part}"), part.clone()).enabled(!by_tiles).checked(shown(part)))),
+        );
+    }
+
+    rows.push(separator());
+    rows.push(item(app, "Show everywhere", UI_GEOMETRY_ALL, None, by_tiles || by_parts, false));
+    rows
 }
 
 /// Layer menu ▸ Blending options: the displayed channel's mode and/or opacity for every channel of the layer, and
@@ -482,7 +511,13 @@ pub(crate) fn apply(app: &mut TextureCraftApp, ctx: &Context, target: &MenuTarge
             let value = if next.len() == parts.len() { Value::Null } else { json!(next) };
             app.run("layer.set", json!({"layer": id.0, "geometryMask": value}));
         }
+        UI_GEOMETRY_TILE => {
+            if let Ok(index) = variant.parse() {
+                crate::geometry_tiles::toggle(id.0, index);
+            }
+        }
         UI_GEOMETRY_ALL => {
+            crate::geometry_tiles::show_all(id.0);
             app.run("layer.set", json!({"layer": id.0, "geometryMask": null}));
         }
         UI_BLEND_ALL => blend_all(app, &layer, variant),

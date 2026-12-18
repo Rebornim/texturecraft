@@ -9,7 +9,7 @@ use craft::ui::layout_components::Row;
 use craft::ui::pickers::Select;
 use craft::ui::runtime::env::Label;
 use craft::ui::sections::{HeaderStrength, Section};
-use craft::ui::text::TextField;
+use craft::ui::text::{NumberField, TextField};
 use egui::Ui;
 
 pub use crate::color_management::ColorManagement;
@@ -63,19 +63,39 @@ pub(crate) fn auto_unwrap_field(ui: &mut Ui) {
     });
 }
 
-/// The Physical size section: the mesh file's own unit scale is what TextureCraft uses; a custom scale and
-/// physical-size fill layers are not available yet. `id` keeps the section's open state apart per window; `open` is
-/// whether it starts open.
-pub(crate) fn physical_size_section(ui: &mut Ui, id: &str, open: bool) {
+/// The smallest and largest size of one mesh unit, in centimetres
+const UNIT_CM_RANGE: std::ops::RangeInclusive<f64> = 0.0001..=1_000_000.0;
+
+/// What the Physical size section chooses: the mesh file's own unit, or a size typed for one unit
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct UnitScale {
+    /// Whether Custom unit scale is chosen
+    pub custom: bool,
+    /// The typed size of one unit in centimetres; None while the field is empty
+    pub cm: Option<f64>,
+}
+
+impl UnitScale {
+    /// Whether the choice is complete: a custom scale needs its size
+    pub(crate) fn complete(&self) -> bool {
+        !self.custom || self.cm.is_some()
+    }
+}
+
+/// The Physical size section: the mesh file's own unit scale or a typed one; physical-size fill layers are not
+/// available yet. `id` keeps the section's open state apart per window; `open` is whether it starts open.
+pub(crate) fn physical_size_section(ui: &mut Ui, id: &str, open: bool, scale: &mut UnitScale) {
     Section::new(tr("Physical size")).id_salt(id).initially_open(open).description(tr("The real-world size of one unit of the mesh")).show(ui, |ui, _| {
-        let scale: Bind<'_, bool> = Bind::given(true);
-        RadioGroup::new(tr("Unit scale"), scale).show(ui, |ui, _| {
-            Radio::new(true).label(tr("Use the mesh file’s unit scale")).tooltip(tr("Use the unit scale stored in the mesh file")).show(ui);
-            unavailable(Radio::new(false).label(tr("Custom unit scale"))).description(tr("Set the size of one unit yourself")).show(ui);
+        RadioGroup::new(tr("Unit scale"), Bind::bound(&mut scale.custom)).show(ui, |ui, _| {
+            Radio::new(false).label(tr("Use the mesh file’s unit scale")).tooltip(tr("Use the unit scale stored in the mesh file")).show(ui);
+            Radio::new(true).label(tr("Custom unit scale")).tooltip(tr("Set the size of one unit yourself")).show(ui);
         });
+        let custom = scale.custom;
         Field::new(tr("1 unit =")).show(ui, |ui, _| {
             Row::new().show(ui, |ui, _| {
-                unavailable(TextField::new(tr("1 unit ="), Bind::given(String::new()))).show(ui);
+                let field = NumberField::new(tr("1 unit ="), Bind::bound(&mut scale.cm)).range(UNIT_CM_RANGE).enabled(custom);
+                let field = if custom { field } else { field.tooltip(tr("Choose Custom unit scale first")) };
+                field.show(ui);
                 Text::new(tr("cm")).show(ui);
             });
         });

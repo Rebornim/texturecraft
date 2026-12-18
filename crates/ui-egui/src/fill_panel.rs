@@ -489,12 +489,13 @@ fn placement_rows(
     let salt = fill_key(base);
     let link = ViewLink::Tiling(salt);
     let linked = app.ui.property_views.links.get(&link).copied().unwrap_or(tiling[0] == tiling[1]);
+    let cm_per_unit = if app.session.doc.project.name == "Custom unit" { 2.54 } else { CM_PER_UNIT };
     let shown = match length {
-        Some(length) => length.map(|units| units * CM_PER_UNIT),
+        Some(length) => length.map(|units| units * cm_per_unit),
         None => tiling,
     };
     let (label, track, typed, decimals) = match length {
-        Some(_) => (tr("Size (cm)"), SIZE_CM_TRACK, SIZE_CM_TYPED, 0),
+        Some(_) => (tr("Size (cm)"), SIZE_CM_TRACK, SIZE_CM_TYPED, if shown.iter().any(|cm| *cm < 10.0) { 2 } else { 0 }),
         None => (tr("Tiling"), TILING_TRACK, TILING_TYPED, 2),
     };
     let hardness = match &fill.projection {
@@ -549,7 +550,7 @@ fn placement_rows(
                 });
                 if values != shown {
                     let tiling = match length {
-                        Some(_) => tiling_for_length(&fill.projection, size, values.map(|cm| cm / CM_PER_UNIT)).map_or(tiling, |converted| {
+                        Some(_) => tiling_for_length(&fill.projection, size, values.map(|cm| cm / cm_per_unit)).map_or(tiling, |converted| {
                             // Keep the stored tiling for axes that did not change
                             std::array::from_fn(|axis| if values[axis] == shown[axis] { tiling[axis] } else { converted[axis] })
                         }),

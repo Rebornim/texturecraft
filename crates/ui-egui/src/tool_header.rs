@@ -122,10 +122,19 @@ fn path_section(app: &mut TextureCraftApp, ui: &mut Ui) {
 
 /// The Geometry mask tool: what a click does, and on which parts of the mesh the selected layer shows
 fn geometry_tool_section(app: &mut TextureCraftApp, ui: &mut Ui) {
-    Text::new(tr("Click a mesh part to show or hide the selected layer on it.")).shade(Shade::Muted).show(ui);
     let project = &app.session.doc.project;
-    let Some(layer) = app.session.selected_layer().and_then(|id| project.layers.get(&id)) else { return };
-    let ts = project.locate(layer.id).map_or(app.session.ts(), |(ts, _, _)| ts);
+    let layer = app.session.selected_layer().and_then(|id| project.layers.get(&id));
+    let ts = layer.and_then(|layer| project.locate(layer.id)).map_or(app.session.ts(), |(ts, _, _)| ts);
+
+    if let (Some(layer), Some(tiles)) = (layer, crate::geometry_tiles::tiles(app, ts))
+        && crate::geometry_tiles::limit_by_row(app, ui, layer.id.0) == crate::geometry_tiles::LimitBy::UvTiles
+    {
+        crate::geometry_tiles::tile_rows(ui, layer.id.0, &tiles);
+        return;
+    }
+
+    Text::new(tr("Click a mesh part to show or hide the selected layer on it.")).shade(Shade::Muted).show(ui);
+    let Some(layer) = layer else { return };
     let (layer_id, masked) = (layer.id.0, layer.geometry_mask.is_some());
 
     for part in texturecraft_engine::set_cmds::parts(&app.session, ts) {

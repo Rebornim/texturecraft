@@ -68,6 +68,7 @@ pub(crate) fn open(app: &mut TextureCraftApp) {
         draft_name: None,
         normal_format: None,
         color_management: ColorManagement::Legacy,
+        unit_scale: crate::project_form::UnitScale::default(),
         project: app.session.project_id,
         opening_id: NEXT_OPENING_ID.fetch_add(1, Ordering::Relaxed),
     };
@@ -390,10 +391,10 @@ impl StackDialog for ProjectConfigDialog {
 fn body(ui: &mut Ui, form: &mut FormCx<'_, '_>, config: &mut ProjectConfig, facts: &ProjectFacts) -> bool {
     Section::fixed(tr("3D MESH")).show(ui, |ui, _| mesh_rows(ui, form, config, facts));
     Section::fixed(tr("PROJECT SETTINGS")).show(ui, |ui, _| settings_rows(ui, config, facts));
-    physical_size_section(ui, "project_config_physical_size", false);
+    physical_size_section(ui, "project_config_physical_size", false, &mut config.unit_scale);
     color_management_section(ui, "project_config_color_management", &mut config.color_management);
     Notice::new(Tone::Warn, tr("Changing the mesh or normal format can recalculate texture channels.")).layout(NoticeLayout::Inline).show(ui);
-    true
+    config.unit_scale.complete()
 }
 
 /// 3D MESH: the file with Select..., and Reimport mesh.

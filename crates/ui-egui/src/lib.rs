@@ -69,6 +69,7 @@ mod filter_transform_rows;
 mod folder_properties;
 pub mod fonts;
 mod frame_gizmo;
+mod geometry_tiles;
 pub mod framework;
 mod generator_input_card;
 mod generator_input_slot;

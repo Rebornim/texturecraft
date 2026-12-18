@@ -124,6 +124,7 @@ mod tool_page_edits;
 mod tool_settings_saved;
 mod toolbar;
 mod user_smart_mask;
+mod uv_unit_screens;
 mod view2d_navigation;
 mod view2d_tiles;
 mod view_mode_picker;

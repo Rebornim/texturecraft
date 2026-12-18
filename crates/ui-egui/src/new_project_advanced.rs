@@ -137,7 +137,8 @@ impl StackDialog for NewProjectDialog {
         let NewProjectDialog { value, held, templates, template_format, path_request, .. } = self;
         let templates: &[TemplateChoice] = templates;
         let template_format: &(String, NormalFormat) = template_format;
-        let can_create = value.file.is_some();
+        let can_create = value.file.is_some() && value.unit_scale.complete();
+        let reason = if value.file.is_none() { tr("Select a 3D mesh first") } else { tr("Type the size of one unit first") };
         let template_entries: Vec<Entry<String>> = templates.iter().map(|choice| Entry::new(choice.name.clone(), choice.label.clone())).collect();
         let resolution_entries: Vec<Entry<u32>> = RESOLUTIONS.iter().map(|&size| Entry::new(size, format!("{size} x {size}"))).collect();
         let normal_entries: Vec<Entry<NormalFormat>> = NORMAL_FORMATS.iter().map(|&(format, _, label)| Entry::new(format, label)).collect();
@@ -146,7 +147,7 @@ impl StackDialog for NewProjectDialog {
             .held(held)
             .ok_label(tr("Create"))
             .ok_enabled(can_create)
-            .ok_reason(tr("Select a 3D mesh first"))
+            .ok_reason(reason)
             .show(ui, |ui, form, project| {
                 let pick_mesh = basic_settings(ui, project, templates, &template_entries, &resolution_entries);
                 let normal_format = NewProjectDialog::template_normal_format(templates, template_format, &project.template);
@@ -157,7 +158,7 @@ impl StackDialog for NewProjectDialog {
                 if add_maps {
                     form.requests().request_path(PathRequest::new(BAKED_MAPS_KEY, PathKind::open_file(crate::web_files::IMAGE_EXTS)));
                 }
-                project.file.is_some()
+                project.file.is_some() && project.unit_scale.complete()
             });
 
         let mut requests = shown.requests;
@@ -345,7 +346,7 @@ fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: Nor
         });
 
         add_maps = baked_maps(ui, project);
-        physical_size_section(ui, "np_physical_size", true);
+        physical_size_section(ui, "np_physical_size", true, &mut project.unit_scale);
         color_management_section(ui, "np_color_management", &mut project.color_management);
     });
     add_maps

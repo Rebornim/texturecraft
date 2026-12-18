@@ -458,6 +458,9 @@ pub struct NewProject {
     /// Color management as chosen in the window (the project is always created as Legacy)
     #[serde(skip)]
     pub color_management: crate::project_form::ColorManagement,
+    /// Physical size as chosen in the window
+    #[serde(skip)]
+    pub unit_scale: crate::project_form::UnitScale,
     /// Baked map files to import at creation, matched to sets and mesh maps by name (desktop only)
     #[serde(skip)]
     pub baked_maps: Vec<String>,
@@ -483,6 +486,7 @@ impl Default for NewProject {
             import_cameras: true,
             rebuild_uvs: false,
             color_management: crate::project_form::ColorManagement::Legacy,
+            unit_scale: crate::project_form::UnitScale::default(),
             baked_maps: Vec::new(),
         }
     }

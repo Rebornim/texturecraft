@@ -257,9 +257,12 @@ fn channel_list(ui: &mut Ui, ts: usize, set: &TextureSet) -> Vec<Edit> {
         let (_, channel, format) = rows[*key];
         let name = tr(channel.label());
         let gear = IconButton::new(IconId::new("settings")).label(trf("{channel} format", &[("channel", &name)]));
-        let mut row = ListRow::new(name).strong(true).layer(true).trailing(format.label()).trailing_field(gear, move |out| {
+        let mut row = ListRow::new(name).strong(true).layer(true).trailing_field(gear, move |out| {
             gear_sink.borrow_mut().push((channel, format, out.response.clone()));
         });
+        // The first trailing item occupies the outermost slot. Keep the gear at a fixed right edge, with the format
+        // name immediately before it even when channel format labels have different widths.
+        row = row.trailing(format.label());
         let remove = IconButton::new(IconId::new("close")).label(trf("Remove {channel}", &[("channel", &name)]));
         if channel == Channel::BaseColor {
             // Base color cannot be removed: its row keeps the remove button's room, so its format lines up with the others'

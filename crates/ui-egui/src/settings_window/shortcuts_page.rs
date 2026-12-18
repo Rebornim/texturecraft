@@ -31,6 +31,7 @@ pub(crate) fn show(ui: &mut Ui, draft: &mut SettingsDraft) -> bool {
 /// The reference list stays on the Settings page; editing remains in the framework dialog.
 fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     use craft::ui::display::Text;
+    use craft::ui::style::TypeRole;
 
     let platform = craft::keymap::egui::platform(ui.ctx());
     let resolved = keymap::resolved(stored, platform);
@@ -73,7 +74,7 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     egui::ScrollArea::vertical().id_salt("settings_shortcuts_list").show(ui, |ui| {
         for (group, entries) in groups {
             ui.push_id(("shortcut-group", group.as_str()), |ui| {
-                ui.heading(&group);
+                Text::new(group.as_str()).role(TypeRole::Heading).show(ui);
                 for (row, (label, shortcut)) in entries.into_iter().enumerate() {
                     ui.push_id(("shortcut-row", row), |ui| {
                         ui.horizontal(|ui| {

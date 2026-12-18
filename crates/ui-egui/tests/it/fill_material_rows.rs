@@ -6,7 +6,7 @@ use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use serde_json::json;
-use texturecraft_engine::core::{Channel, CookResolution, LayerId, LayerKind, LinkParam, MaterialLink, Procedural, ProceduralKind, Source};
+use texturecraft_engine::core::{Channel, CookResolution, ImageColorSpace, LayerId, LayerKind, LinkParam, MaterialLink, Procedural, ProceduralKind, Source};
 use texturecraft_ui_egui::TextureCraftApp;
 
 use crate::fill_support::{click_label, click_node, fill_app, fill_app_in, fill_of};
@@ -506,4 +506,42 @@ fn a_patterns_output_size_follows_the_uv_tiles_and_is_read_only() {
     let (single, _) = output_size(&harness);
     assert!(single.contains(&smaller) && !single.contains(&larger), "tiles of one size show that size alone: {single:?}");
     assert_ne!(single, range, "the readout follows the tiles' sizes");
+}
+
+/// A 16 px image in the project named `name`, as a channel or a mask reads it
+fn import_gray(harness: &mut Harness<'_, TextureCraftApp>, name: &str) -> String {
+    let mut bytes = Vec::new();
+    image::RgbImage::from_pixel(16, 16, image::Rgb([128; 3])).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+    harness.state_mut().session.import_resource_bytes(name, bytes).unwrap()
+}
+
+/// The options of the open list
+fn options(harness: &Harness<'_, TextureCraftApp>) -> Vec<String> {
+    harness.query_all_by_role(Role::ListBoxOption).filter_map(|option| option.accesskit_node().label()).collect()
+}
+
+#[test]
+fn an_image_picks_its_color_space_under_its_slot() {
+    let (mut harness, layer) = app_with_fill(json!({}));
+    let image = import_gray(&mut harness, "gray.png");
+    for channel in ["metallic", "roughness", "normal", "height"] {
+        harness.state_mut().run("layer.fill.set", json!({"layer": layer.0, "channel": channel, "enabled": false})).unwrap();
+    }
+    harness.state_mut().run("layer.fill.set", json!({"layer": layer.0, "channel": "baseColor", "image": image})).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+
+    click_below(&mut harness, Role::ComboBox, "Color space");
+    let color_options = options(&harness);
+    click(&mut harness, Role::ListBoxOption, "ACEScg");
+
+    assert!(color_options.iter().any(|option| option == "Automatic (sRGB)"), "Automatic says what it gives an 8-bit color image: {color_options:?}");
+    assert_eq!(source(&harness, layer, Channel::BaseColor).color_space(), Some(ImageColorSpace::AcesCg));
+
+    harness.state_mut().run("layer.fill.set", json!({"layer": layer.0, "channel": "baseColor", "enabled": false})).unwrap();
+    harness.state_mut().run("layer.fill.set", json!({"layer": layer.0, "channel": "roughness", "enabled": true, "image": image})).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+    click_below(&mut harness, Role::ComboBox, "Color space");
+    let gray_options = options(&harness);
+
+    assert!(gray_options.len() < color_options.len() && !gray_options.iter().any(|option| option == "ACEScg"), "gray has no primaries: {gray_options:?}");
 }

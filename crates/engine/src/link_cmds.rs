@@ -229,7 +229,7 @@ fn map(s: &mut Session, p: &Value) -> Result<Value> {
             Some(Source::Image { normal_format, .. }) => *normal_format,
             _ => Default::default(),
         };
-        fill.sources.insert(channel, Source::Image { name: image, normal_format });
+        fill.sources.insert(channel, Source::Image { name: image, normal_format, color_space: Default::default() });
         if let Some(link) = &mut fill.link {
             if output == channel.id() {
                 link.mapping.remove(&channel);
@@ -759,7 +759,7 @@ fn put_maps(s: &mut Session, stem: &str, maps: &[CookedMap], fill: &mut Fill) ->
             Some(Source::Image { normal_format, .. }) => *normal_format,
             _ => Default::default(),
         };
-        fill.sources.insert(channel, Source::Image { name: name.clone(), normal_format });
+        fill.sources.insert(channel, Source::Image { name: name.clone(), normal_format, color_space: Default::default() });
     }
     link.outputs = outputs;
     names

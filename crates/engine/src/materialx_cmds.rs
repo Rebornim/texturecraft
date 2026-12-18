@@ -146,7 +146,7 @@ impl Session {
                         continue;
                     }
 
-                    Source::ImageTiles { tiles, normal_format: NormalFormat::OpenGl }
+                    Source::ImageTiles { tiles, normal_format: NormalFormat::OpenGl, color_space: Default::default() }
                 }
                 Mtlx::Image(file) => {
                     // A set without UV tiles is the one tile 1001

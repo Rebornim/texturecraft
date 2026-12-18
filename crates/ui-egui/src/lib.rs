@@ -58,6 +58,7 @@ pub mod file_dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod file_jobs;
 mod file_list;
+mod fill_color_space;
 mod fill_material_panel;
 mod fill_panel;
 mod fill_pictures;

@@ -37,6 +37,7 @@ pub mod grayscale_mode;
 pub mod height_to_normal;
 mod height_to_normal_method;
 pub mod highpass_space;
+pub mod image_color_space;
 pub mod image_input;
 pub mod layer;
 mod levels_curve;
@@ -118,6 +119,7 @@ pub use grayscale_mode::GrayscaleMode;
 pub use height_to_normal::HeightToNormal;
 pub use height_to_normal_method::HeightToNormalMethod;
 pub use highpass_space::HighpassSpace;
+pub use image_color_space::ImageColorSpace;
 pub use image_input::ImageInput;
 pub use layer::{
     AxisBlend, AxisLayer, BorderDistanceParameters, ChannelBlend, CompareOp, CurvatureDetail, CurvatureMode, Decal, DecalFlip, DecalSymmetry,

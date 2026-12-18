@@ -74,20 +74,21 @@ impl MaterialImages {
                 let Some(image) = image else { continue };
                 let mips = match (pass, usage) {
                     (0, ImageUse::Mipmapped) => AtlasMips::Stored,
-                    (0, ImageUse::MipmappedColor) => AtlasMips::LinearColor,
+
+                    // An sRGB colour read needs the linear chain, which a stored image does not differ from
+                    (0, ImageUse::MipmappedColor) if !image.srgb => AtlasMips::Stored,
+                    (0, ImageUse::MipmappedColor | ImageUse::MipmappedLinear) => AtlasMips::LinearColor,
                     (1, ImageUse::MipmappedAlpha) => AtlasMips::Stored,
                     (2, ImageUse::Material) => AtlasMips::None,
                     _ => continue,
                 };
 
-                // An sRGB colour read needs the linear chain, which a stored image does not differ from
-                let mips = if mips == AtlasMips::LinearColor && !image.srgb { AtlasMips::Stored } else { mips };
                 let serves = |entry: &(Arc<ImageRes>, AtlasMips)| {
                     Arc::ptr_eq(&entry.0, image)
                         && match usage {
                             ImageUse::Material => true,
                             ImageUse::MipmappedAlpha => entry.1 != AtlasMips::None,
-                            ImageUse::Mipmapped | ImageUse::MipmappedColor => entry.1 == mips,
+                            ImageUse::Mipmapped | ImageUse::MipmappedColor | ImageUse::MipmappedLinear => entry.1 == mips,
                         }
                 };
                 let entry = self.atlas.iter().position(serves).unwrap_or_else(|| {

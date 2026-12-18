@@ -23,6 +23,7 @@ mod export_file_types;
 mod export_maps;
 mod export_unicode_names;
 mod fill_alpha_source;
+mod fill_color_space;
 mod fill_patterns;
 mod fill_projections;
 mod fill_sampling;

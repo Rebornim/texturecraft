@@ -188,7 +188,7 @@ fn a_udim_image_gives_each_uv_tile_its_own_file() {
     let fill = fill_of(&s, r["layer"].as_u64().unwrap());
     let tiled = fill.sources.get(&Channel::BaseColor);
     assert!(
-        matches!(tiled, Some(Source::ImageTiles { tiles, normal_format: texturecraft_engine::core::NormalFormat::DirectX }) if tiles.len() == 2),
+        matches!(tiled, Some(Source::ImageTiles { tiles, normal_format: texturecraft_engine::core::NormalFormat::DirectX, .. }) if tiles.len() == 2),
         "{tiled:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);

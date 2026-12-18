@@ -71,8 +71,8 @@ fn micro_details_match_the_cpu() {
     };
     let baked = BakedMaps { resolution: BAKE, maps: BTreeMap::from([(BakedMap::Curvature, map(0.0)), (BakedMap::AmbientOcclusion, map(1.3))]) };
     let images = ImageStore::from([("height".to_string(), noise((101, 97), 1)), ("normal".to_string(), noise((89, 83), 2))]);
-    let height = Some(Source::Image { name: "height".into(), normal_format: NormalFormat::OpenGl });
-    let normal = Some(Source::Image { name: "normal".into(), normal_format: NormalFormat::DirectX });
+    let height = Some(Source::Image { name: "height".into(), normal_format: NormalFormat::OpenGl, color_space: Default::default() });
+    let normal = Some(Source::Image { name: "normal".into(), normal_format: NormalFormat::DirectX, color_space: Default::default() });
     let micro = |kind| MicroDetails { enabled: true, ..MicroDetails::defaults(kind).unwrap() };
     let curvature = |micro: MicroDetails| Generator { detail: None, micro: Some(Box::new(micro)), ..earlier_generator(GeneratorKind::Curvature) };
     let images_of = |curvature_type| MicroDetails {

@@ -14,7 +14,7 @@ use craft::ui::buttons::Button;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
-use craft::ui::form::{FieldDecimals, SliderField};
+use craft::ui::form::{FieldDecimals, FieldGroup, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::patterns::presets::PickerField;
@@ -29,8 +29,7 @@ use serde_json::{Value, json};
 use texturecraft_engine::Session;
 use texturecraft_engine::compose::ImageRes;
 use texturecraft_engine::core::{
-    Channel, ChannelKind, CookResolution, Fill, LayerId, LinkParam, MaterialLink, NormalFormat, OutputResolution, Procedural, ProceduralKind, ResolutionMode,
-    Source,
+    Channel, ChannelKind, CookResolution, Fill, LayerId, LinkParam, MaterialLink, OutputResolution, Procedural, ProceduralKind, ResolutionMode, Source,
 };
 use texturecraft_engine::fill_material_cmds::whole_materials;
 use texturecraft_engine::materials::find;
@@ -42,6 +41,7 @@ use crate::channel_pills::{channel_pills, pill_name};
 use crate::color_bar::{ColorEdit, color_bar};
 use crate::dock::{anchors_below, project_effect_anchors_below, with};
 use crate::edit_merge::merged;
+use crate::fill_color_space::image_row;
 use crate::fill_panel::fill_key;
 use crate::filter_rows::slider_row;
 use crate::i18n::tr;
@@ -173,9 +173,12 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         }
         (None, FillMaterialMode::Material) => whole_material_card(app, ui, fill, base),
         _ => {
-            for channel in channels.into_iter().filter(|channel| on.contains(channel)) {
-                source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
-            }
+            // One label column, so the rows under every slot line up
+            FieldGroup::new(tr("Channels")).show(ui, |ui, _| {
+                for channel in channels.iter().copied().filter(|channel| on.contains(channel)) {
+                    source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
+                }
+            });
         }
     }
 }
@@ -299,22 +302,11 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
     match source {
         Source::Uniform(value) => uniform_rows(app, ui, slot_of, *value, &set),
         Source::Procedural { pattern, low, high, .. } => procedural_rows(app, ui, slot_of, pattern, [*low, *high], &set),
-        Source::Image { normal_format, .. } | Source::ImageTiles { normal_format, .. } if slot_of.kind() == ChannelKind::NormalMap => {
-            let directx = *normal_format == NormalFormat::DirectX;
-            let formats = [Entry::new(false, tr("OpenGL")), Entry::new(true, tr("DirectX"))];
-            let picked = Section::new(tr("Attributes"))
-                .initially_open(false)
-                .show(ui, |ui, _| Segmented::new(tr("Normal format"), Bind::given(directx), &formats).show(ui).events.committed().copied())
-                .inner
-                .flatten();
-            if let Some(directx) = picked {
-                app.run("layer.fill.set", set(json!({"normalFormat": if directx { "directX" } else { "openGl" }})));
-            }
-        }
         Source::Anchor { anchor, channel, .. } if slot_of == SourceSlot::Grayscale && !crate::dock::anchor_in_mask(app, *anchor) => {
             anchor_channel_row(app, ui, base, reader, *channel);
         }
-        Source::Image { .. } | Source::ImageTiles { .. } | Source::Anchor { .. } => {}
+        Source::Image { .. } | Source::ImageTiles { .. } => image_row(app, ui, source, slot_of, &set),
+        Source::Anchor { .. } => {}
     }
 }
 
@@ -782,9 +774,13 @@ mod tests {
 
     #[test]
     fn an_image_picked_for_uv_tiles_replaces_them() {
-        let tiles = Source::ImageTiles { tiles: [(1001, "a.png".to_owned()), (1002, "b.png".to_owned())].into(), normal_format: Default::default() };
+        let tiles = Source::ImageTiles {
+            tiles: [(1001, "a.png".to_owned()), (1002, "b.png".to_owned())].into(),
+            normal_format: Default::default(),
+            color_space: Default::default(),
+        };
         let first = SourceChoice::Image("a.png".into());
-        let single = Source::Image { name: "a.png".into(), normal_format: Default::default() };
+        let single = Source::Image { name: "a.png".into(), normal_format: Default::default(), color_space: Default::default() };
 
         assert!(replaces_source(&tiles, &first, &first), "the tiles' first image picked alone replaces the tiles");
         assert!(!replaces_source(&single, &first, &first), "the image already shown stays");

@@ -37,6 +37,8 @@ use crate::fill_place::FillPlace;
 use crate::flatten_folder_error::FlattenFolderError;
 use crate::generator_maps::GeneratorMaps;
 use crate::held_fields::HeldFields;
+use crate::image_decode::ImageDecode;
+use crate::image_read::ImageRead;
 use crate::mask_gray::MaskGray;
 use crate::micro_detail::AnchorHeights;
 use crate::pattern::{Coords, image_samples, mesh_frame, pattern_pixels, placement, procedural_in, world_noise};
@@ -3522,11 +3524,11 @@ impl<'a, 'b> Texel<'a, 'b> {
         }
 
         let cover = if covers_all { 1.0 } else { self.cover(fill.sources.values(), projection, sampling, depth) };
-        if let Some((name, normal_format)) = source.and_then(|source| self.image_read(source))
+        if let Some((name, read)) = source.and_then(|source| self.image_read(source))
             && sampling.alpha_coverage
             && cover > 0.0
         {
-            let (value, alpha) = self.image_value::<true>(name, normal_format, projection, sampling, ch.kind());
+            let (value, alpha) = self.image_value::<true>(name, read, projection, sampling, ch.kind());
             return (value, cover * alpha);
         }
 
@@ -3641,20 +3643,24 @@ impl<'a, 'b> Texel<'a, 'b> {
                     mix3(*low, *high, amount)
                 }
             }
-            Source::Image { name, normal_format } => self.image_value::<false>(name, *normal_format, projection, sampling, kind).0,
-            Source::ImageTiles { tiles, normal_format } => {
+            Source::Image { name, normal_format, color_space } => {
+                self.image_value::<false>(name, ImageRead { normal_format: *normal_format, color_space: *color_space }, projection, sampling, kind).0
+            }
+            Source::ImageTiles { tiles, normal_format, color_space } => {
                 let name = self.tile_image(tiles);
-                self.image_value::<false>(name, *normal_format, projection, sampling, kind).0
+                self.image_value::<false>(name, ImageRead { normal_format: *normal_format, color_space: *color_space }, projection, sampling, kind).0
             }
             Source::Anchor { anchor, channel, .. } => self.anchor_value(*anchor, *channel, kind),
         }
     }
 
-    /// The image resource and normal map convention `source` reads at this texel, if it is an image source
-    fn image_read<'s>(&self, source: &'s Source) -> Option<(&'s str, NormalFormat)> {
+    /// The image resource `source` reads at this texel and how, if it is an image source
+    fn image_read<'s>(&self, source: &'s Source) -> Option<(&'s str, ImageRead)> {
         match source {
-            Source::Image { name, normal_format } => Some((name, *normal_format)),
-            Source::ImageTiles { tiles, normal_format } => Some((self.tile_image(tiles), *normal_format)),
+            Source::Image { name, normal_format, color_space } => Some((name, ImageRead { normal_format: *normal_format, color_space: *color_space })),
+            Source::ImageTiles { tiles, normal_format, color_space } => {
+                Some((self.tile_image(tiles), ImageRead { normal_format: *normal_format, color_space: *color_space }))
+            }
             Source::Uniform(_) | Source::Procedural { .. } | Source::Anchor { .. } => None,
         }
     }
@@ -3678,7 +3684,7 @@ impl<'a, 'b> Texel<'a, 'b> {
     fn image_value<const WITH_ALPHA: bool>(
         &mut self,
         name: &str,
-        normal_format: NormalFormat,
+        read: ImageRead,
         projection: &Projection,
         sampling: Sampling,
         kind: ChannelKind,
@@ -3693,9 +3699,9 @@ impl<'a, 'b> Texel<'a, 'b> {
         };
 
         // Blend projected planes in the same space when any of them reads a linear mip
-        let is_srgb_color = kind == ChannelKind::Color && image.srgb;
+        let decode = ImageDecode::new(read.color_space, kind, image.srgb);
         let planes = samples.into_iter().zip(footprints).filter(|((_, weight), _)| *weight > 0.0);
-        let blend_linear = is_srgb_color && planes.clone().any(|(_, footprint)| crate::store::uses_mips(footprint));
+        let blend_linear = decode == ImageDecode::Srgb && planes.clone().any(|(_, footprint)| crate::store::uses_mips(footprint));
         let mut rgb = [0.0; 3];
         let mut alpha = 0.0;
         for ((uv, weight), footprint) in planes {
@@ -3710,11 +3716,13 @@ impl<'a, 'b> Texel<'a, 'b> {
             }
         }
 
-        let value = match kind {
-            ChannelKind::Color if is_srgb_color && !blend_linear => rgb.map(texturecraft_texel::srgb_to_linear),
+        if !blend_linear {
+            rgb = decode.apply(rgb);
+        }
 
+        let value = match kind {
             // Normal channels are OpenGL so a DirectX image's green flips
-            ChannelKind::NormalMap if normal_format == NormalFormat::DirectX => [rgb[0], 1.0 - rgb[1], rgb[2]],
+            ChannelKind::NormalMap if read.normal_format == NormalFormat::DirectX => [rgb[0], 1.0 - rgb[1], rgb[2]],
             ChannelKind::Color | ChannelKind::NormalMap => rgb,
 
             // Scalar and signed channels read the image's luminance

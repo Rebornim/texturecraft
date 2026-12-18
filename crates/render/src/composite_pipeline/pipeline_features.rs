@@ -109,6 +109,7 @@ impl PipelineFeatures {
 
         // Omit inactive helpers before Mesa can inline them on GL
         let channel_defaults = super::super::channel_defaults_wgsl();
+        let color_spaces = super::super::fill_projection::color_space_wgsl();
         [
             "override enable_authored_images: bool = false;\n             override enable_generators: bool = false;\n             override enable_curvature_detail: bool = false;\n             override enable_spatial_fields: bool = false;\n             override enable_anchor_reads: bool = false;\n             override composite_capture: bool = false;",
             include_str!("../shaders/noise.wgsl"),
@@ -220,7 +221,7 @@ impl PipelineFeatures {
         ]
         .into_iter()
         .chain(packages::shader_sources(self.packages))
-        .chain(std::iter::once(channel_defaults.as_str()))
+        .chain([channel_defaults.as_str(), color_spaces.as_str()])
         .collect::<Vec<_>>()
         .join("\n")
     }

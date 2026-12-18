@@ -427,7 +427,7 @@ mod tests {
         };
         let images = ImageStore::from([("1001.png".to_owned(), image(1)), ("1002.png".to_owned(), image(2)), ("1011.png".to_owned(), image(3))]);
         let tiles = BTreeMap::from([(1001, "1001.png".to_owned()), (1002, "1002.png".to_owned()), (1011, "1011.png".to_owned())]);
-        let tiled = Source::ImageTiles { tiles, normal_format: Default::default() };
+        let tiled = Source::ImageTiles { tiles, normal_format: Default::default(), color_space: Default::default() };
         let frame = texturecraft_core::Decal {
             center: [2.25, 0.0, 0.05],
             normal: [0.0, 1.0, 0.0],
@@ -850,7 +850,7 @@ mod tests {
         let micro = |kind| MicroDetails {
             enabled: true,
             height_source: Some(Source::image("Micro height")),
-            normal_source: Some(Source::Image { name: "Micro normal".into(), normal_format: NormalFormat::DirectX }),
+            normal_source: Some(Source::Image { name: "Micro normal".into(), normal_format: NormalFormat::DirectX, color_space: Default::default() }),
             ao_radius: 0.8,
             ao_depth: 0.4,
             ..MicroDetails::defaults(kind).unwrap()

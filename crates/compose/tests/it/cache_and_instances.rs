@@ -838,7 +838,7 @@ fn cached_stack_tracks_referenced_images_only() {
     let bottom_layer = fixture.project.texture_sets[0].stack[0];
     let LayerKind::Fill(fill) = &mut fixture.project.layer_mut(bottom_layer).unwrap().kind else { panic!("expected fill") };
 
-    fill.sources.insert(Channel::Roughness, Source::Image { name: "used".into(), normal_format: Default::default() });
+    fill.sources.insert(Channel::Roughness, Source::Image { name: "used".into(), normal_format: Default::default(), color_space: Default::default() });
     let image_with_value = |value| Arc::new(ImageRes::new(RES, RES, vec![[value; 4]; (RES * RES) as usize], false));
     let mut images = ImageStore::default();
     let baked = Default::default();

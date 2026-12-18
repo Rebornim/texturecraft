@@ -48,9 +48,11 @@
 use texturecraft_compose::frame_placement::warp_reach;
 use texturecraft_compose::pattern::{MIN_CYLINDER_ANGLE, cylinder_axis_index, decal_axes, projector_stretch};
 use texturecraft_core::{
-    Backface, ChannelKind, Decal, DecalFlip, FULL_TURN_DEGREES, FillSymmetry, Filtering, Projection, Projector, Sampling, ShapeCrop, SymmetryKind, UvTransform,
+    Backface, ChannelKind, Decal, DecalFlip, FULL_TURN_DEGREES, FillSymmetry, Filtering, ImageColorSpace, NormalFormat, Projection, Projector, Sampling,
+    ShapeCrop, SymmetryKind, UvTransform,
 };
 use texturecraft_geom::glam::{EulerRot, Mat3};
+use texturecraft_texel::ColorSpace;
 
 use super::packages::PROJECTION_SELECTORS;
 use super::{ANCHOR_SOURCE, CompositeProgram, Operation, ProceduralInputs, UV_TILE_PROJECTION};
@@ -133,6 +135,18 @@ const SLOT_DEPTH_HARDNESS: usize = 67;
 const SLOT_DEPTH_DIRECTORY: usize = 68;
 const SLOT_WORDS: usize = 69;
 
+// `ids[3]` of an image source (the cases of `image_kind_value` in composite_projection_shared.wgsl)
+const IMAGE_KIND_COLOR: u32 = 0;
+const IMAGE_KIND_SCALAR: u32 = 1;
+const IMAGE_KIND_SIGNED: u32 = 2;
+const IMAGE_KIND_STORED: u32 = 3;
+const IMAGE_KIND_FLIPPED_GREEN: u32 = 4;
+const IMAGE_KIND_SRGB_COLOR: u32 = 5;
+const IMAGE_KIND_ACES_CG: u32 = 6;
+const IMAGE_KIND_ACES_2065: u32 = 7;
+const IMAGE_KIND_SRGB_SCALAR: u32 = 8;
+const IMAGE_KIND_SRGB_SIGNED: u32 = 9;
+
 // Projection kinds in `SLOT_KIND`
 const KIND_UV: u32 = 0;
 const KIND_UV_TILE: u32 = 1;
@@ -154,15 +168,48 @@ const CYLINDER_PATTERN_TILES: f32 = 4.0;
 /// until the parity study (plan risk 2)
 const MAX_PATTERN_COORDINATE: f32 = 32_768.0;
 
-/// How an image source read as a `channel` with `sampling` registers its image
-/// (`MaterialImages::register_image`): Bilinear HQ needs the image's halved levels, linear ones
-/// for an sRGB colour read.
-pub(super) fn image_use(sampling: Sampling, channel: ChannelKind) -> ImageUse {
-    match (sampling.filtering, channel) {
-        (Filtering::BilinearHq, ChannelKind::Color) => ImageUse::MipmappedColor,
-        (Filtering::BilinearHq, _) => ImageUse::Mipmapped,
-        (Filtering::BilinearSharp | Filtering::Nearest, _) => ImageUse::Material,
+/// How an image source read as a `channel` from `color_space` with `sampling` registers its image: Bilinear HQ needs the image's halved levels, linear ones for an sRGB read
+pub(super) fn image_use(sampling: Sampling, channel: ChannelKind, color_space: ImageColorSpace) -> ImageUse {
+    if sampling.filtering != Filtering::BilinearHq {
+        return ImageUse::Material;
     }
+
+    match (channel, color_space) {
+        (ChannelKind::NormalMap, _) => ImageUse::Mipmapped,
+        (_, ImageColorSpace::Srgb) => ImageUse::MipmappedLinear,
+        (ChannelKind::Color, ImageColorSpace::Auto) => ImageUse::MipmappedColor,
+        _ => ImageUse::Mipmapped,
+    }
+}
+
+/// `ids[3]` of an image source read as a `channel` from `color_space`: how the shader's `image_kind_value` turns its samples into the channel's value, as the CPU's `ImageDecode`
+pub(super) fn image_kind(channel: ChannelKind, normal_format: NormalFormat, color_space: ImageColorSpace) -> u32 {
+    match (channel, color_space) {
+        (ChannelKind::NormalMap, _) if normal_format == NormalFormat::DirectX => IMAGE_KIND_FLIPPED_GREEN,
+        (ChannelKind::NormalMap, _) | (ChannelKind::Color, ImageColorSpace::Raw | ImageColorSpace::LinearRec709) => IMAGE_KIND_STORED,
+        (ChannelKind::Color, ImageColorSpace::Auto) => IMAGE_KIND_COLOR,
+        (ChannelKind::Color, ImageColorSpace::Srgb) => IMAGE_KIND_SRGB_COLOR,
+        (ChannelKind::Color, ImageColorSpace::AcesCg) => IMAGE_KIND_ACES_CG,
+        (ChannelKind::Color, ImageColorSpace::Aces2065) => IMAGE_KIND_ACES_2065,
+        (ChannelKind::Scalar, ImageColorSpace::Srgb) => IMAGE_KIND_SRGB_SCALAR,
+        (ChannelKind::Signed, ImageColorSpace::Srgb) => IMAGE_KIND_SRGB_SIGNED,
+        (ChannelKind::Scalar, _) => IMAGE_KIND_SCALAR,
+        (ChannelKind::Signed, _) => IMAGE_KIND_SIGNED,
+    }
+}
+
+/// The WGSL of the matrices `IMAGE_KIND_ACES_CG` and `IMAGE_KIND_ACES_2065` read through, from the CPU's
+pub(super) fn color_space_wgsl() -> String {
+    const IDENTITY: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    [("ACES_CG_TO_REC709", ColorSpace::AcesCg), ("ACES_2065_TO_REC709", ColorSpace::Aces2065)]
+        .map(|(name, space)| {
+            let rows = space.linear_rec709_matrix().unwrap_or(IDENTITY);
+
+            // WGSL matrices are written column by column
+            let columns = [0, 1, 2].map(|column| format!("vec3({:?}, {:?}, {:?})", rows[0][column], rows[1][column], rows[2][column]));
+            format!("const {name}: mat3x3<f32> = mat3x3<f32>({});\n", columns.join(", "))
+        })
+        .concat()
 }
 
 /// The projection words of an image source operation for the built-in paths.
@@ -602,9 +649,9 @@ mod tests {
     use texturecraft_compose::eval::{Composite, Inputs, composite_tiles};
     use texturecraft_compose::{BakedMaps, ImageRes, ImageStore, PixelStore};
     use texturecraft_core::{
-        Backface, BlendMode, Channel, ChannelBlend, ContentsOffset, Decal, DepthCulling, Effect, EffectKind, Fill, FillSymmetry, Filter, Filtering, Layer,
-        LayerId, LayerKind, Mask, MaskBackground, NormalFormat, OutputResolution, Procedural, ProceduralKind, Project, Projection, Projector, Sampling,
-        ShapeCrop, Source, SymmetryKind, TextureSet, UvTransform, UvWrap,
+        Backface, BlendMode, Channel, ChannelBlend, ChannelFormat, ChannelKind, ContentsOffset, Decal, DepthCulling, Effect, EffectKind, Fill, FillSymmetry,
+        Filter, Filtering, ImageColorSpace, Layer, LayerId, LayerKind, Mask, MaskBackground, NormalFormat, OutputResolution, Procedural, ProceduralKind,
+        Project, Projection, Projector, Sampling, ShapeCrop, Source, SymmetryKind, TextureSet, UvTransform, UvWrap,
     };
     use texturecraft_geom::{Mesh, UvGBuffer, primitives};
     use texturecraft_texel::TILE;
@@ -700,7 +747,7 @@ mod tests {
                     (Channel::Roughness, clouds.clone()),
                     (Channel::Metallic, Source::Uniform([0.8; 3])),
                     (Channel::Height, Source::image("float")),
-                    (Channel::Normal, Source::Image { name: "normal".into(), normal_format }),
+                    (Channel::Normal, Source::Image { name: "normal".into(), normal_format, color_space: Default::default() }),
                 ]),
                 Source::image("color"),
             ),
@@ -814,7 +861,7 @@ mod tests {
         use crate::gpu_image_source::ImageUse;
 
         let procedural = Source::Procedural { pattern: Procedural::new(ProceduralKind::Checker), low: [0.1; 3], high: [0.9; 3], ramp: Vec::new() };
-        let image = Source::Image { name: "fill.png".into(), normal_format: NormalFormat::OpenGl };
+        let image = Source::Image { name: "fill.png".into(), normal_format: NormalFormat::OpenGl, color_space: Default::default() };
         for (projection, selector) in [(Projection::default(), 0), (Projection::UvTile, 10), (Projection::triplanar(), 1)] {
             for source in [None, Some(Source::Uniform([0.4; 3])), Some(image.clone()), Some(procedural.clone())] {
                 let mut inputs = ProceduralInputs::new(64);
@@ -826,14 +873,70 @@ mod tests {
                 assert_eq!(op.procedural[3], expected, "{projection:?} {source:?}");
             }
         }
-        assert_eq!(super::image_use(Sampling::SAVED_BEFORE, ChannelKind::Color), ImageUse::Material);
-        assert_eq!(super::image_use(Sampling::default(), ChannelKind::Color), ImageUse::MipmappedColor);
-        assert_eq!(super::image_use(Sampling::default(), ChannelKind::Scalar), ImageUse::Mipmapped);
+        assert_eq!(super::image_use(Sampling::SAVED_BEFORE, ChannelKind::Color, ImageColorSpace::Auto), ImageUse::Material);
+        assert_eq!(super::image_use(Sampling::default(), ChannelKind::Color, ImageColorSpace::Auto), ImageUse::MipmappedColor);
+        assert_eq!(super::image_use(Sampling::default(), ChannelKind::Scalar, ImageColorSpace::Auto), ImageUse::Mipmapped);
 
         // A fill the built-in paths evaluate costs what the bands counted before
         let op = source_operation(Some(&image), &Projection::triplanar(), Sampling::SAVED_BEFORE, [0.5; 3], ChannelKind::Color, &mut ProceduralInputs::new(64))
             .unwrap();
         assert_eq!((super::work_per_texel(&op, 0), super::work_per_texel(&op, 7)), (0, 7));
+    }
+
+    /// Every color space a channel offers reads as on the CPU: in colors, grays, heights, masks, and one image read in two spaces at once
+    #[test]
+    fn color_spaces_match_the_cpu() {
+        let mut gpu = headless();
+        let triplanar = Projection::Triplanar { scale: 2.5, sharpness: 4.0, offset: [0.0; 3], uv: UvTransform::default(), projector: Projector::default() };
+        let cases = [
+            ("UV", plane(), Projection::Uv { scale: [2.6, 1.7], rotation: 21.0, offset: [0.17, -0.31] }),
+            ("tri-planar", sphere(), triplanar),
+            ("decal", sphere(), Projection::decal(frame())),
+        ];
+        for (name, mesh, projection) in cases {
+            for filtering in [Filtering::BilinearSharp, Filtering::BilinearHq] {
+                for space in ImageColorSpace::ALL {
+                    let label = format!("{name} {filtering:?} {space:?}");
+                    let sampling = Sampling { filtering, ..Sampling::SAVED_BEFORE };
+                    let (mut project, owner) = fill_project(&projection, sampling, Some(NormalFormat::DirectX));
+                    let layer = project.layer_mut(owner).unwrap();
+                    let set = |source: &mut Source, kind: ChannelKind| *source.color_space_mut().unwrap() = space.kept_for(kind);
+                    let LayerKind::Fill(fill) = &mut layer.kind else { panic!("not a fill") };
+
+                    // The float image as a color, the sRGB one as a gray, and both again stored
+                    fill.sources.insert(Channel::Emissive, Source::image("float"));
+                    fill.sources.insert(
+                        Channel::Roughness,
+                        Source::ImageTiles { tiles: [(1001, "color".to_owned())].into(), normal_format: Default::default(), color_space: Default::default() },
+                    );
+                    for (channel, source) in fill.sources.iter_mut().filter(|(channel, source)| **channel != Channel::Normal && source.color_space().is_some())
+                    {
+                        set(source, channel.kind());
+                    }
+                    let mut stored = Source::image("color");
+                    *stored.color_space_mut().unwrap() = ImageColorSpace::Raw;
+                    fill.sources.insert(Channel::Metallic, stored);
+                    layer.channels.entry(Channel::Emissive).or_default();
+                    for effect in layer.mask.iter_mut().flat_map(|mask| &mut mask.effects) {
+                        if let EffectKind::Fill { source: source @ Source::Image { .. }, .. } = &mut effect.kind {
+                            set(source, ChannelKind::Scalar);
+                        }
+                    }
+
+                    if !project.texture_sets[0].has_channel(Channel::Emissive) {
+                        project.texture_sets[0].channels.push((Channel::Emissive, ChannelFormat::default_for(Channel::Emissive)));
+                    }
+                    assert_project_matches(
+                        &mut gpu,
+                        &mesh,
+                        (project, owner),
+                        Tolerance::BILINEAR.with_flips(0),
+                        (filtering == Filtering::BilinearHq, true),
+                        &label,
+                    );
+                }
+            }
+        }
     }
 
     /// Image sources read the nearest texel through every projection the built-in paths have
@@ -1309,7 +1412,10 @@ mod tests {
             flip: [false; 2],
         };
         let fill = |projection: Projection| Fill {
-            sources: BTreeMap::from([(Channel::BaseColor, Source::Image { name: "decal.png".into(), normal_format: Default::default() })]),
+            sources: BTreeMap::from([(
+                Channel::BaseColor,
+                Source::Image { name: "decal.png".into(), normal_format: Default::default(), color_space: Default::default() },
+            )]),
             projection,
             ..Default::default()
         };

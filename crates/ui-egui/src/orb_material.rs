@@ -6,12 +6,11 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use craft::ui::primitives::Revision;
-use texturecraft_engine::compose::ImageRes;
 use texturecraft_engine::compose::pattern::{Coords, image_samples, procedural};
+use texturecraft_engine::compose::{ImageDecode, ImageRes};
 use texturecraft_engine::core::blend::lum;
 use texturecraft_engine::core::{Channel, ChannelKind, Fill, NormalFormat, Projection, Sampling, Source};
 use texturecraft_engine::geom::glam::{Vec2, Vec3};
-use texturecraft_engine::texel::srgb_to_linear;
 
 mod hash_writer;
 mod orb_sample;
@@ -74,8 +73,10 @@ impl OrbMaterial {
             .into_iter()
             .map(|channel| {
                 let source = match fill.sources.get(&channel) {
-                    Some(Source::ImageTiles { tiles, normal_format }) => representative_tile(tiles, |name| images.contains_key(name))
-                        .map_or_else(|| Source::uniform_of(channel), |name| Source::Image { name: name.clone(), normal_format: *normal_format }),
+                    Some(Source::ImageTiles { tiles, normal_format, color_space }) => representative_tile(tiles, |name| images.contains_key(name)).map_or_else(
+                        || Source::uniform_of(channel),
+                        |name| Source::Image { name: name.clone(), normal_format: *normal_format, color_space: *color_space },
+                    ),
                     Some(source) => source.clone(),
                     None => Source::uniform_of(channel),
                 };
@@ -153,9 +154,10 @@ impl OrbMaterial {
                     [0, 1, 2].map(|k| low[k] + (high[k] - low[k]) * amount)
                 }
             }
-            Source::Image { name, normal_format } => {
+            Source::Image { name, normal_format, color_space } => {
                 let Some(image) = self.images.get(name) else { return channel.default_value() };
-                self.image_value(image, channel.kind(), *normal_format, coords, footprint)
+                let decode = ImageDecode::new(*color_space, channel.kind(), image.srgb);
+                self.image_value(image, (channel.kind(), decode), *normal_format, coords, footprint)
             }
 
             // The stack resolves anchors and orb construction resolves tiled images
@@ -163,7 +165,14 @@ impl OrbMaterial {
         }
     }
 
-    fn image_value(&self, image: &ImageRes, kind: ChannelKind, normal_format: NormalFormat, coords: &Coords, footprint: f32) -> [f32; 3] {
+    fn image_value(
+        &self,
+        image: &ImageRes,
+        (kind, decode): (ChannelKind, ImageDecode),
+        normal_format: NormalFormat,
+        coords: &Coords,
+        footprint: f32,
+    ) -> [f32; 3] {
         let mut sum = [0.0f32; 3];
         for (uv, weight) in image_samples(&self.projection, coords).into_iter().filter(|(_, weight)| *weight > 0.0) {
             let texel = image.sample_filtered(uv.x, uv.y, self.sampling, footprint * image.width as f32 * image_scale(&self.projection));
@@ -171,8 +180,8 @@ impl OrbMaterial {
                 *total += value * weight;
             }
         }
+        let sum = decode.apply(sum);
         match kind {
-            ChannelKind::Color if image.srgb => sum.map(srgb_to_linear),
             // Normal channels are OpenGL (+Y up the image): a DirectX image's green flips
             ChannelKind::NormalMap if normal_format == NormalFormat::DirectX => [sum[0], 1.0 - sum[1], sum[2]],
             ChannelKind::Color | ChannelKind::NormalMap => sum,
@@ -202,13 +211,15 @@ pub(crate) fn orb_coords(direction: Vec3) -> Coords {
 
 #[cfg(test)]
 mod tests {
+    use texturecraft_engine::core::ImageColorSpace;
+
     use super::*;
 
     #[test]
     fn a_tiled_orb_shows_and_retains_only_its_first_loaded_tile() {
         let channel = Channel::BaseColor;
         let tiles = BTreeMap::from([(1001, "missing".into()), (1002, "shown".into()), (1003, "unused".into())]);
-        let tiled = Source::ImageTiles { tiles, normal_format: NormalFormat::OpenGl };
+        let tiled = Source::ImageTiles { tiles, normal_format: NormalFormat::OpenGl, color_space: Default::default() };
         let fill = Fill { sources: BTreeMap::from([(channel, tiled)]), ..Fill::default() };
         let image = |color| Arc::new(ImageRes::new(1, 1, vec![color], false));
         let mut images = std::collections::HashMap::from([("shown".to_owned(), image([0.25; 4])), ("unused".to_owned(), image([0.75; 4]))]);
@@ -230,10 +241,25 @@ mod tests {
     }
 
     #[test]
+    fn the_ball_follows_an_images_color_space() {
+        let channel = Channel::BaseColor;
+        let images = std::collections::HashMap::from([("photo".to_owned(), Arc::new(ImageRes::new(1, 1, vec![[0.5; 4]], true)))]);
+        let look = |space: ImageColorSpace| {
+            let source = Source::Image { name: "photo".into(), normal_format: NormalFormat::OpenGl, color_space: space };
+            OrbMaterial::of_fill(&Fill { sources: BTreeMap::from([(channel, source)]), ..Fill::default() }, &[channel], &images)
+        };
+        let (automatic, raw) = (look(ImageColorSpace::Auto), look(ImageColorSpace::Raw));
+        let coords = orb_coords(Vec3::X);
+
+        assert_ne!(automatic.key(), raw.key());
+        assert_eq!(raw.value(channel, &coords, 1.0), [0.5; 3]);
+        assert!(automatic.value(channel, &coords, 1.0)[0] < 0.3, "an sRGB file is decoded by itself");
+    }
+
+    #[test]
     fn a_new_image_under_a_cached_ones_name_and_size_gets_its_own_picture() {
         let channel = Channel::BaseColor;
-        let fill =
-            Fill { sources: BTreeMap::from([(channel, Source::Image { name: "photo".into(), normal_format: NormalFormat::OpenGl })]), ..Fill::default() };
+        let fill = Fill { sources: BTreeMap::from([(channel, Source::image("photo"))]), ..Fill::default() };
         let image = || Arc::new(ImageRes::new(1, 1, vec![[0.5; 4]], false));
         let (old, reimported) = (image(), image());
         let look = |image: &Arc<ImageRes>| OrbMaterial::of_fill(&fill, &[channel], &std::collections::HashMap::from([("photo".to_owned(), image.clone())]));

@@ -853,7 +853,7 @@ fn generator_input_param(session: &Session, owner: LayerId, params: &Value) -> R
                 return Err(bad(CMD, format!("no image resource `{image}`")));
             }
 
-            Some(Source::Image { name: image.to_string(), normal_format: Default::default() })
+            Some(Source::Image { name: image.to_string(), normal_format: Default::default(), color_space: Default::default() })
         }
         (None, Some(value), None, false) => Some(Source::Uniform([value.clamp(0.0, 1.0); 3])),
         (None, None, Some(_), false) if matches!(input, GeneratorInput::MicroNormal) => {

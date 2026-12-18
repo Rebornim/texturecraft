@@ -1027,6 +1027,14 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
 `project.inspect` shows it as `material`) until a channel's source is set on its own with
 `layer.fill.set`. A plain material added from the shelf names its fill the same way.
 
+An image on a fill channel is read as its file says: a color channel decodes an 8/16-bit image from
+sRGB, everything else is read as stored. `layer.fill.set {channel, colorSpace}` changes that for the
+channel's image: `auto`, `raw` (never converted), `sRGB`, `Linear Rec.709`, `ACEScg` or `ACES2065-1`.
+The working space is linear Rec.709, so `raw` and `Linear Rec.709` give the same values. Grayscale
+channels and mask fills take `auto`, `raw` or `sRGB`; normal channels have `normalFormat` instead. The
+images of filter and generator inputs are read as stored. `project.inspect` shows a choice other than
+`auto`, and only such a choice is saved.
+
 ## Folders, effect blending and masks
 
 - `folder.contents.set {layer?, scale?, rotation?}` lays a Scale (multiplying every fill's tiling inside)

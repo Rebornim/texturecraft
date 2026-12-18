@@ -63,10 +63,6 @@ const P1_KIND_WARP: u32 = 7u;
 const P1_MISSING: u32 = 0xffffffffu;
 const P1_ANCHOR_SOURCE: u32 = 15u;
 
-// Operation.ids.w of an image read that returns the samples as stored (no decoding)
-
-// An image descriptor's flag: its texels are sRGB encoded (gpu_tile_pattern.rs append_rgba)
-const P1_SRGB_IMAGE: u32 = 256u;
 const P1_LARGEST_FLOAT: f32 = 3.402823466e38;
 
 // Floors at or beyond this reduce by the image's period before the integer conversion
@@ -177,12 +173,6 @@ fn p1_world(position: vec3<f32>) -> vec3<f32> {
 
 fn p1_identity_copy() -> P1Copy {
     return P1Copy(0u, false, mat3x3(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0)), vec3(0.0), 0u);
-}
-
-// sRGB encoded values as linear ones (texel srgb_to_linear)
-fn p1_linearized(rgb: vec3<f32>) -> vec3<f32> {
-    let encoded = clamp(rgb, vec3(0.0), vec3(1.0));
-    return select(pow((encoded + 0.055) / 1.055, vec3(2.4)), encoded / 12.92, encoded <= vec3(0.04045));
 }
 
 // One plane word of an image texel in the atlas
@@ -482,13 +472,13 @@ fn p1_image_value(op: Operation, samples: P1Samples, footprints: vec3<f32>) -> v
         return vec3(0.5);
     }
 
-    let srgb_color = op.ids.w == 0u && (srgb[image + 2u] & P1_SRGB_IMAGE) != 0u;
+    let encoded = image_kind_is_srgb(srgb[image + 2u], op.ids.w);
 
     // Planes blend in linear space when any of them reads a linear mip
     var linear = false;
     for (var plane = 0u; plane < 3u; plane++) {
         let footprint = footprints[plane];
-        linear = linear || (srgb_color && samples.weights[plane] > 0.0 && footprint > 1.0 && p1_finite(footprint));
+        linear = linear || (encoded && samples.weights[plane] > 0.0 && footprint > 1.0 && p1_finite(footprint));
     }
 
     // Runtime indices reach arrays through a variable on every backend
@@ -501,17 +491,15 @@ fn p1_image_value(op: Operation, samples: P1Samples, footprints: vec3<f32>) -> v
         }
     }
 
-    return p1_decode_value(rgb, op.ids.w, srgb_color && !linear);
+    return p1_decode_value(rgb, op.ids.w, encoded && !linear);
 }
 
-fn p1_decode_value(rgb: vec3<f32>, kind: u32, encoded_srgb: bool) -> vec3<f32> {
-    switch kind {
-        case 0u: { return select(rgb, p1_linearized(rgb), encoded_srgb); }
-        case 1u: { return vec3(dot(rgb, vec3(0.3, 0.59, 0.11))); }
-        case 2u: { return vec3(dot(rgb, vec3(0.3, 0.59, 0.11)) * 2.0 - 1.0); }
-        case 4u: { return vec3(rgb.r, 1.0 - rgb.g, rgb.b); }
-        default: { return rgb; }
+fn p1_decode_value(rgb: vec3<f32>, kind: u32, encoded: bool) -> vec3<f32> {
+    if encoded {
+        return image_kind_value(p1_linearized(rgb), kind);
     }
+
+    return image_kind_value(rgb, kind);
 }
 
 // Let the pattern combine and weight its projected samples
@@ -1161,10 +1149,10 @@ fn p1_uv_image_fill(layer: Operation, uv: vec2<f32>) -> vec4<f32> {
         footprint = p1_uv_footprint(layer, uv, size, tile);
     }
     let kind = layer.ids.w;
-    let srgb_color = kind == 0u && (srgb[image + 2u] & P1_SRGB_IMAGE) != 0u;
-    let linear = srgb_color && footprint > 1.0 && p1_finite(footprint);
+    let encoded = image_kind_is_srgb(srgb[image + 2u], kind);
+    let linear = encoded && footprint > 1.0 && p1_finite(footprint);
     let rgb = p1_image_at(image, point, layer.ext.y, footprint, linear).rgb;
-    return vec4(p1_decode_value(rgb, kind, srgb_color && !linear), 1.0);
+    return vec4(p1_decode_value(rgb, kind, encoded && !linear), 1.0);
 }
 
 // An image or pattern that uses the full projector or symmetry path, with coverage in alpha.

@@ -307,7 +307,11 @@ impl Session {
                 made.insert((file.clone(), take), unique.clone());
                 unique
             };
-            let source = if channel == Channel::Normal { Source::Image { name: resource, normal_format } } else { Source::image(resource) };
+            let source = if channel == Channel::Normal {
+                Source::Image { name: resource, normal_format, color_space: Default::default() }
+            } else {
+                Source::image(resource)
+            };
             fill.sources.insert(channel, source);
             channels.push(channel);
         }

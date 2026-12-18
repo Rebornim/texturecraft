@@ -27,7 +27,10 @@ use crate::tile_picture::TilePicture;
 pub(crate) fn grayscale_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     let gray = app.session.tool.mask_value;
     let (current, source) = match &app.session.tool.mask_image {
-        Some(name) => (MaskSourceChoice::Image(name.clone()), Source::Image { name: name.clone(), normal_format: NormalFormat::default() }),
+        Some(name) => (
+            MaskSourceChoice::Image(name.clone()),
+            Source::Image { name: name.clone(), normal_format: NormalFormat::default(), color_space: Default::default() },
+        ),
         None => (MaskSourceChoice::Uniform, Source::Uniform([gray; 3])),
     };
     let image = app.session.tool.mask_image.is_some();

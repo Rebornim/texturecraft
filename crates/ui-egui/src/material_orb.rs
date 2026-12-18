@@ -250,7 +250,7 @@ mod tests {
         // Left half black, right half white
         let rgba = (0..64 * 64).map(|i| if i % 64 < 32 { [0.0, 0.0, 0.0, 1.0] } else { [1.0; 4] }).collect();
         let images = std::collections::HashMap::from([("stripes".to_owned(), Arc::new(ImageRes::new(64, 64, rgba, false)))]);
-        let fill = fill_with(Channel::BaseColor, Source::Image { name: "stripes".into(), normal_format: Default::default() });
+        let fill = fill_with(Channel::BaseColor, Source::Image { name: "stripes".into(), normal_format: Default::default(), color_space: Default::default() });
         let image = render(&OrbMaterial::of_fill(&fill, &[Channel::BaseColor], &images), 64);
         let lightness: Vec<u8> = on_sphere(&image).map(|pixel| pixel.g()).collect();
         let (darkest, brightest) = (lightness.iter().min().copied().unwrap_or(0), lightness.iter().max().copied().unwrap_or(0));

@@ -10,6 +10,8 @@ pub(crate) enum ImageUse {
     Mipmapped,
     /// The image and its halved levels for a colour read: an sRGB image's levels are linear.
     MipmappedColor,
+    /// The image and linear halved levels whatever its file says: a read set to sRGB
+    MipmappedLinear,
     /// The image and either chain of its halved levels: an alpha read, whose levels agree in both.
     MipmappedAlpha,
 }

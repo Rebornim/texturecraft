@@ -10,7 +10,7 @@
 
 use std::sync::OnceLock;
 
-use crate::linear_to_srgb;
+use crate::{linear_to_srgb, srgb_to_linear};
 
 /// The colour space of exported colour images.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -88,6 +88,30 @@ impl ColorSpace {
         };
         if self == ColorSpace::Srgb { out.map(linear_to_srgb) } else { out }
     }
+
+    /// `rgb` in this space as linear Rec.709, the other way around from [`ColorSpace::from_linear_rec709`]
+    pub fn to_linear_rec709(self, rgb: [f32; 3]) -> [f32; 3] {
+        let rgb = rgb.map(|v| if v.is_finite() { v } else { 0.0 });
+        if self == ColorSpace::Srgb {
+            return rgb.map(srgb_to_linear);
+        }
+
+        match self.linear_rec709_matrix() {
+            Some(m) => m.map(|row| row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]),
+            None => rgb,
+        }
+    }
+
+    /// The rows of the matrix from this space's linear primaries to linear Rec.709 (cached; None for Rec.709 itself)
+    pub fn linear_rec709_matrix(self) -> Option<[[f32; 3]; 3]> {
+        static CACHE: OnceLock<[Option<[[f32; 3]; 3]>; 2]> = OnceLock::new();
+        let [aces_cg, aces_2065] = CACHE.get_or_init(|| [AP1, AP0].map(|from| between(&from, &REC709)));
+        match self {
+            ColorSpace::Srgb | ColorSpace::LinearRec709 => None,
+            ColorSpace::AcesCg => *aces_cg,
+            ColorSpace::Aces2065 => *aces_2065,
+        }
+    }
 }
 
 type M3 = [[f64; 3]; 3];
@@ -163,16 +187,16 @@ fn adapt(from: [f64; 2], to: [f64; 2]) -> Option<M3> {
     Some(mul(&inverse(&BRADFORD)?, &mul(&scale, &BRADFORD)))
 }
 
+/// The matrix from the linear primaries of `from` to those of `to`
+fn between(from: &Primaries, to: &Primaries) -> Option<[[f32; 3]; 3]> {
+    let m = mul(&inverse(&rgb_to_xyz(to)?)?, &mul(&adapt(from.white, to.white)?, &rgb_to_xyz(from)?));
+    Some(m.map(|r| r.map(|v| v as f32)))
+}
+
 /// The matrix from linear Rec.709 to the linear primaries of `to` (cached).
 fn matrix_to(to: ColorSpace) -> Option<[[f32; 3]; 3]> {
     static CACHE: OnceLock<[Option<[[f32; 3]; 3]>; 4]> = OnceLock::new();
-    let table = CACHE.get_or_init(|| {
-        ColorSpace::ALL.map(|s| {
-            let (from, to) = (REC709, s.primaries());
-            let m = mul(&inverse(&rgb_to_xyz(&to)?)?, &mul(&adapt(from.white, to.white)?, &rgb_to_xyz(&from)?));
-            Some(m.map(|r| r.map(|v| v as f32)))
-        })
-    });
+    let table = CACHE.get_or_init(|| ColorSpace::ALL.map(|s| between(&REC709, &s.primaries())));
     let i = ColorSpace::ALL.iter().position(|s| *s == to)?;
     table.get(i).copied().flatten()
 }
@@ -180,7 +204,6 @@ fn matrix_to(to: ColorSpace) -> Option<[[f32; 3]; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::srgb_to_linear;
 
     fn close(a: [f32; 3], b: [f32; 3], tol: f32) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
@@ -211,6 +234,15 @@ mod tests {
         assert!(close(ColorSpace::Srgb.from_linear_rec709([0.5; 3]), [linear_to_srgb(0.5); 3], 1e-6));
         assert!((srgb_to_linear(ColorSpace::Srgb.from_linear_rec709([0.25; 3])[0]) - 0.25).abs() < 1e-5);
         assert_eq!(ColorSpace::LinearRec709.from_linear_rec709([0.3, 2.0, -1.0]), [0.3, 2.0, -1.0], "linear Rec.709 is the identity, values above 1 kept");
+    }
+
+    #[test]
+    fn reading_a_space_undoes_writing_it() {
+        for s in ColorSpace::ALL {
+            let color = [0.7, 0.25, 0.05];
+            let back = s.to_linear_rec709(s.from_linear_rec709(color));
+            assert!(close(back, color, 1e-5), "{s:?} {back:?}");
+        }
     }
 
     #[test]

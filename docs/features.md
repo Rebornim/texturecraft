@@ -105,7 +105,9 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   pattern resolution separately for each source. Each channel takes its own image, such as a
   normal, roughness or height map. Import it with *File › Import resources...*, then select it
   in the channel's source picker or drop it from the Assets panel onto the channel. Mark
-  DirectX normal maps (Y down) by choosing **DirectX** under **Attributes › Normal format**.
+  DirectX normal maps (Y down) by choosing **DirectX** in **Normal format** under the image.
+  **Color space** reads any other image as raw values or from a named color space: sRGB, linear
+  Rec.709, ACEScg or ACES2065-1 (`layer.fill.set` with `colorSpace`).
   For a color channel that reads a pattern or anchor point, use `layer.fill.set` with
   `gradientMap: true` to initialize a ramp, or supply its stops in `colors`. Up to 16 stops map dark to light across the
   pattern or recolor the stack below by its lightness. The **Gradient map** filter does the

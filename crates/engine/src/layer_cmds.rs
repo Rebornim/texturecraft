@@ -9,7 +9,8 @@ use texturecraft_core::{
 use texturecraft_paint::alphas::{self, LibraryAlpha};
 
 use crate::commands::{
-    CommandSpec, always, bad, blend_param, boolp, channel_param, color_param, content_param, f32p, has_layer, layer_param, normal_format_param, strp, u64p,
+    CommandSpec, always, bad, blend_param, boolp, channel_param, color_param, color_space_param, content_param, f32p, has_layer, layer_param,
+    normal_format_param, strp, u64p,
 };
 use crate::layer_selection::{batch_param, ids_json};
 use crate::{EngineError, Result, Session, cmd, session::StackTarget};
@@ -139,7 +140,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set fill source",
             [],
             None,
-            "{layer? | effect?: content fill effect id | mask fill effect id (one grayscale source: no channel, enabled, solo or normalFormat), channel, color?: ([r,g,b] linear or \"#rrggbb\" sRGB)|value?|procedural?: kind, scale?, seed?, contrast?, balance?, invert?, low?, high? (the same kind keeps what is not given), resolution?: auto|textureSet|uvTile|custom, customResolution?, resolutionFactor?: -3..3, tile?: {Tile Generator settings in camelCase, as project.inspect shows them}, tileDefaults?: true (alone, they edit the channel's pattern)|image?|alpha?: library alpha id or name (its picture becomes a project image, normally alpha_<id>.png), normalFormat?: openGl|directX (the image's normal map convention; alone, it changes the channel's image)|anchor?: anchor effect id, anchorChannel?, colors?: gradient map of a color channel's procedural or anchor, 1 to 16 colors dark to light ([r, g, b] linear or \"#rrggbb\" sRGB; [] removes it; absent keeps it; alone, it changes the channel's source)|gradientMap?: true (turns the color stops on from the channel's current procedural or anchor: a procedural's low, their midpoint and high; an anchor's black, gray and white; stops already there stay), enabled?, solo?: true (this channel on, every other one off)} | {effect: filter effect id, input: image input id (distanceMap, customNoise), value?|procedural?|image?|alpha?|anchor? as a mask fill's source, or clear: true (back to its default gray)}",
+            "{layer? | effect?: content fill effect id | mask fill effect id (one grayscale source: no channel, enabled, solo or normalFormat), channel, color?: ([r,g,b] linear or \"#rrggbb\" sRGB)|value?|procedural?: kind, scale?, seed?, contrast?, balance?, invert?, low?, high? (the same kind keeps what is not given), resolution?: auto|textureSet|uvTile|custom, customResolution?, resolutionFactor?: -3..3, tile?: {Tile Generator settings in camelCase, as project.inspect shows them}, tileDefaults?: true (alone, they edit the channel's pattern)|image?|alpha?: library alpha id or name (its picture becomes a project image, normally alpha_<id>.png), normalFormat?: openGl|directX (the image's normal map convention; alone, it changes the channel's image), colorSpace?: auto (an 8/16-bit image on a color channel is sRGB, anything else is read as stored)|raw|sRGB|Linear Rec.709|ACEScg|ACES2065-1 (the space the image's values are in; a grayscale channel takes auto, raw or sRGB, a normal channel none; alone, it changes the channel's image)|anchor?: anchor effect id, anchorChannel?, colors?: gradient map of a color channel's procedural or anchor, 1 to 16 colors dark to light ([r, g, b] linear or \"#rrggbb\" sRGB; [] removes it; absent keeps it; alone, it changes the channel's source)|gradientMap?: true (turns the color stops on from the channel's current procedural or anchor: a procedural's low, their midpoint and high; an anchor's black, gray and white; stops already there stay), enabled?, solo?: true (this channel on, every other one off)} | {effect: filter effect id, input: image input id (distanceMap, customNoise), value?|procedural?|image?|alpha?|anchor? as a mask fill's source without colorSpace, or clear: true (back to its default gray)}",
             has_layer,
             fill_set
         ),
@@ -640,23 +641,25 @@ fn fill_set(session: &mut Session, params: &Value) -> Result<Value> {
     let solo = boolp(params, "solo") == Some(true);
     let enabled = if solo { Some(true) } else { boolp(params, "enabled") };
     let normal_format = normal_format_param(FILL_SET, params)?;
+    let color_space = color_space_param(FILL_SET, params, channel.kind())?;
     let colors = ramp_param(params, channel)?;
     let init_ramp = boolp(params, "gradientMap") == Some(true);
     if init_ramp && colors.is_some() {
         return Err(bad(FILL_SET, "give `gradientMap` or `colors`, not both"));
     }
 
-    let source = fill_source_from(session, params, (target, channel), normal_format)?;
+    let mut source = fill_source_from(session, params, (target, channel), normal_format)?;
 
     // A library alpha that became the source joins the project's images
     let library_alpha = match &source {
         Some(Source::Image { name, .. }) => crate::fill_alpha::library_alpha_of(name).filter(|_| strp(params, "image").is_none()),
         _ => None,
     };
-    if source.is_none() && enabled.is_none() && normal_format.is_none() && colors.is_none() && !init_ramp {
+    let only_color_space = source.is_none() && enabled.is_none() && normal_format.is_none() && colors.is_none() && !init_ramp;
+    if only_color_space && color_space.is_none() {
         return Err(bad(
             FILL_SET,
-            "give `color`, `value`, `procedural`, `image`, `alpha`, `anchor`, pattern settings (`tile`, `resolution`…), `colors`, `gradientMap`, `normalFormat`, `enabled` or `solo`",
+            "give `color`, `value`, `procedural`, `image`, `alpha`, `anchor`, pattern settings (`tile`, `resolution`…), `colors`, `gradientMap`, `normalFormat`, `colorSpace`, `enabled` or `solo`",
         ));
     }
 
@@ -664,7 +667,21 @@ fn fill_set(session: &mut Session, params: &Value) -> Result<Value> {
         return Err(bad(FILL_SET, "`normalFormat` goes with `image` or alone"));
     }
 
-    // Changing only the normal format or gradient stops leaves the layer channel on or off
+    if let Some(color_space) = color_space {
+        // The image given with it, else the channel's own
+        let current = match &mut source {
+            Some(source) => source.color_space_mut(),
+            None => fill_mut(session, target)?.sources.get_mut(&channel).and_then(Source::color_space_mut),
+        };
+        let current = current.ok_or_else(|| bad(FILL_SET, "`colorSpace` needs an image on the channel"))?;
+
+        // Setting what the image already has adds no undo step
+        if only_color_space && *current == color_space {
+            return Ok(Value::Null);
+        }
+    }
+
+    // Changing only how the image is read or the gradient stops leaves the layer channel on or off
     let touches_channel = source.is_some() || enabled.is_some();
     let format_existing_image = normal_format.filter(|_| source.is_none());
     let replaces_material = source.is_some() || colors.is_some() || init_ramp;
@@ -685,6 +702,15 @@ fn fill_set(session: &mut Session, params: &Value) -> Result<Value> {
                 Some(Source::Image { normal_format, .. } | Source::ImageTiles { normal_format, .. }) => *normal_format = format,
                 _ => return Err(bad(FILL_SET, "`normalFormat` needs an image on the channel")),
             }
+        }
+
+        // `colorSpace` goes to the given image, or alone to the channel's
+        if let Some(color_space) = color_space {
+            let read = match source.as_mut() {
+                Some(source) => source.color_space_mut(),
+                None => fill.sources.get_mut(&channel).and_then(Source::color_space_mut),
+            };
+            *read.ok_or_else(|| bad(FILL_SET, "`colorSpace` needs an image on the channel"))? = color_space;
         }
 
         // A channel set on its own (its source or its gradient map): the sources are no longer one whole material
@@ -734,7 +760,15 @@ fn mask_fill_set(s: &mut Session, p: &Value, effect: LayerId) -> Result<Value> {
     refuse_gray_keys(p, "a mask fill")?;
 
     let current = mask_source_mut(s, effect)?.clone();
-    let (mut source, library_alpha) = gray_source(s, p, effect, &current)?;
+    let color_space = color_space_param(FILL_SET, p, ChannelKind::Scalar)?;
+    let (mut source, library_alpha) = match color_space {
+        // `colorSpace` alone: how the fill's image is read
+        Some(_) if !gives_gray_source(p) => (current.clone(), None),
+        _ => gray_source(s, p, effect, &current)?,
+    };
+    if let Some(color_space) = color_space {
+        *source.color_space_mut().ok_or_else(|| bad(FILL_SET, "`colorSpace` needs an image"))? = color_space;
+    }
 
     // Setting what the fill already reads adds no undo step
     if gray_source_is_current(s, Some(&current), Some(&source), library_alpha) {
@@ -759,6 +793,9 @@ fn input_set(s: &mut Session, p: &Value, id: &str) -> Result<Value> {
     let EffectKind::Filter(filter) = &found.kind else { return Err(bad(FILL_SET, format!("{} is not a filter effect", effect.0))) };
     let input = ImageInput::named(filter, id).ok_or_else(|| bad(FILL_SET, format!("the {} filter has no image input `{id}`", filter.label())))?;
     refuse_gray_keys(p, "an image input")?;
+    if p.get("colorSpace").is_some() {
+        return Err(bad(FILL_SET, "an image input has no `colorSpace`: the filter reads its image as stored"));
+    }
 
     let (source, library_alpha) = if p.get("clear").and_then(Value::as_bool) == Some(true) {
         (None, None)
@@ -803,7 +840,9 @@ fn refuse_gray_keys(p: &Value, subject: &str) -> Result<()> {
 /// Whether the current source already reads the requested value or library alpha
 fn gray_source_is_current(s: &Session, current: Option<&Source>, requested: Option<&Source>, library_alpha: Option<&LibraryAlpha>) -> bool {
     if let Some(alpha) = library_alpha {
-        return matches!(current, Some(Source::Image { name, .. }) if s.library_alpha(name).is_some_and(|current_alpha| current_alpha.id == alpha.id));
+        let Some(Source::Image { name, color_space, .. }) = current else { return false };
+        return s.library_alpha(name).is_some_and(|current_alpha| current_alpha.id == alpha.id)
+            && requested.and_then(Source::color_space) == Some(*color_space);
     }
 
     current == requested
@@ -847,6 +886,11 @@ fn gray_source(s: &Session, p: &Value, effect: LayerId, current: &Source) -> Res
     }
 }
 
+/// Whether `p` names the grayscale source [`gray_source`] makes
+fn gives_gray_source(p: &Value) -> bool {
+    edits_fill_pattern(p) || ["procedural", "color", "value", "image", "alpha", "anchor"].iter().any(|key| p.get(key).is_some_and(|value| !value.is_null()))
+}
+
 fn edits_fill_pattern(params: &Value) -> bool {
     crate::procedural_params::has_pattern_settings(params)
         || ["scale", "seed", "contrast", "balance", "invert", "low", "high"].iter().any(|key| params.get(key).is_some())
@@ -888,12 +932,16 @@ fn fill_source_from(
     }
 
     if let Some(name) = strp(params, "image") {
-        return Ok(Some(Source::Image { name: name.to_string(), normal_format: normal_format.unwrap_or_default() }));
+        return Ok(Some(Source::Image { name: name.to_string(), normal_format: normal_format.unwrap_or_default(), color_space: Default::default() }));
     }
 
     if let Some(name) = strp(params, "alpha") {
         let alpha = alphas::find(name).ok_or_else(|| bad(FILL_SET, format!("unknown alpha `{name}`")))?;
-        return Ok(Some(Source::Image { name: crate::fill_alpha::resource_name(alpha), normal_format: normal_format.unwrap_or_default() }));
+        return Ok(Some(Source::Image {
+            name: crate::fill_alpha::resource_name(alpha),
+            normal_format: normal_format.unwrap_or_default(),
+            color_space: Default::default(),
+        }));
     }
 
     if let Some(anchor) = u64p(params, "anchor") {
@@ -1213,6 +1261,13 @@ fn floats<const N: usize>(p: &Value, key: &str, lo: f32, hi: f32) -> Option<[f32
 /// The copied source stands in for the channel's current one, so the stops it carries are the
 /// ones a colour destination keeps.
 fn copied_source(to: Channel, source: Source) -> Result<Source> {
+    let mut source = source;
+
+    // A color space the channel does not offer (a matrix on a gray) reads as automatic there
+    if let Some(color_space) = source.color_space_mut() {
+        *color_space = color_space.kept_for(to.kind());
+    }
+
     let carried = source.clone();
     with_ramp(to, Some(&carried), Some(source), None)?.ok_or_else(|| EngineError::Other("a copied source".into()))
 }

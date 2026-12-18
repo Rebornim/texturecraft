@@ -289,7 +289,7 @@ mod tests {
         let images = ImageStore::from([("Pattern".to_string(), Arc::new(texturecraft_compose::ImageRes::new(width, height, texels, true)))]);
         let conversion = texturecraft_core::GrayscaleConversion { custom_input: true, ..texturecraft_core::GrayscaleConversion::LIBRARY };
         let mut image_input = effect(EffectKind::Filter(Filter::GrayscaleConversion(conversion)));
-        let image = Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default() };
+        let image = Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default(), color_space: Default::default() };
         image_input.inputs.insert(texturecraft_core::ImageInput::CUSTOM_INPUT.id.into(), image);
         assert!(compile_effects(Some(image_input.clone()), Some(image_input.clone()), ContentsOffset::NONE).0.is_ok());
 
@@ -318,7 +318,7 @@ mod tests {
             Filter::AnisotropicKuwahara(AnisotropicKuwahara { custom_input: true, ..AnisotropicKuwahara::LIBRARY }),
             Filter::ColorMatch(ColorMatch { source_mode: SourceColorMode::Input, target_mode: TargetColorMode::ImageInput, ..ColorMatch::LIBRARY }),
         ];
-        let image = Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default() };
+        let image = Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default(), color_space: Default::default() };
 
         let mut inputs_seen = 0;
         for filter in filters {
@@ -361,7 +361,7 @@ mod tests {
         let mut mask = Mask::new(MaskBackground::Black);
         let anchored = Source::Anchor { anchor: anchor_id, channel: Channel::Height, ramp: Vec::new() };
         mask.effects.push(effect(EffectKind::Fill { source: anchored, projection: Projection::default(), sampling: Sampling::SAVED_BEFORE }));
-        let image = Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default() };
+        let image = Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default(), color_space: Default::default() };
         let projection = Projection::Uv { scale: [2.0, 1.0], rotation: 15.0, offset: [0.1, 0.0] };
         let mut placed = effect(EffectKind::Fill { source: image, projection, sampling: Sampling::SAVED_BEFORE });
         placed.blend = BlendMode::Multiply;
@@ -772,7 +772,7 @@ mod tests {
         let baked = BakedMaps::default();
         let channels = [Channel::BaseColor, Channel::Roughness];
         let images = pattern_images();
-        let image = || Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default() };
+        let image = || Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default(), color_space: Default::default() };
         let own = Projection::Uv { scale: [2.0, 1.0], rotation: 15.0, offset: [0.1, 0.0] };
         let folder = |project: &mut Project, offset: ContentsOffset, parent: Option<LayerId>| {
             let id = project.alloc_id();
@@ -852,7 +852,7 @@ mod tests {
         let mesh = Arc::new(primitives::plane(1.0, 1));
         let (baked, images, pixels) = (BakedMaps::default(), pattern_images(), PixelStore::default());
         let channels = [Channel::BaseColor, Channel::Roughness];
-        let image = || Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default() };
+        let image = || Source::Image { name: "Pattern".into(), normal_format: NormalFormat::default(), color_space: Default::default() };
         let folder = |project: &mut Project, offset: ContentsOffset, parent: Option<LayerId>| {
             let id = project.alloc_id();
             let mut group = Layer::new(id, "Folder", LayerKind::folder(), &channels);

@@ -8,8 +8,8 @@ use crate::curve_preset::CurvePreset;
 use crate::gradient_input::{GradientInput, ramp, shape_gray};
 use crate::{
     AnisotropicKuwahara, Backface, BakedMap, Bevel, BevelSmooth, BlendMode, Channel, ChannelKind, ColorMatch, CompareSource, ContentsOffset, DepthCulling,
-    DirectionalDistance, DirectionalLight, GrayscaleConversion, HeightToNormal, HighpassSpace, LevelsCurve, MaskOutline, Mirror, PbrValidate, Projector,
-    RandomizedSeed, ShapeCrop, SourceSlopeBlur, SourceWarp, StylizedLighting, SunAndSky, ThresholdMode, TileTransform, finite_unit, lum,
+    DirectionalDistance, DirectionalLight, GrayscaleConversion, HeightToNormal, HighpassSpace, ImageColorSpace, LevelsCurve, MaskOutline, Mirror, PbrValidate,
+    Projector, RandomizedSeed, ShapeCrop, SourceSlopeBlur, SourceWarp, StylizedLighting, SunAndSky, ThresholdMode, TileTransform, finite_unit, lum,
 };
 
 mod anchored_micro_detail;
@@ -712,6 +712,9 @@ pub enum Source {
         name: String,
         #[serde(default)]
         normal_format: crate::NormalFormat,
+        /// The space its values are in, for every channel but a normal one
+        #[serde(default, skip_serializing_if = "ImageColorSpace::is_auto")]
+        color_space: ImageColorSpace,
     },
     /// One image resource per UV tile of a UV-tiled texture set, by UDIM number (a MaterialX
     /// `<UDIM>` file): a texel reads the image of its own tile. A tile without an image covers
@@ -721,6 +724,9 @@ pub enum Source {
         tiles: BTreeMap<u32, String>,
         #[serde(default)]
         normal_format: crate::NormalFormat,
+        /// The space its values are in, for every channel but a normal one
+        #[serde(default, skip_serializing_if = "ImageColorSpace::is_auto")]
+        color_space: ImageColorSpace,
     },
     /// The stack value recorded by an anchor point effect (`anchor` is the effect id) for
     /// `channel`; colors read as gray where a scalar is needed. On a color channel a `ramp` with
@@ -740,7 +746,7 @@ impl Source {
 
     /// Image resource `name` (an OpenGL normal map where a normal channel samples it).
     pub fn image(name: impl Into<String>) -> Source {
-        Source::Image { name: name.into(), normal_format: crate::NormalFormat::OpenGl }
+        Source::Image { name: name.into(), normal_format: crate::NormalFormat::OpenGl, color_space: ImageColorSpace::Auto }
     }
 
     /// The image resources this source reads: its image, or the images of a Tile Generator pattern
@@ -760,6 +766,22 @@ impl Source {
             Source::ImageTiles { tiles, .. } => tiles.values_mut().collect(),
             Source::Procedural { pattern, .. } => pattern.tile.iter_mut().flat_map(|tile| tile.images_mut()).collect(),
             Source::Uniform(_) | Source::Anchor { .. } => Vec::new(),
+        }
+    }
+
+    /// How the source's image is read (None without an image)
+    pub fn color_space(&self) -> Option<ImageColorSpace> {
+        match self {
+            Source::Image { color_space, .. } | Source::ImageTiles { color_space, .. } => Some(*color_space),
+            _ => None,
+        }
+    }
+
+    /// [`Source::color_space`], to change it
+    pub fn color_space_mut(&mut self) -> Option<&mut ImageColorSpace> {
+        match self {
+            Source::Image { color_space, .. } | Source::ImageTiles { color_space, .. } => Some(color_space),
+            _ => None,
         }
     }
 
@@ -2905,7 +2927,7 @@ mod tests {
     #[test]
     fn per_tile_images_save_load_and_count_as_image_reads() {
         let tiles = BTreeMap::from([(1001, "a.png".to_owned()), (1002, "b.png".to_owned())]);
-        let mut source = Source::ImageTiles { tiles, normal_format: Default::default() };
+        let mut source = Source::ImageTiles { tiles, normal_format: Default::default(), color_space: Default::default() };
 
         let saved = serde_json::to_value(&source).unwrap();
 

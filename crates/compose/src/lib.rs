@@ -37,7 +37,9 @@ pub mod generator_terms;
 mod grunge_pattern;
 mod held_fields;
 mod histogram_scan;
+mod image_decode;
 mod image_identity;
+mod image_read;
 mod mask_gray;
 mod micro_detail;
 pub mod mip_level;
@@ -90,6 +92,7 @@ pub use eval::{
     mask_image_sized, mask_texels, mask_values, pad_tiles, stack_reads_neighbours,
 };
 pub use flatten_folder_error::FlattenFolderError;
+pub use image_decode::ImageDecode;
 pub use mask_gray::MaskGray;
 pub use padding_maps::PaddingMaps;
 pub use pattern_context::PatternContext;

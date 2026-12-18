@@ -2,7 +2,9 @@
 //! without a screenshot.
 
 use serde_json::{Value, json};
-use texturecraft_core::{Effect, EffectKind, Fill, Filter, Generator, GeneratorKind, Layer, LayerKind, NormalFormat, Projection, Sampling, Source};
+use texturecraft_core::{
+    Effect, EffectKind, Fill, Filter, Generator, GeneratorKind, ImageColorSpace, Layer, LayerKind, NormalFormat, Projection, Sampling, Source,
+};
 
 use crate::Session;
 use crate::session::StackTarget;
@@ -26,12 +28,21 @@ fn source_json(source: &Source) -> Value {
 
             with_ramp(out, ramp)
         }
-        Source::Image { name, normal_format: NormalFormat::OpenGl } => json!({ "image": name }),
-        Source::Image { name, normal_format: NormalFormat::DirectX } => json!({ "image": name, "normalFormat": "directX" }),
-        Source::ImageTiles { tiles, normal_format: NormalFormat::OpenGl } => json!({ "imageTiles": tiles }),
-        Source::ImageTiles { tiles, normal_format: NormalFormat::DirectX } => json!({ "imageTiles": tiles, "normalFormat": "directX" }),
+        Source::Image { name, normal_format, color_space } => with_image_read(json!({ "image": name }), *normal_format, *color_space),
+        Source::ImageTiles { tiles, normal_format, color_space } => with_image_read(json!({ "imageTiles": tiles }), *normal_format, *color_space),
         Source::Anchor { anchor, channel, ramp } => with_ramp(json!({ "anchor": anchor.0, "channel": channel.id() }), ramp),
     }
+}
+
+/// `out` with how its image is read, where that is not the default
+fn with_image_read(mut out: Value, normal_format: NormalFormat, color_space: ImageColorSpace) -> Value {
+    if normal_format == NormalFormat::DirectX {
+        out["normalFormat"] = json!("directX");
+    }
+    if !color_space.is_auto() {
+        out["colorSpace"] = json!(color_space.id());
+    }
+    out
 }
 
 /// `out` with the gradient map stops of its source as `colors`, when it has any

@@ -29,7 +29,7 @@ impl Slot {
     pub(super) fn of(inp: &Inputs, source: Option<&Source>, anchor: Option<Arc<AnchorHeights>>) -> Slot {
         match source {
             Some(Source::Uniform(value)) => Slot::Uniform(*value),
-            Some(Source::Image { name, normal_format }) => match inp.images.get(name) {
+            Some(Source::Image { name, normal_format, .. }) => match inp.images.get(name) {
                 Some(image) => Slot::Image { image: image.clone(), flip_green: *normal_format == NormalFormat::DirectX },
                 None => Slot::Uniform([0.0; 3]),
             },

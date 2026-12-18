@@ -3,7 +3,7 @@
 //! the menu structure (see `menu_catalog`).
 
 use serde_json::{Value, json};
-use texturecraft_core::{BlendMode, Channel, NormalFormat};
+use texturecraft_core::{BlendMode, Channel, ChannelKind, ImageColorSpace, NormalFormat};
 use texturecraft_geom::glam::Vec3;
 
 use crate::{EngineError, Result, Session};
@@ -315,6 +315,19 @@ pub(crate) fn normal_format_param(cmd: &str, p: &Value) -> Result<Option<NormalF
         Some(Value::String(s)) if matches!(s.as_str(), "directX" | "directx") => Ok(Some(NormalFormat::DirectX)),
         Some(other) => Err(bad(cmd, format!("unknown normal format {other} (openGl or directX)"))),
     }
+}
+
+/// The `colorSpace` param of an image read by a channel of `kind`, if given
+pub(crate) fn color_space_param(cmd: &str, p: &Value, kind: ChannelKind) -> Result<Option<ImageColorSpace>> {
+    let Some(given) = p.get("colorSpace").filter(|value| !value.is_null()) else { return Ok(None) };
+    let choices = ImageColorSpace::choices(kind);
+    if choices.is_empty() {
+        return Err(bad(cmd, "a normal map has no `colorSpace`: set its `normalFormat`"));
+    }
+
+    let space = given.as_str().and_then(ImageColorSpace::parse).filter(|space| choices.contains(space));
+    let accepted = || choices.iter().map(|space| space.id()).collect::<Vec<_>>().join(", ");
+    space.map(Some).ok_or_else(|| bad(cmd, format!("unknown color space {given} for this channel ({})", accepted())))
 }
 
 pub(crate) fn strp<'a>(p: &'a Value, key: &str) -> Option<&'a str> {

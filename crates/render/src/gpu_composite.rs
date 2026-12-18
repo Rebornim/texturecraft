@@ -14,8 +14,8 @@ use texturecraft_compose::{BakedMaps, DisplayKind, ImageStore, PixelStore};
 use texturecraft_core::project::DisplaySettings;
 use texturecraft_core::{
     BakedMap, BlendMode, Channel, ChannelKind, ColorSelection, CompareOp, CompareSource, ContentsOffset, CurvatureDetail, CurvatureMode, Effect, EffectKind,
-    Filter, Generator, GeneratorKind, LayerId, LayerKind, LevelsCurve, Mask, MaskBackground, NormalFormat, ProceduralKind, Project, Projection, Sampling,
-    Source, ThresholdMode,
+    Filter, Generator, GeneratorKind, LayerId, LayerKind, LevelsCurve, Mask, MaskBackground, ProceduralKind, Project, Projection, Sampling, Source,
+    ThresholdMode,
 };
 use texturecraft_geom::{Mesh, NO_TRI, UvGBuffer, glam::Vec3};
 use texturecraft_texel::{TILE, TileImage};
@@ -786,13 +786,13 @@ fn fill_source_operation(
     channel: ChannelKind,
     inputs: &mut ProceduralInputs,
 ) -> Option<Operation> {
-    let Some(Source::ImageTiles { tiles, normal_format }) = source else {
+    let Some(Source::ImageTiles { tiles, normal_format, color_space }) = source else {
         return source_operation(source, projection, sampling, default, channel, inputs);
     };
 
-    let first = Source::Image { name: tiles.values().next().cloned().unwrap_or_default(), normal_format: *normal_format };
+    let first = Source::Image { name: tiles.values().next().cloned().unwrap_or_default(), normal_format: *normal_format, color_space: *color_space };
     let mut op = source_operation(Some(&first), projection, sampling, default, channel, inputs)?;
-    op.ext[3] = inputs.pack_tile_images(tiles, fill_projection::image_use(sampling, channel))?;
+    op.ext[3] = inputs.pack_tile_images(tiles, fill_projection::image_use(sampling, channel, *color_space))?;
     Some(op)
 }
 
@@ -808,20 +808,9 @@ fn source_operation(
     match source {
         None => op.low[..3].copy_from_slice(&default),
         Some(Source::Uniform(value)) => op.low[..3].copy_from_slice(value),
-        Some(Source::Image { name, normal_format }) => {
-            let kind = match channel {
-                ChannelKind::Color => 0,
-                ChannelKind::Scalar => 1,
-                ChannelKind::Signed => 2,
-                ChannelKind::NormalMap => {
-                    if *normal_format == NormalFormat::DirectX {
-                        4
-                    } else {
-                        3
-                    }
-                }
-            };
-            op.ids = [0, IMAGE_SOURCE_OPCODE, inputs.materials.register_image(name, fill_projection::image_use(sampling, channel)), kind];
+        Some(Source::Image { name, normal_format, color_space }) => {
+            let image = inputs.materials.register_image(name, fill_projection::image_use(sampling, channel, *color_space));
+            op.ids = [0, IMAGE_SOURCE_OPCODE, image, fill_projection::image_kind(channel, *normal_format, *color_space)];
             fill_projection::place_image(projection, sampling, &mut op, inputs)?;
         }
 
@@ -1342,7 +1331,7 @@ mod procedural_tests {
     use crate::{headless::Headless, readback::Readback};
     use texturecraft_compose::PatternContext;
     use texturecraft_compose::pattern::{Coords, procedural_in};
-    use texturecraft_core::{CompareSource, Fill, HighpassSpace, Layer, Levels, Mask, OutputResolution, Procedural, TextureSet};
+    use texturecraft_core::{CompareSource, Fill, HighpassSpace, Layer, Levels, Mask, NormalFormat, OutputResolution, Procedural, TextureSet};
     use texturecraft_geom::primitives;
     use texturecraft_texel::{srgb_lut, to_u16};
 
@@ -3411,7 +3400,7 @@ mod procedural_tests {
                     (Channel::BaseColor, Source::image("color")),
                     (Channel::Roughness, Source::image("float")),
                     (Channel::Height, Source::image("float")),
-                    (Channel::Normal, Source::Image { name: "normal".into(), normal_format: NormalFormat::DirectX }),
+                    (Channel::Normal, Source::Image { name: "normal".into(), normal_format: NormalFormat::DirectX, color_space: Default::default() }),
                 ]),
                 projection: projection.clone(),
                 sampling: Sampling::SAVED_BEFORE,

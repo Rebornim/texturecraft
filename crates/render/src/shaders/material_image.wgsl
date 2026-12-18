@@ -44,19 +44,11 @@ fn material_image_at(image: u32, uv: vec2<f32>) -> vec4<f32> {
 }
 
 fn decode_image_sample(layer: Operation, rgb: vec3<f32>) -> vec3<f32> {
-    switch layer.ids.w {
-        case 1u: { return vec3(dot(rgb, vec3(0.3, 0.59, 0.11))); }
-        case 2u: { return vec3(dot(rgb, vec3(0.3, 0.59, 0.11)) * 2.0 - 1.0); }
-        case 4u: { return vec3(rgb.r, 1.0 - rgb.g, rgb.b); }
-        case 0u: {
-            if (srgb[layer.ids.z + 2u] & 256u) != 0u {
-                let encoded = clamp(rgb, vec3(0.0), vec3(1.0));
-                return select(pow((encoded + 0.055) / 1.055, vec3(2.4)), encoded / 12.92, encoded <= vec3(0.04045));
-            }
-        }
-        default: {}
+    if image_kind_is_srgb(srgb[layer.ids.z + 2u], layer.ids.w) {
+        return image_kind_value(p1_linearized(rgb), layer.ids.w);
     }
-    return rgb;
+
+    return image_kind_value(rgb, layer.ids.w);
 }
 
 fn image_projection(layer: Operation, uv: vec2<f32>, surface: Surface) -> vec4<f32> {

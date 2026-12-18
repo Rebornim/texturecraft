@@ -18,7 +18,7 @@ impl MicroSlot {
     pub(super) fn of(source: Option<&Source>, height_anchor: bool) -> MicroSlot {
         match source {
             Some(Source::Uniform(value)) => MicroSlot::Uniform(*value),
-            Some(Source::Image { name, normal_format }) => MicroSlot::Image { name: name.clone(), flip_green: *normal_format == NormalFormat::DirectX },
+            Some(Source::Image { name, normal_format, .. }) => MicroSlot::Image { name: name.clone(), flip_green: *normal_format == NormalFormat::DirectX },
             Some(Source::Anchor { anchor, .. }) if height_anchor => MicroSlot::Anchor(*anchor),
             _ => MicroSlot::Uniform([0.0; 3]),
         }

@@ -671,7 +671,8 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
                     Text::new(host.shown.cores_note.clone()).shade(Shade::Muted).show(ui);
                     response.events.landed().is_some()
                 })
-                .inner;
+                .inner
+                .unwrap_or(false);
             if changed {
                 host.draft.prefs.work_threads = work_threads_stored(threads.round() as u32, cores);
             }
@@ -691,7 +692,8 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
                     Text::new(host.shown.cores_note.clone()).shade(Shade::Muted).show(ui);
                     response.events.landed().is_some()
                 })
-                .inner;
+                .inner
+                .unwrap_or(false);
             if changed {
                 host.draft.prefs.reserved_cores = reserved.round() as u32;
             }

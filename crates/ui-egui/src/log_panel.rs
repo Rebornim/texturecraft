@@ -129,7 +129,10 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     ui.ctx().data_mut(|data| data.insert_temp(cache_id, widths));
 
     let content_width = widest + 2.0 * ui.spacing().item_spacing.x;
-    egui::ScrollArea::horizontal()
+    // Register a background hit target before the list, so its rows retain pointer priority while blank viewport
+    // space still reaches the same context menu.
+    let menu_response = ui.interact(ui.available_rect_before_wrap(), ui.make_persistent_id(("log-menu", shown.name())), egui::Sense::click());
+    let scroll = egui::ScrollArea::horizontal()
         .id_salt(("log-horizontal", shown.name()))
         .auto_shrink([false, false])
         .stick_to_bottom(true)
@@ -143,17 +146,27 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
                     LogChannel::Assets => tr("No asset log messages"),
                 };
                 Text::new(message.to_owned()).show(ui);
-                return;
+                None
+            } else {
+                Some(
+                    EventList::new(tr("Log lines").to_owned())
+                        .layout(EventListLayout::Console)
+                        .selection(Bind::bound(&mut app.ui.log_selection))
+                        .show_items(ui, &log, &mut |_, icx| match log.event(icx.at) {
+                            Some(event) => event.console_row(&icx.words::<EventWords>(), icx.format()).role(TypeRole::Body),
+                            None => ListRow::spacer(),
+                        })
+                        .response,
+                )
             }
-            let list = EventList::new(tr("Log lines").to_owned())
-                .layout(EventListLayout::Console)
-                .selection(Bind::bound(&mut app.ui.log_selection))
-                .show_items(ui, &log, &mut |_, icx| match log.event(icx.at) {
-                    Some(event) => event.console_row(&icx.words::<EventWords>(), icx.format()).role(TypeRole::Body),
-                    None => ListRow::spacer(),
-                });
-            Menu::context(tr("Log menu").to_owned(), &list.response).show(ui, |ui, _| menu_rows(app, ui, shown));
         });
+    // The EventList response only spans its measured content. Union it with the background response so the whole panel
+    // reaches the menu, including space below the last line or the empty-state message.
+    let menu_response = match scroll.inner {
+        Some(list) => menu_response.union(list),
+        None => menu_response,
+    };
+    Menu::context(tr("Log menu").to_owned(), &menu_response).show(ui, |ui, _| menu_rows(app, ui, shown));
 }
 
 /// The proportional font definitions can change when the user switches language or a font set arrives.

@@ -36,7 +36,8 @@ fn app(flags: &[&'static str], linked: bool) -> (Harness<'static, TextureCraftAp
     }
     if linked {
         texturecraft_engine::execute(&mut session, "layer.fill.set", &json!({"layer": layer, "channel": "height", "image": height, "enabled": true})).unwrap();
-        texturecraft_engine::execute(&mut session, "layer.fill.set", &json!({"layer": layer, "channel": "metallic", "image": height, "enabled": true})).unwrap();
+        texturecraft_engine::execute(&mut session, "layer.fill.set", &json!({"layer": layer, "channel": "metallic", "image": height, "enabled": true}))
+            .unwrap();
         let float = |id: &str, label: &str, value: f64| LinkParam {
             id: id.into(),
             label: label.into(),

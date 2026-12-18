@@ -87,9 +87,10 @@ impl PropertySheet<'_> {
         let rect = self.take(BAND_HEIGHT);
         let band = Rect::from_x_y_ranges(self.ui.max_rect().x_range(), rect.y_range());
 
-        let mut open = self.ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(default_open);
+        let mut open = crate::mock_color_space::group_open(self.ui, id, default_open);
         let response = self.ui.interact(band, id, Sense::click());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+        response.context_menu(crate::mock_color_space::group_rows);
 
         let reset_rect = Rect::from_center_size(pos2(self.right - BAND_RESET_INSET, rect.center().y), vec2(BAND_RESET_TARGET, BAND_RESET_TARGET));
         let mut reset_clicked = false;
@@ -114,7 +115,7 @@ impl PropertySheet<'_> {
         }
         if response.clicked() && !reset_clicked {
             open = !open;
-            self.ui.data_mut(|data| data.insert_temp(id, open));
+            crate::mock_color_space::set_group_open(self.ui, id, open);
         }
 
         let tokens = self.tokens;
@@ -214,12 +215,13 @@ impl PropertySheet<'_> {
 
     /// A group's fold state kept under `id`, flipped by a click on `hit` (answering as `title`); returns whether it is open
     fn fold_toggle(&mut self, id: egui::Id, hit: Rect, title: &str, default_open: bool) -> bool {
-        let mut open = self.ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(default_open);
+        let mut open = crate::mock_color_space::group_open(self.ui, id, default_open);
         let response = self.ui.interact(hit, id, Sense::click());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+        response.context_menu(crate::mock_color_space::group_rows);
         if response.clicked() {
             open = !open;
-            self.ui.data_mut(|data| data.insert_temp(id, open));
+            crate::mock_color_space::set_group_open(self.ui, id, open);
         }
         open
     }

@@ -99,6 +99,7 @@ pub(crate) fn material_section(app: &mut TextureCraftApp, sheet: &mut PropertySh
             let shown: Vec<Channel> = channels.into_iter().filter(|channel| on.contains(channel)).collect();
             material_card(app, sheet, link, layer, &look, salt);
             mapping_band(app, sheet, fill, &shown, layer);
+            crate::mock_color_space::output_spaces(app, sheet, fill);
             let texture_set = texture_set_size(app, link.size);
             let picked = resolution_band(sheet, link.resolution.unwrap_or(CookResolution::TEXTURE_SET), texture_set).filter(|_| LINK_EDITABLE);
             if let Some(picked) = picked {
@@ -212,6 +213,8 @@ pub(crate) fn source_card(
                     }
                 }
             });
+            ui.separator();
+            crate::mock_color_space::group_rows(ui);
         });
     }
 
@@ -267,7 +270,7 @@ pub(crate) fn source_card(
         Source::Uniform(value) => uniform_rows(app, sheet, slot_of, value, &set),
         Source::Procedural { pattern, low, high, .. } => procedural_rows(app, sheet, slot_of, &pattern, [low, high], slot.reset, &set),
         Source::Image { normal_format, .. } | Source::ImageTiles { normal_format, .. } if slot_of.kind() == ChannelKind::NormalMap => {
-            if sheet.fold(tr("Attributes"), None, false) {
+            if !crate::mock_color_space::flag(sheet.ui, "mock-folded") || sheet.fold(tr("Attributes"), None, false) {
                 let formats = [tr("OpenGL"), tr("DirectX")];
                 let chosen = usize::from(normal_format == NormalFormat::DirectX);
                 if let Some(picked) = sheet.switch(tr("Normal format"), &formats, chosen) {
@@ -278,7 +281,13 @@ pub(crate) fn source_card(
         Source::Anchor { anchor, channel, .. } if slot_of == SourceSlot::Grayscale && !crate::dock::anchor_in_mask(app, anchor) => {
             anchor_channel_row(app, sheet, base, reader, channel);
         }
-        Source::Image { .. } | Source::ImageTiles { .. } | Source::Anchor { .. } => {}
+        Source::Image { name, .. } => {
+            if !crate::mock_color_space::flag(sheet.ui, "mock-folded") || sheet.fold(tr("Attributes"), None, false) {
+                let srgb = app.session.images.get(&name).is_some_and(|image| image.srgb);
+                crate::mock_color_space::space_row(sheet, tr("Color space"), slot_of.kind(), srgb, slot_of.name());
+            }
+        }
+        Source::ImageTiles { .. } | Source::Anchor { .. } => {}
     }
     sheet.close_card();
 }
@@ -584,7 +593,15 @@ fn material_tabs() -> Vec<PickerTab<&'static str>> {
 /// Channels mapping: which of the material's outputs each channel that is on reads
 fn mapping_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, fill: &Fill, shown: &[Channel], layer: LayerId) {
     let Some(link) = &fill.link else { return };
-    if !sheet.band(tr("Channels mapping"), true, None, None).open {
+    let button_below = crate::mock_color_space::flag(sheet.ui, "mock-restore-button");
+    let transparency = egui::Id::new("mock-transparency");
+    let shown_transparency = sheet.ui.data(|data| data.get_temp::<usize>(transparency));
+    let changed = !link.mapping.is_empty() || shown_transparency.is_some();
+    let band = sheet.band(tr("Channels mapping"), true, (!button_below).then_some(changed), None);
+    if band.reset {
+        sheet.ui.data_mut(|data| data.remove::<usize>(transparency));
+    }
+    if !band.open {
         return;
     }
 
@@ -599,6 +616,15 @@ fn mapping_band(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, fill: 
         {
             app.run("material.link.map", json!({"layer": layer.0, "channel": channel.id(), "output": output}));
         }
+    }
+    sheet.slot_rule();
+    let choices: Vec<Option<usize>> = std::iter::once(None).chain(indices.into_iter().map(Some)).collect();
+    let name = |index: Option<usize>| index.and_then(|index| outputs.get(index)).map_or_else(|| tr("None").to_owned(), Clone::clone);
+    if let (Some(Some(index)), _) = sheet.dropdown(tr("Transparency"), shown_transparency, &choices, name, None) {
+        sheet.ui.data_mut(|data| data.insert_temp(transparency, index));
+    }
+    if button_below {
+        let _ = sheet.button(ic::CLOCK_COUNTER_CLOCKWISE, tr("Restore defaults"));
     }
 }
 

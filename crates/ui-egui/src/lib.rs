@@ -121,6 +121,7 @@ mod material_preview_image;
 mod material_sheet;
 pub mod menus;
 mod mesh_export_options;
+mod mock_color_space;
 #[cfg(not(target_arch = "wasm32"))]
 mod mode_layout;
 mod move_hold;

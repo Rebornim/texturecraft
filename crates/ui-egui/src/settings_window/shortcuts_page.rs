@@ -30,12 +30,12 @@ pub(crate) fn show(ui: &mut Ui, draft: &mut SettingsDraft) -> bool {
 fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     use craft::ui::display::Text;
 
-    let platform = Platform::current();
+    let platform = craft::keymap::egui::platform(ui.ctx());
     let resolved = keymap::resolved(stored, platform);
     let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for binding in keymap::bindings() {
         let group = tr(binding.group).to_owned();
-        let shortcut = keymap::resolved_shortcuts(&resolved, binding.id);
+        let shortcut = keymap::resolved_shortcuts(&resolved, binding.id, platform);
         if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
             entries.push((tr(binding.label).to_owned(), shortcut));
         } else {
@@ -60,7 +60,7 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     }
     for binding in keymap::REFERENCE_ACTIONS.iter().chain(keymap::NOT_AVAILABLE_ACTIONS.iter().map(|(_, binding)| binding)) {
         let group = tr(binding.group).to_owned();
-        let shortcut = binding.default.map(|key| keymap::shown(key).into_owned()).unwrap_or_else(|| tr("Unassigned").to_owned());
+        let shortcut = binding.default.map(|key| keymap::display_for(key, platform).into_owned()).unwrap_or_else(|| tr("Unassigned").to_owned());
         if let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == group) {
             entries.push((tr(binding.label).to_owned(), shortcut));
         } else {
@@ -172,10 +172,15 @@ mod tests {
         let mut stored = keymap::Keymap::new();
         stored.insert("file.save".to_owned(), "F7\nF8".to_owned());
         let resolved = keymap::resolved(&stored, Platform::Windows);
-        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), "F7, F8");
+        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save", Platform::Windows), "F7, F8");
+
+        stored.insert("file.save".to_owned(), "F7\nF8\nShift+MMB".to_owned());
+        let resolved = keymap::resolved(&stored, Platform::Windows);
+        let click = resolved.bindings(&craft::keymap::CommandRef::new("file.save")).into_iter().find_map(|binding| binding.trigger.as_click()).unwrap();
+        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save", Platform::Windows), format!("F7, F8, {}", click.display(Platform::Windows)));
 
         stored.insert("file.save".to_owned(), String::new());
         let resolved = keymap::resolved(&stored, Platform::Windows);
-        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save"), tr("Unassigned"));
+        assert_eq!(keymap::resolved_shortcuts(&resolved, "file.save", Platform::Windows), tr("Unassigned"));
     }
 }

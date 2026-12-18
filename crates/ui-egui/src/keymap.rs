@@ -222,16 +222,17 @@ pub(crate) fn mouse_reference(keymap: &Keymap, platform: Platform) -> Vec<(Strin
 }
 
 /// The shortcut reference's displayed bindings for one command after defaults and stored overrides resolve.
-pub(crate) fn resolved_shortcuts(map: &craft::keymap::Keymap, id: &str) -> String {
+pub(crate) fn resolved_shortcuts(map: &craft::keymap::Keymap, id: &str, platform: Platform) -> String {
     let bindings = map
         .bindings(&CommandRef::new(id))
         .into_iter()
-        .filter(|binding| binding.trigger.as_click().is_none())
         .map(|binding| {
             let text = binding.text(&home_scope(id));
+            let display =
+                |trigger: &str| binding.trigger.as_click().map(|click| click.display(platform)).unwrap_or_else(|| display_for(trigger, platform).into_owned());
             match text.split_once(": ") {
-                Some((scope, trigger)) => format!("{scope}: {}", display_for(trigger, map.platform())),
-                None => display_for(&text, map.platform()).into_owned(),
+                Some((scope, trigger)) => format!("{scope}: {}", display(trigger)),
+                None => display(&text),
             }
         })
         .collect::<Vec<_>>();

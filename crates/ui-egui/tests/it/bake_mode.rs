@@ -475,8 +475,29 @@ fn clicking_a_row_shows_that_maps_settings_without_changing_what_bakes() {
     select_map(&mut harness, "Opacity");
     harness.get_by_label("No Parameters");
     assert!(harness.query_by_label("Attenuation").is_none());
-    harness.get_by_role_and_label(Role::Button, "Switch Texture Set");
-    harness.get_by_role_and_label(Role::Button, "Switch Mesh Map");
+    let labels = ["Switch Texture Set", "Switch Mesh Map"];
+    let buttons = labels.map(|label| harness.get_by_role_and_label(Role::Button, label).rect());
+    // A missing catalog icon still leaves an accessible button. The chevron itself is a textured quad.
+    let mut paint: Vec<_> = harness.output().shapes.iter().map(|s| (&s.shape, s.clip_rect, s.transform_after_tessellation)).collect();
+    let mut drawn = [false; 2];
+    while let Some((shape, clip, transform)) = paint.pop() {
+        match shape {
+            egui::Shape::Vec(children) => paint.extend(children.iter().map(|shape| (shape, clip, transform))),
+            egui::Shape::PaintChunk(children) => {
+                paint.extend(children.iter().map(|s| (&s.shape, clip.intersect(transform * s.clip_rect), transform * s.transform_after_tessellation)))
+            }
+            egui::Shape::Mesh(mesh)
+                if mesh.texture_id != egui::TextureId::default() && mesh.vertices.len() == 4 && mesh.vertices.iter().any(|v| v.color.a() > 0) =>
+            {
+                let bounds = transform * shape.visual_bounding_rect();
+                for (slot, button) in drawn.iter_mut().zip(buttons) {
+                    *slot |= bounds.is_positive() && clip.contains_rect(bounds) && button.contains_rect(bounds);
+                }
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(drawn, [true; 2], "both breadcrumb buttons paint their visible chevrons");
     harness.get_by_role_and_label(Role::Label, "Opacity");
     assert!(harness.query_all_by_label("Mesh Map Settings").next().is_some());
     assert_eq!(enabled_maps(&harness), before);

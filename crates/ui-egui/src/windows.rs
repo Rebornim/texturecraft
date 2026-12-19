@@ -17,6 +17,9 @@ use crate::state::Mode;
 #[cfg(not(target_arch = "wasm32"))]
 use craft::host::PickRequest;
 
+mod unsaved_changes_prompt;
+use unsaved_changes_prompt::UnsavedChangesPrompt;
+
 /// The app's windows and dialogs for one pass, before the dialog host runs.
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
@@ -111,7 +114,7 @@ fn discard_replaced_prompt(app: &mut TextureCraftApp) {
     app.ui.windows.unsaved = None;
     app.ui.windows.bake_running = None;
     // The questions name the replaced project; they close at the host's next run as closed from outside
-    if let Some(id) = app.framework_dialogs.get_mut::<HostedUnsavedChangesDialog>().map(|dialog| dialog.id()) {
+    if let Some(id) = app.framework_dialogs.get_mut::<UnsavedChangesPrompt>().map(|dialog| dialog.id()) {
         app.framework_dialogs.close_by_id(id);
     }
     crate::bake_running::close_prompt(app);
@@ -179,11 +182,11 @@ pub(crate) fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
     // A question the host closed from outside (automation's cancel) answers Cancel; a replaced project's already
     // cleared `unsaved`, so its closing finds nothing pending below
-    let answer = app.framework_dialogs.take::<HostedUnsavedChangesDialog>().map(|result| result.ok().map_or(CloseAnswer::Cancel, |answer| answer.answer));
+    let answer = app.framework_dialogs.take::<UnsavedChangesPrompt>().map(|result| result.ok().map_or(CloseAnswer::Cancel, |answer| answer.answer));
     let Some(pending) = app.ui.windows.unsaved.clone() else {
         // The wait ended elsewhere (a save that let the close go on): the question goes with it
-        if app.framework_dialogs.cancel::<HostedUnsavedChangesDialog>(ctx) {
-            let _ = app.framework_dialogs.take::<HostedUnsavedChangesDialog>();
+        if app.framework_dialogs.cancel::<UnsavedChangesPrompt>(ctx) {
+            let _ = app.framework_dialogs.take::<UnsavedChangesPrompt>();
         }
         return;
     };
@@ -221,7 +224,7 @@ pub(crate) fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
     #[cfg(target_arch = "wasm32")]
     let (busy, saved_by_dialog) = (false, false);
 
-    if !app.framework_dialogs.is_open::<HostedUnsavedChangesDialog>() {
+    if !app.framework_dialogs.is_open::<UnsavedChangesPrompt>() {
         let name = app.session.doc.project.name.clone();
         let (scope, message) = if pending == Unsaved::Quit {
             (CloseScope::Quit, trf("Save the changes to {name} before closing?", &[("name", &name)]))
@@ -229,12 +232,14 @@ pub(crate) fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
             (CloseScope::Close, trf("Save the changes to {name} first?", &[("name", &name)]))
         };
         let question = UnsavedChangesDialog::new(scope, name).title(tr("Unsaved Changes")).message(message);
-        app.framework_dialogs.open(HostedUnsavedChangesDialog::new(question).held_ok());
+        let dialog = HostedUnsavedChangesDialog::new(question).held_ok();
+        app.framework_dialogs.open(UnsavedChangesPrompt { dialog });
         ctx.request_repaint();
     }
 
     let save_asked = {
-        let Some(dialog) = app.framework_dialogs.get_mut::<HostedUnsavedChangesDialog>() else { return };
+        let Some(prompt) = app.framework_dialogs.get_mut::<UnsavedChangesPrompt>() else { return };
+        let dialog = &mut prompt.dialog;
         dialog.hold(busy);
         let save_asked = dialog.take_ok().is_some();
         let waiting = matches!(dialog.held_state(), Some(HeldOk::Waiting));
@@ -261,7 +266,8 @@ pub(crate) fn unsaved(app: &mut TextureCraftApp, ctx: &egui::Context) {
     {
         file_action(app, ctx, "file.save");
         let saved = !app.session.modified;
-        if let Some(dialog) = app.framework_dialogs.get_mut::<HostedUnsavedChangesDialog>() {
+        if let Some(prompt) = app.framework_dialogs.get_mut::<UnsavedChangesPrompt>() {
+            let dialog = &mut prompt.dialog;
             if saved {
                 dialog.answer_ok(Ok(()));
             } else {
@@ -734,8 +740,8 @@ mod tests {
     use super::*;
     use crate::state::Unsaved;
 
-    /// The question's replies, by the framework's words
-    const REPLIES: [&str; 3] = ["Save", "Don't Save", "Cancel"];
+    /// The question's English replies
+    const REPLIES: [&str; 3] = ["Save", "Don't save", "Cancel"];
 
     fn harness() -> Harness<'static, TextureCraftApp> {
         let session = texturecraft_engine::sample_session(256, 64).unwrap();

@@ -353,3 +353,36 @@ fn hiding_non_applicable_folders_under_favorites_hides_the_folders_of_other_asse
     assert!(harness.query_by_label("Starter assets").is_some(), "the favorite's library shows");
     assert!(harness.query_by_label("Project").is_none(), "the project image is no favorite, so its library hides");
 }
+
+#[test]
+fn the_search_clear_and_library_chevron_buttons_paint_visible_icons() {
+    let mut harness = shelf(REFERENCE_WINDOW);
+    harness.state_mut().ui.prefs.language = "en".into();
+    harness.state_mut().ui.shelf_filter = "rust".into();
+    harness.run_steps(4);
+
+    let labels = ["Clear search", "Browse inside All libraries"];
+    let buttons = labels.map(|label| harness.get_by_role_and_label(egui::Role::Button, label).rect());
+    let mut paint: Vec<_> = harness.output().shapes.iter().map(|s| (&s.shape, s.clip_rect, s.transform_after_tessellation)).collect();
+    let mut drawn = [false; 2];
+    while let Some((shape, clip, transform)) = paint.pop() {
+        match shape {
+            egui::Shape::Vec(children) => paint.extend(children.iter().map(|shape| (shape, clip, transform))),
+            egui::Shape::PaintChunk(children) => {
+                paint.extend(children.iter().map(|s| (&s.shape, clip.intersect(transform * s.clip_rect), transform * s.transform_after_tessellation)))
+            }
+            egui::Shape::Mesh(mesh)
+                if mesh.texture_id != egui::TextureId::default() && mesh.vertices.len() == 4 && mesh.vertices.iter().any(|vertex| vertex.color.a() > 0) =>
+            {
+                let bounds = transform * shape.visual_bounding_rect();
+                for (slot, button) in drawn.iter_mut().zip(buttons) {
+                    *slot |= bounds.is_positive() && clip.contains_rect(bounds) && button.contains_rect(bounds);
+                }
+            }
+            _ => {}
+        }
+    }
+    for (label, present) in labels.into_iter().zip(drawn) {
+        assert!(present, "{label} is accessible and must also paint its icon");
+    }
+}

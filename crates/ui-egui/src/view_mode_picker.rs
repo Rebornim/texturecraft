@@ -199,7 +199,7 @@ fn member(app: &TextureCraftApp, ui: &mut Ui, cx: &mut BodyCx<'_>, wide: bool) -
 
 /// The picker as the Display panel's row: a pick runs at once.
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let shown = crate::control_look::beside(ui, tr("View mode"), |ui| Stack::new().fill_width().show(ui, |ui, cx| member(app, ui, cx, true)));
+    let shown = crate::control_look::beside(ui, tr("View mode"), true, |ui| Stack::new().fill_width().show(ui, |ui, cx| member(app, ui, cx, true)));
     if let Some(choice) = shown.and_then(|stack| stack.inner.flatten()) {
         apply(app, choice);
     }

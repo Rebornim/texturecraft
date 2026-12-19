@@ -84,7 +84,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 let mut action = None;
                 scroll.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 1.0;
-                    let channel = ui.allocate_ui(egui::vec2(71.0, 26.0), |ui| Select::new(tr("Channel"), Bind::given(current), &views).sizing(craft::ui::contract::Sizing::FillWidth).show(ui).value().copied());
+                    let channel = ui.allocate_ui(egui::vec2(80.0, 26.0), |ui| Select::new(tr("Channel"), Bind::given(current), &views).sizing(craft::ui::contract::Sizing::FillWidth).show(ui).value().copied());
                     ui.painter().rect_stroke(channel.response.rect, 5.0, egui::Stroke::new(1.0, craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.line.button_edge)), egui::StrokeKind::Inside);
                     ui.add_space(6.0);
                     if let Some(view) = channel.inner {

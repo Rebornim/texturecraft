@@ -95,7 +95,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
     let takes = slot_takes(AssetZone::ImageSlot);
     let accepts = move |drag: &ShelfDrag| takes(drag) && matches!(&drag.asset, Asset::Texture(name) if loaded.contains(name));
     let slot = DropAction::<ShelfDrag>::new(accepts).show(ui, |ui, _| {
-        let _ = crate::control_look::beside(ui, tr("Environment Map"), |ui| {
+        let _ = crate::control_look::beside(ui, tr("Environment Map"), true, |ui| {
             let out = PresetPicker::new(tr("Environment Map"), Bind::given(Some(held.clone())), &source, Bind::kept())
                 .field(PickerField::Name)
                 .search(true)

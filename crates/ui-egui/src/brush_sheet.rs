@@ -13,7 +13,7 @@ use craft::ui::contract::{Bind, Entry, Gap, LeastWidth, MemoProps, Props, Rememb
 use craft::ui::display::{Picture, PictureSize};
 use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::{Row, Stack};
-use craft::ui::list::{ThumbAspect, ThumbSize};
+use craft::ui::list::ThumbAspect;
 use craft::ui::menu::MenuItem;
 use craft::ui::patterns::presets::{PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetSource, PresetState, PresetView};
 use craft::ui::pickers::Select;
@@ -276,24 +276,33 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
             // The stamp with the angle's dial ring over it, beside the Angle slider: its caption over the track and the
             // value at the caption line's end, as the Orientation row always read
             let angle = brush.angle;
-            Row::new().show(ui, |ui, _| {
-                thumbs
-                    .picture(t("Stamp preview"), AppThumbKey::brush(BrushPicture::stamp(&brush, image.as_ref(), text_tint(ui)), BRUSH_SHEET))
-                    .over(move |cx, rect| dial_ring(cx, rect, angle))
-                    .checker(false)
-                    .extent(PictureSize::Thumb(ThumbSize::Medium))
-                    .show(ui);
-                let turned = SliderField::new(t("Angle"), Bind::given(f64::from(angle)), wide(ANGLE))
-                    .layout(SliderFieldLayout::Stacked)
-                    .step(1.0)
-                    .typed_decimals(0)
-                    .field_decimals(FieldDecimals::Fixed(0))
-                    .unit_kind(UnitKind::Degrees)
-                    .show(ui);
-                if let Some(next) = turned.value() {
-                    queue.push(json!({"angle": *next}));
-                }
-            });
+            const STAMP: f32 = 30.0;
+            const CONTROL_AT: f32 = 107.0;
+            let (_, room) = ui.allocate_space(egui::vec2(ui.available_width(), 44.0));
+            let square = egui::Rect::from_min_size(room.min + egui::vec2(0.0, 5.0), egui::Vec2::splat(STAMP));
+            let _ = thumbs
+                .picture(t("Stamp preview"), AppThumbKey::brush(BrushPicture::stamp(&brush, image.as_ref(), text_tint(ui)), BRUSH_SHEET))
+                .over(move |cx, rect| dial_ring(cx, rect, angle))
+                .checker(false)
+                .extent(PictureSize::FitCentred)
+                .show_at(ui, square);
+            let edge = craft::ui::style::rgba_color(Env::of(ui).tokens.color.line.control_edge);
+            ui.painter().rect_stroke(square, 0.0, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+            let left = room.left() + CONTROL_AT;
+            let caption = egui::Rect::from_min_max(egui::pos2(left, room.top() + 2.0), egui::pos2(room.right(), room.top() + 19.0));
+            let _ = craft::ui::display::Text::new(t("Angle")).shade(craft::ui::display::Shade::Muted).role(craft::ui::style::TypeRole::SectionCaption).show_at(ui, caption);
+            let track = egui::Rect::from_min_max(egui::pos2(left - 1.0, room.top() + 19.0), egui::pos2(room.right(), room.top() + 41.0));
+            let turned = SliderField::new(t("Angle"), Bind::given(f64::from(angle)), wide(ANGLE))
+                .layout(SliderFieldLayout::Inline)
+                .step(1.0)
+                .typed_decimals(0)
+                .field_decimals(FieldDecimals::Fixed(0))
+                .unit_kind(UnitKind::Degrees)
+                .fill(craft::ui::value_drag::SliderFill::From(0.0))
+                .show_at(ui, track);
+            if let Some(next) = turned.value() {
+                queue.push(json!({"angle": *next}));
+            }
             // An on/off switch, as Follow Path always was
             if let Some(next) = crate::filter_rows::toggle_row(ui, tr("Follow Path"), brush.follow_path) {
                 queue.push(json!({"followPath": next}));

@@ -51,9 +51,14 @@ fn sections() -> [JumpSection<&'static str>; 2] {
 /// context, whose scroll is the body's; the result is the section a tab click asked for, which the body reveals.
 pub(crate) fn strip(_app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> Option<&'static str> {
     let _ = craft::ui::display::Divider::horizontal().show(ui);
-    ui.add_space(8.0);
+    ui.add_space(10.0);
+    ui.set_min_width(341.0);
     header(ui);
-    JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped
+    ui.add_space(4.0);
+    let jumped = JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped;
+    ui.add_space(7.0);
+    let _ = craft::ui::display::Divider::horizontal().show(ui);
+    jumped
 }
 
 /// The Shader Settings panel body (a dock tab or flyout). The dock group is the body's panel and scrolls it, so the body
@@ -91,7 +96,7 @@ fn slider_off(ui: &mut Ui, label: &str, shown: f32, range: RangeInclusive<f32>, 
 /// A choice the reference shows and TextureCraft lacks, holding its one entry
 fn select_off(ui: &mut Ui, label: &str, shown: &str) {
     let entries = [Entry::new(0u8, shown.to_string())];
-    let _ = crate::control_look::beside(ui, label, |ui| Select::new(label.to_string(), Bind::given(0u8), &entries).sizing(Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui));
+    let _ = crate::control_look::beside(ui, label, true, |ui| Select::new(label.to_string(), Bind::given(0u8), &entries).sizing(Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui));
 }
 
 /// How a display setting's slider reads: its label, range, decimals and tooltip
@@ -141,7 +146,7 @@ fn header(ui: &mut Ui) {
         let _ = Button::new(CURRENT_SHADER).sizing(Sizing::FillWidth).fill_weight(1.0).show(ui);
     });
 
-    let _ = crate::control_look::beside(ui, tr("Instance name"), |ui| {
+    let _ = crate::control_look::beside(ui, tr("Instance name"), true, |ui| {
         TextField::new(tr("Instance name"), Bind::given(tr(INSTANCE_NAME).to_string())).sizing(Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui)
     });
 }
@@ -198,7 +203,7 @@ fn shader_parameters(app: &mut TextureCraftApp, ui: &mut Ui) {
 
         let description = tr("Color of the light that travels under the surface (each channel goes as far as its value)");
         let mut picked = None;
-        let _ = crate::control_look::beside(ui, tr("Scatter color"), |ui| {
+        let _ = crate::control_look::beside(ui, tr("Scatter color"), true, |ui| {
             picked = color_bar(app, ui, tr("Scatter color"), Some(description), display.scatter_color, ColorPopoverKind::Hanging);
         });
         if let Some(edit) = picked {
@@ -263,7 +268,7 @@ fn displacement(app: &mut TextureCraftApp, ui: &mut Ui) {
     let _ = Section::new(tr("Displacement")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
         // The height channel is the only source TextureCraft displaces by
         let entries = [Entry::new(0u8, tr("Height"))];
-        let _ = crate::control_look::beside(ui, tr("Source Channel"), |ui| Select::new(tr("Source Channel"), Bind::given(0u8), &entries).sizing(Sizing::FillWidth).show(ui));
+        let _ = crate::control_look::beside(ui, tr("Source Channel"), true, |ui| Select::new(tr("Source Channel"), Bind::given(0u8), &entries).sizing(Sizing::FillWidth).show(ui));
         select_off(ui, tr("Scale unit"), tr("Normalized"));
         slider_off(ui, tr("Scale amount"), 0.0, -1.0..=1.0, 0);
     }));

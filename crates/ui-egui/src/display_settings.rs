@@ -55,8 +55,9 @@ const WIREFRAME_COLOR_SHOWN: Srgba = Srgba { r: 89.0 / 255.0, g: 89.0 / 255.0, b
 pub(crate) fn strip(app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> Option<Part> {
     let _ = Divider::horizontal().show(ui);
     ui.add_space(10.0);
-    let width = (ui.available_width() - 28.0).max(200.0);
+    let width = 341.0;
     ui.scope(|ui| {
+        ui.set_min_width(width);
         ui.set_max_width(width);
         crate::view_mode_picker::show(app, ui);
         ui.add_space(4.0);
@@ -141,7 +142,7 @@ fn checkbox(ui: &mut Ui, label: &'static str, on: bool, enabled: bool, tip: Opti
 /// A choice row over `entries`: the picked value
 fn choice<T: craft::behavior::Value + 'static>(ui: &mut Ui, label: &'static str, current: T, entries: &[Entry<T>], enabled: bool) -> Option<T> {
     let mut picked = None;
-    let _ = crate::control_look::beside(ui, tr(label), |ui| {
+    let _ = crate::control_look::beside(ui, tr(label), enabled, |ui| {
         picked = Select::new(tr(label), Bind::given(current.clone()), entries).sizing(craft::ui::contract::Sizing::FillWidth).enabled(enabled).show(ui).events.committed().cloned();
     });
     picked
@@ -153,10 +154,9 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
     let enabled = !matches!(app.session.view, ViewMode::MeshMap(_));
     let mut import_hdr = false;
     // The environment rows stop short of the camera rows' end, as they did
-    let width = (ui.available_width() - 28.0).max(200.0);
+    let width = 329.0;
     let _ = Stack::new().enabled(enabled).show(ui, |ui, _| {
-        ui.set_max_width(width);
-        let _ = Section::fixed(tr("Environment")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
+        let _ = Section::fixed(tr("Environment")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented_to(ui, false, width, |ui| {
             let mut picked = display.clone();
             import_hdr = crate::environment_picker::show(app, ui, &mut picked);
             if picked.environment != display.environment {
@@ -187,7 +187,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
         }));
 
         // The check box inside is named "Cast shadows" too, so the group takes a name of its own
-        let _ = Section::fixed(tr("Cast shadows")).strength(craft::ui::sections::HeaderStrength::Plain).description(tr("Cast shadows settings")).show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
+        let _ = Section::fixed(tr("Cast shadows")).strength(craft::ui::sections::HeaderStrength::Plain).description(tr("Cast shadows settings")).show(ui, |ui, _| crate::control_look::indented_to(ui, false, width, |ui| {
             if let Some(on) = checkbox(ui, "Cast shadows", display.shadows, true, Some("Key light (shadow-casting light, direct only)")) {
                 set(app, json!({"shadows": on}));
             }

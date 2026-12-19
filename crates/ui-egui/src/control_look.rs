@@ -53,29 +53,46 @@ pub(crate) fn card_fill(ui: &Ui) -> egui::Color32 {
 /// `body` set in from the start edge under its heading, as the rows of a settings group were; `guide` draws a thin line
 /// down its start side
 pub(crate) fn indented<R>(ui: &mut Ui, guide: bool, body: impl FnOnce(&mut Ui) -> R) -> R {
+    indented_to(ui, guide, f32::INFINITY, body)
+}
+
+/// [`indented`], its rows at most `most` wide
+pub(crate) fn indented_to<R>(ui: &mut Ui, guide: bool, most: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
     const INDENT: f32 = 12.0;
     const GUIDE_AT: f32 = 5.0;
+    if guide {
+        ui.add_space(3.0);
+    }
     let room = ui.available_rect_before_wrap();
-    let inner = room.with_min_x(room.min.x + INDENT);
+    let mut inner = room.with_min_x(room.min.x + INDENT);
+    inner.max.x = inner.max.x.min(inner.min.x + most);
     let shown = ui.scope_builder(egui::UiBuilder::new().max_rect(inner), body);
     if guide {
-        let line = craft::ui::runtime::env::Env::of(ui).tokens.color.line.border;
+        let line = craft::ui::runtime::env::Env::of(ui).tokens.color.line.divider;
         let y = shown.response.rect.y_range();
         ui.painter().vline(room.min.x + GUIDE_AT, y, egui::Stroke::new(1.0, craft::ui::style::rgba_color(line)));
     }
     shown.inner
 }
 
-/// A plain label with `control` after it, filling the rest of the row
-pub(crate) fn beside<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui) -> R) -> Option<R> {
-    use craft::ui::contract::{Show as _, ShowContainer as _};
-    let mut out = None;
-    let mut control = Some(control);
-    let _ = craft::ui::layout_components::Row::new().fill_width().least_height(craft::ui::contract::LeastHeight::Points(24.0)).show(ui, |ui, _| {
-        craft::ui::display::Text::new(label.to_owned()).show(ui);
-        if let Some(control) = control.take() {
-            out = Some(control(ui));
-        }
+/// `body` with `air` more at its start and end edges, as the settings popups had
+pub(crate) fn inset<R>(ui: &mut Ui, air: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    let room = ui.available_rect_before_wrap();
+    let inner = egui::Rect::from_min_max(egui::pos2(room.min.x + air, room.min.y), egui::pos2(room.max.x - air, room.max.y));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), body).inner
+}
+
+/// A plain label with `control` after it on one centre line, filling the rest of the row; dim while not `enabled`
+pub(crate) fn beside<R>(ui: &mut Ui, label: &str, enabled: bool, control: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    use craft::ui::contract::{Props as _, Show as _};
+    const HEIGHT: f32 = 24.0;
+    const TEXT: f32 = 17.0;
+    const GAP: f32 = 6.0;
+    let (_, room) = ui.allocate_space(egui::vec2(ui.available_width(), HEIGHT));
+    let line = egui::Rect::from_center_size(room.center(), egui::vec2(room.width(), TEXT));
+    let shown = ui.scope_builder(egui::UiBuilder::new().max_rect(line).id_salt((label, "label")), |ui| {
+        craft::ui::display::Text::new(label.to_owned()).enabled(enabled).show(ui);
     });
-    out
+    let rest = room.with_min_x(shown.response.rect.right().min(room.center().x) + GAP);
+    Some(ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt((label, "control")), control).inner)
 }

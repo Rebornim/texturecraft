@@ -276,7 +276,7 @@ mod tests {
 /// TextureCraft's own sizes: labels at the body's size, squarer controls, and the settings popups' text a step larger
 fn app_sizes() -> Arc<craft::theme::AppSizes> {
     static SIZES: std::sync::LazyLock<Arc<craft::theme::AppSizes>> = std::sync::LazyLock::new(|| {
-        let json = br#"{"all": {"typography.label.size": 12, "typography.caption.size": 10, "typography.caption.line_height": 16, "typography.message_title.size": 11, "typography.message_body.size": 12.5, "typography.message_body.line_height": 18, "space.pad.dialog": 12, "radius.button": 5, "radius.control": 5}}"#;
+        let json = br#"{"all": {"typography.label.size": 12, "typography.caption.size": 10, "typography.caption.line_height": 16, "typography.message_title.size": 11, "typography.message_title.font": "ui_semibold", "typography.message_body.size": 12.5, "typography.message_body.line_height": 18, "space.pad.dialog": 12, "radius.button": 5, "radius.control": 5}}"#;
         let mut sizes = craft::theme::AppSizes::parse_or_default(json);
         sizes.text_steps = craft::theme::TextSizeSteps { factors: [10.0 / 12.0, 1.0, 13.0 / 12.0, 16.0 / 12.0] };
         Arc::new(sizes)

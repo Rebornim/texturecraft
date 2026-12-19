@@ -23,6 +23,7 @@ use craft::ui::runtime::env::Label;
 use craft::ui::runtime::env::with_env;
 use craft::ui::runtime::requests::{PathKind, PathRequest};
 use craft::ui::sections::{DialogFooterLook, HeaderStrength, Section};
+use craft::ui::style::SurfaceKind;
 use egui::Ui;
 use serde_json::{Value, json};
 use texturecraft_engine::core::NormalFormat;
@@ -383,13 +384,11 @@ fn baked_maps(ui: &mut Ui, project: &mut NewProject) -> bool {
     let mut add = false;
     let mut clear = false;
     let can_clear = !project.baked_maps.is_empty();
+    let explanation = tr("Import mesh normal maps and baked maps for all materials.");
     Section::new(tr("Import baked maps"))
         .initially_open(true)
         .controls(|ui, _| {
-            IconButton::new(IconId::new("info"))
-                .label(tr("Import baked maps information"))
-                .tooltip(TooltipSpec::new(tr("Import mesh normal maps and baked maps for all materials.")))
-                .show(ui);
+            IconButton::new(IconId::new("info")).label(tr("Import baked maps information")).tooltip(TooltipSpec::new(explanation)).show(ui);
             // The browser has no file paths to import maps from.
             let add_button = Button::new(tr("Add"));
             if cfg!(target_arch = "wasm32") {
@@ -400,8 +399,9 @@ fn baked_maps(ui: &mut Ui, project: &mut NewProject) -> bool {
             clear |= Button::new(tr("Clear")).enabled(can_clear).show(ui).clicked();
         })
         .show(ui, |ui, _| {
+            Text::new(explanation).show(ui);
             // Room for the same number of rows at least and at most (ruling #26, L-148d)
-            List::new(tr("Baked map files")).min_rows(BAKED_MAP_ROWS).max_rows(BAKED_MAP_ROWS).show_items(
+            List::new(tr("Baked map files")).surface(SurfaceKind::Well).min_rows(BAKED_MAP_ROWS).max_rows(BAKED_MAP_ROWS).show_items(
                 ui,
                 &keyed(&project.baked_maps, String::clone),
                 &mut |path, _| ListRow::new(file_name(path)).tooltip(path.clone()),

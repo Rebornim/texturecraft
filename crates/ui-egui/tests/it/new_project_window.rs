@@ -137,10 +137,12 @@ fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
         h.query_by_label("The mesh file to paint. Create is available once one is selected.").is_some(),
         "the tooltip is also shown when the keyboard focuses the control"
     );
+    let baked_maps_explanation = "Import mesh normal maps and baked maps for all materials.";
+    assert!(h.get_by_role_and_label(Role::Label, baked_maps_explanation).rect().is_positive(), "the explanation is visible in the form");
     let baked_maps_info = h.get_by_role_and_label(Role::Button, "Import baked maps information");
     assert_eq!(
         baked_maps_info.accesskit_node().description().as_deref(),
-        Some("Import mesh normal maps and baked maps for all materials."),
+        Some(baked_maps_explanation),
         "the advanced-form explanation is exposed through the focusable button",
     );
     for (label, explanation) in [

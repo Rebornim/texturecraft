@@ -7,10 +7,15 @@ use craft::keymap::CommandRef;
 use craft::theme::TypeRole;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::Segmented;
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec, WordSetCx as _};
+use craft::ui::contract::{
+    Bind, Entry, Gap, Pad, PadEdges, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec, WordSetCx as _,
+};
 use craft::ui::display::{Divider, Text};
-use craft::ui::list::{EventLevel, EventList, EventListLayout, EventLog, EventLogState, EventWords, ListRow, LogEvent};
+use craft::ui::layout_components::Stack;
+use craft::ui::list::{EventLevel, EventList, EventListLayout, EventLog, EventLogState, EventWords, ListRow, LogEvent, LogListLook};
 use craft::ui::menu::{Menu, MenuItem};
+use craft::ui::runtime::env::with_env;
+use craft::ui::style::SurfaceKind;
 use egui::Ui;
 use texturecraft_engine::log::{LogEntry, LogLevel};
 
@@ -117,7 +122,15 @@ fn menu_rows(app: &mut TextureCraftApp, ui: &mut Ui, shown: LogChannel) {
 
 /// The Log panel body (a dock tab or rail popup)
 pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
-    channel_tabs(app, ui);
+    Stack::new().fill().gap(Gap::None).pad(Pad::Control).pad_edges(PadEdges::Inline).show(ui, |ui, _| {
+        channel_tabs(app, ui);
+        Stack::new().fill().gap(Gap::None).surface(SurfaceKind::Well).pad(Pad::Tight).show(ui, |ui, _| {
+            entries(app, ui);
+        });
+    });
+}
+
+fn entries(app: &mut TextureCraftApp, ui: &mut Ui) {
     let shown = app.ui.log_channel;
     if shown == LogChannel::Assets {
         warnings_filter(ui);
@@ -159,16 +172,22 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
                 }
                 None
             } else {
-                Some(
-                    EventList::new(tr("Log lines").to_owned())
-                        .layout(EventListLayout::Console)
-                        .selection(Bind::bound(&mut app.ui.log_selection))
-                        .show_items(ui, &log, &mut |_, icx| match log.event(icx.at) {
-                            Some(event) => event.console_row(&icx.words::<EventWords>(), icx.format()).role(TypeRole::Body),
-                            None => ListRow::spacer(),
-                        })
-                        .response,
-                )
+                Some(with_env(
+                    ui,
+                    |overrides| {
+                        overrides.values.set(LogListLook::Plain);
+                    },
+                    |ui| {
+                        EventList::new(tr("Log lines").to_owned())
+                            .layout(EventListLayout::Console)
+                            .selection(Bind::bound(&mut app.ui.log_selection))
+                            .show_items(ui, &log, &mut |_, icx| match log.event(icx.at) {
+                                Some(event) => event.console_row(&icx.words::<EventWords>(), icx.format()).role(TypeRole::Body),
+                                None => ListRow::spacer(),
+                            })
+                            .response
+                    },
+                ))
             }
         });
     ui.spacing_mut().scroll = old_scroll_style;

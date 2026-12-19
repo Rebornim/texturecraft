@@ -63,13 +63,37 @@ fn lines_read_source_and_message_without_a_time_stamp() {
 }
 
 #[test]
-fn log_channels_share_the_available_width() {
-    let h = app();
+fn log_channels_share_the_width_above_the_framed_entries() {
+    fn has_log_frame(shape: &egui::Shape, tabs: egui::Rect, entry: egui::Pos2) -> bool {
+        match shape {
+            egui::Shape::Rect(frame) => {
+                frame.stroke.color == egui::Color32::from_rgb(0x3a, 0x41, 0x4e)
+                    && (frame.stroke.width - 1.0).abs() < 0.1
+                    && (frame.rect.left() - tabs.left()).abs() <= 2.0
+                    && (frame.rect.right() - tabs.right()).abs() <= 2.0
+                    && frame.rect.top() >= tabs.bottom() - 2.0
+                    && frame.rect.contains(entry)
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().any(|shape| has_log_frame(shape, tabs, entry)),
+            egui::Shape::PaintChunk(shapes) => shapes.iter().any(|clipped| has_log_frame(&clipped.shape, tabs, entry)),
+            _ => false,
+        }
+    }
+
+    let mut h = app();
+    h.state_mut().ui.prefs.brightness = texturecraft_ui_egui::theme::Brightness::MediumDark;
+    h.run_steps(3);
     let general = h.get_by_role_and_label(egui::Role::RadioButton, "GENERAL").rect();
     let assets = h.get_by_role_and_label(egui::Role::RadioButton, "ASSETS").rect();
     assert!(general.left() >= 0.0 && assets.right() <= h.ctx.content_rect().right());
     assert!((general.width() - assets.width()).abs() < 1.0, "{general:?} {assets:?}");
     assert!(general.right() <= assets.left());
+    let tabs = general.union(assets);
+    let entry = line(&h, "[Exporter] first").rect().center();
+    assert!(
+        h.output().shapes.iter().any(|clipped| clipped.clip_rect.contains(entry) && has_log_frame(&clipped.shape, tabs, entry)),
+        "the Log field border spans the same width as the tabs and surrounds its entries"
+    );
 }
 
 #[test]

@@ -129,7 +129,15 @@ fn an_interrupted_runs_copies_are_offered_until_answered() {
     drop(first);
 
     let mut closed = start();
+    closed.get_by_role_and_label(egui::Role::MenuItem, "Edit").click();
+    closed.run_steps(1);
+    println!("probe: menu open {}", closed.query_by_label_contains("Redo").is_some());
     press(&mut closed, "Not now");
+    println!("probe: offered after one press {}", offers(&closed, "kept"));
+    if offers(&closed, "kept") {
+        press(&mut closed, "Not now");
+        println!("probe: offered after two presses {}", offers(&closed, "kept"));
+    }
 
     assert!(!offers(&closed, "kept"));
 

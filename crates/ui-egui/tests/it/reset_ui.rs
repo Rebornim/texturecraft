@@ -129,3 +129,13 @@ fn escape_cancels_the_question_even_when_a_shortcut_binds_it() {
     assert!(!chrome.chrome_hidden && !chrome.panels_hidden, "and did not run the command bound to it");
     assert!(view_kept(&h) && !h.state().ui.dock.is_open(Panel::Assets));
 }
+
+#[test]
+fn probe_reset_ui_asks_while_another_question_is_open() {
+    let mut h = changed_app();
+    let other = StandardPrompt::custom("Another question".to_owned()).instance("other");
+    h.state_mut().framework_dialogs.open(other);
+    h.run_steps(2);
+    invoke(&mut h, "ui.resetUi");
+    assert!(h.query_by_role_and_label(Role::Button, "Reset").is_some(), "the reset question is open too");
+}

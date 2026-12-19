@@ -182,3 +182,17 @@ fn a_reset_with_nothing_to_restore_has_no_tooltip() {
 
     assert!(!paints(&harness, "Restore defaults"));
 }
+
+#[test]
+fn a_tooltip_is_set_larger_than_the_panel_it_explains() {
+    const TIP: &str = "Restore defaults";
+    let mut harness = app_with_brush(changed_brush());
+    show_band(&mut harness, "Opacity");
+    let icon = reset_icon(&harness, "Opacity").rect();
+
+    rest_until_tooltip(&mut harness, icon.center(), TIP);
+
+    let (tips, labels) = (painted_at(&harness, TIP), painted_at(&harness, "Flow"));
+    let [tip] = tips[..] else { panic!("one tooltip shows: {tips:?}") };
+    assert!(!labels.is_empty() && labels.iter().all(|label| tip.height() > label.height()), "{tip:?} {labels:?}");
+}

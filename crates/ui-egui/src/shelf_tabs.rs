@@ -11,6 +11,9 @@ use egui::Ui;
 use crate::i18n::tr;
 use crate::shelf::{TABS, Tab};
 
+/// Filters use the room left by the thumbnail-size control.
+const TOOLBAR_COLUMNS: &[ColumnWidth] = &[ColumnWidth::fill(1.0), ColumnWidth::Content];
+
 /// `app.ui.shelf_tab` while no type is picked: every type shows
 pub(crate) const NO_TYPE: usize = TABS.len();
 
@@ -27,7 +30,7 @@ pub(crate) fn index_of(picked: Option<usize>) -> usize {
 /// The filters and their trailing view control.
 pub(crate) fn toolbar(ui: &mut Ui, tab: &mut usize, counts: &[usize], mut view_menu: impl FnMut(&mut Ui)) {
     // Segmented stays on one line in a horizontal row; the column lets it wrap without taking the menu's space
-    Grid::new(&[ColumnWidth::fill(1.0), ColumnWidth::Content]).fill_width().cells(CellAlign::Top).show(ui, |ui, _| {
+    Grid::new(TOOLBAR_COLUMNS).fill_width().cells(CellAlign::Top).show(ui, |ui, _| {
         Stack::new().fill_width().show(ui, |ui, _| row(ui, tab, counts));
         view_menu(ui);
     });

@@ -295,7 +295,7 @@ fn post_effects(app: &mut TextureCraftApp, ui: &mut Ui) {
     let _ = Section::new(tr("Post effects")).strength(craft::ui::sections::HeaderStrength::Plain)
         .initially_open(false)
         .controls(|ui, _| {
-            reset = IconButton::new(crate::app_icons::HISTORY).label(tr("Post effects: Reset to defaults")).enabled(changed).show(ui).clicked();
+            reset = IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(tr("Post effects: Reset to defaults")).enabled(changed).show(ui).clicked();
         })
         .show(ui, |ui, _| {
             if let Some(on) = checkbox(ui, "Post effects (viewport and Rendering mode)", display.post_effects, true, None) {

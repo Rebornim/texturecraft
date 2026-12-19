@@ -121,12 +121,10 @@ fn leave() {
     h.hover_at(at.center());
     settle(&mut h);
     save(&mut h, "leave-1-rest", at);
-    for pressed in [true, false] {
+    for pressed in [true, false, true, false] {
         h.event(egui::Event::PointerButton { pos: at.center(), button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
-        h.run_steps(2);
+        h.run_steps(8);
     }
-    h.key_press(egui::Key::Escape);
-    h.run_steps(2);
     h.hover_at(egui::pos2(880.0, 700.0));
     settle(&mut h);
     save(&mut h, "leave-2-gone", at);

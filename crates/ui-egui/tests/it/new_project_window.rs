@@ -163,6 +163,22 @@ fn mesh_select_stays_inside_a_narrow_new_project_dialog_with_a_long_filename() {
         dialog.rect().contains_rect(select.rect()),
         "Select... has a visible mouse hit target within the New Project dialog, including with a long filename"
     );
+    let position = select.rect().center();
+    assert!(control(&mut h, "ui.inspect", json!({}))["pick"].is_null());
+
+    h.hover_at(position);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: position, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    // The dialog's path request is consumed on the next pass
+    h.step();
+
+    let state = control(&mut h, "ui.inspect", json!({}));
+    let pick = &state["pick"];
+    assert_eq!(pick["purpose"], "newProject.mesh", "clicking Select... opens the mesh picker");
+    assert_eq!(pick["kind"], "open");
 }
 
 #[test]

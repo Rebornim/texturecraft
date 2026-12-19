@@ -17,6 +17,7 @@ use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
 use crate::layers_panel::targets_content;
 use crate::material_sheet::{channel_value, gray_ramp};
+use crate::property_groups::GroupSection as _;
 use crate::tool_channel_pills;
 
 /// The polygon fill section's body: Selection mode, Fill mode, Hit-test, Visible polygons only and Blending, then
@@ -71,9 +72,9 @@ fn settings(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     let opacity = f64::from(app.session.tool.brush.opacity * PERCENT);
-    let blending = Section::new(tr("Blending"))
-        .initially_open(false)
-        .show(ui, |ui, _| SliderField::new(tr("Opacity"), Bind::given(opacity), 0.0..=f64::from(PERCENT)).step(1.0).show(ui).value().copied());
+    let blending = Section::new(tr("Blending")).show_group(ui, "blending", false, |ui, _| {
+        SliderField::new(tr("Opacity"), Bind::given(opacity), 0.0..=f64::from(PERCENT)).step(1.0).show(ui).value().copied()
+    });
     if let Some(percent) = blending.inner.flatten() {
         app.run("tool.brush", json!({"opacity": percent}));
     }

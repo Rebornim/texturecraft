@@ -31,6 +31,7 @@ use crate::TextureCraftApp;
 use crate::brush_pictures::{BrushPicture, alignment_picture, dial_ring};
 use crate::fill_pictures::backface_picture;
 use crate::i18n::tr;
+use crate::property_groups::GroupSection as _;
 use crate::thumbs::AppThumbKey;
 
 /// The place key of the brush sheet's pictures, apart from the same brush's pictures elsewhere
@@ -155,13 +156,12 @@ fn percent_slider(ui: &mut Ui, queue: &Queue, label: &'static str, key: &'static
 fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bool, reset: Value, mut body: impl FnMut(&mut Ui)) {
     Section::new(t(title))
         .strength(HeaderStrength::Band)
-        .initially_open(open)
         .controls(|ui, _| {
             if IconButton::new(IconId::new("reset")).label(t("Restore defaults")).enabled(changed).show(ui).clicked() {
                 queue.push(reset.clone());
             }
         })
-        .show(ui, |ui, _| body(ui));
+        .show_group(ui, title, open, |ui, _| body(ui));
 }
 
 /// The Brush section's bands; every edit is one `tool.brush` command

@@ -20,6 +20,7 @@ use crate::edit_merge::merged;
 use crate::fill_material_panel::source_card;
 use crate::filter_rows::slider_row;
 use crate::i18n::{n_, tr, trf};
+use crate::property_groups::GroupSection as _;
 use crate::source_slot::SourceSlot;
 use crate::state::ViewLink;
 
@@ -113,8 +114,9 @@ fn projection_editor(app: &mut TextureCraftApp, ui: &mut Ui, projection: &Projec
     }
 
     // One id per fill so each keeps its own open or closed state
-    let transform =
-        Section::new(tr("UV transformations")).id_salt(("sec_fill_transform", effect)).show(ui, |ui, _| projection_transform(app, ui, projection, effect));
+    let transform = Section::new(tr("UV transformations"))
+        .id_salt(("sec_fill_transform", effect))
+        .show_group(ui, "transform", true, |ui, _| projection_transform(app, ui, projection, effect));
     edits.extend(transform.inner.unwrap_or_default());
     edits
 }

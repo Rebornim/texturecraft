@@ -22,6 +22,7 @@ use crate::generator_params::{defaults_of, differs_from_defaults};
 use crate::generator_section_rows::{global_rows, ramp_rows, section_rows, texture_card};
 use crate::generator_wear_rows::{light_rows, micro_switch_card, wear_rows};
 use crate::i18n::tr;
+use crate::property_groups::GroupSection as _;
 use crate::resource_picker;
 use crate::shelf_preview::ShelfPreview;
 use crate::state::GeneratorPreview;
@@ -51,7 +52,7 @@ pub(crate) fn generator_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer
                 reset = true;
             }
         })
-        .show(ui, |ui, _| rows(app, ui, (layer, id), generator));
+        .show_group(ui, "parameters", true, |ui, _| rows(app, ui, (layer, id), generator));
     if reset {
         app.run("effect.set", defaults_of(id, generator));
     }
@@ -65,11 +66,10 @@ pub(crate) fn generator_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer
     if !slots.is_empty() {
         let count = slots.len().to_string();
         Section::new(tr("Image inputs"))
-            .initially_open(false)
             .controls(move |ui, _| {
                 Text::new(count.clone()).shade(Shade::Muted).show(ui);
             })
-            .show(ui, |ui, _| {
+            .show_group(ui, "inputs", false, |ui, _| {
                 for slot in &slots {
                     input_card(app, ui, (layer, id), *slot, slot.source(generator));
                 }
@@ -85,7 +85,7 @@ pub(crate) fn generator_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer
         app.run("effect.set", crate::generator_params::merged(json!({"effect": id}), size));
     }
 
-    Section::new(tr("Attributes")).initially_open(false).show(ui, |ui, _| attributes(ui, generator.kind));
+    Section::new(tr("Attributes")).show_group(ui, "attributes", false, |ui, _| attributes(ui, generator.kind));
 }
 
 /// The card naming the generator: its orb and name; a click opens the generator picker

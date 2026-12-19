@@ -52,6 +52,7 @@ use crate::pattern_panel::tile_generator_sections;
 use crate::pattern_target::PatternTarget;
 use crate::picker_group::PickerGroup;
 use crate::picker_tab::PickerTab;
+use crate::property_groups::{GroupSection as _, current_host, rows_of};
 use crate::resolution_band::{resolution_band, resolution_row};
 use crate::resource_panel::output_size_label;
 use crate::resource_picker;
@@ -317,6 +318,7 @@ fn copy_settings_menu(app: &mut TextureCraftApp, ui: &mut Ui, opener: &egui::Res
     let channels = app.session.doc.project.texture_set(app.session.ts()).map(|set| set.channel_list()).unwrap_or_default();
     let destinations: Vec<Channel> = channels.into_iter().filter(|destination| *destination != channel).collect();
     let copy_to = Cell::new(None);
+    let host = current_host(ui);
     let _ = Menu::context(tr("Channel menu"), opener).show(ui, |ui, _| {
         let _ = Menu::submenu_row(ui, tr("Copy settings to"), |ui, _| {
             for destination in &destinations {
@@ -325,6 +327,10 @@ fn copy_settings_menu(app: &mut TextureCraftApp, ui: &mut Ui, opener: &egui::Res
                 }
             }
         });
+        if let Some(host) = host {
+            let _ = Divider::horizontal().show(ui);
+            rows_of(ui, host);
+        }
     });
     if let Some(destination) = copy_to.get() {
         app.run("layer.fill.copyChannel", with(base, json!({"from": channel.id(), "to": destination.id()})));
@@ -505,7 +511,7 @@ fn procedural_rows(
     if gray {
         edits.extend(balance_and_seed(ui, pattern));
     }
-    let attributes = Section::new(tr("Attributes")).initially_open(false).show(ui, |ui, _| {
+    let attributes = Section::new(tr("Attributes")).show_group(ui, ("attributes", slot_of.name()), false, |ui, _| {
         let mut edits = Vec::new();
         if !gray {
             edits.extend(balance_and_seed(ui, pattern));
@@ -650,7 +656,7 @@ fn mapping_band(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, shown: &[Ch
     let changed = !link.mapping.is_empty() || link.transparency.is_some();
     let mut reset = false;
     let header = Section::new(tr("Channels mapping")).controls(|ui, _| reset |= reset_button(ui, tr("Restore defaults"), changed));
-    let shown_rows = header.show(ui, |ui, _| {
+    let shown_rows = header.show_group(ui, "mapping", true, |ui, _| {
         let mut edits = Vec::new();
         FieldGroup::new(tr("Channels mapping")).show(ui, |ui, _| {
             for channel in shown {

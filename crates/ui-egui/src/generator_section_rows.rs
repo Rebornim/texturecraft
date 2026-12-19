@@ -22,6 +22,7 @@ use crate::generator_input_slot::GeneratorInputSlot;
 use crate::generator_kind_rows::{picture_beside, slider_row, switch_row, unit_row};
 use crate::generator_params::{merged, section_params, texture_params};
 use crate::i18n::{n_, tr};
+use crate::property_groups::GroupSection as _;
 use crate::seed_field::seed_field;
 use crate::shelf_preview::ShelfPreview;
 // PLAN: assumed `AppThumbKey::shelf(ShelfPreview)` and `Thumbs::paint(cx, rect, &key)` (as.A9, assets-w6)
@@ -69,7 +70,7 @@ pub(crate) fn section_rows(app: &mut TextureCraftApp, ui: &mut Ui, id: u64, gene
     };
     let mut edited = shown;
     let mut edit = None;
-    Section::new(title).show(ui, |ui, _| {
+    Section::new(title).show_group(ui, "kind", true, |ui, _| {
         edit = edit.or(switch_row(ui, tr("Invert"), &mut edited.invert).then_some(false));
         if kind == GeneratorKind::Curvature {
             curvature_detail_rows(app, ui, id, generator.detail.as_ref());
@@ -90,7 +91,7 @@ pub(crate) fn section_rows(app: &mut TextureCraftApp, ui: &mut Ui, id: u64, gene
         let axes =
             [("X", tr("Right to Left"), DataChannel::Red), ("Y", tr("Top To Bottom"), DataChannel::Green), ("Z", tr("Front to Back"), DataChannel::Blue)];
         for (axis, (letter, name, channel)) in edited.axes.iter_mut().zip(axes) {
-            Section::new(name).show(ui, |ui, _| {
+            Section::new(name).show_group(ui, letter, true, |ui, _| {
                 let field = Field::new(letter).side(SideLabel::new().hue(channel));
                 if let Some((weight, merge)) = filter_rows::slider_in(ui, field, axis.weight, 0.0..=1.0, 2, SliderFill::Start) {
                     axis.weight = weight;
@@ -156,7 +157,7 @@ pub(crate) fn texture_card(app: &mut TextureCraftApp, ui: &mut Ui, (layer, id): 
     let mut edited = shown.clone();
     let mut enabled = shown.enabled;
     let mut edit = None;
-    Section::new(tr("Use Texture")).gate(Bind::bound(&mut enabled)).gate_look(GateLook::Switch).show(ui, |ui, _| {
+    Section::new(tr("Use Texture")).gate(Bind::bound(&mut enabled)).gate_look(GateLook::Switch).show_group(ui, "texture", true, |ui, _| {
         // The rows show only while the texture is on
         if !shown.enabled {
             return;

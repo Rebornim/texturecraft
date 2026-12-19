@@ -205,7 +205,13 @@ fn whole_slider(ui: &mut Ui, label: &str, stored: f32, range: &RangeInclusive<f3
 
 /// A foldable card titled `title` that holds `body`, open at first when `open`: the one grouping of a filter's rows
 pub(crate) fn card(ui: &mut Ui, title: impl Into<Label>, open: bool, mut body: impl FnMut(&mut Ui)) {
-    GroupBox::new(title, None).foldable(open).show(ui, |ui, _| body(ui));
+    let title = title.into();
+    let (open, round) = crate::property_groups::card_start(ui, open);
+    let card = GroupBox::new(title.clone(), None).foldable(open);
+
+    // Open all and Close all start every card again, at their state
+    let card = if round == 0 { card } else { card.id_salt((title.as_str(), round)) };
+    card.show(ui, |ui, _| body(ui));
 }
 
 /// An angle row named `label`: a slider over one turn and, at its end, a dial on the same angle; `label` is shown as given, so pass it through `tr`

@@ -17,6 +17,7 @@ use crate::TextureCraftApp;
 use crate::i18n::{n_, tr};
 // PLAN: assumed `crate::layers_panel::menus::effect_icon(&EffectKind) -> IconId` (ly.A9, layers-w4)
 use crate::layers_panel::menus::effect_icon;
+use crate::property_groups::GroupSection as _;
 use crate::reference::Reference;
 
 /// An anchor point's name: trimmed text, never blank, so a blank draft is refused and the shown name stays
@@ -60,7 +61,7 @@ pub(crate) fn anchor_properties(app: &mut TextureCraftApp, ui: &mut Ui, anchor: 
         .controls(move |ui, _| {
             Text::new(count.clone()).show(ui);
         })
-        .show(ui, |ui, _| {
+        .show_group(ui, "references", true, |ui, _| {
             // The rows are few and each is its own press target, so they are shown in turn
             for reference in &references {
                 // The kind is drawn at the trailing end, so the name a screen reader reads ends with it too

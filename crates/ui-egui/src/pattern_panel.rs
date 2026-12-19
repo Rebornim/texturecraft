@@ -28,6 +28,7 @@ use crate::material_sheet::gray_ramp;
 use crate::pattern_target::PatternTarget;
 use crate::picker_group::PickerGroup;
 use crate::picker_tab::PickerTab;
+use crate::property_groups::GroupSection as _;
 use crate::resource_picker_item::ResourcePickerItem;
 use crate::shelf::{Asset, ShelfDrag};
 use crate::shelf_drop::{AssetZone, slot_takes};
@@ -44,11 +45,11 @@ use crate::tile_picture::TilePicture;
 /// A Tile Generator under a slot whose rows already show its scale, contrast, seed and resolution: its own parameters and image inputs
 pub(crate) fn tile_generator_sections(app: &mut TextureCraftApp, ui: &mut Ui, target: &PatternTarget, pattern: &Procedural, tile: &TileGenerator) {
     let id = |name: &str| format!("pattern_{name}_{}", target.salt);
-    Section::new(tr("Parameters")).id_salt(id("parameters")).show(ui, |ui, _| {
+    Section::new(tr("Parameters")).id_salt(id("parameters")).show_group(ui, id("parameters"), true, |ui, _| {
         tile_parameters(app, ui, target, pattern, tile);
         restore_row(app, ui, target, pattern);
     });
-    Section::new(tr("Image inputs")).initially_open(false).id_salt(id("inputs")).show(ui, |ui, _| image_inputs(app, ui, target, pattern, tile));
+    Section::new(tr("Image inputs")).id_salt(id("inputs")).show_group(ui, id("inputs"), false, |ui, _| image_inputs(app, ui, target, pattern, tile));
 }
 
 /// Restore defaults, at the end edge; disabled while the pattern already holds its kind's defaults
@@ -253,14 +254,14 @@ fn tile_parameters(app: &mut TextureCraftApp, ui: &mut Ui, target: &PatternTarge
     check(ui, &mut edits, tr("Non-square expansion"), "nonSquareExpansion", tile.non_square_expansion);
 
     let id = |name: &str| format!("tile_{name}_{}", target.salt);
-    Section::new(tr("Pattern")).level(1).initially_open(false).id_salt(id("pattern")).show(ui, |ui, _| shape_section(ui, &mut edits, tile));
-    Section::new(tr("Size")).level(1).initially_open(false).id_salt(id("size")).show(ui, |ui, _| size_section(ui, &mut edits, tile));
-    Section::new(tr("Position")).level(1).initially_open(false).id_salt(id("position")).show(ui, |ui, _| position_section(ui, &mut edits, tile));
-    Section::new(tr("Rotation")).level(1).initially_open(false).id_salt(id("rotation")).show(ui, |ui, _| {
+    Section::new(tr("Pattern")).level(1).id_salt(id("pattern")).show_group(ui, id("pattern"), false, |ui, _| shape_section(ui, &mut edits, tile));
+    Section::new(tr("Size")).level(1).id_salt(id("size")).show_group(ui, id("size"), false, |ui, _| size_section(ui, &mut edits, tile));
+    Section::new(tr("Position")).level(1).id_salt(id("position")).show_group(ui, id("position"), false, |ui, _| position_section(ui, &mut edits, tile));
+    Section::new(tr("Rotation")).level(1).id_salt(id("rotation")).show_group(ui, id("rotation"), false, |ui, _| {
         angle(ui, &mut edits, tr("Rotation"), "rotation", tile.rotation);
         slider(ui, &mut edits, tr("Rotation random"), "rotationRandom", tile.rotation_random, 0.0..=1.0);
     });
-    Section::new(tr("Color")).level(1).initially_open(false).id_salt(id("color")).show(ui, |ui, _| color_section(ui, &mut edits, tile));
+    Section::new(tr("Color")).level(1).id_salt(id("color")).show_group(ui, id("color"), false, |ui, _| color_section(ui, &mut edits, tile));
 
     if let Some(merge) = edits.merge {
         let edited = (invert != pattern.invert).then(|| Procedural { invert, ..pattern.clone() });

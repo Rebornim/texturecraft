@@ -18,6 +18,7 @@ use crate::TextureCraftApp;
 use crate::compare_settings::CompareSettings;
 use crate::filter_rows::{ChoiceLook, choice_row, slider_row};
 use crate::i18n::{n_, tr};
+use crate::property_groups::GroupSection as _;
 
 /// The data colours that tag the left and the right source: on the picked source's word, its histogram and its constant's line
 const SOURCE_TAGS: [DataChannel; 2] = [DataChannel::Green, DataChannel::Blue];
@@ -81,7 +82,7 @@ pub(crate) fn compare_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer: 
         });
     });
 
-    Section::new(tr("Source histograms").to_string()).show(ui, |ui, _| {
+    Section::new(tr("Source histograms").to_string()).show_group(ui, "histograms", true, |ui, _| {
         // A constant has no spread: no count is asked for when both sides read one
         let constants = sides.map(|side| side == CompareSource::Constant);
         let counts = if constants.contains(&false)

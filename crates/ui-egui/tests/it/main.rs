@@ -92,6 +92,7 @@ mod projection_gizmo_cancel;
 mod properties_lists;
 mod properties_popup;
 mod properties_scroll;
+mod property_groups;
 mod rail;
 mod rename_anchor;
 mod render_placeholder;

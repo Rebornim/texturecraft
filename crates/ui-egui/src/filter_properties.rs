@@ -3,6 +3,7 @@
 use craft::ui::contract::{Show as _, ShowContainer as _};
 use craft::ui::display::Text;
 use craft::ui::form::Field;
+use craft::ui::menu::Menu;
 use craft::ui::runtime::env::Label;
 use craft::ui::sections::Section;
 use craft::ui::text::SelectableText;
@@ -15,6 +16,7 @@ use crate::TextureCraftApp;
 use crate::channel_pills::{PillPick, channel_pills, pill_name};
 use crate::filter_rows::{self, FilterEdit};
 use crate::i18n::tr;
+use crate::property_groups::{current_host, rows_of};
 
 /// Where TextureCraft's filters come from: the repository, without its scheme
 const AUTHOR_URL: &str = "github.com/storytold/texturecraft";
@@ -53,6 +55,9 @@ pub(crate) fn filter_properties(app: &mut TextureCraftApp, ui: &mut Ui, effect: 
 /// The filter card of effect `effect`: runs the pick, the clear and the restore of defaults it reports
 fn card(app: &mut TextureCraftApp, ui: &mut Ui, effect: LayerId, filter: &Filter, changed: bool) {
     let output = crate::filter_slot::picker(app, ui, effect.0, filter, changed);
+    if let Some(host) = current_host(ui) {
+        let _ = Menu::context(tr("Filter menu"), &output.edit.response).show(ui, |ui, _| rows_of(ui, host));
+    }
     if output.cleared {
         app.run("effect.set", json!({"effect": effect.0, "filter": texturecraft_engine::mask_cmds::EMPTY_FILTER}));
     }

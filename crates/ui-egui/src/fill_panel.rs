@@ -37,6 +37,7 @@ use crate::move_on_model::{MoveOnModel, pad};
 use crate::placement::Placement;
 use crate::projection_kind::ProjectionKind;
 use crate::projection_preview::{PreviewColors, projection_preview};
+use crate::property_groups::GroupSection as _;
 use crate::state::ViewLink;
 
 /// Centimetres in one mesh unit: meshes are read in metres
@@ -283,7 +284,7 @@ fn edge_rows(ui: &mut Ui, fill: &Fill, base: &Value, kind: ProjectionKind) -> Ve
                 reset = true;
             }
         })
-        .show(ui, |ui, _| {
+        .show_group(ui, "filtering", true, |ui, _| {
             let mut edits = Vec::new();
             let filtering = fill.sampling.filtering;
             if let Some(picked) = pictured_select(ui, Field::new(tr("Filtering")), tr("Filtering"), filtering, &filterings, filtering_picture) {
@@ -650,7 +651,7 @@ fn world_rows(app: &TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Value) -> 
     let salt = fill_key(base);
     let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
 
-    let shown = Section::new(tr("3D projection settings")).strength(HeaderStrength::Band).show(ui, |ui, _| {
+    let shown = Section::new(tr("3D projection settings")).strength(HeaderStrength::Band).show_group(ui, "projection_3d", true, |ui, _| {
         let mut edits = Vec::new();
 
         // A placed planar or a warp: the frame, its projector folded in

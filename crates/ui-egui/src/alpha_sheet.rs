@@ -28,6 +28,7 @@ use crate::brush_pictures::BrushPicture;
 use crate::i18n::{n_, tr};
 use crate::picker_group::PickerGroup;
 use crate::picker_tab::PickerTab;
+use crate::property_groups::GroupSection as _;
 use crate::resource_picker;
 use crate::resource_picker_item::ResourcePickerItem;
 use crate::shelf::{Asset, ShelfDrag};
@@ -185,7 +186,7 @@ fn parameters_band(app: &mut TextureCraftApp, ui: &mut Ui) {
             let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults").to_owned()).enabled(changed).show(ui);
             reset = clicked(&button);
         })
-        .show(ui, |ui, _| parameter_rows(ui, app, &mut edits));
+        .show_group(ui, "alpha_parameters", true, |ui, _| parameter_rows(ui, app, &mut edits));
 
     if reset {
         let value = reset_value(&app.session.tool.brush);
@@ -263,7 +264,7 @@ fn parameter_rows(ui: &mut Ui, app: &TextureCraftApp, edits: &mut Map<String, Va
 
 /// Text drawn in a font, as the brush alpha or a decal (`resource.text`); closed at first, and the installed fonts are read when it first opens
 fn text_band(app: &mut TextureCraftApp, ui: &mut Ui) {
-    Section::new(tr("Text").to_owned()).strength(HeaderStrength::Band).initially_open(false).show(ui, |ui, _| text_rows(app, ui));
+    Section::new(tr("Text").to_owned()).strength(HeaderStrength::Band).show_group(ui, "alpha_text", false, |ui, _| text_rows(app, ui));
 }
 
 /// The text box, its font and style, and the two buttons that make an alpha or a decal of it

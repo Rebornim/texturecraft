@@ -91,6 +91,7 @@ pub mod gpu_reset;
 mod high_poly_job;
 mod histogram_cache;
 mod history_panel;
+mod host_groups;
 pub mod i18n;
 pub mod id_color_pick;
 #[cfg(not(target_arch = "wasm32"))]
@@ -160,6 +161,7 @@ mod projection_preview;
 mod projector_outline;
 mod properties_panel;
 pub mod properties_popup;
+mod property_groups;
 #[cfg(not(target_arch = "wasm32"))]
 mod recovery_opening;
 #[cfg(not(target_arch = "wasm32"))]

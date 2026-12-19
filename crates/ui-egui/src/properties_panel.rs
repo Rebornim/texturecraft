@@ -66,6 +66,9 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     let page = tabbed_page(app);
     let sections = page.map(|page| jump_sections(app, page)).unwrap_or_default();
 
+    // The dock and the popup keep their groups apart, and each selection its own
+    let host = ui.scope_id().with((project, selection));
+
     // The strip reads the app and the body edits it; `Panel::show` runs the strip before the body and never both at
     // once, so a failed borrow is a bug in that order, not a state to paint around
     let app = RefCell::new(app);
@@ -95,7 +98,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 debug_assert!(false, "the strip and the body of the Properties panel never run together");
                 return;
             };
-            properties_contents(&mut app, ui, jumped.get());
+            crate::property_groups::in_panel(ui, host, project, |ui| properties_contents(&mut app, ui, jumped.get()));
         });
 }
 

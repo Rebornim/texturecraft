@@ -12,6 +12,7 @@ use texturecraft_engine::core::{ChannelKind, Fill, ImageColorSpace, LayerId, Nor
 use crate::TextureCraftApp;
 use crate::dock::with;
 use crate::i18n::{tr, trf};
+use crate::property_groups::GroupSection as _;
 use crate::source_slot::SourceSlot;
 
 /// The row under a slot's image: how its values are read. A filter's image input is read as stored and has none
@@ -48,7 +49,7 @@ pub(crate) fn output_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, l
         return;
     }
 
-    let picked = Section::new(tr("Color spaces")).initially_open(false).show(ui, |ui, _| {
+    let picked = Section::new(tr("Color spaces")).show_group(ui, "color_spaces", false, |ui, _| {
         let mut picked = None;
         FieldGroup::new(tr("Color spaces")).show(ui, |ui, _| {
             for (output, image) in &outputs {

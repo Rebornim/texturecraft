@@ -44,6 +44,8 @@ pub const HEADLESS: &[(&str, &str, &str, &str)] = &[
     ("ui.export.openOutputDirectory", "no", "window", "a button of the desktop Export window"),
     ("ui.export.resetParameters", "no", "window", "a button of the desktop Export window"),
     ("ui.export.renameTemplate", "no", "window", "renames a template in the desktop Export window"),
+    ("ui.properties.openAllGroups", "no", "window", "opens the groups of the desktop Properties panel"),
+    ("ui.properties.closeAllGroups", "no", "window", "closes the groups of the desktop Properties panel"),
 ];
 
 /// Prefixes whose every id opens or arranges a desktop panel (`no`, `window`).

@@ -168,6 +168,8 @@ pub const CATALOG: &[Item] = &[
     command("Reset to default", "ui.export.resetParameters"),
     // `keymap::catalog()` builds this command in its panel scope; the templates tab's container is its instance.
     command("Rename", "ui.export.renameTemplate").in_scope(TEMPLATES_SCOPE, "F2"),
+    command("Open all groups", "ui.properties.openAllGroups").hint("Open every group of the Properties panel"),
+    command("Close all groups", "ui.properties.closeAllGroups").hint("Close every group of the Properties panel"),
 ];
 
 /// Ids of the window shell's commands, which the shell handles as it does the `ui.` ids.
@@ -436,6 +438,8 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
         "ui.export.openOutputDirectory" => crate::export_window::job::open_output_directory(app, ctx),
         // PLAN: assumed outputs-w4's `crate::export_window::global_page::reset_parameters(app)` (ot.A8 names `global_page.rs`)
         "ui.export.resetParameters" => crate::export_window::global_page::reset_parameters(app),
+        "ui.properties.openAllGroups" => crate::property_groups::set_shown(ctx, true),
+        "ui.properties.closeAllGroups" => crate::property_groups::set_shown(ctx, false),
         "ui.export.renameTemplate" => crate::export_templates::start_rename(app, ctx),
         _ => {
             if crate::windows::file_action(app, ctx, id) {

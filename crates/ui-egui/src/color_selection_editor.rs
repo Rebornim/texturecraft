@@ -26,6 +26,7 @@ use crate::i18n::{tr, trf};
 use crate::id_color_pick::IdColorPick;
 use crate::picker_group::PickerGroup;
 use crate::picker_tab::PickerTab;
+use crate::property_groups::GroupSection as _;
 use crate::resource_picker;
 use crate::resource_picker_item::ResourcePickerItem;
 use crate::shelf::{Asset, ShelfDrag};
@@ -105,7 +106,7 @@ pub(crate) fn color_selection_properties(app: &mut TextureCraftApp, ui: &mut Ui,
         .controls(move |ui, _| {
             Text::new(count.clone()).show(ui);
         })
-        .show(ui, |ui, _| {
+        .show_group(ui, "colors", true, |ui, _| {
             let adding = picking.is_some_and(|pick| pick.index.is_none());
             if Button::new(tr("Pick color")).enabled(has_id_map).selected(adding).show(ui).clicks > 0 {
                 toggle_pick(app, effect, None, adding);

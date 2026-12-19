@@ -1,6 +1,6 @@
 //! The Parameters rows of the wear kinds and the Light generator, and the Micro Details rows they share with Curvature and Ambient Occlusion
 
-use craft::ui::contract::{Bind, ShowContainer as _};
+use craft::ui::contract::Bind;
 use craft::ui::sections::{GateLook, Section};
 use egui::Ui;
 use serde_json::json;
@@ -13,6 +13,7 @@ use crate::generator_input_slot::GeneratorInputSlot;
 use crate::generator_kind_rows::{angle_row, picture_beside, slider_row, switch_row, unit_row};
 use crate::generator_params::{light_params, merged, micro_params, wear_params};
 use crate::i18n::tr;
+use crate::property_groups::GroupSection as _;
 use crate::seed_field::seed_field;
 
 /// The wear controls of generator effect `id` on `layer` in the reference's order, showing `wear`
@@ -49,7 +50,7 @@ pub(crate) fn wear_rows(app: &mut TextureCraftApp, ui: &mut Ui, (layer, id): (La
     // The rows of a switch card show only while its switch is on
     let was_triplanar = edited.triplanar;
     let mut triplanar = was_triplanar;
-    Section::new(tr("Project on Three Axes")).gate(Bind::bound(&mut triplanar)).gate_look(GateLook::Switch).show(ui, |ui, _| {
+    Section::new(tr("Project on Three Axes")).gate(Bind::bound(&mut triplanar)).gate_look(GateLook::Switch).show_group(ui, "three_axes", true, |ui, _| {
         if was_triplanar {
             edit = edit.or(unit_row(ui, tr("Projection Blend Hardness"), &mut edited.triplanar_contrast));
         }
@@ -61,7 +62,7 @@ pub(crate) fn wear_rows(app: &mut TextureCraftApp, ui: &mut Ui, (layer, id): (La
 
     let was_custom = edited.custom_grunge;
     let mut custom = was_custom;
-    Section::new(tr("Custom Wear Pattern")).gate(Bind::bound(&mut custom)).gate_look(GateLook::Switch).show(ui, |ui, _| {
+    Section::new(tr("Custom Wear Pattern")).gate(Bind::bound(&mut custom)).gate_look(GateLook::Switch).show_group(ui, "custom_wear", true, |ui, _| {
         if was_custom {
             input_card(app, ui, (layer, id), GeneratorInputSlot::Grunge, generator.grunge.as_ref());
         }
@@ -75,7 +76,7 @@ pub(crate) fn wear_rows(app: &mut TextureCraftApp, ui: &mut Ui, (layer, id): (La
         app.run("effect.set", merged(json!({"effect": id, "merge": merge}), wear_params(kind, &edited)));
     }
 
-    Section::new(tr("Micro Details")).initially_open(false).show(ui, |ui, _| {
+    Section::new(tr("Micro Details")).show_group(ui, "micro_details", false, |ui, _| {
         micro_rows(app, ui, (layer, id), generator);
     });
 }
@@ -109,7 +110,7 @@ pub(crate) fn micro_switch_card(app: &mut TextureCraftApp, ui: &mut Ui, (layer, 
 
     let before = generator.micro.as_ref().map_or(defaults.enabled, |micro| micro.enabled);
     let mut on = before;
-    Section::new(tr("Use Micro Details")).gate(Bind::bound(&mut on)).gate_look(GateLook::Switch).show(ui, |ui, _| {
+    Section::new(tr("Use Micro Details")).gate(Bind::bound(&mut on)).gate_look(GateLook::Switch).show_group(ui, "use_micro_details", true, |ui, _| {
         if before {
             micro_rows(app, ui, (layer, id), generator);
         }

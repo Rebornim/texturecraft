@@ -1,7 +1,7 @@
 //! The Resolution of a cooked source, Relative (follows the texture set) or Fixed, each size pictured against the texture set's: a material's band, a procedural slot's row
 
 use craft::ui::choice::Segmented;
-use craft::ui::contract::{Bind, Entry, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, Entry, Show as _};
 use craft::ui::display::{Shade, Text};
 use craft::ui::pickers::Select;
 use craft::ui::primitives::{ContentPainterCx, Glyph, IconSpec, StrokeWidth};
@@ -12,6 +12,7 @@ use egui::{Color32, CornerRadius, Painter, Rect, Stroke, StrokeKind, Ui, vec2};
 use texturecraft_engine::core::{CookResolution, MAX_RESOLUTION};
 
 use crate::i18n::tr;
+use crate::property_groups::GroupSection as _;
 
 /// Side of the grey square (this source) for factors 1/8 … ×8, as a share of the picture's side
 const RATIO_SIDES: [f32; 7] = [0.12, 0.22, 0.32, 0.46, 0.66, 0.84, 1.0];
@@ -38,11 +39,10 @@ pub(crate) fn resolution_band(ui: &mut Ui, current: CookResolution, texture_set:
 
     // PLAN: the sheet names `Section::fixed`, which is always open; the band folds, so it is a collapsible section that starts closed
     let shown = Section::new(tr("Resolution"))
-        .initially_open(false)
         .controls(move |ui, _| {
             Text::new(summary.clone()).shade(Shade::Muted).show(ui);
         })
-        .show(ui, |ui, _| {
+        .show_group(ui, "resolution", false, |ui, _| {
             let switched = Segmented::new(tr("Resolution mode"), Bind::given(relative), &modes)
                 .show(ui)
                 .events

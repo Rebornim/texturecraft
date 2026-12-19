@@ -42,3 +42,17 @@ this review environment.
 - [NWH Vehicle Physics camera controls](https://nwhcoding.com/VehiclePhysics/manual/InputSystemSceneInputProvider.html)
 - [Air Electronics U-See joystick settings](https://airelectronics.es/wp-content/uploads/2025/08/airelectronics_u_see_manual.pdf#page=114)
 - [Central Control camera controls](https://help.centralcontrol.io/modules/category/camera-control-ptz/panasonic-ue-ptz-control/)
+
+## Fill image settings and panel groups
+
+**Color space**, **Color spaces**, **Automatic** and **Raw** say how the values
+of an image are read. **Transparency** is the material output that makes a
+layer clear. **Restore defaults** is the name the panel's other resets already
+have. **Open all groups** and **Close all groups** act on the groups of the
+Properties panel. Each is a plain description of what the control does. sRGB,
+Linear Rec.709, ACEScg and ACES2065-1 are the names the color spaces have in
+their published standards, and the texture export lists them the same way.
+
+On 2026-12-19 the labels were checked against the wording recorded in
+[#1111](https://github.com/storytold/texturecraft/issues/1111). Trademark
+registry coverage remains open.

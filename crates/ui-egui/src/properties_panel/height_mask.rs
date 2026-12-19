@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use craft::ui::choice::Checkbox;
-use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, Props as _, Show as _};
 use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::sections::Section;
 use egui::Ui;
@@ -12,6 +12,7 @@ use texturecraft_engine::core::LayerId;
 
 use crate::TextureCraftApp;
 use crate::i18n::tr;
+use crate::property_groups::GroupSection as _;
 
 /// How sharply the height splits partial mask values, over the slider; a typed or scripted value may reach the engine's 64
 const CONTRAST_RANGE: RangeInclusive<f64> = 0.0..=16.0;
@@ -27,7 +28,7 @@ const DECIMALS: usize = 2;
 pub(super) fn section(app: &mut TextureCraftApp, ui: &mut Ui, layer: LayerId) {
     let height_mask = app.session.project().content_layer(layer).map(|source| source.height_mask).unwrap_or_default();
 
-    let _ = Section::new(tr("Mask with height")).show(ui, |ui, _| {
+    let _ = Section::new(tr("Mask with height")).show_group(ui, "height_mask", true, |ui, _| {
         let mut on = height_mask.enabled;
         let toggled = Checkbox::new(Bind::bound(&mut on))
             .label(tr("Combine with the layer's height"))

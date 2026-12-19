@@ -31,9 +31,20 @@ pub(crate) struct PillCaption {
 
 /// One filling toggle per entry of `names`, each on as `on` says (off past its end), across the panel's full width.
 /// `label` only names the strip; a `caption` shows over it instead, with its note. Each pill shows `hint` on hover.
-/// `painted_names` optionally changes face text while preserving each corresponding full accessible name in `names`.
-/// The pill activated this pass, with Alt as its solo flag; the host runs the command
+/// The pill activated this pass, with Alt as its solo flag; the host runs the command.
 pub(crate) fn channel_pills(
+    ui: &mut Ui,
+    label: impl Into<Label>,
+    names: &[Label],
+    on: &[bool],
+    caption: Option<PillCaption>,
+    hint: Option<Label>,
+) -> Option<PillPick> {
+    channel_pills_with_faces(ui, label, names, None, on, caption, hint)
+}
+
+/// Optionally paints a shorter face for each pill while retaining its full accessible name.
+pub(crate) fn channel_pills_with_faces(
     ui: &mut Ui,
     label: impl Into<Label>,
     names: &[Label],
@@ -57,11 +68,10 @@ pub(crate) fn channel_pills(
         ui.horizontal_wrapped(|ui| {
             for (index, name) in names.iter().enumerate() {
                 let state = on.get(index).copied().unwrap_or(false);
-                let mut pill = ToggleButton::new(name.clone(), Bind::given(state));
+                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).sizing(Sizing::Content);
                 if let Some(painted_name) = painted_names.and_then(|names| names.get(index)) {
                     pill = pill.painted(painted_name.clone());
                 }
-                let mut pill = pill.variant(Variant::GHOST).sizing(Sizing::Content);
                 if let Some(hint) = &hint {
                     pill = pill.tooltip(hint.clone());
                 }

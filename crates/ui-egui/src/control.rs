@@ -883,6 +883,7 @@ pub fn handle(app: &mut TextureCraftApp, ctx: &egui::Context, method: &str, para
 
         // What Window > Reset UI does once the question is answered with Reset
         "ui.reset" => {
+            craft::ui::runtime::diag::log("ui.reset command: RESET the interface");
             app.ui.reset_ui();
             ok(Value::Null)
         }

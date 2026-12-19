@@ -314,7 +314,7 @@ fn show(app: &mut TextureCraftApp, ui: &mut Ui, query: &mut ShelfQuery) {
             Row::new().fill_width().show(ui, |ui, _| {
                 let search = tr("Search");
                 let _ = TextField::search(search, Bind::bound(&mut query.filter)).clear_button(false).placeholder(search).sizing(Sizing::FillWidth).show(ui);
-                if !query.filter.is_empty() && IconButton::new(IconId::new("x")).label(tr("Clear search")).tooltip(tr("Clear search")).show(ui).clicked() {
+                if !query.filter.is_empty() && IconButton::new(IconId::new(ic::X)).label(tr("Clear search")).tooltip(tr("Clear search")).show(ui).clicked() {
                     query.filter.clear();
                 }
             });

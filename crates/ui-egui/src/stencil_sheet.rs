@@ -13,8 +13,8 @@ use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::patterns::presets::PickerField;
 use craft::ui::pickers::Select;
-use craft::ui::primitives::ContentPainterCx;
 use craft::ui::primitives::textures::Priority;
+use craft::ui::primitives::{ContentPainterCx, FacePaint};
 use craft::ui::sections::DropAction;
 use craft::ui::value_drag::AngleDial;
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Stroke, StrokeKind, TextureId, Ui, pos2, vec2};
@@ -112,7 +112,14 @@ fn stencil_slot(app: &mut TextureCraftApp, ui: &mut Ui) {
                 .placeholder(tr("None"))
                 .detail(detail)
                 .tooltip(tr("S + left-drag rotates (with Shift in 15° steps), S + right-drag scales, S + middle-drag moves the stencil"));
-            if has_stencil { picker.clear_part(tr("Clear stencil")) } else { picker }
+            if has_stencil {
+                picker.clear_part(tr("Clear stencil"))
+            } else {
+                picker.face_thumb(FacePaint::new(0, |cx, rect| {
+                    let well = cx.with_draw(|draw| draw.role(|colors| colors.surface.sunken).egui());
+                    cx.painter.rect_filled(rect, CornerRadius::ZERO, well);
+                }))
+            }
         });
         if shown.picked.is_some() || shown.cleared {
             output = Some(shown);

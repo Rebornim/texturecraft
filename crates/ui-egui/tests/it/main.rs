@@ -73,6 +73,7 @@ mod mask_export;
 mod mask_fill_rows;
 mod mask_paint_grayscale;
 mod mask_value_swap;
+mod menu_look;
 mod menu_states;
 mod modal_dialogs;
 mod named_layouts;

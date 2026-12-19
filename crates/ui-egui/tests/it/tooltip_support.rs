@@ -4,7 +4,7 @@ use egui_kittest::Harness;
 use texturecraft_ui_egui::TextureCraftApp;
 
 /// Frames past the tooltip delay
-const TOOLTIP_FRAMES: usize = 60;
+pub(crate) const TOOLTIP_FRAMES: usize = 60;
 
 /// Where the last frame painted `text`
 pub(crate) fn painted_at(harness: &Harness<'_, TextureCraftApp>, text: &str) -> Vec<egui::Rect> {

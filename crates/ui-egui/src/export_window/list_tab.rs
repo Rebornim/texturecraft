@@ -15,7 +15,7 @@ use craft::ui::display::Text;
 use craft::ui::docking::SplitArea;
 use craft::ui::docking::SplitFramesCx as _;
 use craft::ui::docking::tree::FrameRules;
-use craft::ui::layout_components::Stack;
+use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{EventLevel, EventList, EventListLayout, EventLog, EventLogState, EventWords, List, ListRow, LogEvent, RowInk};
 use craft::ui::runtime::env::Env;
 use egui::Ui;
@@ -189,7 +189,15 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                         // A folded console is not shown, so its lines leave the accessibility tree with it
                         Pane::Console if hidden => {}
                         Pane::Console => {
-                            Stack::new().show_at(ui, rect, |ui, _| console(ui, &log));
+                            Stack::new()
+                                .header(|ui, _| {
+                                    use craft::ui::contract::Pad;
+
+                                    Row::new().pad(Pad::Roomy).show(ui, |ui, _| {
+                                        let _ = Text::new(tr("Console")).role(TypeRole::BodyStrong).show(ui);
+                                    });
+                                })
+                                .show_at(ui, rect, |ui, _| console(ui, &log));
                         }
                     }
                 }
@@ -267,7 +275,6 @@ fn file_tree(ui: &mut Ui, lines: &Lines<'_>, opened: &mut Vec<(String, bool)>) {
 
 /// The console: one line per event, oldest first, following the newest line
 fn console(ui: &mut Ui, log: &EventLog<'_>) {
-    let _ = Text::new(tr("Console")).role(TypeRole::BodyStrong).show(ui);
     let _ = EventList::new(tr("Console")).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
         let Some(event) = log.event(icx.at) else { return ListRow::spacer() };
         event.console_row(&icx.words::<EventWords>(), icx.format())

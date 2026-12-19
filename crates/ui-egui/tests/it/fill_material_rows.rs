@@ -35,6 +35,26 @@ fn app_with_fill(settings: serde_json::Value) -> (Harness<'static, TextureCraftA
     fill_app(settings, None, Some("Material"), WINDOW_SIZE)
 }
 
+#[test]
+fn a_channel_card_fills_the_material_section_width_and_opens_its_picker_at_that_edge() {
+    let (mut harness, _) = app_with_fill(json!({}));
+    let section = harness.get_by_role_and_label(Role::Group, "Material").rect();
+    let card = harness.get_by_role_and_label(Role::ComboBox, "Metallic").rect();
+    let section_width = section.width();
+
+    assert!(section_width > 0.0, "the Material section has a measured width");
+    assert!(
+        ((section.right() - card.right()) / section_width).abs() < 0.04,
+        "the ordinary channel card reaches the Material section's far edge: card {card:?}, section {section:?}"
+    );
+
+    click_at(&mut harness, egui::pos2(card.right() - card.width() * 0.01, card.center().y));
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(harness.query_by_role_and_label(Role::Tab, "Resources").is_some(), "the card opens its real source picker from its far edge");
+    assert!(harness.query_by_role_and_label(Role::Tab, "Anchor points").is_some(), "the opened picker exposes its tabs");
+}
+
 /// The source `channel` of the fill `layer` reads
 fn source(harness: &Harness<'_, TextureCraftApp>, layer: LayerId, channel: Channel) -> Source {
     fill_of(harness, layer).source(channel)

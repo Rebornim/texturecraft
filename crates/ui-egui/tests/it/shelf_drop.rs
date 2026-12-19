@@ -331,3 +331,12 @@ fn a_smart_mask_on_the_model_adds_a_layer_to_that_set() {
     assert_eq!(session.selected_layer(), Some(top));
     assert!(matches!(layer.kind, LayerKind::Fill(_)) && layer.mask.as_ref().is_some_and(|mask| !mask.effects.is_empty()));
 }
+
+#[test]
+fn keys_probe() {
+    let (mut harness, position) = drop_image(Some(1));
+    println!("PROBE 3D drop menu open {}, tool {:?}", menu_open(&harness, position), harness.state().session.tool.tool);
+    harness.key_press(egui::Key::Num4);
+    harness.run_steps(2);
+    println!("PROBE 3D drop menu after key 4: open {}, tool {:?}", menu_open(&harness, position), harness.state().session.tool.tool);
+}

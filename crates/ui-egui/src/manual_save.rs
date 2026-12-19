@@ -368,6 +368,25 @@ mod tests {
         assert!(announced, "the save error is announced away from focus");
     }
 
+    /// A saved notice leaves by itself, so its card holds the text alone
+    #[test]
+    fn a_saved_notice_has_no_close_button() {
+        /// How far past its text a notice's card may reach at the sides
+        const CARD_SIDE: f32 = 60.0;
+
+        let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut h = harness();
+        let path = temp_file("saved-notice");
+        let (task, sender) = start_held_save(&mut h, &path, true);
+        finish(&mut h, task, &sender);
+        h.run_steps(2);
+
+        let saved = h.state().notices.shown().into_iter().find(|notice| !notice.error).map(|notice| notice.text).expect("the save is reported");
+        let card = h.get_all_by_label(&saved).last().expect("the card shows the text").rect().expand2(egui::vec2(CARD_SIDE, 0.0));
+        assert!(card.center().x > h.ctx.content_rect().center().x, "the notice stands at the window's end side: {card:?}");
+        assert!(!h.query_all_by_role(egui::Role::Button).any(|button| button.rect().intersects(card)), "the saved notice has no button");
+    }
+
     #[test]
     fn autosave_failure_is_announced_until_a_successful_save() {
         let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

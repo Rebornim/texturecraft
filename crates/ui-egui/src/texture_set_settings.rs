@@ -567,8 +567,9 @@ mod tests {
 
         let apply = harness.get_by_role_and_label(egui::Role::Button, "Apply").rect();
         let cancel = harness.get_by_role_and_label(egui::Role::Button, "Cancel").rect();
-        let ordered = if cfg!(target_os = "windows") { apply.right() < cancel.left() } else { cancel.right() < apply.left() };
-        assert!(ordered, "the dialog footer follows the platform button order");
+        let all_sets = harness.get_by_role_and_label(egui::Role::CheckBox, "Apply to all Texture Sets").rect();
+        assert!(all_sets.right() < cancel.left() && cancel.right() < apply.left(), "the footer reads Apply to all Texture Sets, Cancel, then Apply");
+        assert!((0.0..=48.0).contains(&(dialog.right() - apply.right())), "the action buttons stay at the dialog's right edge: {dialog:?}, {apply:?}");
 
         let x = |label: &str| harness.get_by_role_and_label(egui::Role::CheckBox, label).rect().left();
         assert!(x("Base color") < x("Coat weight") && x("Coat weight") < x("Height") && x("Height") < x("User0"));

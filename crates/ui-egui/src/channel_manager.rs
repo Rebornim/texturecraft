@@ -10,6 +10,8 @@ use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::patterns::form_dialogs::FormDialog;
 use craft::ui::primitives::IconSpec;
+use craft::ui::runtime::env::with_env;
+use craft::ui::sections::{DialogButtonLook, DialogFooterLook};
 use egui::Ui;
 use serde_json::{Value, json};
 use texturecraft_engine::core::{Channel, ChannelGroup, TextureSet};
@@ -88,20 +90,29 @@ impl StackDialog for ChannelsDialog {
         let room = layer_room(ui.ctx()).width().max(1.0);
         // The content asks for the reference width, and the overlay limits it to the room between the side margins.
         let width_share = (room - 2.0 * DIALOG_SIDE_MARGIN).clamp(1.0, f32::from(DIALOG_WIDTH)) / room;
-        let shown = FormDialog::new(tr("Add or remove channels"), Bind::bound(&mut self.ticked))
-            .ok_label(tr("Apply"))
-            .button_places(1, 0)
-            .closable(true)
-            .shaped(|dialog| {
-                dialog
-                    .least_width(LeastWidth::Points(DIALOG_WIDTH))
-                    .overlay(|overlay| overlay.fit(OverlayFit::ContentCapped(ViewportShare::new(width_share, 0.9))))
-            })
-            .footer_extra(move |ui| footer(ui, all_sets))
-            .show(ui, |ui, _, ticked| {
-                columns(ui, ticked);
-                true
-            });
+        // The leading checkbox and legend keep the two neutral buttons at the end of the footer.
+        let shown = with_env(
+            ui,
+            |scope| {
+                scope.values.set(DialogFooterLook::Start).set(DialogButtonLook::Standard);
+            },
+            |ui| {
+                FormDialog::new(tr("Add or remove channels"), Bind::bound(&mut self.ticked))
+                    .ok_label(tr("Apply"))
+                    .button_places(1, 0)
+                    .closable(true)
+                    .shaped(|dialog| {
+                        dialog
+                            .least_width(LeastWidth::Points(DIALOG_WIDTH))
+                            .overlay(|overlay| overlay.fit(OverlayFit::ContentCapped(ViewportShare::new(width_share, 0.9))))
+                    })
+                    .footer_extra(move |ui| footer(ui, all_sets))
+                    .show(ui, |ui, _, ticked| {
+                        columns(ui, ticked);
+                        true
+                    })
+            },
+        );
         match (shown.accepted, shown.closed) {
             (Some(ticked), _) => Some(DialogResult::Ok(ChannelPick { ts: self.ts, ticked, all_sets: self.all_sets })),
             (None, Some(_)) => Some(DialogResult::Cancel),

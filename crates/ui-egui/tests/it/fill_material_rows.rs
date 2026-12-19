@@ -303,6 +303,7 @@ fn the_color_window_shows_and_restores_the_color_it_opened_on() {
     let initial = base_color(&harness, layer);
     open_picker(&mut harness);
 
+    assert!(harness.query_all_by_role(Role::ComboBox).any(|node| node.accesskit_node().value() == Some("HSV")), "the window labels its model HSV");
     assert!(harness.query_by_role_and_label(Role::Image, "New color").is_some(), "the window compares the live color with its opening color");
 
     type_hex(&mut harness, "FF8000");

@@ -91,6 +91,7 @@ fn the_brush_base_color_opens_a_titled_window_and_restores_its_opening_color() {
 
     click_widget(&mut harness, Role::ColorWell, "Base color");
     assert!(harness.query_by_role_and_label(Role::Heading, "Base color").is_some(), "the picker shows its window title");
+    assert!(harness.query_all_by_role(Role::ComboBox).any(|node| node.accesskit_node().value() == Some("HSV")), "the window labels its model HSV");
     assert!(harness.query_by_role_and_label(Role::Image, "New color").is_some(), "the window shows the comparison swatch");
 
     click_widget(&mut harness, Role::TextInput, "Hex color");

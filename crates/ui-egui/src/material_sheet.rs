@@ -20,6 +20,7 @@ use texturecraft_engine::Tool;
 use texturecraft_engine::core::{Channel, ChannelKind};
 
 use crate::TextureCraftApp;
+use crate::color_bar::{color_bar, material_color_bar};
 use crate::edit_merge::merged;
 use crate::fill_material_panel::shown_color;
 use crate::i18n::tr;
@@ -76,7 +77,12 @@ fn channel_value_with_picker(app: &mut TextureCraftApp, ui: &mut Ui, channel: Ch
     let value = app.session.tool.values.get(&channel).copied().unwrap_or(default);
     match kind {
         ChannelKind::Color => {
-            if let Some(changed) = crate::color_bar::color_bar(app, ui, slot.name(), None, value, picker_kind) {
+            let changed = if matches!(picker_kind, ColorPopoverKind::Window) {
+                material_color_bar(app, ui, slot.name(), value)
+            } else {
+                color_bar(app, ui, slot.name(), None, value, picker_kind)
+            };
+            if let Some(changed) = changed {
                 app.run("tool.material", json!({"channel": channel.id(), "color": changed.color, "merge": changed.merge}));
             }
         }

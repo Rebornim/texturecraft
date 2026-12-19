@@ -356,7 +356,8 @@ fn pending_menu(ui: &mut Ui, map: &mut MapSpec, pending: &mut Option<PendingDrop
     }));
 
     let mut open = true;
-    let shown = Menu::new(question).id_salt(("export_source_menu", index)).opened_by(slot, Trigger::Manual).open(Bind::bound(&mut open)).pick(ui, &entries);
+    let menu = Menu::new(question).id_salt(("export_source_menu", index)).opened_by(slot, Trigger::Manual).open(Bind::bound(&mut open));
+    let shown = crate::menu_look::written_headings(ui, |ui| menu.pick(ui, &entries));
     if shown.picked.is_some() || shown.closed.is_some() || !open {
         *pending = None;
     }

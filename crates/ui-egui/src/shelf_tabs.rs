@@ -1,20 +1,16 @@
-//! The shelf's type row: one icon per type, none picked shows every type; a type without matches is greyed and the row folds into one menu button when narrow
+//! The shelf's type filters wrap when narrow; a type without matches is greyed and clearing the selection shows every type
 
+use craft::behavior::ColumnWidth;
 use craft::behavior::cursor::IconId;
-use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, SegmentedLayout};
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _, TooltipSpec};
+use craft::ui::contract::{Bind, Entry, Show as _, ShowContainer as _};
+use craft::ui::layout::CellAlign;
+use craft::ui::layout_components::{Grid, Stack};
 use egui::Ui;
 
-use crate::i18n::{n_, tr};
+use crate::i18n::tr;
 use crate::shelf::{TABS, Tab};
 
-/// The icon of the disabled Fonts filter
-const FONTS_ICON: &str = "font_variable";
-/// The filter label, disabled until fonts are assets
-const FONTS: &str = n_("Fonts");
-/// The reason the Fonts filter is disabled
-const FONTS_UNAVAILABLE: &str = n_("The Fonts filter is not available yet");
 /// `app.ui.shelf_tab` while no type is picked: every type shows
 pub(crate) const NO_TYPE: usize = TABS.len();
 
@@ -28,7 +24,16 @@ pub(crate) fn index_of(picked: Option<usize>) -> usize {
     picked.unwrap_or(NO_TYPE)
 }
 
-/// The row; `counts[i]` is how many assets of `TABS[i]` match the search. A type without matches is disabled unless it is the picked one, so it can still be cleared
+/// The filters and their trailing view control.
+pub(crate) fn toolbar(ui: &mut Ui, tab: &mut usize, counts: &[usize], mut view_menu: impl FnMut(&mut Ui)) {
+    // Segmented stays on one line in a horizontal row; the column lets it wrap without taking the menu's space
+    Grid::new(&[ColumnWidth::fill(1.0), ColumnWidth::Content]).fill_width().cells(CellAlign::Top).show(ui, |ui, _| {
+        Stack::new().fill_width().show(ui, |ui, _| row(ui, tab, counts));
+        view_menu(ui);
+    });
+}
+
+/// Types without matches are disabled unless picked, so they can still be cleared.
 pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
     let mut picked = tab_at(*tab);
     let entries: Vec<Entry<Option<usize>>> = TABS
@@ -39,13 +44,8 @@ pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
             Entry::new(Some(index), tr(label)).icon(IconId::new(icon)).enabled(enabled)
         })
         .collect();
+
     Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::Wrap).show(ui);
-    let reason = tr(FONTS_UNAVAILABLE).to_owned();
-    IconButton::new(IconId::new(FONTS_ICON))
-        .label(tr(FONTS).to_owned())
-        .enabled(false)
-        .tooltip(TooltipSpec::new(reason.clone()).disabled_text(reason))
-        .show(ui);
     *tab = index_of(picked);
 }
 

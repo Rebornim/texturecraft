@@ -125,28 +125,28 @@ fn assert_asset_icons_are_painted(harness: &Harness<'_, TextureCraftApp>) {
 
 #[test]
 fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
-    assert_asset_icons_are_painted(&shelf(REFERENCE_WINDOW));
+    let types = ["Materials", "Smart materials", "Smart masks", "Filters", "Brushes", "Alphas", "Textures", "Environments"];
+    let reference = shelf(REFERENCE_WINDOW);
+    assert_asset_icons_are_painted(&reference);
+    let view = button(&reference, "Thumbnail size").rect();
+    for kind in types {
+        let filter = button(&reference, kind).rect();
+        assert!(filter.right() <= view.left(), "the size control follows the {kind} filter");
+        assert!(filter.top() < view.bottom() && view.top() < filter.bottom(), "{kind} shares the size control's row at the reference width");
+    }
+    assert!(reference.query_by_label("Fonts").is_none(), "only the supported types appear in the filter strip");
+
     let mut harness = shelf(egui::vec2(1000.0, 700.0));
     assert_asset_icons_are_painted(&harness);
     let panel = harness.get_by_role_and_label(egui::Role::TabPanel, "Assets").rect();
 
-    for kind in ["Materials", "Smart materials", "Smart masks", "Filters", "Brushes", "Alphas", "Textures", "Environments"] {
+    for kind in types {
         let filter = button(&harness, kind);
         assert!(!filter.accesskit_node().is_disabled(), "the {kind} filter is individually reachable");
         assert!(panel.contains_rect(filter.rect()), "the {kind} filter remains within the Assets panel");
     }
-    let fonts = button(&harness, "Fonts");
-    assert!(fonts.rect().width() > 0.0, "the unavailable Fonts filter remains visible beside the type filters");
-    assert!(fonts.accesskit_node().is_disabled(), "the Fonts filter cannot be selected yet");
-    assert_eq!(
-        fonts.accesskit_node().description().as_deref(),
-        Some("The Fonts filter is not available yet"),
-        "the disabled filter announces both its name and why it is unavailable"
-    );
-    assert!(panel.contains_rect(fonts.rect()), "the disabled Fonts filter remains within the Assets panel");
-    fonts.click();
-    harness.run_steps(2);
-    assert_eq!(harness.state().ui.shelf_tab, MATERIALS_TYPE, "the disabled Fonts filter cannot change the selection");
+    assert!(panel.contains_rect(button(&harness, "Thumbnail size").rect()), "the size control remains within the narrow panel");
+    assert!(harness.query_by_label("Fonts").is_none(), "the narrow filter strip offers the same supported types");
 
     button(&harness, "Smart masks").click();
     harness.run_steps(2);

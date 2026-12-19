@@ -309,9 +309,7 @@ fn show(app: &mut TextureCraftApp, ui: &mut Ui, query: &mut ShelfQuery) {
             let (app, query) = &mut *guard;
             crate::shelf_folders::breadcrumb(ui, &paths, &mut query.path);
             let _ = TextField::search(tr("Search"), Bind::bound(&mut query.filter)).show(ui);
-            // Let type filters wrap as a column; inside a row the Segmented component keeps one line and clips.
-            crate::shelf_tabs::row(ui, &mut query.tab, &counts);
-            Row::new().fill_width().align(RowAlign::End).show(ui, |ui, _| crate::shelf_view::menu(app, ui));
+            crate::shelf_tabs::toolbar(ui, &mut query.tab, &counts, |ui| crate::shelf_view::menu(app, ui));
             crate::shelf_panes::show(app, ui, query, pane_folders, |app, ui, _| grid(app, ui, &input));
         });
 }

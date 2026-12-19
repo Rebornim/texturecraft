@@ -74,3 +74,36 @@ fn each_channel_that_is_on_gets_a_card_whose_reset_returns_the_channels_default(
     assert!(!harness.state().session.tool.enabled.contains(&Channel::Metallic), "off in the strip, the brush stops painting Metallic");
     assert!(card_row(&harness, "Metallic").is_none(), "a channel that is off has no card");
 }
+
+#[test]
+fn the_brush_base_color_opens_a_titled_window_and_restores_its_opening_color() {
+    let mut harness = material_section("paint");
+    let channel = Channel::BaseColor;
+    let opening = [0.0, 0.0, 1.0];
+    execute(&mut harness.state_mut().session, "tool.material", &json!({"channel": channel.id(), "color": opening})).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+
+    click_widget(&mut harness, Role::ColorWell, "Base color");
+    assert!(harness.query_by_role_and_label(Role::Heading, "Base color").is_some(), "the picker shows its window title");
+    assert!(harness.query_by_role_and_label(Role::Image, "New color").is_some(), "the window shows the comparison swatch");
+
+    click_widget(&mut harness, Role::TextInput, "Hex color");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.event(egui::Event::Text("FF0000".into()));
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(SETTLE_FRAMES);
+    assert_eq!(tool_value(&harness, channel), [1.0, 0.0, 0.0], "the picker edits the brush color");
+
+    click_widget(&mut harness, Role::Button, "Restore current color");
+    assert_eq!(tool_value(&harness, channel), opening, "the swatch restores the color this window opened on");
+
+    let dialog = harness.get_by_role(Role::Dialog).rect();
+    let close = harness
+        .query_all_by_role_and_label(Role::Button, "Close")
+        .map(|button| button.rect().center())
+        .find(|at| dialog.contains(*at))
+        .expect("the picker window has a Close action");
+    click_at(&mut harness, close);
+    assert!(harness.query_by_role_and_label(Role::TextInput, "Hex color").is_none(), "the title-bar Close action dismisses the picker");
+    assert_eq!(tool_value(&harness, channel), opening);
+}

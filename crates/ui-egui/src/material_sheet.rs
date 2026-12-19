@@ -71,7 +71,7 @@ pub(crate) fn channel_value(app: &mut TextureCraftApp, ui: &mut Ui, channel: Cha
     let value = app.session.tool.values.get(&channel).copied().unwrap_or(default);
     match kind {
         ChannelKind::Color => {
-            if let Some(changed) = crate::color_bar::color_bar(app, ui, slot.name(), None, value, ColorPopoverKind::Hanging) {
+            if let Some(changed) = crate::color_bar::color_bar(app, ui, slot.name(), None, value, ColorPopoverKind::Window) {
                 app.run("tool.material", json!({"channel": channel.id(), "color": changed.color, "merge": changed.merge}));
             }
         }

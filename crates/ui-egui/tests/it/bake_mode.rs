@@ -521,19 +521,27 @@ fn common_settings_keep_the_reference_labels_for_baking_controls() {
     harness.state_mut().ui.dock.focus(Panel::CommonSettings);
     harness.run_steps(3);
 
-    harness.get_by_role_and_label(Role::Group, "Common Settings");
+    harness.get_by_role_and_label(Role::Group, "COMMON SETTINGS");
     for label in ["Output Settings", "Antialiasing", "High-Poly Parameters", "Match", "Low Poly Mesh Suffix", "High Poly Mesh Suffix", "Ignore Backface Suffix"]
     {
         assert!(harness.query_all_by_label(label).next().is_some(), "{label} is shown");
     }
+    let high_poly = harness.get_by_role_and_label(Role::Group, "High-Poly Parameters").rect();
+    let match_mode = harness.get(control("Match")).rect();
+    for label in ["Low Poly Mesh Suffix", "High Poly Mesh Suffix", "Ignore Backface Suffix"] {
+        let field = harness.get_by_role_and_label(Role::TextInput, label).rect();
+        assert!(field.width() > 0.75 * high_poly.width(), "{label} uses the available field width");
+        assert!((field.left() - match_mode.left()).abs() < 2.0, "{label} starts at the Match control");
+        assert!((field.right() - match_mode.right()).abs() < 2.0, "{label} ends at the Match control");
+    }
 
     let before = harness.state().session.doc.project.clone();
-    harness.get_by_role_and_label(Role::Heading, "Common Settings").click();
+    harness.get_by_role_and_label(Role::Heading, "COMMON SETTINGS").click();
     harness.run_steps(3);
     assert!(harness.query_all_by_label("Antialiasing").next().is_none(), "folding hides the settings");
     harness.get_by_role_and_label(Role::Button, "Reset Common Settings");
 
-    harness.get_by_role_and_label(Role::Heading, "Common Settings").click();
+    harness.get_by_role_and_label(Role::Heading, "COMMON SETTINGS").click();
     harness.run_steps(3);
     assert!(harness.query_all_by_label("Antialiasing").next().is_some(), "the settings can reopen");
     assert_eq!(harness.state().session.doc.project, before);

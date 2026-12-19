@@ -41,7 +41,7 @@ use craft::behavior::{EditEvent, EditEvents, IconId, Mixed, Value as EditValue};
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::overlay::Trigger;
-use craft::ui::contract::{Bind, BodyCx, Entry, Props, Show as _, ShowContainer as _, TooltipSpec};
+use craft::ui::contract::{Bind, BodyCx, Entry, Props, Show as _, ShowContainer as _, Sizing, TooltipSpec};
 use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::Menu;
@@ -248,9 +248,10 @@ impl Edits {
         true
     }
 
-    /// The setting at `field` as a text field; whether an edit set `value`
+    /// The setting at `field` as a full-width text field; whether an edit set `value`
     pub(super) fn text(&mut self, ui: &mut Ui, field: &str, label: &'static str, value: &mut String) -> bool {
-        let events = self.dress(TextField::new(label, Bind::given(value.clone())).edit_target(self.target)).show(ui).events;
+        let input = TextField::new(label, Bind::given(value.clone())).edit_target(self.target).sizing(Sizing::FillWidth);
+        let events = self.dress(input).show(ui).events;
         if !self.take(&events, value) {
             return false;
         }

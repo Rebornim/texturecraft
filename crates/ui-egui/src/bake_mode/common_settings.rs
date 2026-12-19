@@ -4,11 +4,12 @@ use crate::i18n::tr;
 use craft::behavior::{IconId, Mixed};
 use craft::ui::buttons::{IconButton, ToggleButton};
 use craft::ui::contract::overlay::Trigger;
-use craft::ui::contract::{Bind, Entry, FieldLayout, Props, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, Entry, FieldLayout, Props, Show as _, ShowContainer as _, Sizing};
 use craft::ui::form::Field;
 use craft::ui::layout_components::Row;
 use craft::ui::menu::Menu;
 use craft::ui::pickers::Select;
+use craft::ui::runtime::env::Label;
 use craft::ui::sections::{HeaderStrength, Section};
 use egui::Ui;
 use serde_json::{Map, Value, json};
@@ -58,7 +59,7 @@ pub(super) fn model(settings: &BakeSettings) -> Value {
 pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, settings: &mut BakeSettings) -> Option<Value> {
     let mut reset = Map::new();
     let has_high = !app.session.doc.bake_meshes.high.is_empty();
-    let common_reset = section(ui, tr("Common Settings"), tr("Reset Common Settings"), &[], true, |ui| {
+    let common_reset = section(ui, tr("Common Settings").to_uppercase(), tr("Reset Common Settings"), &[], true, |ui| {
         sub_header(ui, tr("Output Settings"), |ui| {
             output_size(ui, edits, &mut settings.common);
             let antialiasing = BakeAntialiasing::ALL.map(|option| (option, antialiasing_label(option)));
@@ -76,13 +77,16 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
             edits.greyed(has_high, Some(tr("These settings apply once a high poly mesh is loaded.")), |edits| {
                 edits.check(ui, "high_poly.ignore_backface", tr("Ignore Backface"), &mut settings.high_poly.ignore_backface);
                 Field::new(tr("Match")).layout(FieldLayout::Above).show(ui, |ui, _| {
-                    edits.choice(
-                        ui,
-                        "high_poly.match_mode",
-                        tr("Match"),
-                        &mut settings.high_poly.match_mode,
-                        &[(MeshMatchMode::Always, tr("Always")), (MeshMatchMode::ByMeshName, tr("By Mesh Name"))],
-                    );
+                    let field = "high_poly.match_mode";
+                    let current = settings.high_poly.match_mode;
+                    let shown = if edits.is_mixed(field, current) { Mixed::Mixed } else { Mixed::Same(current) };
+                    let options = [Entry::new(MeshMatchMode::Always, tr("Always")), Entry::new(MeshMatchMode::ByMeshName, tr("By Mesh Name"))];
+                    let select = Select::new(tr("Match"), Bind::given(shown), &options).sizing(Sizing::FillWidth);
+                    let events = edits.dress(select).show(ui).events;
+                    if let Some(mode) = edits.record(&events) {
+                        settings.high_poly.match_mode = mode;
+                        edits.set(field, mode);
+                    }
                 });
                 Field::new(tr("Low Poly Mesh Suffix")).layout(FieldLayout::Above).show(ui, |ui, _| {
                     edits.text(ui, "high_poly.low_suffix", tr("Low Poly Mesh Suffix"), &mut settings.high_poly.low_suffix);
@@ -201,7 +205,7 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
 /// Returns the item the user picked (or `RESET_PARAMETERS` for the plain button)
 fn section(
     ui: &mut Ui,
-    title: &'static str,
+    title: impl Into<Label>,
     reset_label: &'static str,
     menu: &[Entry<usize>],
     collapsible: bool,

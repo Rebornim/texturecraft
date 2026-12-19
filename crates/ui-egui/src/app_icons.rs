@@ -22,6 +22,12 @@ pub(crate) const ADD_MASK: &str = "texturecraft_add_mask";
 /// The icon of a list's own settings: Phosphor `list`, three plain lines.
 pub(crate) const LIST_SETTINGS: &str = "texturecraft_list_settings";
 
+/// Show only one texture set: Phosphor `number-circle-one`.
+pub(crate) const SOLO: &str = "texturecraft_solo";
+
+/// Turn every choice of a list round: Phosphor `swap`.
+pub(crate) const INVERT: &str = "texturecraft_invert";
+
 /// The app's icon set; registered before the first pass so every `IconSpec` of these names draws.
 pub(crate) static ICONS: AppIcons = AppIcons::new(
     "texturecraft",
@@ -32,6 +38,8 @@ pub(crate) static ICONS: AppIcons = AppIcons::new(
         (ADD_EFFECT, include_bytes!("../assets/icons/magic-wand.svg")),
         (ADD_MASK, include_bytes!("../assets/icons/mask-half.svg")),
         (LIST_SETTINGS, include_bytes!("../assets/icons/list.svg")),
+        (SOLO, include_bytes!("../assets/icons/number-circle-one.svg")),
+        (INVERT, include_bytes!("../assets/icons/swap.svg")),
         (HISTORY, include_bytes!("../assets/icons/history.svg")),
     ],
 );

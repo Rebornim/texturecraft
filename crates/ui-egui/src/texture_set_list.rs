@@ -324,7 +324,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
         Entry::heading(tr("Visibility")),
         Entry::new("showAll", tr("Show All")).icon(IconSpec::svg(IconId::new("eye"))),
         Entry::new("hideAll", tr("Hide All")).icon(IconSpec::svg(IconId::new("eye_off"))),
-        Entry::new("invert", tr("Invert Show/Hide")).icon(IconSpec::svg(IconId::new("swap_horizontal"))),
+        Entry::new("invert", tr("Invert Show/Hide")).icon(IconSpec::svg(IconId::new(crate::app_icons::INVERT))),
     ];
     let current = app.ui.texture_sets.descriptions;
     let mut descriptions = vec![Entry::heading(tr("Descriptions"))];
@@ -342,7 +342,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
         Entry::heading(tr("Bake")),
         Entry::new("check", tr("Check All Texture Sets")).icon(IconSpec::svg(IconId::new("check"))).enabled(checked < rows.len()),
         Entry::new("uncheck", tr("Uncheck All Texture Sets")).icon(IconSpec::svg(IconId::new("square"))).enabled(checked > 0),
-        Entry::new("invert", tr("Invert Checked Texture Sets")).icon(IconSpec::svg(IconId::new("swap_horizontal"))).enabled(!rows.is_empty()),
+        Entry::new("invert", tr("Invert Checked Texture Sets")).icon(IconSpec::svg(IconId::new(crate::app_icons::INVERT))).enabled(!rows.is_empty()),
     ];
     let solo = rows.len() > 1 && rows.iter().enumerate().all(|(index, row)| row.visible == (index == active));
     let can_solo = rows.len() > 1;
@@ -395,7 +395,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
 
         // PLAN: production's glyph is number-circle-one, which the icon set lacks; the icon owner adds it and this takes its id
         let solo_button = ToggleButton::new(tr("Show only the selected texture set"), Bind::given(solo))
-            .icon(IconSpec::svg(IconId::new("target")))
+            .icon(IconSpec::svg(IconId::new(crate::app_icons::SOLO)))
             .tooltip(TooltipSpec::new(tr("Show only the selected texture set")).disabled_text(tr("Only one texture set")))
             .icon_only()
             .enabled(can_solo)

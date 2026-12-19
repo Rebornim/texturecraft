@@ -72,12 +72,12 @@ fn ext_of(path: &str) -> String {
     Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase()
 }
 
-/// Give `material.load` or `mask.smart.apply` the `path` of the saved asset its `name` names in the
+/// Give `material.load`, `mask.smart.apply` or `layer.add.smartMask` the `path` of the saved asset its `name` names in the
 /// libraries, as a click on the shelf's row does; a built-in smart mask keeps its name
 fn name_library_file(folders: &[PathBuf], id: &str, params: &mut Value) {
     let masks = match id {
         "material.load" => false,
-        "mask.smart.apply" => true,
+        "mask.smart.apply" | "layer.add.smartMask" => true,
         _ => return,
     };
     let Some(object) = params.as_object_mut() else { return };
@@ -725,6 +725,29 @@ mod tests {
         assert!(local_client.session.doc.project.layers.len() > loaded_layers, "the saved material was added");
         assert!(no_prefs_client.command_run("material.load", json!({"name": "Plate"})).is_err(), "without the saved settings the location is unknown");
         assert!(agent_client.command_run("material.load", json!({"name": "Plate"})).is_err(), "an agent session does not read the user's libraries");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_saved_smart_mask_is_named_for_a_new_layer_in_a_local_session_only() {
+        let root = std::env::temp_dir().join(format!("tc-headless-smart-mask-layer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let location = root.join("studio");
+        let ui_json = json!({"prefs": {"data_folder": root.join("data").display().to_string(), "libraries": [{"name": "Studio", "path": location.display().to_string()}]}});
+        let prefs = DesktopPrefs::from_ui_json(ui_json.to_string().as_bytes()).unwrap();
+
+        let mut author = Headless::new_with_brush_dir(Headless::default_session().unwrap(), Filesystem::TrustedLocal, root.join("brushes"));
+        author.command_run("layer.add.smartMask", json!({"name": "grunge"})).unwrap();
+        author.command_run("mask.smart.create", json!({"path": location.join("Old varnish.tcmask").display().to_string()})).unwrap();
+
+        let mut local_client = Headless::with_prefs(Headless::default_session().unwrap(), Filesystem::TrustedLocal, &prefs);
+        let mut agent_client = Headless::with_prefs(Headless::default_session().unwrap(), Filesystem::Denied, &prefs);
+
+        assert!(local_client.command_run("layer.add.smartMask", json!({"name": "Old varnish"})).is_ok());
+        assert!(
+            agent_client.command_run("layer.add.smartMask", json!({"name": "Old varnish"})).is_err(),
+            "an agent session does not read the user's libraries"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

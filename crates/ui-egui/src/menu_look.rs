@@ -66,12 +66,12 @@ pub(crate) fn written_headings<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) 
     )
 }
 
-/// `body` with the icon button of an open menu sunken instead of filled with the accent
+/// `body` with the icon button of an open menu standing as a tab over it instead of filled with the accent
 pub(crate) fn menu_button<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(ActiveLook::Sunken);
+            overrides.values.set(ActiveLook::Tab);
         },
         body,
     )

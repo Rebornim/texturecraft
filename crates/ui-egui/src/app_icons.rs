@@ -13,6 +13,15 @@ pub(crate) const LOG: &str = "texturecraft_log";
 /// The History panel's icon: Phosphor `clock-counter-clockwise` (the catalog's `clock` has no back arrow).
 pub(crate) const HISTORY: &str = "texturecraft_history";
 
+/// Add effect's icon: Phosphor `magic-wand`, with the sparks the catalog's `wand` lacks.
+pub(crate) const ADD_EFFECT: &str = "texturecraft_add_effect";
+
+/// Add mask's icon: a square half filled corner to corner, drawn for TextureCraft.
+pub(crate) const ADD_MASK: &str = "texturecraft_add_mask";
+
+/// The icon of a list's own settings: Phosphor `list`, three plain lines.
+pub(crate) const LIST_SETTINGS: &str = "texturecraft_list_settings";
+
 /// The app's icon set; registered before the first pass so every `IconSpec` of these names draws.
 pub(crate) static ICONS: AppIcons = AppIcons::new(
     "texturecraft",
@@ -20,6 +29,9 @@ pub(crate) static ICONS: AppIcons = AppIcons::new(
     &[
         (EXPORT, include_bytes!("../assets/icons/export.svg")),
         (LOG, include_bytes!("../assets/icons/log.svg")),
+        (ADD_EFFECT, include_bytes!("../assets/icons/magic-wand.svg")),
+        (ADD_MASK, include_bytes!("../assets/icons/mask-half.svg")),
+        (LIST_SETTINGS, include_bytes!("../assets/icons/list.svg")),
         (HISTORY, include_bytes!("../assets/icons/history.svg")),
     ],
 );

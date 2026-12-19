@@ -354,22 +354,31 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
     let bar = Bar::new(tr("Texture set tools"), BarKind::Tool).trailing(|ui, _| match mode {
         // The descriptions choice is the list's own look, so it stays in the UI, at the bar's far end
         SetListMode::Painting => {
-            let button =
-                IconButton::new(IconSpec::svg(IconId::new("list"))).label(tr("Texture set list settings")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
+            let button = IconButton::new(IconSpec::svg(IconId::new(crate::app_icons::LIST_SETTINGS)))
+                .label(tr("Texture set list settings"))
+                .popup(PopupKind::Menu)
+                .popup_mark(PopupMark::Beside);
             let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
             if let Some(mode) = crate::menu_look::small_menus(ui, |ui| {
-                Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).align(Align::End).pick(ui, &descriptions).picked
+                Menu::new(tr("Descriptions"))
+                    .opened_by(&button.response, Trigger::Press)
+                    .tab_of(&button.response)
+                    .align(Align::End)
+                    .pick(ui, &descriptions)
+                    .picked
             }) {
                 picked_mode = Some(mode);
             }
         }
         SetListMode::Baking => {
-            let button =
-                IconButton::new(IconSpec::svg(IconId::new("list"))).label(tr("Texture sets to bake")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
+            let button = IconButton::new(IconSpec::svg(IconId::new(crate::app_icons::LIST_SETTINGS)))
+                .label(tr("Texture sets to bake"))
+                .popup(PopupKind::Menu)
+                .popup_mark(PopupMark::Beside);
             let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
-            if let Some(check) =
-                crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).pick(ui, &bake_checks).picked)
-            {
+            if let Some(check) = crate::menu_look::small_menus(ui, |ui| {
+                Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).tab_of(&button.response).align(Align::End).pick(ui, &bake_checks).picked
+            }) {
                 picked_check = Some(check);
             }
         }
@@ -378,9 +387,9 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
         let button =
             IconButton::new(IconSpec::svg(IconId::new("eye"))).label(tr("Show or hide texture sets")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
         let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
-        if let Some(mode) =
-            crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).pick(ui, &visibility).picked)
-        {
+        if let Some(mode) = crate::menu_look::small_menus(ui, |ui| {
+            Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).tab_of(&button.response).pick(ui, &visibility).picked
+        }) {
             shown_mode = Some(mode);
         }
 

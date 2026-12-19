@@ -336,7 +336,7 @@ fn cage_file(app: &mut TextureCraftApp, ui: &mut Ui, applies: bool) {
         tr("Cage Scene"),
         &rows,
         CAGE_LIST_MIN_ROWS,
-        crate::file_list::FileListAdd { icon: IconId::new("folder-open"), label: tr("Load Cage"), enabled: applies },
+        crate::file_list::FileListAdd { icon: IconId::new("folder_open"), label: tr("Load Cage"), enabled: applies },
         tr("Remove Cage"),
     );
     if answer.removed.is_some() {

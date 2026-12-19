@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use craft::behavior::{DisplayOrder, IconId, ItemSource};
+use craft::theme::variant::Variant;
 use craft::ui::buttons::IconButton;
 use craft::ui::contract::{CollectionEvent, FieldLayout, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing};
 use craft::ui::form::Field;
@@ -116,7 +117,8 @@ pub(crate) fn file_list(
     let shown = Field::new(label.clone())
         .layout(FieldLayout::Above)
         .trailing(|ui, _| {
-            let button = IconButton::new(add.icon.clone()).label(add_label.clone()).tooltip(add_label.clone()).enabled(can_add).show(ui);
+            let button =
+                IconButton::new(add.icon.clone()).variant(Variant::SECONDARY).label(add_label.clone()).tooltip(add_label.clone()).enabled(can_add).show(ui);
             added |= can_add && button.clicked();
         })
         .show(ui, |ui, _| {

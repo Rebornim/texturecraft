@@ -59,6 +59,67 @@ fn fills(harness: &Harness<'_, TextureCraftApp>, widget: Rect) -> Vec<Color32> {
     found
 }
 
+/// The texts the app paints, each with whether it is set in italics
+fn painted_texts(harness: &Harness<'_, TextureCraftApp>) -> Vec<(String, bool)> {
+    fn collect(shape: &Shape, found: &mut Vec<(String, bool)>) {
+        match shape {
+            Shape::Text(text) => {
+                let italic = text.galley.job.sections.iter().any(|section| section.format.italics);
+                found.push((text.galley.text().to_owned(), italic));
+            }
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, found)),
+            Shape::PaintChunk(shapes) => shapes.iter().for_each(|clipped| collect(&clipped.shape, found)),
+            _ => {}
+        }
+    }
+
+    let mut found = Vec::new();
+    harness.output().shapes.iter().for_each(|clipped| collect(&clipped.shape, &mut found));
+    found
+}
+
+/// The painted text reading `text`, and whether it is in italics
+fn painted(harness: &Harness<'_, TextureCraftApp>, text: &str) -> Option<bool> {
+    painted_texts(harness).into_iter().find(|(shown, _)| shown == text).map(|(_, italic)| italic)
+}
+
+/// The app at rest, in English
+fn app() -> Harness<'static, TextureCraftApp> {
+    let session = texturecraft_engine::sample_session(TEXTURE_RESOLUTION, BAKE_RESOLUTION).unwrap();
+    let mut harness = Harness::builder()
+        .with_size(WINDOW_SIZE)
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    harness.state_mut().ui.prefs.language = "en".into();
+    harness.run_steps(STARTUP_FRAMES);
+    harness
+}
+
+/// Opens the view mode list of the first view
+fn open_view_modes(harness: &mut Harness<'_, TextureCraftApp>) {
+    let at = harness.get_all_by_role_and_label(Role::ComboBox, "View mode").next().expect("a view has a mode").rect().center();
+    crate::click_at(harness, at);
+}
+
+#[test]
+fn menu_headings_read_in_capitals_and_keep_their_name() {
+    let mut harness = app();
+    click_widget(&mut harness, Role::Button, "Add effect");
+
+    assert!(painted(&harness, "ADD EFFECT").is_some(), "the menu's heading is painted in capitals");
+    assert!(painted(&harness, "Add effect").is_none(), "and not as written");
+    assert_eq!(harness.query_all_by_role_and_label(Role::Heading, "Add effect").count(), 1, "its accessible name stays as written");
+}
+
+#[test]
+fn the_view_modes_group_titles_read_in_italics() {
+    let mut harness = app();
+    open_view_modes(&mut harness);
+
+    assert_eq!(painted(&harness, "Lighting"), Some(true), "a group's title is in italics");
+    assert_eq!(painted(&harness, "Base Color").or(painted(&harness, "Base color")), Some(false), "an option is upright");
+}
+
 #[test]
 fn the_row_under_the_pointer_and_the_open_title_keep_the_accent_out() {
     let copper = file_menu_on_save(Accent::Copper);

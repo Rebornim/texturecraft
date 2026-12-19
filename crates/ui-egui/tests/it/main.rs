@@ -1,6 +1,7 @@
 //! One integration-test executable avoids linking the same dependencies for every feature.
 //! Keep feature tests in their own modules.
 
+mod n3r_shots;
 mod agent_requests;
 mod alpha_parameters;
 mod alpha_slot;

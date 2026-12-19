@@ -64,6 +64,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         Section::new(tr("Radial settings")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
             Row::new().show(ui, |ui, _| {
                 Text::new(tr("Axis")).show(ui);
+                ui.add_space(36.0);
                 let axis = RadioGroup::new(tr("Axis"), Bind::given(edited.axis)).show(ui, |ui, _| {
                     Row::new().show(ui, |ui, _| {
                         for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
@@ -132,7 +133,9 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             }
         });
 
-        ToggleButton::new(tr("Pick point"), Bind::bound(&mut app.picking_symmetry_plane)).enabled(movable.contains(&true)).show(ui);
+        if craft::ui::buttons::Button::new(tr("Pick point")).enabled(movable.contains(&true)).show(ui).clicked() {
+            app.picking_symmetry_plane = !app.picking_symmetry_plane;
+        }
     }));
 
     Section::new(tr("Display")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
@@ -154,8 +157,8 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         check(ui, tr("Show intersection"), &mut app.ui.symmetry.show_intersection, true);
         check(ui, tr("Show cursor"), &mut app.ui.symmetry.show_cursor, true);
         let show_cursor = app.ui.symmetry.show_cursor;
-        Stack::new().indent(1).show(ui, |ui, _| {
-            check(ui, tr("Hide while painting"), &mut app.ui.symmetry.hide_while_painting, show_cursor);
+        crate::control_look::indented(ui, false, |ui| {
+            crate::control_look::indented(ui, true, |ui| check(ui, tr("Hide while painting"), &mut app.ui.symmetry.hide_while_painting, show_cursor));
         });
         check(ui, tr("Show axis position manipulator"), &mut app.ui.symmetry.show_manipulator, true);
 

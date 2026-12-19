@@ -12,8 +12,10 @@ use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbPoints, ThumbSize};
 use craft::ui::primitives::{ContentPainterCx, PaintShape, StrokeWidth};
+use craft::ui::runtime::env::with_env;
 use craft::ui::sections::Section;
 use craft::ui::style::{Corners, DataColor, SurfaceKind};
+use craft::ui::text::NumberLook;
 use egui::{Color32, Rect, Ui, vec2};
 use texturecraft_engine::paint::{FULL_TURN_DEGREES, MAX_RADIAL_COPIES, Symmetry};
 
@@ -46,6 +48,10 @@ fn axis_button_face(tokens: &Tokens) -> VariantLook {
 /// The popover's content. Brush settings go through the brush command on an edit only; display preferences are
 /// written on their own edits
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
+    with_env(ui, |overrides| overrides.values.set(NumberLook::Plain), |ui| show_controls(app, ui));
+}
+
+fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
     let (minimum, maximum) = app.viewport_mesh_bounds.get(&app.session.mesh);
     let half_extent = (maximum - minimum) * 0.5;
     let mut edited = app.session.tool.brush.symmetry;

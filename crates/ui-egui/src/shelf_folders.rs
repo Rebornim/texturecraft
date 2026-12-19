@@ -84,7 +84,7 @@ pub(crate) fn breadcrumb(ui: &mut Ui, paths: &[Vec<String>], path: &mut Vec<Stri
 
     Row::new().fill_width().show(ui, |ui, _| {
         let label = tr("Browse inside All libraries");
-        let button = IconButton::new(IconId::new(egui_phosphor::regular::CARET_RIGHT)).label(label).tooltip(label).popup(PopupKind::Menu).show(ui);
+        let button = IconButton::new(IconId::new("chevron_right")).label(label).tooltip(label).popup(PopupKind::Menu).show(ui);
         if let Some(picked) = Menu::new(tr("Library folder")).values().opened_by(&button.response, Trigger::Click).pick(ui, &library_entries).picked {
             *path = picked;
         }

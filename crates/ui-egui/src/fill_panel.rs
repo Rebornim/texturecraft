@@ -530,8 +530,16 @@ fn placement_rows(
     // The sliders beside the square take the row's room after it, so their tracks end at the panel's end
     let block = Row::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
         let mut edits = Vec::new();
-        let button = preview_pad(app, &fill.projection, warp, placement, held, colors);
-        pad(app, ui, button, target, matches!(fill.projection, Projection::Triplanar { .. }));
+        if matches!(fill.projection, Projection::Triplanar { .. }) {
+            // Keep the exact thumb-sized allocation inside a normal-flow Craft child so the Row measures it with the Stack.
+            Stack::new().show(ui, |ui, _| {
+                let button = preview_pad(app, &fill.projection, warp, placement, held, colors);
+                pad(app, ui, button, target, true);
+            });
+        } else {
+            let button = preview_pad(app, &fill.projection, warp, placement, held, colors);
+            pad(app, ui, button, target, false);
+        }
 
         Stack::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
             let values = shown.map(|value| Mixed::Same(Some(f64::from(value))));

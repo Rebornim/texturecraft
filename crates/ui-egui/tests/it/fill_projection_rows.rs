@@ -143,6 +143,7 @@ fn triplanar_placement_paints_captions_above_their_tracks() {
     let hardness = harness.get_by_role_and_label(Role::Slider, "Hardness").rect();
     assert!(caption("Tiling").bottom() <= tiling.top());
     assert!(caption("Hardness").bottom() <= hardness.top());
+    assert!(tiling.width() > tiling.height(), "Tiling needs room to drag: {tiling:?}");
     assert!(hardness.width() > hardness.height(), "Hardness needs room to drag: {hardness:?}");
 }
 

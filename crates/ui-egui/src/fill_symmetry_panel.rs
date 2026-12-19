@@ -63,7 +63,7 @@ pub(crate) fn symmetry_section(
                 .strength(craft::ui::sections::HeaderStrength::CapitalsQuiet)
                 .ruled_header()
                 .controls(move |ui, _| {
-                    Text::new(reason).shade(craft::ui::display::Shade::Muted).show(ui);
+                    Text::new(reason).shade(craft::ui::display::Shade::Muted).role(craft::ui::style::TypeRole::SectionCaption).show(ui);
                 })
                 .show(ui, |_, _| ());
         });

@@ -576,7 +576,7 @@ fn placement_rows(
     let line = |y: f32, from: f32| Rect::from_min_max(egui::pos2(from, y), egui::pos2(right, y + PART_LINE));
     let caption = |ui: &mut Ui, y: f32, text: &str| {
         let at = Rect::from_min_max(egui::pos2(left, y), egui::pos2(right, y + CAPTION_LINE));
-        let _ = craft::ui::display::Text::new(text.to_owned()).shade(craft::ui::display::Shade::Muted).role(craft::ui::style::TypeRole::Caption).show_at(ui, at);
+        let _ = craft::ui::display::Text::new(text.to_owned()).shade(craft::ui::display::Shade::Muted).role(craft::ui::style::TypeRole::SectionCaption).show_at(ui, at);
     };
     let glyph = |ui: &mut Ui, y: f32, part: usize| {
         let name = if part == 0 { "texturecraft_arrows_left_right" } else { "texturecraft_arrows_down_up" };

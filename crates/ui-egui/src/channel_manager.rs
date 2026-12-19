@@ -164,7 +164,7 @@ fn columns(ui: &mut Ui, ticked: &mut [bool]) {
     const AIR: f32 = 24.0;
     const ROW: f32 = 26.0;
     const TITLE: f32 = 30.0;
-    const TOP: f32 = 6.0;
+    const TOP: f32 = 1.0;
     let (_, room) = ui.allocate_space(egui::vec2(3.0 * PITCH + 2.0 * HALF_PITCH - AIR, TOP + 16.0 * ROW + 4.0 * TITLE + 18.0));
     let line = craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.line.divider);
     for (column, groups) in COLUMNS.iter().enumerate() {
@@ -178,7 +178,7 @@ fn columns(ui: &mut Ui, ticked: &mut [bool]) {
                 y += 13.0;
             }
             let title = egui::Rect::from_min_size(egui::pos2(left, y + 5.0), egui::vec2(width, 18.0));
-            Text::new(tr(group.label()).to_uppercase()).role(craft::ui::style::TypeRole::BodyStrong).show_at(ui, title);
+            Text::new(tr(group.label()).to_uppercase()).role(craft::ui::style::TypeRole::MessageTitle).show_at(ui, title);
             y += TITLE - 2.0;
             let channels = group.channels();
 
@@ -188,6 +188,10 @@ fn columns(ui: &mut Ui, ticked: &mut [bool]) {
                 let x = left + if at >= half { HALF_PITCH } else { 0.0 };
                 let row = egui::Rect::from_min_size(egui::pos2(x, y + (at % half) as f32 * ROW), egui::vec2(width, ROW));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row).id_salt(("channel row", channel.id())), |ui| check(ui, ticked, *channel));
+                if unread(*channel) {
+                    let at = egui::Rect::from_center_size(egui::pos2(row.right() - 5.5, row.top() + 12.0), egui::Vec2::splat(10.0));
+                    let _ = ban(ui).show_at(ui, at);
+                }
             }
             y += half as f32 * ROW;
         }
@@ -214,9 +218,6 @@ fn check(ui: &mut Ui, ticked: &mut [bool], channel: Channel) {
                 checkbox = checkbox.enabled(false).tooltip(TooltipSpec::new(reason).disabled_text(reason));
             }
             let toggled = checkbox.show(ui).value().copied();
-            if unread {
-                Icon::new(IconSpec::svg(IconId::new("ban")).data_color(craft::ui::style::DataColor::new(craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.text.muted)))).size(craft::theme::ControlSize::Sm).label(tr("Not used by the shader")).show(ui);
-            }
             toggled
         })
         .inner
@@ -224,6 +225,12 @@ fn check(ui: &mut Ui, ticked: &mut [bool], channel: Channel) {
     if let (Some(value), Some(tick)) = (toggled, ticked.get_mut(channel.index())) {
         *tick = value;
     }
+}
+
+/// The small dim "Not used by the shader" sign
+fn ban(ui: &Ui) -> Icon<'static> {
+    let muted = craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.text.muted);
+    Icon::new(IconSpec::svg(IconId::new("ban")).data_color(craft::ui::style::DataColor::new(muted))).label(tr("Not used by the shader"))
 }
 
 /// A material channel the shader doesn't read. User channels are the user's own data for export: reading them is
@@ -236,8 +243,9 @@ fn unread(channel: Channel) -> bool {
 fn footer(ui: &mut Ui, all_sets: &mut bool) {
     Row::new().show(ui, |ui, _| {
         Checkbox::new(Bind::bound(&mut *all_sets)).label(tr("Apply to all Texture Sets")).show(ui);
-        Icon::new(IconSpec::svg(IconId::new("ban"))).show(ui);
-        Text::new(tr("Not used by the shader")).shade(Shade::Muted).show(ui);
+        ui.add_space(12.0);
+        let _ = ban(ui).size(craft::theme::ControlSize::Sm).show(ui);
+        Text::new(tr("Not used by the shader")).role(craft::ui::style::TypeRole::SectionCaption).shade(Shade::Muted).show(ui);
     });
 }
 

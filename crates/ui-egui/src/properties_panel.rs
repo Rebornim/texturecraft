@@ -98,7 +98,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                     return;
                 };
                 crate::tool_page::brush_preview_band(&app, ui);
-                ui.add_space(16.0);
+                ui.add_space(21.0);
             }
         })
         .show(ui, |ui, _| {

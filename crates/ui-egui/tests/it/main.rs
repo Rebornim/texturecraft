@@ -16,6 +16,7 @@ mod bake_reset_menus;
 mod bake_set_selection;
 mod bake_sync;
 mod baking_log;
+mod blend_list;
 mod brush_cursor_2d;
 mod brush_drag;
 mod brush_section_reset;

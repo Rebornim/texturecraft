@@ -183,7 +183,10 @@ fn physical_size_follows_the_projects_unit_scale() {
     const UNIT_CM: f64 = 10.0;
     let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.01;
 
+    // Unequal tiling starts unlinked, so each size has its own field
     let (mut harness, layer) = app_with_fill("planar");
+    harness.state_mut().run("layer.fill.projection", json!({"layer": layer, "tiling": [1.0, 2.0]}));
+    harness.run_steps(SETTLE_FRAMES);
     click_label(&mut harness, "Physical size");
     let metres = size_cm(&harness);
     let placed = projection(&harness, layer);

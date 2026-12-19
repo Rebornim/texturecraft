@@ -173,7 +173,7 @@ scene!(shader_list, h, 1760.0, 1100.0, {
     press(&mut h, &["Main shader"], 0);
 });
 scene!(blend, h, 1760.0, 1100.0, {
-    if all(&h, "Norm").is_empty() && all(&h, "Normal").is_empty() {
+    if all(&h, "Norm").is_empty() {
         old_blend_menu(&mut h);
     } else {
         press(&mut h, &["Norm", "Normal"], 0);

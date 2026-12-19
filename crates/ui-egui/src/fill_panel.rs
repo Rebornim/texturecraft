@@ -472,7 +472,7 @@ fn preview_picture(
 
 /// The tiling block's lines and air, in points: a caption, a slider line, the air between the two groups, the square's
 /// inset from the block's top and bottom, the air beside it, a direction glyph's room, and the link's side and room
-const CAPTION_LINE: f32 = 14.0;
+const CAPTION_LINE: f32 = 18.0;
 const PART_LINE: f32 = 22.0;
 const PART_GAP: f32 = 6.0;
 const SQUARE_TOP: f32 = 4.0;
@@ -498,11 +498,12 @@ fn side_slider(
     let wide = |range: &RangeInclusive<f32>| f64::from(*range.start())..=f64::from(*range.end());
     let shown = craft::ui::form::SliderField::new(name, Bind::given(f64::from(value)), wide(track))
         .layout(craft::ui::form::SliderFieldLayout::Inline)
-        .typed_range(wide(typed))
+        // MOCK shortcut: the value column is as wide as two figures need, so the track ends where it did
+        .typed_range(if decimals == 2 { -9.99..=9.99 } else { wide(typed) })
         .field_decimals(craft::ui::form::FieldDecimals::Fixed(decimals))
         .fill(fill)
         .id_salt(salt)
-        .show_at(ui, rect);
+        .show_at(ui, rect.with_min_x(rect.min.x - 6.0));
     last_edit(ui.ctx(), &shown.edit.events).map(|(value, merge)| (value as f32, merge))
 }
 
@@ -609,7 +610,7 @@ fn placement_rows(
         y += PART_LINE;
     }
     let link_at = Rect::from_center_size(egui::pos2(block.right() - LINK_SIDE / 2.0, y - PART_LINE / 2.0), egui::Vec2::splat(LINK_SIDE));
-    let toggled = ToggleButton::new(tr("Link"), Bind::given(linked)).icon(IconId::new("texturecraft_link")).icon_only().show_at(ui, link_at);
+    let toggled = ToggleButton::new(tr("Link"), Bind::given(linked)).icon(IconId::new("texturecraft_link_horizontal")).icon_only().show_at(ui, link_at);
     if let Some(&on) = toggled.value().filter(|on| **on != linked) {
         edits.push(Edit::Link(link.clone(), on));
         if on && shown[0] != shown[1] && length.is_none() {

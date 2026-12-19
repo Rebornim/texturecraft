@@ -47,8 +47,8 @@ impl Ink {
             divider: draw.role(|colors| colors.line.divider),
             edge: draw.role(|colors| colors.line.control_edge),
             border: draw.role(|colors| colors.line.border),
-            light: draw.role(|colors| colors.overlay.checker_light),
-            dark: draw.role(|colors| colors.overlay.checker_dark),
+            light: draw.role(|colors| craft::theme::over(colors.text.normal.faded(0.55), colors.surface.sunken)),
+            dark: draw.role(|colors| craft::theme::over(colors.text.normal.faded(0.18), colors.surface.sunken)),
         }
     }
 }
@@ -212,7 +212,7 @@ pub(crate) fn wrap_picture(cx: &ContentPainterCx, rect: Rect, wrap: UvWrap) {
                 if own {
                     draw.fill(&shape, ink.accent);
                 } else if repeated {
-                    draw.fill(&shape, ink.accent_soft);
+                    draw.faded(0.55, |draw| draw.fill(&shape, ink.accent));
                 } else {
                     draw.stroke(&shape, StrokeWidth::Thin, ink.divider);
                 }

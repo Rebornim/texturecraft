@@ -65,6 +65,9 @@ pub(crate) fn channel_pills_with_faces(
     };
     let shown = field.show(ui, |ui, _| {
         let mut picked = None;
+        if let Some(faces) = painted_names {
+            return filling_pills(ui, names, faces, on, hint.as_ref());
+        }
         ui.horizontal_wrapped(|ui| {
             for (index, name) in names.iter().enumerate() {
                 let state = on.get(index).copied().unwrap_or(false);
@@ -84,6 +87,40 @@ pub(crate) fn channel_pills_with_faces(
         picked
     });
     shown.inner.flatten()
+}
+
+/// Pills of one width across the whole room, the ones that are on in the accent's tint with a bold name
+fn filling_pills(ui: &mut Ui, names: &[Label], faces: &[Label], on: &[bool], hint: Option<&Label>) -> Option<PillPick> {
+    const HEIGHT: f32 = 22.0;
+    const GAP: f32 = 4.0;
+    let count = names.len().max(1) as f32;
+    let (_, room) = ui.allocate_space(egui::vec2(ui.available_width(), HEIGHT));
+    let width = (room.width() - (count - 1.0) * GAP) / count;
+    let colors = craft::ui::runtime::env::Env::of(ui).tokens.color.clone();
+    let ink = craft::ui::style::rgba_color;
+    let mut picked = None;
+    for (index, name) in names.iter().enumerate() {
+        let state = on.get(index).copied().unwrap_or(false);
+        let at = egui::Rect::from_min_size(room.min + egui::vec2(index as f32 * (width + GAP), 0.0), egui::vec2(width, HEIGHT));
+        let (fill, edge) = if state {
+            (ink(craft::theme::over(colors.accent.indicator.faded(0.4), colors.surface.panel)), ink(colors.accent.indicator))
+        } else {
+            (ink(colors.surface.sunken), ink(colors.line.control_edge))
+        };
+        let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).painted("").active_look(ActiveLook::Bare);
+        if let Some(hint) = hint {
+            pill = pill.tooltip(hint.clone());
+        }
+        let pill = pill.show_at(ui, at);
+        if pill.clicks > 0 {
+            picked = Some(PillPick { index, solo: pill.mods.alt });
+        }
+        ui.painter().rect(at, 11.0, fill, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+        let face = faces.get(index).unwrap_or(name).as_str().to_owned();
+        let font = if state { egui::FontId::new(11.0, egui::FontFamily::Name("semibold".into())) } else { egui::FontId::proportional(11.0) };
+        ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, face, font, ink(if state { colors.text.normal } else { colors.text.muted }));
+    }
+    picked
 }
 
 /// A channel's full, localized name on its pill

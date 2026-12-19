@@ -17,8 +17,6 @@ use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::PictureSize;
 use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
-use craft::ui::layout_components::Row;
-use craft::ui::list::ThumbSize;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::patterns::presets::PickerField;
 use craft::ui::pickers::Select;
@@ -145,14 +143,16 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         app.ui.property_views.material_mode.get(&salt).copied().unwrap_or(if made_whole { FillMaterialMode::Material } else { FillMaterialMode::Channels });
     let modes = [Entry::new(FillMaterialMode::Material, tr("Material")), Entry::new(FillMaterialMode::Channels, tr("Channels"))];
     let thumbs = &app.thumbs;
-    let picked = Row::new()
-        .show(ui, |ui, _| {
-            // As large as v0.7.4's preview sphere beside the Material / Channels switch, not a dot
-            let _ = orb_picture(tr("Material preview"), shown, (salt, "orb"), thumbs).extent(PictureSize::Sample(ThumbSize::Large)).show(ui);
-            Segmented::new(tr("Material mode"), Bind::given(mode), &modes).sizing(craft::ui::contract::Sizing::FillWidth).show(ui).events.committed().copied()
-        })
-        .inner
-        .flatten();
+    let picked = {
+        const ORB: f32 = 90.0;
+        let (_, room) = ui.allocate_space(egui::vec2(ui.available_width(), ORB + 10.0));
+        let square = egui::Rect::from_min_size(room.min, egui::Vec2::splat(ORB));
+        let ground = craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.surface.sunken);
+        ui.painter().rect_filled(square, 0.0, ground);
+        let _ = orb_picture(tr("Material preview"), shown, (salt, "orb"), thumbs).extent(PictureSize::FitCentred).show_at(ui, square);
+        let switch = egui::Rect::from_min_max(egui::pos2(square.right() + 12.0, square.center().y - 12.0), egui::pos2(room.right(), square.center().y + 12.0));
+        Segmented::new(tr("Material mode"), Bind::given(mode), &modes).sizing(craft::ui::contract::Sizing::FillWidth).show_at(ui, switch).events.committed().copied()
+    };
     if let Some(picked) = picked {
         app.ui.property_views.material_mode.insert(salt, picked);
     }
@@ -179,7 +179,7 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         (None, FillMaterialMode::Material) => whole_material_card(app, ui, fill, base),
         _ => {
             for channel in channels.into_iter().filter(|channel| on.contains(channel)) {
-                egui::Frame::new().fill(crate::control_look::card_fill(ui)).corner_radius(6).inner_margin(6).show(ui, |ui| {
+                egui::Frame::new().fill(crate::control_look::card_fill(ui)).corner_radius(6).inner_margin(6).outer_margin(egui::Margin::symmetric(-6, 0)).show(ui, |ui| {
                     source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
                 });
             }
@@ -257,7 +257,7 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
     let thumbs = &app.thumbs;
     let shown = DropAction::new(slot_takes(AssetZone::ImageSlot)).show(ui, |ui, _| {
         resource_picker::show(ui, slot_of.name(), Bind::given(Some(current.clone())), &tabs, thumbs, |picker| {
-            let picker = picker.field(PickerField::Card).detail(line.clone()).reveal_current(current != SourceChoice::Uniform);
+            let picker = picker.field(PickerField::Card).display_name(slot_of.name().to_owned()).detail(line.clone()).reveal_current(current != SourceChoice::Uniform);
             let picker = if uniform { picker } else { picker.clear_part(tr("Clear")) };
             match reset {
                 Some(changed) => picker.reset_part(changed),

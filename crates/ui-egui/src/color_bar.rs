@@ -102,7 +102,21 @@ pub(crate) fn color_bar(
     let ctx = ui.ctx().clone();
 
     let body = Stack::new().fill_width().show(ui, |ui, cx| {
-        let line = Row::new()
+        let line = if label.as_str() != tr("Symmetry color display") {
+            let (_, room) = ui.allocate_space(egui::vec2(ui.available_width(), 24.0));
+            let bar = egui::Rect::from_min_max(egui::pos2(room.left(), room.center().y - 8.0), egui::pos2(room.right() - 26.0, room.center().y + 8.0));
+            let mut well = Swatch::new(label.clone(), shown).id_salt(("color_bar", label.as_str())).sizing(Sizing::FillWidth);
+            if let Some(description) = &description {
+                well = well.tooltip(description.clone());
+            }
+            let bar = well.show_at(ui, bar);
+            let waiting = armed == Some(ScreenPick::key(bar.response.id));
+            let pick = tr("Pick color");
+            let at = egui::Rect::from_center_size(egui::pos2(room.right() - 9.0, room.center().y), egui::Vec2::splat(18.0));
+            let dropper = IconButton::new(IconId::new("texturecraft_eyedropper")).label(pick).tooltip(pick).selected(waiting).show_at(ui, at);
+            Some((bar, waiting, dropper.clicked()))
+        } else {
+            Row::new()
             .fill_width()
             .show(ui, |ui, _| {
                 let mut well = Swatch::new(label.clone(), shown).id_salt(("color_bar", label.as_str())).sizing(Sizing::FillWidth);
@@ -118,7 +132,8 @@ pub(crate) fn color_bar(
                 let dropper = IconButton::new(IconId::new("eyedropper")).label(pick).tooltip(pick).selected(waiting).show(ui);
                 (bar, waiting, dropper.clicked())
             })
-            .inner;
+            .inner
+        };
         let (bar, waiting, eyedropper) = line?;
         let owner = bar.response.id;
         let session = cx.keep::<BarSession>();

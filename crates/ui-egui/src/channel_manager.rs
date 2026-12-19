@@ -4,9 +4,9 @@ use craft::behavior::IconId;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _, TooltipSpec};
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, FieldRefusal, StackDialog, dialog_id};
-use craft::ui::display::{Divider, Icon, Shade, Text};
+use craft::ui::display::{Icon, Shade, Text};
 use craft::ui::layout::RowAlign;
-use craft::ui::layout_components::{Row, Stack};
+use craft::ui::layout_components::Row;
 use craft::ui::patterns::form_dialogs::FormDialog;
 use craft::ui::primitives::IconSpec;
 use egui::Ui;
@@ -84,6 +84,7 @@ impl StackDialog for ChannelsDialog {
         let shown = FormDialog::new(tr("Add or remove channels"), Bind::bound(&mut self.ticked))
             .ok_label(tr("Apply"))
             .button_places(1, 0)
+            .accent_ok(false)
             .closable(true)
             .shaped(|dialog| dialog.overlay(|overlay| overlay.size(egui::vec2(970.0, 620.0)).min_width(craft::behavior::overlay::MinWidth::Points(970.0))))
             // The checks show their state by the tick alone, as the dialog's always did
@@ -158,39 +159,39 @@ pub(crate) fn poll(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
 /// The groups side by side, a check per channel
 fn columns(ui: &mut Ui, ticked: &mut [bool]) {
-    Row::new().fill_width().gap(craft::ui::contract::Gap::Section).show(ui, |ui, _| {
-        for groups in COLUMNS {
-            Stack::new().gap(craft::ui::contract::Gap::Tight).fill_width().show(ui, |ui, _| {
-                for (index, group) in groups.iter().enumerate() {
-                    if index > 0 {
-                        let _ = Divider::horizontal().show(ui);
-                    }
-                    ui.add_space(4.0);
-                    Text::new(tr(group.label()).to_uppercase()).role(craft::ui::style::TypeRole::BodyStrong).show(ui);
-                    ui.add_space(4.0);
-                    let channels = group.channels();
-                    if *group != ChannelGroup::User {
-                        for channel in channels {
-                            check(ui, ticked, *channel);
-                        }
-                        continue;
-                    }
+    const PITCH: f32 = 230.0;
+    const HALF_PITCH: f32 = 140.0;
+    const AIR: f32 = 24.0;
+    const ROW: f32 = 26.0;
+    const TITLE: f32 = 30.0;
+    const TOP: f32 = 6.0;
+    let (_, room) = ui.allocate_space(egui::vec2(3.0 * PITCH + 2.0 * HALF_PITCH - AIR, TOP + 16.0 * ROW + 4.0 * TITLE + 18.0));
+    let line = craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.line.divider);
+    for (column, groups) in COLUMNS.iter().enumerate() {
+        let left = room.left() + column as f32 * PITCH;
+        let mut y = room.top() + TOP;
+        for (index, group) in groups.iter().enumerate() {
+            let user = *group == ChannelGroup::User;
+            let width = if user { HALF_PITCH } else { PITCH } - AIR;
+            if index > 0 {
+                ui.painter().hline(left..=left + width, y + 8.0, egui::Stroke::new(1.0, line));
+                y += 13.0;
+            }
+            let title = egui::Rect::from_min_size(egui::pos2(left, y + 5.0), egui::vec2(width, 18.0));
+            Text::new(tr(group.label()).to_uppercase()).role(craft::ui::style::TypeRole::BodyStrong).show_at(ui, title);
+            y += TITLE - 2.0;
+            let channels = group.channels();
 
-                    // The User group's many rows run in two columns
-                    let (first, rest) = channels.split_at(channels.len().div_ceil(2));
-                    Row::new().show(ui, |ui, _| {
-                        for half in [first, rest] {
-                            Stack::new().show(ui, |ui, _| {
-                                for channel in half {
-                                    check(ui, ticked, *channel);
-                                }
-                            });
-                        }
-                    });
-                }
-            });
+            // The User group's many rows run in two columns
+            let half = if user { channels.len().div_ceil(2) } else { channels.len() };
+            for (at, channel) in channels.iter().enumerate() {
+                let x = left + if at >= half { HALF_PITCH } else { 0.0 };
+                let row = egui::Rect::from_min_size(egui::pos2(x, y + (at % half) as f32 * ROW), egui::vec2(width, ROW));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(row).id_salt(("channel row", channel.id())), |ui| check(ui, ticked, *channel));
+            }
+            y += half as f32 * ROW;
         }
-    });
+    }
 }
 
 /// A channel's check, and the "Not used by the shader" mark after it on a material channel the shader ignores

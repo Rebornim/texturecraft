@@ -35,6 +35,7 @@ pub(crate) static ICONS: AppIcons = AppIcons::new(
         ("texturecraft_globe_hemisphere_west", include_bytes!("../assets/icons/globe-hemisphere-west.svg")),
         ("texturecraft_hand", include_bytes!("../assets/icons/hand.svg")),
         ("texturecraft_link", include_bytes!("../assets/icons/link.svg")),
+        ("texturecraft_link_horizontal", include_bytes!("../assets/icons/link-simple-horizontal.svg")),
         ("texturecraft_list", include_bytes!("../assets/icons/list.svg")),
         ("texturecraft_magic_wand", include_bytes!("../assets/icons/magic-wand.svg")),
         ("texturecraft_mountains", include_bytes!("../assets/icons/mountains.svg")),

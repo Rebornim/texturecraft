@@ -6,7 +6,7 @@ use craft::theme::{AppSizes, SizeValue};
 use craft::ui::buttons::ActiveLook;
 use craft::ui::contract::overlay::PopupExit;
 use craft::ui::list::{ChosenOption, CommandHighlight};
-use craft::ui::menu::{MenuHeadingLook, MenuRows, MenuTitleLook};
+use craft::ui::menu::{MenuGutters, MenuHeadingLook, MenuRowLook, MenuRows, MenuShortcutType, MenuTitleLook};
 use craft::ui::pickers::PickListHeading;
 use craft::ui::runtime::env::{RootEnv, with_env};
 use egui::{Ui, UiBuilder};
@@ -25,6 +25,9 @@ pub(crate) fn set_root(root: &mut RootEnv) {
     root.values.set(MenuHeadingLook::Overline);
     root.values.set(PickListHeading::ItalicCaption);
     root.values.set(MenuRows::Large);
+    root.values.set(MenuRowLook::Plate);
+    root.values.set(MenuGutters::Start);
+    root.values.set(MenuShortcutType::Label);
     root.values.set(ChosenOption::Tint);
     root.values.set(PopupExit::AtOnce);
 }
@@ -40,6 +43,7 @@ pub(crate) fn small_rows<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
         ui,
         |overrides| {
             overrides.values.set(MenuRows::Item);
+            overrides.values.set(MenuGutters::Fit);
         },
         body,
     )

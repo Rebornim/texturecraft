@@ -134,11 +134,28 @@ fn the_thumbnail_size_menu_switches_to_the_list() {
 }
 
 #[test]
-fn asset_grid_keeps_room_for_wrapped_names() {
+fn asset_grid_elides_long_names_on_one_visible_line() {
     let harness = shelf(REFERENCE_WINDOW);
-    let tile = crate::shelf_tile(&harness, "Aluminium Brushed");
+    let tile = crate::shelf_tile(&harness, "Aluminium Brushed").rect();
 
-    assert!(tile.rect().height() > 80.0, "the medium asset tile reserves its two-line caption band");
+    let mut shapes: Vec<_> = harness.output().shapes.iter().map(|clipped| (clipped.clip_rect, &clipped.shape)).collect();
+    let galley = loop {
+        let (clip, shape) = shapes.pop().expect("the full accessible title has visible caption paint inside its tile");
+        match shape {
+            egui::Shape::Vec(children) => shapes.extend(children.iter().map(|shape| (clip, shape))),
+            egui::Shape::Text(text) if text.galley.text() == "Aluminium Brushed" => {
+                let bounds = text.visual_bounding_rect();
+                if bounds.is_positive() && tile.expand(1.0).contains_rect(bounds) && clip.contains_rect(bounds) {
+                    break &text.galley;
+                }
+            }
+            _ => {}
+        }
+    };
+
+    assert_eq!(galley.rows.len(), 1, "the grid caption paints on one row");
+    assert!(galley.elided, "the long visible caption is elided");
+    assert_eq!(galley.rows[0].row.glyphs.last().map(|glyph| glyph.chr), Some('\u{2026}'), "the visible row ends with an ellipsis");
 }
 
 #[test]

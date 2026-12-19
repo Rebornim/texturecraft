@@ -3,10 +3,11 @@
 use std::ops::RangeInclusive;
 
 use craft::behavior::{IconId, Mixed};
+use craft::theme::TypeRole;
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::Switch;
 use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
-use craft::ui::display::{Picture, PictureSize};
+use craft::ui::display::{Picture, PictureSize, Shade, Text};
 use craft::ui::form::Field;
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::ThumbAspect;
@@ -32,7 +33,7 @@ use crate::fill_pictures::{
     wrap_picture,
 };
 use crate::fill_symmetry_panel::{AXIS_HUES, AXIS_NAMES};
-use crate::filter_rows::{ChoiceLook, SliderNumber, angle_in, angle_row, choice_row, slider_in, slider_ranged, slider_row};
+use crate::filter_rows::{ChoiceLook, SliderNumber, angle_in, angle_row, choice_row, slider_in, slider_ranged};
 use crate::i18n::{filtering_label, n_, tr, wrap_label};
 use crate::move_on_model::{MoveOnModel, pad};
 use crate::placement::Placement;
@@ -535,8 +536,9 @@ fn placement_rows(
         Stack::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
             let values = shown.map(|value| Mixed::Same(Some(f64::from(value))));
             let range = f64::from(*typed.start())..=f64::from(*typed.end());
-            // PLAN: assumed `LinkedLayout::Sliders` with `track(range)` and `decimals(n)`: linked slider pairs over a track, typing reaching `range` (ruling 21, controls-w2)
             let track = f64::from(*track.start())..=f64::from(*track.end());
+            // LinkedFields uses the group label to name its controls; the caption is painted separately.
+            Text::new(label).role(TypeRole::Caption).shade(Shade::Muted).show(ui);
             let sized = LinkedFields::new(label, Bind::given(values), Bind::given(linked))
                 .mode(LinkMode::Equal)
                 .layout(LinkedLayout::Sliders)
@@ -568,7 +570,8 @@ fn placement_rows(
 
             match hardness {
                 Some(hardness) => {
-                    if let Some((hardness, merge)) = slider_row(ui, tr("Hardness"), hardness, HARDNESS_RANGE, 2, SliderFill::Start) {
+                    let field = Field::new(tr("Hardness")).layout(FieldLayout::Above);
+                    if let Some((hardness, merge)) = slider_in(ui, field, hardness, HARDNESS_RANGE, 2, SliderFill::Start) {
                         edits.push(projection_edit(base, json!({"sharpness": triplanar_sharpness(hardness), "merge": merge})));
                     }
                 }

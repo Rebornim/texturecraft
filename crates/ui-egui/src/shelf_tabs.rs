@@ -9,10 +9,8 @@ use egui::Ui;
 use crate::i18n::{n_, tr};
 use crate::shelf::{TABS, Tab};
 
-// PLAN: assumed `IconId::new(glyph)` names the phosphor glyphs `TABS` carries (the app's icon set registers them by glyph), and the module paths `craft::ui::choice` / `craft::ui::contract` as `automation/src/ui/agents/mod.rs` imports them.
-
 /// The icon of the disabled Fonts filter
-const FONTS_ICON: &str = egui_phosphor::regular::TEXT_AA;
+const FONTS_ICON: &str = "font_variable";
 /// The filter label, disabled until fonts are assets
 const FONTS: &str = n_("Fonts");
 /// The reason the Fonts filter is disabled

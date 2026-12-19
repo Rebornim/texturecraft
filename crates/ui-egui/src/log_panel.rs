@@ -24,6 +24,11 @@ mod log_width_cache;
 pub use log_channel::LogChannel;
 use log_width_cache::LogWidthCache;
 
+/// The width and spacing of the Log panel's horizontal scrollbar
+const LOG_SCROLLBAR_WIDTH: f32 = 8.0;
+const LOG_SCROLLBAR_OUTER_MARGIN: f32 = 2.0;
+const LOG_SCROLLBAR_INNER_MARGIN: f32 = 1.0;
+
 /// The channel a log entry belongs to: entries about assets go to the Assets tab
 pub fn channel_of(entry: &LogEntry) -> LogChannel {
     if entry.is_asset() { LogChannel::Assets } else { LogChannel::General }
@@ -132,6 +137,13 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
     // Register a background hit target before the list, so its rows retain pointer priority while blank viewport
     // space still reaches the same context menu.
     let menu_response = ui.interact(ui.available_rect_before_wrap(), ui.make_persistent_id(("log-menu", shown.name())), egui::Sense::click());
+    let old_scroll_style = ui.spacing().scroll;
+    ui.spacing_mut().scroll = egui::style::ScrollStyle {
+        bar_width: LOG_SCROLLBAR_WIDTH,
+        bar_outer_margin: LOG_SCROLLBAR_OUTER_MARGIN,
+        bar_inner_margin: LOG_SCROLLBAR_INNER_MARGIN,
+        ..egui::style::ScrollStyle::solid()
+    };
     let scroll = egui::ScrollArea::horizontal()
         .id_salt(("log-horizontal", shown.name()))
         .auto_shrink([false, false])
@@ -139,6 +151,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .horizontal_scroll_bar_label(tr("Log horizontal scrollbar"))
         .show(ui, |ui| {
+            ui.spacing_mut().scroll = old_scroll_style;
             ui.set_min_width(content_width.max(ui.available_width()));
             if events.is_empty() {
                 let message = match shown {
@@ -160,6 +173,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
                 )
             }
         });
+    ui.spacing_mut().scroll = old_scroll_style;
     // The EventList response only spans its measured content. Union it with the background response so the whole panel
     // reaches the menu, including space below the last line or the empty-state message.
     let menu_response = match scroll.inner {

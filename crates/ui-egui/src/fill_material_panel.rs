@@ -14,7 +14,7 @@ use craft::theme::Srgba;
 use craft::ui::buttons::Button;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, Switch};
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, Entry, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel};
 use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
@@ -452,24 +452,32 @@ fn uniform_rows(app: &mut TextureCraftApp, ui: &mut Ui, slot_of: SourceSlot, val
     // PLAN: assumed pp.A12 `slider_row(ui, label, value, range, decimals, fill: SliderFill)` (decision 22)
     let range = slot_of.range();
     let fill = range_fill(&range);
-    let edited = if matches!(slot_of, SourceSlot::Channel(_)) {
-        channel_gray_ramp(ui, label, gray, range, fill)
+    let channel = matches!(slot_of, SourceSlot::Channel(_));
+    let mut invert = false;
+    let edited = if channel {
+        let field = Field::new(label.to_owned())
+            .side(SideLabel::new().kind(LabelKind::Hidden))
+            .trailing(|ui, _| invert |= IconButton::new(INVERT_ICON).label(tr("Invert")).show(ui).clicked());
+        channel_gray_ramp(ui, field, gray, range, fill)
     } else {
         slider_row(ui, label, gray, range, PATTERN_DECIMALS, fill)
     };
     if let Some((edited, merge)) = edited {
         app.run("layer.fill.set", set(json!({"value": edited, "merge": merge})));
     }
-    if IconButton::new(INVERT_ICON).label(tr("Invert")).show(ui).clicked() {
+    if !channel {
+        invert = IconButton::new(INVERT_ICON).label(tr("Invert")).show(ui).clicked();
+    }
+    if invert {
         let inverted = if slot_of.kind() == ChannelKind::Signed { -gray } else { 1.0 - gray };
         app.run("layer.fill.set", set(json!({"value": inverted})));
     }
 }
 
 /// A channel's scalar source track, showing its full black-to-white value range within the channel card
-fn channel_gray_ramp(ui: &mut Ui, label: &str, value: f32, range: RangeInclusive<f32>, fill: SliderFill) -> Option<(f32, bool)> {
+fn channel_gray_ramp(ui: &mut Ui, field: Field<'_>, value: f32, range: RangeInclusive<f32>, fill: SliderFill) -> Option<(f32, bool)> {
     let mut events = Vec::new();
-    Field::new(label.to_owned()).show(ui, |ui, _| {
+    field.show(ui, |ui, _| {
         let ramp = TrackFace::new(TrackRamp::new(vec![Srgba::rgb(0.0, 0.0, 0.0), Srgba::rgb(1.0, 1.0, 1.0)], false));
         let shown = SliderField::new(Label::Empty, Bind::given(f64::from(value)), f64::from(*range.start())..=f64::from(*range.end()))
             .layout(SliderFieldLayout::Inline)
@@ -556,7 +564,7 @@ fn procedural_rows(
                 let range = slot_of.range();
                 let fill = range_fill(&range);
                 let edited = if matches!(slot_of, SourceSlot::Channel(_)) {
-                    channel_gray_ramp(ui, label, value[0], range, fill)
+                    channel_gray_ramp(ui, Field::new(label.to_owned()), value[0], range, fill)
                 } else {
                     slider_row(ui, label, value[0], range, PATTERN_DECIMALS, fill)
                 };

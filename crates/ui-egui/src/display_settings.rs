@@ -53,7 +53,7 @@ const WIREFRAME_COLOR_SHOWN: Srgba = Srgba { r: 89.0 / 255.0, g: 89.0 / 255.0, b
 /// The Display Settings panel's strip, pinned above its body: the view mode and the section tabs. `cx` is the dock
 /// group's context, whose scroll is the body's; the result is the section a tab click asked for, which the body reveals.
 pub(crate) fn strip(app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> Option<Part> {
-    let _ = Divider::horizontal().show(ui);
+    crate::control_look::title_rule(ui);
     ui.add_space(10.0);
     let width = 341.0;
     ui.scope(|ui| {
@@ -62,8 +62,9 @@ pub(crate) fn strip(app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> 
         crate::view_mode_picker::show(app, ui);
         ui.add_space(4.0);
         let jumped = JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped;
-        ui.add_space(7.0);
+        ui.add_space(6.0);
         let _ = Divider::horizontal().show(ui);
+        ui.add_space(2.0);
         jumped
     })
     .inner
@@ -74,10 +75,13 @@ pub(crate) fn strip(app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> 
 pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&Part>) {
     let mut import_hdr = false;
     page_section(ui, Part::Environment, "Environment settings", jumped, |ui| import_hdr |= environment(app, ui));
+    crate::control_look::section_rule(ui);
     page_section(ui, Part::Camera, "Camera settings", jumped, |ui| camera(app, ui));
     // The Post effects section is its own caption: it folds and carries the reset
     let _ = JumpTabs::section(ui, &Part::PostEffects, jumped, None, |ui| post_effects(app, ui));
+    crate::control_look::section_rule(ui);
     page_section(ui, Part::Render, "Render settings", jumped, |ui| render_settings(app, ui));
+    crate::control_look::section_rule(ui);
     page_section(ui, Part::Visualization, "Visualization settings", jumped, |ui| visualization(app, ui));
 
     if import_hdr {
@@ -211,11 +215,16 @@ fn camera(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mut presets = vec![Entry::new(None, tr(DEFAULT_CAMERA).to_owned())];
     presets.extend(app.session.doc.project.cameras.iter().enumerate().map(|(index, camera)| Entry::new(Some(index), camera.name.clone())));
     let (mut picked, mut restore) = (None, false);
-    let _ = Row::new().show(ui, |ui, _| {
-        picked = choice(ui, "Preset", current, &presets, true);
+    {
+        const RESTORE: f32 = 59.0;
+        const GAP: f32 = 6.0;
+        let room = ui.available_rect_before_wrap();
+        let row = egui::Rect::from_min_size(room.min, egui::vec2(room.width(), 24.0));
+        let choice_at = row.with_max_x(row.right() - RESTORE - GAP);
+        let _ = ui.scope_builder(egui::UiBuilder::new().max_rect(choice_at), |ui| picked = choice(ui, "Preset", current, &presets, true));
         // Back to the preset's own view, after orbiting away from it
-        restore |= Button::new(tr("Restore")).tooltip(tr("Return to the preset's view")).show(ui).clicked();
-    });
+        restore |= Button::new(tr("Restore")).tooltip(tr("Return to the preset's view")).show_at(ui, row.with_min_x(row.right() - RESTORE)).clicked();
+    }
     if let Some(picked) = picked {
         app.run("camera.select", picked.map_or_else(|| json!({}), |index| json!({"index": index})));
     }

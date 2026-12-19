@@ -113,7 +113,7 @@ pub(crate) fn color_bar(
             let waiting = armed == Some(ScreenPick::key(bar.response.id));
             let pick = tr("Pick color");
             let at = egui::Rect::from_center_size(egui::pos2(room.right() - 9.0, room.center().y), egui::Vec2::splat(18.0));
-            let dropper = IconButton::new(IconId::new("texturecraft_eyedropper")).label(pick).tooltip(pick).selected(waiting).show_at(ui, at);
+            let dropper = IconButton::new(IconId::new("texturecraft_eyedropper")).label(pick).tooltip(pick).selected(waiting).size(craft::theme::ControlSize::Lg).show_at(ui, at);
             Some((bar, waiting, dropper.clicked()))
         } else {
             Row::new()
@@ -123,7 +123,12 @@ pub(crate) fn color_bar(
                 if let Some(description) = &description {
                     well = well.tooltip(description.clone());
                 }
-                let bar = well.show(ui);
+                let bar = if label.as_str() == tr("Symmetry color display") {
+                    let (_, at) = ui.allocate_space(egui::vec2(ui.available_width(), 17.0));
+                    well.show_at(ui, at)
+                } else {
+                    well.show(ui)
+                };
                 let waiting = armed == Some(ScreenPick::key(bar.response.id));
                 let pick = tr("Pick color");
                 if label.as_str() == tr("Symmetry color display") {

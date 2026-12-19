@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use craft::behavior::{IconId, Mixed};
-use craft::ui::buttons::{Button, IconButton, ToggleButton};
+use craft::ui::buttons::{Button, ToggleButton};
 use craft::ui::choice::Switch;
 use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
 use craft::ui::display::{Picture, PictureSize};
@@ -176,7 +176,7 @@ pub(crate) fn placement_sections(app: &mut TextureCraftApp, ui: &mut Ui, fill: &
 
 /// An icon button named `label` that resets a section, inert while the section is at its defaults; whether it was pressed
 fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
-    IconButton::new(RESET).label(label).tooltip(label).enabled(changed).show(ui).clicked()
+    crate::control_look::reset(ui, label, changed, if label == tr("Reset Fill") { 15.0 } else { 8.0 })
 }
 
 /// Runs `layer.fill.projection` on the fill `base` names with `fields`

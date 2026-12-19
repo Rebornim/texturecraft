@@ -50,14 +50,15 @@ fn sections() -> [JumpSection<&'static str>; 2] {
 /// The Shader Settings panel's strip, pinned above its body: the header and the section tabs. `cx` is the dock group's
 /// context, whose scroll is the body's; the result is the section a tab click asked for, which the body reveals.
 pub(crate) fn strip(_app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> Option<&'static str> {
-    let _ = craft::ui::display::Divider::horizontal().show(ui);
+    crate::control_look::title_rule(ui);
     ui.add_space(10.0);
-    ui.set_min_width(341.0);
+    ui.set_min_width(339.0);
     header(ui);
     ui.add_space(4.0);
     let jumped = JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped;
-    ui.add_space(7.0);
+    ui.add_space(6.0);
     let _ = craft::ui::display::Divider::horizontal().show(ui);
+    ui.add_space(2.0);
     jumped
 }
 
@@ -68,6 +69,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&&'sta
     let _ = JumpTabs::section(ui, &PARAMETERS, jumped, None, |ui| {
         let _ = Section::fixed(tr("Shader parameters").to_uppercase()).strength(craft::ui::sections::HeaderStrength::Capitals).show(ui, |ui, _| shader_parameters(app, ui));
     });
+    crate::control_look::section_rule(ui);
     let _ = JumpTabs::section(ui, &DISPLACEMENT, jumped, None, |ui| {
         let _ = Section::fixed(tr("Displacement & tessellation").to_uppercase()).strength(craft::ui::sections::HeaderStrength::Capitals).show(ui, |ui, _| displacement(app, ui));
     });
@@ -141,11 +143,13 @@ fn header(ui: &mut Ui) {
         }
     });
 
+    ui.add_space(4.0);
     // TextureCraft currently draws with only this shader, so show it as a full-width read-only bar.
     let _ = Row::new().fill_width().show(ui, |ui, _| {
         let _ = Button::new(CURRENT_SHADER).sizing(Sizing::FillWidth).fill_weight(1.0).show(ui);
     });
 
+    ui.add_space(4.0);
     let _ = crate::control_look::beside(ui, tr("Instance name"), true, |ui| {
         TextField::new(tr("Instance name"), Bind::given(tr(INSTANCE_NAME).to_string())).sizing(Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui)
     });

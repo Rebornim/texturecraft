@@ -178,8 +178,9 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         }
         (None, FillMaterialMode::Material) => whole_material_card(app, ui, fill, base),
         _ => {
+            ui.add_space(5.0);
             for channel in channels.into_iter().filter(|channel| on.contains(channel)) {
-                egui::Frame::new().fill(crate::control_look::card_fill(ui)).corner_radius(6).inner_margin(6).outer_margin(egui::Margin::symmetric(-6, 0)).show(ui, |ui| {
+                egui::Frame::new().fill(crate::control_look::card_fill(ui)).corner_radius(6).inner_margin(egui::Margin { left: 6, right: 6, top: 12, bottom: 10 }).outer_margin(egui::Margin::symmetric(-6, 0)).show(ui, |ui| {
                     source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
                 });
             }

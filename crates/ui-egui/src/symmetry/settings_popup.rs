@@ -40,7 +40,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mut edited = app.session.tool.brush.symmetry;
     let mut edits = false;
 
-    Section::new(tr("Mirror symmetry")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
+    Section::new(tr("Mirror symmetry")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::group_rows(ui, |ui| {
         Row::new().show(ui, |ui, _| {
             for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
                 let on = mirror(&mut edited, axis);
@@ -52,6 +52,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         });
     }));
 
+    ui.add_space(3.0);
     // Radial copies are on from two: turning them on gives the default count, turning them off none
     if let Some(&on) = Checkbox::new(Bind::given(edited.radial > 1)).label(tr("Radial symmetry")).show(ui).value() {
         edited.radial = if on { DEFAULT_RADIAL_COUNT } else { 0 };
@@ -61,7 +62,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     if radial {
         let preview_color = super::view_overlay::color(app.ui.symmetry.color, u8::MAX);
-        Section::new(tr("Radial settings")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
+        Section::new(tr("Radial settings")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::group_rows(ui, |ui| {
             Row::new().show(ui, |ui, _| {
                 Text::new(tr("Axis")).show(ui);
                 ui.add_space(36.0);
@@ -108,7 +109,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     let movable = movable_axes(&edited);
-    Section::new(tr("Axis position")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
+    Section::new(tr("Axis position")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::group_rows(ui, |ui| {
         for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
             let range = f64::from(-half_extent[axis])..=f64::from(half_extent[axis]);
             let position = SliderField::new(name, Bind::given(f64::from(edited.offset[axis])), range)
@@ -138,7 +139,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         }
     }));
 
-    Section::new(tr("Display")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
+    Section::new(tr("Display")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::group_rows(ui, |ui| {
         let color = app.ui.symmetry.color;
         Row::new().fill_width().align(craft::ui::contract::RowAlign::SpaceBetween).show(ui, |ui, _| {
             Text::new(tr("Symmetry color display")).show(ui);

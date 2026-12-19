@@ -96,3 +96,41 @@ pub(crate) fn beside<R>(ui: &mut Ui, label: &str, enabled: bool, control: impl F
     let rest = room.with_min_x(shown.response.rect.right().min(room.center().x) + GAP);
     Some(ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt((label, "control")), control).inner)
 }
+
+/// A section header's reset button in the dim ink it had while there is nothing to reset; `width` is the room it takes
+/// in the header, its icon may reach past it
+pub(crate) fn reset(ui: &mut Ui, label: &'static str, changed: bool, width: f32) -> bool {
+    use craft::ui::contract::{Props as _, Show as _};
+    let (_, room) = ui.allocate_space(egui::vec2(width, 20.0));
+    let at = egui::Rect::from_center_size(room.center(), egui::Vec2::splat(24.0));
+    ui.scope(|ui| {
+        if !changed {
+            ui.set_opacity(0.47);
+        }
+        craft::ui::buttons::IconButton::new(craft::behavior::IconId::new(crate::app_icons::HISTORY)).label(label).tooltip(label).enabled(changed).show_at(ui, at).clicked()
+    })
+    .inner
+}
+
+/// The rule between two sections of a settings popup, with the air it had above it
+pub(crate) fn section_rule(ui: &mut Ui) {
+    let (_, room) = ui.allocate_space(egui::vec2(341.0_f32.min(ui.available_width()), 16.0));
+    let line = craft::ui::runtime::env::Env::of(ui).tokens.color.line.divider;
+    ui.painter().hline(room.x_range(), room.bottom(), egui::Stroke::new(1.0, craft::ui::style::rgba_color(line)));
+}
+
+/// The rows of a group of the symmetry settings: set in, with a guide line and the air they had under their heading
+pub(crate) fn group_rows<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.add_space(3.0);
+    let room = ui.available_rect_before_wrap();
+    let inner = room.with_min_x(room.min.x + 3.0);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| indented(ui, true, body)).inner
+}
+
+/// The rule under a settings popup's title, past the rows' start as it was
+pub(crate) fn title_rule(ui: &mut Ui) {
+    let (_, room) = ui.allocate_space(egui::vec2(ui.available_width(), 1.0));
+    let line = craft::ui::runtime::env::Env::of(ui).tokens.color.line.divider;
+    let from = room.left() - 8.0;
+    ui.painter().hline(from..=from + 357.0, room.center().y, egui::Stroke::new(1.0, craft::ui::style::rgba_color(line)));
+}

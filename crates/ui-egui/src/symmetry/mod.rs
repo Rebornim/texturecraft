@@ -32,7 +32,7 @@ const ICON: &str = "flip_horizontal";
 const SETTINGS_ICON: &str = "settings";
 
 /// Minimum width of the symmetry settings popup, in points.
-const SETTINGS_POPUP_WIDTH: f32 = 376.0;
+const SETTINGS_POPUP_WIDTH: f32 = 394.0;
 
 /// Radial copies a brush gets when radial symmetry is enabled
 const DEFAULT_RADIAL_COUNT: u8 = 6;

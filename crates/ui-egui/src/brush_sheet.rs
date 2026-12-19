@@ -118,7 +118,8 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
     if let Some(on) = pen {
         let pen_edit = &pen_edit;
         field = field.trailing(move |ui, _| {
-            let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().size(ControlSize::Sm).show(ui);
+            let (_, at) = ui.allocate_space(egui::Vec2::splat(18.0));
+            let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().show_at(ui, at);
             pen_edit.set(toggled.value().copied());
         });
     }
@@ -181,13 +182,12 @@ fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bo
         .strength(HeaderStrength::Sheet)
         .initially_open(open)
         .controls(|ui, _| {
-            if IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(t("Restore defaults")).enabled(changed).show(ui).clicked() {
+            if crate::control_look::reset(ui, tr("Restore defaults"), changed, 8.0) {
                 queue.push(reset.clone());
             }
         })
         .show(ui, |ui, _| {
             body(ui);
-            ui.add_space(4.0);
         });
 }
 
@@ -537,7 +537,7 @@ struct PopoverWork {
 
 /// The "Brush presets" button of the Brush page header and its popover: the built-in and saved brushes, and the saving of the current one
 pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let button = IconButton::new(IconId::new("texturecraft_list")).label(t("Brush presets")).tooltip(t("Brush presets")).show(ui);
+    let button = IconButton::new(IconId::new("texturecraft_list")).size(ControlSize::Lg).label(t("Brush presets")).tooltip(t("Brush presets")).show(ui);
 
     // Only an open popover needs names, and its sizing and drawing passes can share them
     let source = LazyCell::new(|| {

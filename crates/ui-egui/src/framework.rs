@@ -151,6 +151,8 @@ impl TextureCraftApp {
         root.values.set(TipExit::AtOnce);
         root.values.set(TipLook::Card);
 
+        crate::menu_look::set_root(&mut root);
+
         // As the shortcuts always did, a held key runs its command again on each repeat
         root.shortcuts_repeat = true;
         // A slider's track fills in the accent up to its thumb, as TextureCraft's sliders always did

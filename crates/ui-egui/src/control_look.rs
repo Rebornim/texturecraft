@@ -30,13 +30,12 @@ pub(crate) fn plain_values<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
     )
 }
 
-/// `body` with its check boxes and radio buttons drawn as ticks in a plain well, with no accent fill. A switch in
-/// `body` would lose its accent too, so a scope with switches stays out of it
+/// `body` with small outlined check boxes that never fill with the accent; a switch in it would lose its accent too
 pub(crate) fn ticks<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(ChoiceLook::Well);
+            overrides.values.set(ChoiceLook::Outline);
         },
         body,
     )
@@ -47,7 +46,7 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::PlainFlush).set(StackedSliderLook::Close).set(ChoiceLook::Well).set(DisclosureLook::Chevron);
+            overrides.values.set(NumberLook::PlainFlush).set(StackedSliderLook::Close).set(ChoiceLook::Button).set(DisclosureLook::Chevron);
         },
         body,
     )

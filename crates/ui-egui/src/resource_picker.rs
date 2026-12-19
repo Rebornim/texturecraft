@@ -25,7 +25,7 @@ use crate::tile_picture::TilePicture;
 /// Columns of tiles in the popover's grid
 const COLUMNS: u16 = 4;
 /// Rows of tiles the popover shows before it scrolls
-const MAX_ROWS: u16 = 4;
+const MAX_ROWS: u16 = 6;
 
 /// What names a row of the picker: a header or caption row by its place among the group rows of the tab, an item by
 /// the caller's id. The framework keys groups and items by one type.

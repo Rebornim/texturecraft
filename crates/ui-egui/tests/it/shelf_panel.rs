@@ -135,17 +135,21 @@ fn the_thumbnail_size_menu_switches_to_the_list() {
 
 #[test]
 fn asset_grid_elides_long_names_on_one_visible_line() {
+    const TITLE: &str = "Aluminium Brushed";
     let harness = shelf(REFERENCE_WINDOW);
-    let tile = crate::shelf_tile(&harness, "Aluminium Brushed").rect();
+    let tile = crate::shelf_tile(&harness, TITLE).rect();
 
     let mut shapes: Vec<_> = harness.output().shapes.iter().map(|clipped| (clipped.clip_rect, &clipped.shape)).collect();
     let galley = loop {
         let (clip, shape) = shapes.pop().expect("the full accessible title has visible caption paint inside its tile");
         match shape {
             egui::Shape::Vec(children) => shapes.extend(children.iter().map(|shape| (clip, shape))),
-            egui::Shape::Text(text) if text.galley.text() == "Aluminium Brushed" => {
+            egui::Shape::Text(text) => {
+                // Craft can shorten the layout job before handing it to egui.
+                let painted = text.galley.text();
+                let is_title = painted == TITLE || painted.strip_suffix('\u{2026}').is_some_and(|prefix| !prefix.is_empty() && TITLE.starts_with(prefix));
                 let bounds = text.visual_bounding_rect();
-                if bounds.is_positive() && tile.expand(1.0).contains_rect(bounds) && clip.contains_rect(bounds) {
+                if is_title && bounds.is_positive() && tile.expand(1.0).contains_rect(bounds) && clip.contains_rect(bounds) {
                     break &text.galley;
                 }
             }
@@ -154,8 +158,9 @@ fn asset_grid_elides_long_names_on_one_visible_line() {
     };
 
     assert_eq!(galley.rows.len(), 1, "the grid caption paints on one row");
-    assert!(galley.elided, "the long visible caption is elided");
-    assert_eq!(galley.rows[0].row.glyphs.last().map(|glyph| glyph.chr), Some('\u{2026}'), "the visible row ends with an ellipsis");
+    let visible = galley.rows[0].row.text();
+    let prefix = visible.strip_suffix('\u{2026}').expect("the visible row ends with an ellipsis");
+    assert!(!prefix.is_empty() && prefix != TITLE && TITLE.starts_with(prefix), "the ellipsis follows a shortened part of the accessible title");
 }
 
 #[test]

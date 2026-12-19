@@ -52,6 +52,31 @@ fn the_settings_page_lists_full_shortcut_names_and_current_keys() {
 }
 
 #[test]
+fn the_settings_reference_aligns_platform_shortcuts_with_their_actions() {
+    use egui::os::OperatingSystem;
+
+    for (os, undo, save) in [(OperatingSystem::Windows, "Ctrl+Z", "Ctrl+S"), (OperatingSystem::Mac, "⌘Z", "⌘S")] {
+        let mut h = harness();
+        h.ctx.set_os(os);
+        open_settings(&mut h);
+        h.get_by_role_and_label(Role::ListItem, "Shortcuts").click();
+        h.run_steps(6);
+
+        let shortcut_cell = |action, binding| {
+            h.query_all_by_label(action)
+                .find_map(|node| {
+                    let action = node.rect();
+                    h.query_all_by_label(binding).map(|node| node.rect()).find(|key| action.y_range().intersects(key.y_range()) && key.left() > action.right())
+                })
+                .unwrap_or_else(|| panic!("{os:?}: the {binding} reference is beside {action}"))
+        };
+        let undo = shortcut_cell("Undo", undo);
+        let save = shortcut_cell("Save project", save);
+        assert!((undo.left() - save.left()).abs() <= 1.0, "{os:?}: shortcut labels share one column, {undo:?} and {save:?}");
+    }
+}
+
+#[test]
 fn the_settings_reference_lists_all_effective_bindings() {
     let mut h = harness();
     h.state_mut().ui.keymap.insert("file.save".into(), "F7\nF8".into());

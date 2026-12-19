@@ -250,17 +250,26 @@ fn resource_cpu_preferences_are_sliders_with_separate_core_notes() {
     h.state_mut().ui.prefs.reserved_cores = selected_reserved;
     open_settings(&mut h);
     let cores = cores as f64;
-    h.get_by_role_and_label(Role::Slider, "Max CPU threads for work").scroll_to_me();
-    h.run_steps(3);
-    assert!(h.query_by_label(&format!("{cores:.0} cores in total")).is_some(), "the work limit names the machine's full core count");
-
-    h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").scroll_to_me();
-    h.run_steps(3);
-    assert!(h.query_by_label(&format!("of {cores:.0} total cores")).is_some(), "the reservation note distinguishes its machine-wide limit");
-    assert_eq!(h.get_by_role_and_label(Role::Slider, "Max CPU threads for work").accesskit_node().numeric_value(), Some(selected_threads as f64));
-    assert_eq!(h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").accesskit_node().numeric_value(), Some(selected_reserved as f64));
-    assert!(h.query_by_label(&format!("{selected_threads} threads")).is_some(), "the work-thread slider shows its rounded value");
-    assert!(h.query_by_label(&format!("{selected_reserved} cores")).is_some(), "the UI-core slider shows its rounded value");
+    let total_note = format!("{cores:.0} cores in total");
+    for (label, value) in [("Max CPU threads for work", selected_threads), ("Cores kept for the UI", selected_reserved)] {
+        h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
+        h.run_steps(3);
+        let slider = h.get_by_role_and_label(Role::Slider, label);
+        assert_eq!(slider.accesskit_node().numeric_value(), Some(f64::from(value)));
+        let row = slider.rect();
+        let value = h
+            .query_all_by_label(&value.to_string())
+            .map(|node| node.rect())
+            .find(|rect| row.y_range().intersects(rect.y_range()) && rect.left() >= row.right())
+            .expect("the bare CPU value is beside its own slider");
+        assert!(
+            h.query_all_by_label(&total_note).any(|node| {
+                let note = node.rect();
+                row.y_range().intersects(note.y_range()) && note.left() >= value.right()
+            }),
+            "{label} has a separate machine-total note after its value"
+        );
+    }
 
     h.get_by_role_and_label(Role::Slider, "Cores kept for the UI").set_value_accesskit(2.0_f64.min(cores));
     h.run_steps(2);

@@ -371,12 +371,6 @@ fn cores_in_total(cores: u32) -> String {
     trf("{count} cores in total", &[("count", &cores)])
 }
 
-/// The note after the UI reservation field: those cores come from the machine-wide total.
-#[cfg(not(target_arch = "wasm32"))]
-fn reserved_cores_total(cores: u32) -> String {
-    trf("of {count} total cores", &[("count", &cores)])
-}
-
 /// A budget in MiB as a whole-number field gives it: empty is Auto (`None`), a typed size is held to
 /// `1..=u32::MAX`.
 fn budget_mib(value: Option<f64>) -> Option<u32> {
@@ -675,7 +669,7 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
                 .show(ui, |ui, _| {
                     let response = Slider::new(Bind::bound(&mut threads), 1.0..=f64::from(cores)).step(1.0).label(tr("Max CPU threads for work")).show(ui);
                     let selected = threads.round() as u32;
-                    Text::new(trf("{count} threads", &[("count", &selected)])).show(ui);
+                    Text::new(selected.to_string()).show(ui);
                     Text::new(host.shown.cores_note.clone()).shade(Shade::Muted).show(ui);
                     response.events.landed().is_some()
                 })
@@ -698,8 +692,8 @@ fn general_row(host: &mut SettingsHost<'_>, ui: &mut Ui, key: &str) -> bool {
                 .show(ui, |ui, _| {
                     let response = Slider::new(Bind::bound(&mut reserved), 0.0..=f64::from(cores)).step(1.0).label(tr("Cores kept for the UI")).show(ui);
                     let selected = reserved.round() as u32;
-                    Text::new(trf("{count} cores", &[("count", &selected)])).show(ui);
-                    Text::new(reserved_cores_total(cores)).shade(Shade::Muted).show(ui);
+                    Text::new(selected.to_string()).show(ui);
+                    Text::new(host.shown.cores_note.clone()).shade(Shade::Muted).show(ui);
                     response.events.landed().is_some()
                 })
                 .inner

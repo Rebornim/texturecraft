@@ -72,21 +72,18 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
     }
 
     egui::ScrollArea::vertical().id_salt("settings_shortcuts_list").show(ui, |ui| {
-        for (group, entries) in groups {
-            ui.push_id(("shortcut-group", group.as_str()), |ui| {
-                Text::new(group.clone()).role(TypeRole::Heading).show(ui);
-                for (row, (label, shortcut)) in entries.into_iter().enumerate() {
-                    ui.push_id(("shortcut-row", row), |ui| {
-                        ui.horizontal(|ui| {
-                            Text::new(label).show(ui);
-                            ui.add_space(12.0);
-                            Text::new(shortcut).show(ui);
-                        });
-                    });
+        let action_width = ui.available_width() * 0.6;
+        egui::Grid::new("settings_shortcut_columns").num_columns(2).max_col_width(action_width).spacing([12.0, 4.0]).show(ui, |ui| {
+            for (group, entries) in groups {
+                Text::new(group).role(TypeRole::Heading).show(ui);
+                ui.end_row();
+                for (label, shortcut) in entries {
+                    Text::new(label).show(ui);
+                    Text::new(shortcut).show(ui);
+                    ui.end_row();
                 }
-                ui.add_space(6.0);
-            });
-        }
+            }
+        });
     });
 }
 

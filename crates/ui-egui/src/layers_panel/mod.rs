@@ -71,7 +71,8 @@ struct RowMarks {
 
 impl RowMarks {
     fn of(ui: &Ui) -> Self {
-        let tokens = Env::of(ui).tokens;
+        let env = Env::of(ui);
+        let tokens = &env.tokens;
         let (accent, panel) = (tokens.color.accent.indicator, tokens.color.surface.panel);
         let color = |rgba: craft::theme::Rgba| DataColor::new(egui::Color32::from(craft::theme::Srgba::from(rgba)));
         RowMarks {

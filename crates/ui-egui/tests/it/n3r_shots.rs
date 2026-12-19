@@ -3,7 +3,6 @@
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use serde_json::json;
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::docking::Panel;
 
@@ -203,7 +202,7 @@ scene!(alpha_scrolled, h, 1600.0, 1000.0, {
     alpha(&mut h);
     if let Some(search) = find(&h, &["Square"], 0) {
         to(&mut h, search.center());
-        h.event(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -190.0), modifiers: Modifiers::NONE, phase: egui::TouchPhase::Move });
+        h.event(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -190.0), modifiers: Modifiers::NONE, phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel });
         settle(&mut h, 20);
     }
 });

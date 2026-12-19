@@ -584,16 +584,22 @@ mod tests {
         // The surface painter rounds the face to physical pixels; the accessibility bounds are unrounded
         let pixel = 1.0 / pixels_per_point;
         let interior = button.shrink(pixel);
-        let mut pending: Vec<_> = shapes
-            .iter()
-            .filter(|clipped| clipped.clip_rect.contains_rect(interior))
-            .map(|clipped| (clipped.transform_after_tessellation, &clipped.shape))
-            .collect();
-        while let Some((transform, shape)) = pending.pop() {
+        let mut pending: Vec<_> = shapes.iter().map(|clipped| (clipped.clip_rect, clipped.transform_after_tessellation, &clipped.shape)).collect();
+        while let Some((clip, transform, shape)) = pending.pop() {
+            if !clip.contains_rect(interior) {
+                continue;
+            }
+
             match shape {
-                egui::Shape::Vec(children) => pending.extend(children.iter().map(|shape| (transform, shape))),
+                egui::Shape::Vec(children) => pending.extend(children.iter().map(|shape| (clip, transform, shape))),
+                egui::Shape::PaintChunk(children) => {
+                    pending.extend(children.iter().map(|child| {
+                        let clip = clip.intersect(transform * child.clip_rect);
+                        let transform = transform * child.transform_after_tessellation;
+                        (clip, transform, &child.shape)
+                    }));
+                }
                 egui::Shape::Rect(face) if face.fill.a() > 0 && face.blur_width == 0.0 => {
-                    // Egui has already transformed the clip, but a face can still carry a deferred transform
                     let bounds = transform * face.rect;
                     if (bounds.min - button.min).length() <= pixel && (bounds.max - button.max).length() <= pixel && bounds.contains_rect(interior) {
                         return Some(face.fill);

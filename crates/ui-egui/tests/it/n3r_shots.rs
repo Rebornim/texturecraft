@@ -212,3 +212,14 @@ scene!(alpha_scrolled, h, 1600.0, 1000.0, {
         settle(&mut h, 20);
     }
 });
+
+scene!(display_flyout, h, 1760.0, 1100.0, {
+    view(&mut h, "ui.view.display");
+    away(&mut h);
+});
+scene!(bake_menu, h, 1760.0, 1100.0, {
+    h.state_mut().ui.mode = texturecraft_ui_egui::state::Mode::Baking;
+    settle(&mut h, 12);
+    press(&mut h, &["Texture sets to bake"], 0);
+    hover(&mut h, &["Uncheck All Texture Sets"], 0);
+});

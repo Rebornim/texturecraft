@@ -57,7 +57,9 @@ pub(crate) struct LayersView {
 }
 
 /// How much of the accent the selected rows' fill takes, as the active layer's fill leaned toward the accent before #1068
-const SELECTED_ACCENT_SHARE: f32 = 0.3;
+const SELECTED_ACCENT_SHARE: f32 = 0.288;
+/// How much of the accent a visible layer's eye chip shows over the panel
+const EYE_ACCENT_SHARE: f32 = 0.4;
 
 /// TextureCraft's row marks from the theme's accent: the selected rows' fill leans toward it, an accent bar runs down
 /// their start edge, and a shown layer's eye sits on the soft accent, as the rows were drawn before #1068.
@@ -69,12 +71,13 @@ struct RowMarks {
 
 impl RowMarks {
     fn of(ui: &Ui) -> Self {
-        let accent = &Env::of(ui).tokens.color.accent;
-        let color = |rgba: craft::theme::Rgba| egui::Color32::from(craft::theme::Srgba::from(rgba));
+        let tokens = Env::of(ui).tokens;
+        let (accent, panel) = (tokens.color.accent.indicator, tokens.color.surface.panel);
+        let color = |rgba: craft::theme::Rgba| DataColor::new(egui::Color32::from(craft::theme::Srgba::from(rgba)));
         RowMarks {
-            selected_tint: DataColor::new(color(accent.border).gamma_multiply(SELECTED_ACCENT_SHARE)),
-            selected_edge: DataColor::new(color(accent.border)),
-            eye_fill: DataColor::new(color(accent.soft)),
+            selected_tint: color(craft::theme::over(accent.faded(SELECTED_ACCENT_SHARE), panel)),
+            selected_edge: color(accent),
+            eye_fill: color(craft::theme::over(accent.faded(EYE_ACCENT_SHARE), panel)),
         }
     }
 }

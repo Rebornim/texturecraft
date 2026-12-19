@@ -83,7 +83,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             let (action, _) = crate::toolbar_overflow::show(ui, "layer_toolbar", |scroll| {
                 let mut action = None;
                 scroll.horizontal_centered(|ui| {
-                    if let Some(view) = Select::new(tr("Channel"), Bind::given(current), &views).show(ui).value().copied() {
+                    if let Some(view) = Select::new(tr("Channel"), Bind::given(current), &views).sizing(craft::ui::contract::Sizing::Content).show(ui).value().copied() {
                         action = Some(ToolbarAction::View(view));
                     }
                     for (icon, label, entries) in [("wand", tr("Add effect"), &effect_entries), ("layer_mask", tr("Add mask"), &mask_entries)] {

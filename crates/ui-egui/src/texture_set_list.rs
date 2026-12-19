@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use craft::behavior::{ColumnKey, ColumnWidth, DisplayOrder, EditEvent, IconId, ItemSource, Selection, SelectionChange};
 use craft::ui::bars::{Bar, BarKind};
-use craft::ui::buttons::{IconButton, ToggleButton};
+use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
 use craft::ui::contract::{
     Bind, CollectionEvent, CollectionResponse, ColumnSpec, Entry, PopupKind, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _,
     ToggleColumn, TooltipSpec, Trigger, request_rename,
@@ -353,20 +353,32 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
     let bar = Bar::new(tr("Texture set tools"), BarKind::Tool).trailing(|ui, _| match mode {
         // The descriptions choice is the list's own look, so it stays in the UI, at the bar's far end
         SetListMode::Painting => {
-            let button = IconButton::new(IconSpec::svg(IconId::new("list"))).label(tr("Texture set list settings")).popup(PopupKind::Menu).show(ui);
+            let button = IconButton::new(IconSpec::svg(IconId::new("list")))
+                .label(tr("Texture set list settings"))
+                .popup(PopupKind::Menu)
+                .popup_mark(PopupMark::Beside)
+                .show(ui);
             if let Some(mode) = Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).pick(ui, &descriptions).picked {
                 picked_mode = Some(mode);
             }
         }
         SetListMode::Baking => {
-            let button = IconButton::new(IconSpec::svg(IconId::new("list"))).label(tr("Texture sets to bake")).popup(PopupKind::Menu).show(ui);
+            let button = IconButton::new(IconSpec::svg(IconId::new("list")))
+                .label(tr("Texture sets to bake"))
+                .popup(PopupKind::Menu)
+                .popup_mark(PopupMark::Beside)
+                .show(ui);
             if let Some(check) = Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).pick(ui, &bake_checks).picked {
                 picked_check = Some(check);
             }
         }
     });
     bar.show(ui, |ui, _| {
-        let button = IconButton::new(IconSpec::svg(IconId::new("eye"))).label(tr("Show or hide texture sets")).popup(PopupKind::Menu).show(ui);
+        let button = IconButton::new(IconSpec::svg(IconId::new("eye")))
+            .label(tr("Show or hide texture sets"))
+            .popup(PopupKind::Menu)
+            .popup_mark(PopupMark::Beside)
+            .show(ui);
         if let Some(mode) = Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).pick(ui, &visibility).picked {
             shown_mode = Some(mode);
         }

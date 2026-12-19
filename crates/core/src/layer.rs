@@ -977,6 +977,24 @@ impl Fill {
         self.sources.insert(c, Source::Image { name: image, normal_format, color_space });
     }
 
+    /// Put every mapped channel back to its own output (to its default when the material has none), and clear the transparency output. Channels without a mapping keep their sources, and outputs their color spaces
+    pub fn reset_mapping(&mut self) {
+        let outputs = self.link_outputs();
+        let Some(link) = &mut self.link else { return };
+        link.transparency = None;
+        for c in std::mem::take(&mut link.mapping).into_keys() {
+            match outputs.get(c.id()) {
+                Some(image) => self.point_at_output(c, c.id(), image.clone()),
+                None => {
+                    self.sources.remove(&c);
+                }
+            }
+        }
+        if let Some(link) = &mut self.link {
+            link.outputs = outputs;
+        }
+    }
+
     /// Read output `output` in `color_space` on every channel reading it, now and after later cooks
     pub fn set_output_color_space(&mut self, output: &str, color_space: ImageColorSpace) {
         for c in self.output_readers(output) {

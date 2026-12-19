@@ -173,7 +173,7 @@ pub(crate) fn placement_sections(app: &mut TextureCraftApp, ui: &mut Ui, fill: &
 }
 
 /// An icon button named `label` that resets a section, inert while the section is at its defaults; whether it was pressed
-fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
+pub(crate) fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
     IconButton::new(RESET).label(label).tooltip(label).enabled(changed).show(ui).clicked()
 }
 

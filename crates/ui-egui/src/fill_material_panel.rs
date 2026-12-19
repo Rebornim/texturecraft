@@ -43,7 +43,7 @@ use crate::color_bar::{ColorEdit, color_bar};
 use crate::dock::{anchors_below, project_effect_anchors_below, with};
 use crate::edit_merge::merged;
 use crate::fill_color_space::{image_row, output_rows};
-use crate::fill_panel::fill_key;
+use crate::fill_panel::{fill_key, reset_button};
 use crate::filter_rows::slider_row;
 use crate::i18n::{tr, trf};
 use crate::material_orb::orb_picture;
@@ -647,7 +647,10 @@ fn mapping_band(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, shown: &[Ch
     let Some(link) = &fill.link else { return };
     let entries: Vec<Entry<String>> = fill.link_outputs().into_keys().map(|output| Entry::new(output.clone(), output)).collect();
     let cuts = transparency_entries(app, fill, link);
-    let shown_rows = Section::new(tr("Channels mapping")).show(ui, |ui, _| {
+    let changed = !link.mapping.is_empty() || link.transparency.is_some();
+    let mut reset = false;
+    let header = Section::new(tr("Channels mapping")).controls(|ui, _| reset |= reset_button(ui, tr("Restore defaults"), changed));
+    let shown_rows = header.show(ui, |ui, _| {
         let mut edits = Vec::new();
         FieldGroup::new(tr("Channels mapping")).show(ui, |ui, _| {
             for channel in shown {
@@ -665,6 +668,9 @@ fn mapping_band(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, shown: &[Ch
     });
     for (command, edit) in shown_rows.inner.unwrap_or_default() {
         app.run(command, edit);
+    }
+    if reset {
+        app.run("material.link.resetMap", json!({"layer": layer.0}));
     }
 }
 

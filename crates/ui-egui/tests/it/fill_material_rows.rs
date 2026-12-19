@@ -595,3 +595,29 @@ fn a_material_output_becomes_the_transparency_and_says_when_it_is_gone() {
 
     assert!(shown.contains("wearMask") && shown != "wearMask", "the row names the lost output as missing: {shown}");
 }
+
+#[test]
+fn the_mapping_reset_works_only_after_a_change() {
+    let (mut harness, layer) = app_with_outputs(&["baseColor", "wearMask"]);
+    let reset_is_off = |harness: &Harness<'_, TextureCraftApp>| mapping_reset(harness).accesskit_node().is_disabled();
+
+    assert!(reset_is_off(&harness), "nothing to restore yet");
+
+    harness.state_mut().run("material.link.map", json!({"layer": layer.0, "channel": "baseColor", "output": "wearMask"})).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(!reset_is_off(&harness));
+
+    let at = mapping_reset(&harness).rect().center();
+    click_at(&mut harness, at);
+    harness.run_steps(SETTLE_FRAMES);
+
+    assert!(link_of(&harness, layer).mapping.is_empty());
+    assert!(reset_is_off(&harness));
+}
+
+/// The reset button in the header of Channels mapping
+fn mapping_reset<'h>(harness: &'h Harness<'_, TextureCraftApp>) -> egui_kittest::Node<'h> {
+    let header = harness.get_by_role_and_label(Role::Heading, "Channels mapping").rect();
+    harness.query_all_by_label("Restore defaults").find(|button| header.y_range().contains(button.rect().center().y)).unwrap()
+}

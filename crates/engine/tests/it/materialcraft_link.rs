@@ -396,6 +396,55 @@ fn a_transparency_output_cuts_the_layer() {
     assert!((metallic(&mut s) - 0.5).abs() < 4e-3);
 }
 
+/// Restoring the mapping touches the mapped channels and the transparency, in one step
+#[test]
+fn restoring_the_mapping_is_one_step() {
+    let mut s = session();
+    let id = install(&mut s);
+    let run = |s: &mut Session, command: &str, mut params: Value| {
+        params["layer"] = json!(id.0);
+        execute(s, command, &params).unwrap()
+    };
+    let source = |s: &Session, channel: Channel| match &s.doc.project.layer(id).unwrap().kind {
+        LayerKind::Fill(fill) => fill.sources.get(&channel).cloned(),
+        other => panic!("not a fill: {other:?}"),
+    };
+    let steps = s.history_labels().len();
+
+    assert_eq!(run(&mut s, "material.link.resetMap", json!({}))["changed"], json!(false));
+    assert_eq!(s.history_labels().len(), steps, "nothing to restore adds no undo step");
+
+    // The material has no metallic output, and the ambient occlusion source is set by hand without a mapping
+    let own = source(&s, Channel::Roughness);
+    run(&mut s, "material.link.map", json!({"channel": "roughness", "output": "ambientOcclusion"}));
+    run(&mut s, "material.link.map", json!({"channel": "metallic", "output": "roughness"}));
+    run(&mut s, "material.link.transparency", json!({"output": "roughness"}));
+    run(&mut s, "material.link.colorSpace", json!({"output": "baseColor", "colorSpace": "raw"}));
+    run(&mut s, "layer.fill.set", json!({"channel": "ambientOcclusion", "value": 0.5}));
+    let (by_hand, mapped) = (source(&s, Channel::AmbientOcclusion), link(&s, id));
+
+    run(&mut s, "material.link.resetMap", json!({}));
+
+    let restored = link(&s, id);
+    assert!(restored.mapping.is_empty() && restored.transparency.is_none());
+    assert_eq!(restored.color_space_of("baseColor"), ImageColorSpace::Raw, "how an output is read is not its mapping");
+    assert_eq!(source(&s, Channel::Roughness), own);
+    assert_eq!(source(&s, Channel::Metallic), None, "a channel without an output of its own is at its default again");
+    assert_eq!(source(&s, Channel::AmbientOcclusion), by_hand);
+
+    execute(&mut s, "edit.undo", &Value::Null).unwrap();
+
+    assert_eq!(link(&s, id), mapped);
+
+    // A mapped output the next cook no longer has leaves its old map on the channel until the mapping is restored
+    let mut without = cooked(0.75, 0.5);
+    without.maps.retain(|map| map.channel != Channel::AmbientOcclusion);
+    s.apply_link_cook(id, &without, false).unwrap();
+    run(&mut s, "material.link.resetMap", json!({}));
+
+    assert!((roughness(&mut s) - 0.75).abs() < 2e-3);
+}
+
 /// The cook size: relative sizes follow the texture set, a fixed size is stored and cooked at
 #[test]
 fn materials_cook_at_their_picked_resolution() {

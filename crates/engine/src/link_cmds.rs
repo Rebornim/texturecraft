@@ -100,6 +100,15 @@ pub fn specs() -> Vec<CommandSpec> {
             transparency
         ),
         cmd!(
+            "material.link.resetMap",
+            "Restore material mapping",
+            [],
+            None,
+            "{layer?} — makes every remapped channel of a MaterialCraft material layer read its own output again (its default when the material has none) and clears the transparency output",
+            has_layer,
+            reset_map
+        ),
+        cmd!(
             "material.link.resolution",
             "Set material resolution",
             [],
@@ -334,6 +343,23 @@ fn transparency(s: &mut Session, p: &Value) -> Result<Value> {
         Ok(())
     })?;
     Ok(json!({"layer": id.0, "output": output, "changed": true}))
+}
+
+fn reset_map(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "material.link.resetMap";
+    let id = layer_param(s, CMD, p)?;
+    let link = link_of(s, CMD, id)?;
+    if link.mapping.is_empty() && link.transparency.is_none() {
+        return Ok(json!({"layer": id.0, "changed": false}));
+    }
+
+    s.edit("Material: Restore mapping", |s| {
+        if let LayerKind::Fill(fill) = &mut s.doc.project.layer_mut(id)?.kind {
+            fill.reset_mapping();
+        }
+        Ok(())
+    })?;
+    Ok(json!({"layer": id.0, "changed": true}))
 }
 
 /// The `relative` or `fixed` param of `material.link.resolution`; `Some(None)` is the texture set's own size

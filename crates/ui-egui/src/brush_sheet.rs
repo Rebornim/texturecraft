@@ -537,7 +537,7 @@ struct PopoverWork {
 
 /// The "Brush presets" button of the Brush page header and its popover: the built-in and saved brushes, and the saving of the current one
 pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let button = IconButton::new(IconId::new("texturecraft_list")).size(ControlSize::Lg).label(t("Brush presets")).tooltip(t("Brush presets")).show(ui);
+    let button = IconButton::new(IconId::new("texturecraft_list")).label(t("Brush presets")).tooltip(t("Brush presets")).show(ui);
 
     // Only an open popover needs names, and its sizing and drawing passes can share them
     let source = LazyCell::new(|| {

@@ -113,7 +113,7 @@ pub(crate) fn color_bar(
             let waiting = armed == Some(ScreenPick::key(bar.response.id));
             let pick = tr("Pick color");
             let at = egui::Rect::from_center_size(egui::pos2(room.right() - 9.0, room.center().y), egui::Vec2::splat(18.0));
-            let dropper = IconButton::new(IconId::new("texturecraft_eyedropper")).label(pick).tooltip(pick).selected(waiting).size(craft::theme::ControlSize::Lg).show_at(ui, at);
+            let dropper = IconButton::new(IconId::new("texturecraft_eyedropper")).label(pick).tooltip(pick).selected(waiting).show_at(ui, at);
             Some((bar, waiting, dropper.clicked()))
         } else {
             Row::new()

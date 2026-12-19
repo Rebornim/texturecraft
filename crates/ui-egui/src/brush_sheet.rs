@@ -4,15 +4,17 @@ use std::cell::{Cell, RefCell};
 use std::ops::RangeInclusive;
 
 use craft::behavior::IconId;
+use craft::behavior::overlay::{Align, Side};
 use craft::ui::buttons::{Button, IconButton, PopupMark, ToggleButton};
 use craft::ui::choice::{Checkbox, Segmented};
-use craft::ui::contract::{Bind, Entry, MemoProps, Props, Remember, Show, ShowContainer, Trigger};
+use craft::ui::contract::overlay::{Anchor, Place};
+use craft::ui::contract::{Bind, Entry, LeastWidth, MemoProps, Props, Remember, Show, ShowContainer, Trigger};
 use craft::ui::display::{Picture, PictureSize};
 use craft::ui::form::{Field, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::menu::MenuItem;
-use craft::ui::patterns::presets::{GroupHeads, PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetSource, PresetState, PresetView};
+use craft::ui::patterns::presets::{PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetSource, PresetState, PresetView};
 use craft::ui::pickers::Select;
 use craft::ui::popover::Popover;
 use craft::ui::runtime::env::{Env, UnitKind};
@@ -38,7 +40,7 @@ const BRUSH_SHEET: &str = "brush-sheet";
 
 /// The most brush rows the presets popover shows before its list scrolls: the list keeps its own scroll, as the
 /// presets did in a scroll area about this many rows tall
-const PRESET_ROWS: u16 = 16;
+const PRESET_ROWS: u16 = 17;
 
 /// The alignments in `Select` order: the value, `tool.brush`'s name for it and its label
 const ALIGNMENTS: [(Alignment, &str, &str); 2] = [(Alignment::Tangent, "tangent", "Tangent | Wrap"), (Alignment::Camera, "camera", "Camera")];
@@ -288,11 +290,16 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
             "jitterAngle": percent(defaults.jitter_angle), "jitterPosition": percent(defaults.jitter_position),
         }),
         |ui| {
-            // The dab strip on a well; `Fill` takes the strip's height from the picture's own aspect
+            // Render the strip at its own aspect, independently of the stamp in Orientation.
             Stack::new().surface(SurfaceKind::Well).show(ui, |ui, _| {
-                let strip = |tint| AppThumbKey::brush(BrushPicture::jitter(&brush, image.as_ref(), tint), BRUSH_SHEET);
-                let aspect = ThumbAspect::from_ratio(BrushPicture::jitter(&brush, image.as_ref(), text_tint(ui)).aspect());
-                thumbs.picture(t("Jitter preview"), strip(text_tint(ui))).aspect(aspect).checker(false).extent(PictureSize::Fill).show(ui);
+                let ink = craft::ui::style::rgba_color(Env::of(ui).tokens.color.text.normal);
+                let strip = BrushPicture::jitter(&brush, image.as_ref(), [ink.r(), ink.g(), ink.b()]);
+                thumbs
+                    .picture(t("Jitter preview"), AppThumbKey::brush(strip, "brush-sheet.jitter"))
+                    .checker(false)
+                    .extent(PictureSize::Fill)
+                    .over(crate::brush_pictures::jitter_border)
+                    .show(ui);
             });
             percent_slider(ui, &queue, "Size Jitter", "jitterSize", brush.jitter_size, FRACTION_PERCENT);
             percent_slider(ui, &queue, "Flow Jitter", "jitterFlow", brush.jitter_flow, FRACTION_PERCENT);
@@ -453,9 +460,8 @@ fn preset_rows(names: &SavedNames, _env: &Env) -> Vec<PresetRow<PresetKey>> {
         row.tooltip = Some(tr("Use this brush (keeps its size)").to_owned());
         rows.push(row);
     }
-    if !names.0.is_empty() {
-        rows.push(PresetRow::group(PresetKey::Group(MY_BRUSHES), tr(MY_BRUSHES), 0));
-    }
+    // The save row belongs under this heading even before the first brush is saved.
+    rows.push(PresetRow::group(PresetKey::Group(MY_BRUSHES), tr(MY_BRUSHES), 0));
     for name in &names.0 {
         let mut row = PresetRow::item(PresetKey::User(name.clone()), name.clone(), 1);
         row.tooltip = Some(tr("Use this brush (with its size)").to_owned());
@@ -489,35 +495,42 @@ pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     let names = SavedNames(app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).collect());
     let source = PresetSource::new(names, PresetFns::new(preset_rows).can_rename(is_user).can_delete(is_user));
-    // The press on the button opens and closes the popover, which keeps its own open flag
-    let mut shown = Popover::new(t("Brush presets"), Bind::kept()).overlay(|overlay| overlay.opened_by(&button.response, Trigger::Press)).show(ui, |ui, cx| {
-        // Replace acts on the row the menu was opened on, without applying it
+    let popover = Popover::new(t("Brush presets"), Bind::kept())
+        .overlay(|overlay| overlay.place(Place::anchored(Anchor::Response, Side::Below, Align::End)).opened_by(&button.response, Trigger::Press));
+    let mut shown = popover.show(ui, |ui, cx| {
         let replace = RefCell::new(Vec::<String>::new());
-        // PLAN: this framework revision has `row_body`, not `row_items`: the entry joins the standard menu after Rename and Delete
-        let browsed = PresetBrowser::new(t("Brush presets"), Bind::<PresetState<PresetKey>>::kept(), &source)
-            .view_lock(PresetView::List)
-            .list_style(PresetListStyle::TextOnly)
-            .group_heads(GroupHeads::Titled)
-            .max_rows(PRESET_ROWS)
-            .row_body(|ui, key| {
-                if let PresetKey::User(name) = key
-                    && MenuItem::new(t("Replace with the current brush")).show(ui).ran
-                {
-                    replace.borrow_mut().push(name.clone());
-                }
-            })
-            .show(ui);
-
         let typed = cx.keep::<BrushName>();
         let mut save = None;
-        Row::new().show(ui, |ui, _| {
-            TextField::new(t("Brush name"), Bind::bound(&mut typed.0)).show(ui);
-            let named = !typed.0.trim().is_empty();
-            if Button::new(t("Save current brush")).enabled(named).show(ui).clicked() {
-                save = Some(typed.0.clone());
-            }
-        });
-        PopoverWork { events: browsed.events, replace: replace.take(), save }
+        // Keep the list wide enough for the save row even while it is scrolled out of view.
+        let events = Stack::new()
+            .width(LeastWidth::Popover)
+            .show(ui, |ui, _| {
+                PresetBrowser::new(t("Brush presets"), Bind::<PresetState<PresetKey>>::kept(), &source)
+                    .view_lock(PresetView::List)
+                    .list_style(PresetListStyle::Names)
+                    .max_rows(PRESET_ROWS)
+                    .row_body(|ui, key| {
+                        if let PresetKey::User(name) = key
+                            && MenuItem::new(t("Replace with the current brush")).show(ui).ran
+                        {
+                            replace.borrow_mut().push(name.clone());
+                        }
+                    })
+                    .after(|ui| {
+                        Row::new().show(ui, |ui, _| {
+                            TextField::new(t("Brush name"), Bind::bound(&mut typed.0)).placeholder(t("Brush name")).width_chars(14).show(ui);
+                            let named = !typed.0.trim().is_empty();
+                            if Button::new(t("Save current brush")).enabled(named).show(ui).clicked() {
+                                save = Some(typed.0.clone());
+                            }
+                        });
+                    })
+                    .show(ui)
+                    .events
+            })
+            .inner
+            .unwrap_or_default();
+        PopoverWork { events, replace: replace.take(), save }
     });
     let saved = match shown.inner.as_ref() {
         Some(work) => run_popover_work(app, work),

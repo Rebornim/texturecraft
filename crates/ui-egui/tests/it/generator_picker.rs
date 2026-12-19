@@ -72,3 +72,23 @@ fn the_picker_leaves_thin_areas_out() {
         assert_eq!(offered, kind.in_picker(), "{kind:?}");
     }
 }
+
+/// The accessible name can be complete even when the painted second line ends in an ellipsis.
+#[test]
+fn long_generator_names_fit_their_tiles() {
+    fn reads(shape: &egui::Shape, name: &str) -> bool {
+        match shape {
+            egui::Shape::Text(run) => run.galley.text() == name && !run.galley.elided,
+            egui::Shape::Vec(children) => children.iter().any(|child| reads(child, name)),
+            egui::Shape::PaintChunk(children) => children.iter().any(|child| reads(&child.shape, name)),
+            _ => false,
+        }
+    }
+
+    let (mut harness, _) = app_with_dirt();
+    open_picker(&mut harness);
+    for name in ["Grayscale Conversion", "UV Border Distance", "Exposed Glass Fibers"] {
+        let tile = crate::shelf_tile(&harness, name);
+        assert!(harness.output().shapes.iter().any(|shape| reads(&shape.shape, name)), "{name} should be readable in {:?}", tile.rect());
+    }
+}

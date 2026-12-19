@@ -90,10 +90,18 @@ pub(crate) fn generator_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer
 
 /// The card naming the generator: its orb and name; a click opens the generator picker
 fn slot_card(app: &mut TextureCraftApp, ui: &mut Ui, id: u64, generator: &Generator) {
+    // The slot is narrower than Properties. Give the picker the panel width and larger tiles so
+    // two lines can hold long generator names without enlarging the other resource pickers.
+    let width = ui.available_width();
     let tabs = crate::generator_slot::tabs();
     let mut shown = Some(generator.kind.id());
     let output = resource_picker::show(ui, tr(generator.kind.label()), Bind::bound(&mut shown), &tabs, &app.thumbs, |picker| {
-        picker.field(PickerField::Card).detail(tr("Generator"))
+        picker
+            .field(PickerField::Card)
+            .detail(tr("Generator"))
+            .width(width)
+            .columns(3)
+            .thumb_range(craft::ui::tile_grid::TileZoom::bounded(1.5, 5.0, 0.25, 1.5))
     });
     if let Some(picked) = output.picked {
         crate::generator_slot::pick_kind(app, id, generator.kind, picked);

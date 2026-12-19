@@ -267,7 +267,7 @@ fn file_tree(ui: &mut Ui, lines: &Lines<'_>, opened: &mut Vec<(String, bool)>) {
 }
 
 mod console_label {
-    use craft::behavior::{Input, Metrics, Proposal};
+    use craft::behavior::{Input, Metrics, Proposal, Sense};
     use craft::ui::contract::{Common, Component, Cx, MeasureCx, PaintUi, Role, Show};
     use craft::ui::display::Text;
     use craft::ui::style::{ComponentStyle, StyleCx};
@@ -302,6 +302,11 @@ mod console_label {
 
         fn style(_: &StyleCx<'_>, _: ConsoleLabelStyleKey) -> Self::Style {
             ConsoleLabelStyle { metrics: Metrics::new() }
+        }
+
+        fn sense(&self) -> Sense {
+            // The console row owns selection and focus. The wrapped label only paints.
+            Sense::empty()
         }
 
         fn measure(&mut self, cx: &MeasureCx<'_, Self>) -> Vec2 {

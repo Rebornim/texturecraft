@@ -100,6 +100,7 @@ mod render_placeholder;
 mod reset_ui;
 mod resources_updater;
 mod sample_project;
+mod settings_looks;
 mod settings_window;
 mod shader_panel;
 mod shelf_drop;

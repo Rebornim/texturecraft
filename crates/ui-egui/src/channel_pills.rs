@@ -2,7 +2,7 @@
 //! soloing it
 
 use craft::theme::Variant;
-use craft::ui::buttons::ToggleButton;
+use craft::ui::buttons::{ActiveLook, ToggleButton};
 use craft::ui::contract::{Bind, FieldLayout, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
 use craft::ui::form::Field;
 use craft::ui::runtime::env::Label;
@@ -70,7 +70,7 @@ pub(crate) fn channel_pills_with_faces(
                 let state = on.get(index).copied().unwrap_or(false);
                 let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).sizing(Sizing::Content);
                 if let Some(painted_name) = painted_names.and_then(|names| names.get(index)) {
-                    pill = pill.painted(painted_name.clone());
+                    pill = pill.painted(painted_name.clone()).active_look(ActiveLook::Solid);
                 }
                 if let Some(hint) = &hint {
                     pill = pill.tooltip(hint.clone());

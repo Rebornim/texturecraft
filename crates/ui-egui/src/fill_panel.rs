@@ -9,7 +9,7 @@ use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props
 use craft::ui::display::{Picture, PictureSize};
 use craft::ui::form::Field;
 use craft::ui::layout_components::{Row, Stack};
-use craft::ui::list::{ThumbAspect, ThumbSize};
+use craft::ui::list::ThumbAspect;
 use craft::ui::pickers::Select;
 use craft::ui::primitives::{ContentPainterCx, Revision};
 use craft::ui::runtime::env::{Env, Label, UnitKind};
@@ -457,7 +457,7 @@ fn preview_pad(
     let name = tr("Projection preview");
     let button = Button::new(tr("Move on model"));
     if matches!(projection, Projection::Triplanar { .. }) {
-        let picture = Picture::painter(name, ThumbAspect::SQUARE, triplanar_move_picture).extent(PictureSize::Thumb(ThumbSize::Large));
+        let picture = Picture::painter(name, ThumbAspect::SQUARE, triplanar_move_picture).extent(PictureSize::FitCentred);
         return button.picture_face(picture);
     }
     let picture = if let Some((corners, size, turn)) = warp {
@@ -530,7 +530,7 @@ fn placement_rows(
     let block = Row::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
         let mut edits = Vec::new();
         let button = preview_pad(app, &fill.projection, warp, placement, held, colors);
-        pad(app, ui, button, target);
+        pad(app, ui, button, target, matches!(fill.projection, Projection::Triplanar { .. }));
 
         Stack::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
             let values = shown.map(|value| Mixed::Same(Some(f64::from(value))));

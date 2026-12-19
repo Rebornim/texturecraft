@@ -99,6 +99,10 @@ pub(crate) fn tool_page(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&
     let app = RefCell::new(app);
     for section in sections {
         let key = section.title();
+        if section == PaintSection::Brush {
+            // Air between the preview and the first section, as the sheet had
+            ui.add_space(26.0);
+        }
         JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
             let header = Section::fixed(key).id_salt(key).strength(HeaderStrength::Capitals);
             let header = match section {

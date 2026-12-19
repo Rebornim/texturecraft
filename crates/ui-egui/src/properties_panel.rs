@@ -72,7 +72,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     // The section a tab click revealed this pass: the body's `JumpTabs::section` calls reveal it
     let jumped = Cell::new(None);
     let bleeds = |overrides: &mut craft::ui::runtime::env::Overrides| {
-        overrides.values.set(craft::ui::contract::SidePaint::Bleeds).set(craft::ui::buttons::SheetButtons::Compact);
+        overrides.values.set(craft::ui::contract::SidePaint::Bleeds).set(craft::ui::buttons::SheetButtons::Compact).set(craft::ui::style::ScrollBarRest::Solid);
     };
     craft::ui::runtime::env::with_env(ui, bleeds, |ui| {
     let _ = Panel::new(title)

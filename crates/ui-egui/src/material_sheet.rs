@@ -7,11 +7,11 @@ use craft::behavior::IconId;
 use craft::color_ui::ui::{ColorPopoverKind, TrackRamp};
 use craft::theme::Srgba;
 use craft::ui::buttons::IconButton;
-use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _, clicked};
-use craft::ui::display::{Picture, Shade, Text};
+use craft::ui::contract::{Bind, FieldLayout, Gap, Props as _, Show as _, ShowContainer as _, clicked};
+use craft::ui::display::{Picture, PictureSize, Shade, Text};
 use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::{Row, Stack};
-use craft::ui::list::ThumbAspect;
+use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::runtime::env::Label;
 use craft::ui::style::TypeRole;
 use craft::ui::value_drag::TrackFace;
@@ -61,10 +61,11 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
             Picture::painter("", ThumbAspect::new(1, 1), |cx, rect| {
                 cx.data_shapes(vec![Shape::rect_filled(rect, CornerRadius::ZERO, shown_color(value))]);
             })
+            .extent(PictureSize::Thumb(ThumbSize::Sm))
             .show(ui);
-            Stack::new().fill_width().show(ui, |ui, _| {
+            Stack::new().fill_width().gap(Gap::None).show(ui, |ui, _| {
                 Text::new(slot.name()).role(TypeRole::BodyStrong).show(ui);
-                Text::new(line).role(TypeRole::Caption).shade(Shade::Muted).show(ui);
+                Text::new(line).role(TypeRole::Caption).shade(Shade::Faint).show(ui);
             });
             let button = IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(tr("Restore defaults")).tooltip(crate::reset_tip::on_band(tr("Restore defaults"))).enabled(value != default).show(ui);
             reset |= clicked(&button);
@@ -116,6 +117,7 @@ pub(crate) fn gray_ramp(ui: &mut Ui, label: impl Into<Label>, value: f32, range:
     let (low, high) = (*range.start(), *range.end());
     let edited = Cell::new(None);
     Field::new(label.clone())
+        .layout(FieldLayout::Inside)
         .trailing(|ui, _| {
             let invert = IconButton::new(IconId::new(crate::app_icons::INVERT)).label(tr("Invert")).show(ui);
             if clicked(&invert) {

@@ -6,10 +6,10 @@ use craft::behavior::{EditEvent, IconId, Mixed, keyed};
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{
-    Bind, Entry, FieldLayout, MemoProps, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec, Trigger,
+    Bind, Entry, FieldLayout, LabelScheme, MemoProps, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec, Trigger,
 };
 use craft::ui::display::Text;
-use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
+use craft::ui::form::{Field, FieldDecimals, FieldGroup, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::Row;
 use craft::ui::list::{List, ListRow};
 use craft::ui::menu::Menu;
@@ -72,9 +72,20 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         Panel::new(tr("Texture Set Settings"))
             .id_salt(("texture_set_settings", ts))
             .show(ui, |ui, _| {
-                let mut edits =
-                    Section::fixed(tr("General Properties").to_uppercase()).show(ui, |ui, _| general(ui, ts, &set, tile, &sizes)).inner.unwrap_or_default();
-                edits.extend(Section::fixed(tr("Channels").to_uppercase()).show(ui, |ui, _| channels(ui, app, ts, &set)).inner.unwrap_or_default());
+                let mut edits = Section::fixed(tr("General Properties").to_uppercase())
+                    .show(ui, |ui, _| {
+                        FieldGroup::new(tr("General Properties")).labels(LabelScheme::Inspector).show(ui, |ui, _| general(ui, ts, &set, tile, &sizes)).inner
+                    })
+                    .inner
+                    .flatten()
+                    .unwrap_or_default();
+                edits.extend(
+                    Section::fixed(tr("Channels").to_uppercase())
+                        .show(ui, |ui, _| FieldGroup::new(tr("Channels")).labels(LabelScheme::Inspector).show(ui, |ui, _| channels(ui, app, ts, &set)).inner)
+                        .inner
+                        .flatten()
+                        .unwrap_or_default(),
+                );
                 edits.extend(Section::fixed(tr("Mesh Maps").to_uppercase()).show(ui, |ui, _| mesh_maps(ui, app, ts, &set)).inner.unwrap_or_default());
                 edits
             })
@@ -471,6 +482,28 @@ mod tests {
         for heading in ["GENERAL PROPERTIES", "CHANNELS", "MESH MAPS"] {
             assert!(harness.query_by_role_and_label(egui::Role::Heading, heading).is_some(), "the settings panel shows {heading}");
         }
+    }
+
+    #[test]
+    fn settings_captions_share_rows_with_their_controls() {
+        let harness = harness("material_ball");
+        for (label, control_role) in [("Normal mixing", egui::Role::ComboBox), ("Height to normal strength", egui::Role::Slider)] {
+            let caption = harness.get_by_role_and_label(egui::Role::Label, label).rect();
+            let control = harness.get_by_role_and_label(control_role, label).rect();
+            assert!(caption.right() < control.left(), "{label} caption sits before its control: {caption:?}, {control:?}");
+            assert!((caption.center().y - control.center().y).abs() <= 1.0, "{label} shares a row with its control: {caption:?}, {control:?}");
+        }
+
+        let normal_caption = harness.get_by_role_and_label(egui::Role::Label, "Normal mixing").rect();
+        let normal_control = harness.get_by_role_and_label(egui::Role::ComboBox, "Normal mixing").rect();
+        let padding_caption = harness.get_by_role_and_label(egui::Role::Label, "UV padding").rect();
+        let padding_control = harness.get_by_role_and_label(egui::Role::ComboBox, "UV padding").rect();
+        assert!(
+            (normal_control.left() - padding_control.left()).abs() <= 0.5,
+            "channel selectors share a control column: {normal_control:?}, {padding_control:?}"
+        );
+        assert!((normal_caption.min.x - padding_caption.min.x).abs() <= 0.5, "channel captions start in one column: {normal_caption:?}, {padding_caption:?}");
+        assert!((padding_caption.center().y - padding_control.center().y).abs() <= 1.0, "UV padding shares a row: {padding_caption:?}, {padding_control:?}");
     }
 
     #[test]

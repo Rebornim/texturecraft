@@ -23,6 +23,7 @@ use crate::TextureCraftApp;
 use crate::edit_merge::merged;
 use crate::fill_material_panel::shown_color;
 use crate::i18n::tr;
+use crate::reset_tip;
 use crate::source_slot::SourceSlot;
 
 /// The channel strip (the tool's pills), then a card per channel that is on; the eraser only picks channels
@@ -54,7 +55,8 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
             Text::new(slot.name()).show(ui);
             Text::new(line).shade(Shade::Muted).show(ui);
         });
-        let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults")).enabled(value != default).show(ui);
+        let changed = value != default;
+        let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults")).tooltip(reset_tip::on_band(changed)).enabled(changed).show(ui);
         reset |= clicked(&button);
     });
     if reset {

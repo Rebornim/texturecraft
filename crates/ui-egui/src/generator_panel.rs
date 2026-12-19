@@ -23,6 +23,7 @@ use crate::generator_params::{defaults_of, differs_from_defaults};
 use crate::generator_section_rows::{global_rows, ramp_rows, section_rows, texture_card};
 use crate::generator_wear_rows::{light_rows, micro_switch_card, wear_rows};
 use crate::i18n::tr;
+use crate::reset_tip;
 use crate::resource_picker;
 use crate::shelf_preview::ShelfPreview;
 use crate::state::GeneratorPreview;
@@ -52,7 +53,7 @@ pub(crate) fn generator_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer
     let mut reset = false;
     Section::new(tr("Parameters"))
         .controls(|ui, _| {
-            if IconButton::new(IconId::new("undo")).label(tr("Restore defaults")).enabled(changed).show(ui).clicks > 0 {
+            if IconButton::new(IconId::new("undo")).label(tr("Restore defaults")).tooltip(reset_tip::on_band(changed)).enabled(changed).show(ui).clicks > 0 {
                 reset = true;
             }
         })

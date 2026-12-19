@@ -75,8 +75,12 @@ fn export_shows_progress_logs_the_steps_and_keeps_the_window_open() {
     let lines = console(&h);
     let set = format!("Texture set {}", sets[0]);
     let start = lines.iter().position(|l| *l == set).unwrap();
-    assert_eq!(&lines[start..start + 5], [set.clone(), set.clone(), "Rendering the selected maps".into(), set.clone(), "Saving texture files".into()]);
-    assert!(lines[start + 6].starts_with("Saved texture "), "{lines:?}");
+    assert_eq!(
+        &lines[start..start + 5],
+        [set.clone(), "Rendering the selected maps".into(), set.clone(), "Saving texture files".into(), set.clone(),],
+        "each export stage keeps its texture-set heading: {lines:?}"
+    );
+    assert!(lines[start + 5].starts_with("Saved texture "), "{lines:?}");
     let written: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     let finished = lines.iter().position(|l| l == "Texture export complete").unwrap();
     assert_eq!(&lines[finished - 3..finished], ["Finished writing this texture set", "All selected texture sets processed", "Collecting the exported files"]);

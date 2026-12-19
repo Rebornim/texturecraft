@@ -69,6 +69,9 @@ fn display_dropdowns_and_wireframe_swatch_keep_their_visible_labels() {
 
     harness.get_by_role_and_label(Role::Tab, "Render settings").click();
     harness.run_steps(20);
-    let taa = harness.get_by_role_and_label(Role::CheckBox, "Temporal AA");
-    assert!(taa.rect().height() < 32.0, "the shorter Temporal AA label stays on one line");
+    let taa = harness.get_by_role_and_label(Role::CheckBox, "Temporal anti-aliasing (refines the 3D view while it is still)");
+    let before = harness.state().session.doc.project.display.taa;
+    taa.click();
+    harness.run_steps(3);
+    assert_ne!(harness.state().session.doc.project.display.taa, before, "the full caption still toggles Temporal anti-aliasing");
 }

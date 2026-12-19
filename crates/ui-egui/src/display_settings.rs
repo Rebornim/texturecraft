@@ -328,7 +328,7 @@ fn post_effects(app: &mut TextureCraftApp, ui: &mut Ui) {
 /// Temporal anti-aliasing and the viewport texture resolution (an app setting, not the project's)
 fn render_settings(app: &mut TextureCraftApp, ui: &mut Ui) {
     let taa = app.session.doc.project.display.taa;
-    if let Some(on) = checkbox(ui, "Temporal AA", taa, true, Some("Refines the 3D view while it is still")) {
+    if let Some(on) = checkbox(ui, "Temporal anti-aliasing (refines the 3D view while it is still)", taa, true, None) {
         set(app, json!({"taa": on}));
     }
     let resolutions = [Entry::new(0_u8, tr("Full").to_owned()), Entry::new(1_u8, tr("Half").to_owned()), Entry::new(2_u8, tr("Quarter").to_owned())];

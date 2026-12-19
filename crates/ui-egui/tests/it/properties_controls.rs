@@ -70,6 +70,10 @@ fn each_angle_fade_row_has_a_dial_that_sets_it() {
     for label in ["Angle fade from", "Angle fade to"] {
         let dial = format!("{label} dial");
         assert!(rightmost(&harness, egui::Role::Slider, &dial).is_some(), "{label} has a dial beside its slider");
+        let track = rightmost(&harness, egui::Role::Slider, label).expect("fade track").rect();
+        let dial = rightmost(&harness, egui::Role::Slider, &dial).expect("fade dial").rect();
+        let number = rightmost(&harness, egui::Role::SpinButton, label).expect("fade value").rect();
+        assert!(track.right() <= dial.left() && dial.right() <= number.left(), "{label}: {track:?} {dial:?} {number:?}");
     }
 
     // A step on the dial moves the fade it stands beside

@@ -1,6 +1,9 @@
 //! The symmetry settings popover: independent mirror and radial copies, their position and display
 
-use craft::ui::buttons::{Button, ToggleButton};
+use craft::theme::{CustomVariant, Emphasis, RadiusStep, Tokens, Variant, VariantLook, variant::Tone};
+use craft::ui::buttons::button::ButtonStyleKey;
+use craft::ui::buttons::toggle_button::ToggleButtonStyleKey;
+use craft::ui::buttons::{ActiveLook, Button, ToggleButton};
 use craft::ui::choice::{Checkbox, Radio, RadioGroup};
 use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::{Picture, PictureSize, Text};
@@ -31,6 +34,14 @@ const SYMMETRY_COLOR_WIDTH: u16 = 48;
 /// Decimals of the axis position fields and of the Manipulator size field
 const OFFSET_DECIMALS: usize = 2;
 const SIZE_DECIMALS: usize = 1;
+
+const AXIS_BUTTON: Variant = Variant::Custom(CustomVariant::new::<ButtonStyleKey>("texturecraft.symmetry-axis-button", axis_button_face));
+const AXIS_TOGGLE: Variant = Variant::Custom(CustomVariant::new::<ToggleButtonStyleKey>("texturecraft.symmetry-axis-toggle", axis_button_face));
+
+/// The grey control fill with regular control corners for the axis actions.
+fn axis_button_face(tokens: &Tokens) -> VariantLook {
+    VariantLook::of(Emphasis::Filled, Tone::Neutral, tokens).radius(RadiusStep::Control)
+}
 
 /// The popover's content. Brush settings go through the brush command on an edit only; display preferences are
 /// written on their own edits
@@ -125,14 +136,18 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         Row::new().show(ui, |ui, _| {
             for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
                 let label = format!("{} {name}", tr("Center"));
-                if Button::new(label).enabled(movable[axis]).id_salt(axis).show(ui).clicks != 0 {
+                if Button::new(label).variant(AXIS_BUTTON).enabled(movable[axis]).id_salt(axis).show(ui).clicks != 0 {
                     edited.offset[axis] = 0.0;
                     edits = true;
                 }
             }
         });
 
-        ToggleButton::new(tr("Pick point"), Bind::bound(&mut app.picking_symmetry_plane)).enabled(movable.contains(&true)).show(ui);
+        ToggleButton::new(tr("Pick point"), Bind::bound(&mut app.picking_symmetry_plane))
+            .variant(AXIS_TOGGLE)
+            .active_look(ActiveLook::Pressed)
+            .enabled(movable.contains(&true))
+            .show(ui);
     });
 
     Section::new(tr("Display")).show(ui, |ui, _| {

@@ -1016,6 +1016,22 @@ mod tests {
     }
 
     #[test]
+    fn shortcut_reference_formats_undo_and_save_for_each_platform() {
+        let stored = Keymap::new();
+        let windows = resolved(&stored, Platform::Windows);
+        let mac = resolved(&stored, Platform::Mac);
+
+        assert_eq!(resolved_shortcuts(&windows, "edit.undo", Platform::Windows), "Ctrl+Z");
+        assert_eq!(resolved_shortcuts(&windows, "file.save", Platform::Windows), "Ctrl+S");
+        assert_eq!(resolved_shortcuts(&mac, "edit.undo", Platform::Mac), "⌘Z");
+        assert_eq!(resolved_shortcuts(&mac, "file.save", Platform::Mac), "⌘S");
+
+        let physical_control = Keymap::from([("file.save".into(), "Control+S".into())]);
+        let mac_physical_control = resolved(&physical_control, Platform::Mac);
+        assert_eq!(resolved_shortcuts(&mac_physical_control, "file.save", Platform::Mac), "⌃S");
+    }
+
+    #[test]
     fn a_saved_command_displaces_the_quick_mask_default_in_dispatch_and_settings() {
         assert_eq!(runs(&Keymap::new(), Mods::NONE, K::I).as_deref(), Some("viewport.quickMask.invert"));
 

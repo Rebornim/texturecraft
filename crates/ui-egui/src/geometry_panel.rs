@@ -2,6 +2,7 @@
 
 use egui::{Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 use serde_json::json;
+use texturecraft_engine::core::project::TileGrid;
 use texturecraft_engine::geom::Mesh;
 use texturecraft_engine::geom::glam::Vec3;
 
@@ -34,6 +35,7 @@ pub(crate) fn panel(app: &mut TextureCraftApp, ui: &mut Ui) {
     let limited = if by_tiles { geometry_tiles::limited(layer.id.0) } else { layer.geometry_mask.is_some() };
     let mesh = app.session.mesh.clone();
     let mesh: &Mesh = &mesh;
+    let grid = app.session.doc.project.texture_sets.get(ts).and_then(|set| set.tile_grid());
 
     PropertySheet::show(ui, "geometry_mask_sheet", |sheet| {
         if sheet.section_reset(tr("Geometry mask"), limited) {
@@ -54,7 +56,7 @@ pub(crate) fn panel(app: &mut TextureCraftApp, ui: &mut Ui) {
                 .map(|(index, tile)| Card {
                     name: tile.to_string(),
                     shown: geometry_tiles::shown(layer.id.0, index),
-                    picture: Box::new(move |painter, rect, tokens, on| tile_picture(painter, rect, tokens, mesh, *tile, on)),
+                    picture: Box::new(move |painter, rect, tokens, on| tile_picture(painter, rect, tokens, mesh, grid, *tile, on)),
                 })
                 .collect()
         } else {
@@ -124,29 +126,33 @@ fn card_grid(ui: &mut Ui, cards: &[Card<'_>]) -> Option<usize> {
 }
 
 /// The tile's UV layout
-fn tile_picture(painter: &Painter, rect: Rect, tokens: &Tokens, mesh: &Mesh, tile: u32, on: bool) {
+fn tile_picture(painter: &Painter, rect: Rect, tokens: &Tokens, mesh: &Mesh, grid: Option<TileGrid>, tile: u32, on: bool) {
     painter.rect_filled(rect, CornerRadius::same(2), tokens.field);
-    let origin = pos2(((tile - 1001) % 10) as f32, ((tile - 1001) / 10) as f32);
+    let Some(grid) = grid else { return };
+    let origin = pos2(((tile - 1001) % 10) as f32, -(((tile - 1001) / 10) as f32));
     let inner = rect.shrink(3.0);
-    let at = |vertex: u32| {
-        let uv = mesh.uvs[vertex as usize];
-        pos2(inner.left() + (uv.x - origin.x) * inner.width(), inner.bottom() - (uv.y - origin.y) * inner.height())
+    let local = |vertex: u32| {
+        let uv = grid.from_atlas(mesh.uvs[vertex as usize].to_array());
+        pos2(uv[0], uv[1]) - origin
     };
-    let inside = |vertex: u32| {
-        let uv = mesh.uvs[vertex as usize];
-        (-0.001..=1.001).contains(&(uv.x - origin.x)) && (-0.001..=1.001).contains(&(uv.y - origin.y))
+    let at = |vertex: u32| inner.min + local(vertex) * inner.size();
+    let inside = |vertex: &u32| {
+        let uv = local(*vertex);
+        (-0.001..=1.001).contains(&uv.x) && (-0.001..=1.001).contains(&uv.y)
     };
+    let triangles: Vec<&[u32]> = mesh.indices.chunks_exact(3).filter(|triangle| triangle.iter().all(inside)).collect();
+    let used: std::collections::HashSet<u32> = triangles.iter().flat_map(|triangle| triangle.iter().copied()).collect();
 
     let strength = if on { 1.0 } else { 0.35 };
     let island = lerp_color(tokens.field, tokens.text_dim, 0.35 * strength);
     let mut fill = egui::Mesh::default();
-    for triangle in mesh.indices.chunks_exact(3).filter(|triangle| triangle.iter().all(|vertex| inside(*vertex))) {
+    for triangle in triangles {
         push_triangle(&mut fill, [at(triangle[0]), at(triangle[1]), at(triangle[2])], island);
     }
     painter.add(fill);
 
     let line = Stroke::new(0.75, lerp_color(tokens.field, tokens.text, 0.6 * strength));
-    for (from, to) in mesh.wire_edges().into_iter().flatten().filter(|(from, to)| inside(*from) && inside(*to)) {
+    for (from, to) in mesh.wire_edges().into_iter().flatten().filter(|(from, to)| used.contains(from) && used.contains(to)) {
         painter.line_segment([at(from), at(to)], line);
     }
 }

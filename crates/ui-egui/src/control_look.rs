@@ -48,3 +48,33 @@ pub(crate) fn card_fill(ui: &Ui) -> egui::Color32 {
     let fill = craft::ui::runtime::env::Env::of(ui).tokens.color.surface.page;
     craft::ui::style::rgba_color(fill)
 }
+
+/// `body` set in from the start edge under its heading, as the rows of a settings group were; `guide` draws a thin line
+/// down its start side
+pub(crate) fn indented<R>(ui: &mut Ui, guide: bool, body: impl FnOnce(&mut Ui) -> R) -> R {
+    const INDENT: f32 = 12.0;
+    const GUIDE_AT: f32 = 5.0;
+    let room = ui.available_rect_before_wrap();
+    let inner = room.with_min_x(room.min.x + INDENT);
+    let shown = ui.scope_builder(egui::UiBuilder::new().max_rect(inner), body);
+    if guide {
+        let line = craft::ui::runtime::env::Env::of(ui).tokens.color.line.border;
+        let y = shown.response.rect.y_range();
+        ui.painter().vline(room.min.x + GUIDE_AT, y, egui::Stroke::new(1.0, craft::ui::style::rgba_color(line)));
+    }
+    shown.inner
+}
+
+/// A plain label with `control` after it, filling the rest of the row
+pub(crate) fn beside<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    use craft::ui::contract::{Show as _, ShowContainer as _};
+    let mut out = None;
+    let mut control = Some(control);
+    let _ = craft::ui::layout_components::Row::new().fill_width().show(ui, |ui, _| {
+        craft::ui::display::Text::new(label.to_owned()).show(ui);
+        if let Some(control) = control.take() {
+            out = Some(control(ui));
+        }
+    });
+    out
+}

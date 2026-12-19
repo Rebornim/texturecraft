@@ -129,8 +129,8 @@ fn checkbox(ui: &mut Ui, label: &'static str, on: bool, enabled: bool, tip: Opti
 /// A choice row over `entries`: the picked value
 fn choice<T: craft::behavior::Value + 'static>(ui: &mut Ui, label: &'static str, current: T, entries: &[Entry<T>], enabled: bool) -> Option<T> {
     let mut picked = None;
-    let _ = Field::new(tr(label)).show(ui, |ui, _| {
-        picked = Select::new(tr(label), Bind::given(current.clone()), entries).enabled(enabled).show(ui).events.committed().cloned();
+    let _ = crate::control_look::beside(ui, tr(label), |ui| {
+        picked = Select::new(tr(label), Bind::given(current.clone()), entries).sizing(craft::ui::contract::Sizing::FillWidth).enabled(enabled).show(ui).events.committed().cloned();
     });
     picked
 }
@@ -141,7 +141,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
     let enabled = !matches!(app.session.view, ViewMode::MeshMap(_));
     let mut import_hdr = false;
     let _ = Stack::new().enabled(enabled).show(ui, |ui, _| {
-        let _ = Section::fixed(tr("Environment")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
+        let _ = Section::fixed(tr("Environment")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
             let mut picked = display.clone();
             import_hdr = crate::environment_picker::show(app, ui, &mut picked);
             if picked.environment != display.environment {
@@ -150,9 +150,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
 
             let _ = Checkbox::new(Bind::given(false)).label(tr("Override environment map color space")).enabled(false).tooltip(unavailable()).show(ui);
             let auto = [Entry::new(0_u8, tr("Auto").to_owned())];
-            let _ = Field::new(tr("Environment map color space")).show(ui, |ui, _| {
-                Select::new(tr("Environment map color space"), Bind::given(0_u8), &auto).enabled(false).tooltip(unavailable()).show(ui);
-            });
+            let _ = Select::new(tr("Environment map color space"), Bind::given(0_u8), &auto).sizing(craft::ui::contract::Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui);
 
             if let Some(opacity) = percent(ui, "Environment Opacity", display.env_opacity, true) {
                 set(app, json!({"opacity": opacity}));
@@ -171,10 +169,10 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
             if let Some(alignment) = choice(ui, "Environment Alignment", display.env_alignment, &alignments, true) {
                 set(app, json!({"alignment": alignment.id()}));
             }
-        });
+        }));
 
         // The check box inside is named "Cast shadows" too, so the group takes a name of its own
-        let _ = Section::fixed(tr("Cast shadows")).strength(craft::ui::sections::HeaderStrength::Plain).description(tr("Cast shadows settings")).show(ui, |ui, _| {
+        let _ = Section::fixed(tr("Cast shadows")).strength(craft::ui::sections::HeaderStrength::Plain).description(tr("Cast shadows settings")).show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
             if let Some(on) = checkbox(ui, "Cast shadows", display.shadows, true, Some("Key light (shadow-casting light, direct only)")) {
                 set(app, json!({"shadows": on}));
             }
@@ -186,7 +184,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
             if let Some(opacity) = percent(ui, "Shadows opacity", display.shadow_opacity, display.shadows) {
                 set(app, json!({"shadowOpacity": opacity}));
             }
-        });
+        }));
     });
     import_hdr
 }
@@ -227,7 +225,7 @@ fn camera(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
     cameras(app, ui);
 
-    let _ = Section::fixed(tr("Depth of field")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
+    let _ = Section::fixed(tr("Depth of field")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
         if let Some(on) = checkbox(ui, "Depth of field (viewport and Rendering mode)", display.dof.enabled, true, None) {
             set(app, json!({"dof": {"enabled": on}}));
         }
@@ -247,7 +245,7 @@ fn camera(app: &mut TextureCraftApp, ui: &mut Ui) {
         if let Some(now) = out.edit.value() {
             app.picking_focus_distance = *now;
         }
-    });
+    }));
 }
 
 /// The camera list: view, rename or delete saved and imported cameras, save the current view
@@ -303,7 +301,7 @@ fn post_effects(app: &mut TextureCraftApp, ui: &mut Ui) {
         .controls(|ui, _| {
             reset = IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(tr("Post effects: Reset to defaults")).enabled(changed).show(ui).clicked();
         })
-        .show(ui, |ui, _| {
+        .show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
             if let Some(on) = checkbox(ui, "Post effects (viewport and Rendering mode)", display.post_effects, true, None) {
                 set(app, json!({"postEffects": on}));
             }
@@ -320,7 +318,7 @@ fn post_effects(app: &mut TextureCraftApp, ui: &mut Ui) {
             if let Some(grain) = slider(ui, "Film grain", display.grain, 0.0..=1.0, 2, on, Some("Adds fine noise over the view")) {
                 set(app, json!({"grain": grain}));
             }
-        });
+        }));
     if reset {
         let (post_effects, bloom, vignette, sharpen, grain) = fields(&defaults);
         set(app, json!({"postEffects": post_effects, "bloom": bloom, "vignette": vignette, "sharpen": sharpen, "grain": grain}));
@@ -344,7 +342,7 @@ fn render_settings(app: &mut TextureCraftApp, ui: &mut Ui) {
 
 /// The mesh wireframe and the single-channel views
 fn visualization(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let _ = Section::fixed(tr("Mesh wireframe")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
+    let _ = Section::fixed(tr("Mesh wireframe")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
         // One switch for the mesh edges in the 3D view and the UV edges in the 2D view
         if let Some(on) = checkbox(ui, "Show mesh wireframe", app.ui.mesh_wireframe, true, None) {
             app.ui.mesh_wireframe = on;
@@ -355,7 +353,7 @@ fn visualization(app: &mut TextureCraftApp, ui: &mut Ui) {
         if let Some(opacity) = slider(ui, "Wireframe opacity", app.ui.wireframe_opacity, 0.0..=100.0, 0, true, None) {
             app.ui.wireframe_opacity = opacity;
         }
-    });
+    }));
     let solo_unlit = app.session.doc.project.display.solo_unlit;
     if let Some(on) = checkbox(ui, "Display solo view without lighting (unlit)", solo_unlit, true, None) {
         set(app, json!({"soloUnlit": on}));

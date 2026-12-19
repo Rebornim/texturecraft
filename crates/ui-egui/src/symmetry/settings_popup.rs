@@ -26,7 +26,7 @@ const MANIPULATOR_SIZES: std::ops::RangeInclusive<f64> = 0.1..=1.0;
 const RADIAL_PREVIEW_SIZE: u16 = 96;
 
 /// A compact color control beside its visible label
-const SYMMETRY_COLOR_WIDTH: u16 = 80;
+const SYMMETRY_COLOR_WIDTH: u16 = 48;
 
 /// Decimals of the axis position fields and of the Manipulator size field
 const OFFSET_DECIMALS: usize = 2;
@@ -40,7 +40,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mut edited = app.session.tool.brush.symmetry;
     let mut edits = false;
 
-    Section::new(tr("Mirror symmetry")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
+    Section::new(tr("Mirror symmetry")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
         Row::new().show(ui, |ui, _| {
             for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
                 let on = mirror(&mut edited, axis);
@@ -50,7 +50,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 }
             }
         });
-    });
+    }));
 
     // Radial copies are on from two: turning them on gives the default count, turning them off none
     if let Some(&on) = Checkbox::new(Bind::given(edited.radial > 1)).label(tr("Radial symmetry")).show(ui).value() {
@@ -61,7 +61,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     if radial {
         let preview_color = super::view_overlay::color(app.ui.symmetry.color, u8::MAX);
-        Section::new(tr("Radial settings")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
+        Section::new(tr("Radial settings")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
             Row::new().show(ui, |ui, _| {
                 Text::new(tr("Axis")).show(ui);
                 let axis = RadioGroup::new(tr("Axis"), Bind::given(edited.axis)).show(ui, |ui, _| {
@@ -103,11 +103,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                     .extent(PictureSize::Thumb(ThumbSize::Custom(ThumbPoints::new(RADIAL_PREVIEW_SIZE))))
                     .show(ui);
             });
-        });
+        }));
     }
 
     let movable = movable_axes(&edited);
-    Section::new(tr("Axis position")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
+    Section::new(tr("Axis position")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
         for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
             let range = f64::from(-half_extent[axis])..=f64::from(half_extent[axis]);
             let position = SliderField::new(name, Bind::given(f64::from(edited.offset[axis])), range)
@@ -133,9 +133,9 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         });
 
         ToggleButton::new(tr("Pick point"), Bind::bound(&mut app.picking_symmetry_plane)).enabled(movable.contains(&true)).show(ui);
-    });
+    }));
 
-    Section::new(tr("Display")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| {
+    Section::new(tr("Display")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
         let color = app.ui.symmetry.color;
         Row::new().show(ui, |ui, _| {
             Text::new(tr("Symmetry color display")).show(ui);
@@ -166,7 +166,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         if let Some(&size) = size.value() {
             app.ui.symmetry.manipulator_size = size as f32;
         }
-    });
+    }));
 
     // `apply` sends the whole symmetry and does nothing when it matches the session's
     if edits {

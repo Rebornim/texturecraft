@@ -6,7 +6,7 @@ use craft::behavior::{IconId, Mixed};
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::Switch;
 use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
-use craft::ui::display::Picture;
+use craft::ui::display::{Picture, PictureSize};
 use craft::ui::form::Field;
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::ThumbAspect;
@@ -28,7 +28,8 @@ use crate::TextureCraftApp;
 use crate::dock::with;
 use crate::edit_merge::last_edit;
 use crate::fill_pictures::{
-    angle_picture, backface_picture, crop_picture, depth_picture, filtering_picture, projection_picture, warp_preview, window_preview, wrap_picture,
+    angle_picture, backface_picture, crop_picture, depth_picture, filtering_picture, projection_picture, triplanar_move_picture, warp_preview, window_preview,
+    wrap_picture,
 };
 use crate::fill_symmetry_panel::{AXIS_HUES, AXIS_NAMES};
 use crate::filter_rows::{ChoiceLook, SliderNumber, angle_in, angle_row, choice_row, slider_in, slider_ranged, slider_row};
@@ -446,25 +447,31 @@ fn culling_rows(ui: &mut Ui, fill: &Fill, base: &Value) -> Vec<Edit> {
 type WarpFrame = ([[f32; 2]; 4], [f32; 2], f32);
 
 /// The preview square of `projection`: a warp's frame over its checker, a 3D projection's preview on its shape (lighter while `held`), else the window of tiles `placement` lays
-fn preview(
+fn preview_pad(
     app: &TextureCraftApp,
     projection: &Projection,
     warp: Option<WarpFrame>,
     placement: Placement,
     held: bool,
     colors: PreviewColors,
-) -> Picture<'static> {
+) -> Button<'static> {
     let name = tr("Projection preview");
-    if let Some((corners, size, turn)) = warp {
-        let shown = format!("{corners:?} {size:?} {turn} {placement:?}");
-        return Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| warp_preview(cx, rect, corners, size, turn, placement))
-            .revision(Revision::of(&shown));
+    let button = Button::new(tr("Move on model"));
+    if matches!(projection, Projection::Triplanar { .. }) {
+        let picture = Picture::painter(name, ThumbAspect::SQUARE, triplanar_move_picture).extent(PictureSize::FitCentred);
+        return button.picture_face(picture);
     }
-    let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
-    projection_preview(app, projection, bounds, held, colors).unwrap_or_else(|| {
-        let shown = format!("{placement:?}");
-        Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| window_preview(cx, rect, placement)).revision(Revision::of(&shown))
-    })
+    let picture = if let Some((corners, size, turn)) = warp {
+        let shown = format!("{corners:?} {size:?} {turn} {placement:?}");
+        Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| warp_preview(cx, rect, corners, size, turn, placement)).revision(Revision::of(&shown))
+    } else {
+        let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
+        projection_preview(app, projection, bounds, held, colors).unwrap_or_else(|| {
+            let shown = format!("{placement:?}");
+            Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| window_preview(cx, rect, placement)).revision(Revision::of(&shown))
+        })
+    };
+    button.picture(ThumbAspect::SQUARE, picture).trailing_icon(IconId::new("hand"))
 }
 
 /// The preview square beside the size (tiling, or the tile's length while Physical size) and offset, held to move `target` on the model; Rotation under it
@@ -523,8 +530,8 @@ fn placement_rows(
     // The sliders beside the square take the row's room after it, so their tracks end at the panel's end
     let block = Row::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
         let mut edits = Vec::new();
-        let square = preview(app, &fill.projection, warp, placement, held, colors);
-        pad(app, ui, square, target);
+        let button = preview_pad(app, &fill.projection, warp, placement, held, colors);
+        pad(app, ui, button, target, matches!(fill.projection, Projection::Triplanar { .. }));
 
         Stack::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
             let values = shown.map(|value| Mixed::Same(Some(f64::from(value))));

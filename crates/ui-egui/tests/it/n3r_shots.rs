@@ -17,6 +17,11 @@ fn app(width: f32, height: f32) -> H {
         .with_context_setup(texturecraft_ui_egui::framework::install_headless)
         .build_eframe(|cc| TextureCraftApp::new(cc, session));
     h.state_mut().ui.prefs.language = "en".into();
+    h.state_mut().ui.prefs.brightness = match std::env::var("TC_SHOT_THEME").as_deref() {
+        Ok("dark") => texturecraft_ui_egui::theme::Brightness::Dark,
+        Ok("light") => texturecraft_ui_egui::theme::Brightness::Light,
+        _ => texturecraft_ui_egui::theme::Brightness::MediumDark,
+    };
     h.run_steps(8);
     h
 }

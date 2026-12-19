@@ -102,7 +102,7 @@ fn mode_buttons(ui: &mut Ui, tips: &[String; 3], names: &[&str; 3], mode: Mode) 
             .icon_only()
             .label(tip.clone())
             .tooltip(TooltipSpec::new(name.to_owned()))
-            .active_look(ActiveLook::Solid)
+            .active_look(ActiveLook::Accent)
             .id_salt(command)
             .show(ui);
     }

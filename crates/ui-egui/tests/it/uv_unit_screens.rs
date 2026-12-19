@@ -55,6 +55,12 @@ fn click(harness: &mut App, role: Role, label: &str) {
     harness.run_steps(4);
 }
 
+/// Moves the pointer off the rows it clicked
+fn rest_pointer(harness: &mut App) {
+    let title = harness.get_by_label("Geometry mask").rect();
+    harness.hover_at(title.left_center() + vec2(230.0, 2.0));
+}
+
 fn geometry_app(name: &str) -> App {
     let mut session = session(name);
     execute(&mut session, "layer.add.fill", &json!({})).unwrap();
@@ -69,19 +75,24 @@ fn geometry_mask_section() {
     save(&mut harness, "tool-start");
     if !before() {
         click(&mut harness, Role::CheckBox, "1001");
-        save(&mut harness, "tool-fill-tile-off");
+        rest_pointer(&mut harness);
+    save(&mut harness, "tool-fill-tile-off");
     }
     let layers = harness.state().session.doc.project.texture_sets[0].stack.clone();
     let paint = layers.into_iter().find(|id| Some(*id) != harness.state().session.selected_layer()).unwrap().0;
     execute(&mut harness.state_mut().session, "layer.select", &json!({"layer": paint})).unwrap();
     save(&mut harness, "tool-paint-layer");
     if before() {
+        harness.state_mut().session.tool.tool = Tool::Clone;
+        save(&mut harness, "tool-clone");
         return;
     }
 
     click(&mut harness, Role::CheckBox, "1001");
+    rest_pointer(&mut harness);
     save(&mut harness, "tool-paint-tile-off");
     click_label(&mut harness, "Mesh parts");
+    rest_pointer(&mut harness);
     save(&mut harness, "tool-paint-mesh-parts");
 }
 

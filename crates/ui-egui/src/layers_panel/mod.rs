@@ -12,6 +12,7 @@ mod tree;
 use std::cell::RefCell;
 
 use craft::layers::ui::blend_pair::BlendPairOutput;
+use craft::layers::ui::options::LayersSettings;
 use craft::layers::ui::panel::{EyeAlt, Groups, LayersFooter, LayersPanel, RenameOn, TrailingFit};
 use craft::layers::ui::rows::LayerPropertyEdit;
 use craft::layers::ui::tree::{LayerRowKey, SubRowGroup};
@@ -131,7 +132,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             let pictures = thumbs::LayerPictures::new(app);
             let edits: RefCell<Vec<(LayerRowKey<LayerKey>, LayerPropertyEdit)>> = RefCell::new(Vec::new());
             let modes = blend::modes();
+            let mut settings = LayersSettings::default();
+            // Rows 40 points high with 36 point pictures, as before
+            settings.options.thumbnail_size = craft::ui::list::ThumbSize::Custom(craft::ui::list::ThumbPoints::new(40));
             let mut panel = LayersPanel::new(&view.model)
+                .settings(&settings)
                 .blend_rows(false)
                 .filter_bar(false)
                 .deletable(false)

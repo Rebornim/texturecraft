@@ -14,7 +14,7 @@ pub(crate) fn plain_values<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain);
+            overrides.values.set(NumberLook::PlainStrong);
         },
         body,
     )
@@ -26,7 +26,7 @@ pub(crate) fn ticks<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(ChoiceLook::Well);
+            overrides.values.set(ChoiceLook::Button);
         },
         body,
     )
@@ -37,7 +37,7 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain).set(ChoiceLook::Well);
+            overrides.values.set(NumberLook::PlainStrong).set(ChoiceLook::Button);
         },
         body,
     )

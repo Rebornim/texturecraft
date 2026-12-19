@@ -96,7 +96,15 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 return;
             };
             // Values read as plain text after their sliders, as the panel's rows always did
-            crate::control_look::plain_values(ui, |ui| properties_contents(&mut app, ui, jumped.get()));
+            crate::control_look::plain_values(ui, |ui| {
+                craft::ui::runtime::env::with_env(
+                    ui,
+                    |overrides| {
+                        overrides.values.set(craft::ui::contract::InspectorLabelColumn::at_least(90.0));
+                    },
+                    |ui| properties_contents(&mut app, ui, jumped.get()),
+                );
+            });
         });
 }
 

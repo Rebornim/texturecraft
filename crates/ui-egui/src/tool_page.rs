@@ -100,7 +100,7 @@ pub(crate) fn tool_page(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&
     for section in sections {
         let key = section.title();
         JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
-            let header = Section::new(key).id_salt(key).strength(HeaderStrength::Band);
+            let header = Section::fixed(key).id_salt(key).strength(HeaderStrength::Capitals);
             let header = match section {
                 PaintSection::Brush => header.controls(|ui, _| with_app(&app, |app| crate::brush_sheet::presets_button(app, ui))),
                 PaintSection::Stencil => header.controls(|ui, _| with_app(&app, |app| crate::stencil_sheet::reset_button(app, ui))),

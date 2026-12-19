@@ -76,7 +76,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&Part>
 /// One section of the page under its caption and as a jump target of the tab strip; the framework sizes it while it is out of view
 fn page_section(ui: &mut Ui, key: Part, title: &'static str, jumped: Option<&Part>, mut rows: impl FnMut(&mut Ui)) {
     let _ = JumpTabs::section(ui, &key, jumped, None, |ui| {
-        let _ = Section::fixed(tr(title)).quiet_header().show(ui, |ui, _| rows(ui));
+        let _ = Section::fixed(tr(title)).strength(craft::ui::sections::HeaderStrength::Capitals).show(ui, |ui, _| rows(ui));
     });
 }
 

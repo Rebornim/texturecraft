@@ -74,6 +74,7 @@ mod mask_paint_grayscale;
 mod mask_value_swap;
 mod menu_states;
 mod modal_dialogs;
+mod n2_shots;
 mod named_layouts;
 mod nav_buttons;
 mod new_project_baked_maps;

@@ -257,13 +257,8 @@ fn channel_list(ui: &mut Ui, ts: usize, set: &TextureSet) -> Vec<Edit> {
         let (_, channel, format) = rows[*key];
         let name = tr(channel.label());
         let gear = IconButton::new(IconId::new("settings")).label(trf("{channel} format", &[("channel", &name)]));
-        let mut row = ListRow::new(name).strong(true).layer(true).trailing_field(gear, move |out| {
-            gear_sink.borrow_mut().push((channel, format, out.response.clone()));
-        });
-        // The first trailing item occupies the outermost slot. Keep the gear at a fixed right edge, with the format
-        // name immediately before it even when channel format labels have different widths.
-        row = row.trailing(format.label());
         let remove = IconButton::new(IconId::new("close")).label(trf("Remove {channel}", &[("channel", &name)]));
+        let mut row = ListRow::new(name).strong(true).layer(true);
         if channel == Channel::BaseColor {
             // Base color cannot be removed: its row keeps the remove button's room, so its format lines up with the others'
             row = row.trailing_space(remove);
@@ -274,7 +269,11 @@ fn channel_list(ui: &mut Ui, ts: usize, set: &TextureSet) -> Vec<Edit> {
                 }
             });
         }
-        row
+        // Trailing items are arranged from outermost to innermost, leaving the format text before the gear.
+        row.trailing_field(gear, move |out| {
+            gear_sink.borrow_mut().push((channel, format, out.response.clone()));
+        })
+        .trailing(format.label())
     });
 
     let mut edits = Vec::new();
@@ -472,6 +471,15 @@ mod tests {
         for heading in ["GENERAL PROPERTIES", "CHANNELS", "MESH MAPS"] {
             assert!(harness.query_by_role_and_label(egui::Role::Heading, heading).is_some(), "the settings panel shows {heading}");
         }
+    }
+
+    #[test]
+    fn the_channel_format_gear_precedes_remove() {
+        let harness = harness("material_ball");
+        let gear = harness.get_by_role_and_label(egui::Role::Button, "Roughness format").rect();
+        let remove = harness.get_by_role_and_label(egui::Role::Button, "Remove Roughness").rect();
+        assert!(gear.right() < remove.left(), "the channel format gear stands to the left of remove");
+        assert!(harness.query_by_role_and_label(egui::Role::Button, "Remove Base color").is_none());
     }
 
     #[test]

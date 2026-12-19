@@ -24,6 +24,7 @@ use craft::ui::runtime::overlay::{self, OpenFilter};
 use craft::ui::runtime::pen::PenSource;
 use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed::{self, CloseDecision};
+use craft::ui::text::NumberKeys;
 use craft::window::policy::Decision;
 use craft::window::system::WindowSystem;
 
@@ -125,7 +126,7 @@ impl TextureCraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         feed_pen(ctx);
 
-        // TextureCraft applies the interface scale itself (`logic`), so the runtime keeps the zoom it applied last.
+        // Keep the current zoom because TextureCraft applies the interface scale in `logic`
         let scale = ctx.zoom_factor();
         embed::before_input(ctx, |output| self.frame_input(ctx, output, scale));
     }
@@ -141,6 +142,10 @@ impl TextureCraftApp {
 
         let (theme, mode) = self.ui.prefs.brightness.theme();
         let mut root = RootEnv::new().theme(theme).mode(mode).scale(Scale::new(scale)).accents(Some(self.ui.prefs.accent.seeds()));
+
+        // Enter commits a typed number and returns subsequent keys to the shortcuts
+        root.values.set(NumberKeys::Bar);
+
         // As the shortcuts always did, a held key runs its command again on each repeat
         root.shortcuts_repeat = true;
         // A slider's track fills in the accent up to its thumb, as TextureCraft's sliders always did
@@ -150,7 +155,10 @@ impl TextureCraftApp {
         root.values.set(craft::ui::notices::PassingToast::Compact);
         root.values.set(craft::ui::contract::tooltip::TipLook::Card);
         root.values.set(craft::ui::list::ThumbAir::new(12));
-        root.values.set(craft::ui::list::TreeIndent::new(8.0));
+        root.values.set(craft::ui::list::TreeIndent::new(14.0));
+        root.values.set(craft::ui::list::RowDress::Soft);
+        root.values.set(craft::ui::buttons::ActiveLook::Tint);
+        root.values.set(craft::ui::text::InlineInk::Normal);
         // Show or Hide Panels on another key leaves Tab to focus traversal and the shortcuts
         let tab = craft::keymap::Chord::parse("Tab").ok();
         root.tab_toggles_chrome = tab.is_some() && self.bindings.map().shown_chord(&craft::keymap::CommandRef::new("window.toggle_panels")) == tab;
@@ -159,6 +167,7 @@ impl TextureCraftApp {
         if let Some(catalog) = self.bindings.catalog() {
             commands = commands.catalog(catalog);
         }
+
         FrameInput::new(root).commands(commands).host(Arc::clone(&self.framework_host))
     }
 

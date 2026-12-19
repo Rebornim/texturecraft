@@ -1,7 +1,7 @@
 //! The one GPU scene update of a pass. Each view hands its frame to [`PendingSync`] from its canvas body; the update
 //! both draws need is built once, after both views took their input, and runs ahead of the first view's draw.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use craft::ui::canvas::CanvasSpace;
 use craft::ui::primitives::PaintSlot;
@@ -191,7 +191,7 @@ fn frame_size_in_pixels(rect: Rect, pixels_per_point: f32) -> [u32; 2] {
 /// built in [`finish`](Self::finish), after both views took their input, still paints ahead of either draw; a later
 /// view's frame paints in its own canvas's picture at once.
 pub(crate) struct PendingSync {
-    // PLAN: vp.A5's `add` and `finish` take no context, so the sync keeps the pass's context from `new` (layout.rs builds one per pass)
+    // The canvases share this pass's repaint context
     ctx: egui::Context,
     aux: Option<AuxView>,
     first: Option<(PaintSlot, ViewCallback)>,
@@ -230,9 +230,8 @@ impl PendingSync {
         let Some(gpu) = &app.gpu else { return };
         let Some(slot) = space.picture_slot() else { return };
 
-        // The uploads and the compositor finish over several passes, each pass's sync taking the next part. Asked from
-        // the canvas's own run, the repaint runs this view again in the next pass: a view that replayed its last paint
-        // would hand over no frame, and the sync, which only a handed-over frame runs, would stall.
+        // Request repaint from the canvas so it runs again and hands over the next frame
+        // Replaying its last paint would stall uploads and compositing
         if gpu.display_pending(&app.session) || gpu.gpu_composite_pending() {
             frame::request_repaint(&self.ctx);
         }
@@ -248,7 +247,7 @@ impl PendingSync {
         }
         let set_heights =
             if frame.kind == ViewKind::Scene { app.session.doc.project.texture_sets.iter().map(ViewportHeight::from).collect() } else { Vec::new() };
-        let callback = ViewCallback { frame, set_heights, sync: Mutex::new(None), rect, lost: gpu.lost.clone(), dropped: gpu.dropped.clone() };
+        let callback = ViewCallback { frame, set_heights, sync: Mutex::new(None), rect, lost: gpu.lost.clone(), dropped: Arc::downgrade(&gpu.dropped) };
         if self.first.is_none() {
             self.first = Some((slot, callback));
         } else {
@@ -354,8 +353,7 @@ mod tests {
         harness.state_mut().ui.layout = ViewLayout::Split;
         harness.state_mut().ui.swap_views = false;
 
-        // The harness has no renderer, so no frame's callback is prepared and every scene update would count as lost
-        // (`GpuLink::lost`), sending everything again. A drawn step stands in for the renderer taking each update.
+        // Simulate the renderer consuming each update so a missing renderer cannot force a full resend
         let drawn_step = |harness: &mut Harness<'_, TextureCraftApp>| {
             harness.step();
             if let Some(gpu) = &harness.state().gpu {
@@ -372,6 +370,7 @@ mod tests {
             if settled(&harness) {
                 break;
             }
+
             drawn_step(&mut harness);
         }
         assert!(settled(&harness), "the start-up upload finishes");

@@ -1,25 +1,28 @@
 //! The Brush section of the Tool page: six bands of brush settings and the brush presets popover.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, LazyCell, RefCell};
 use std::ops::RangeInclusive;
 
 use craft::behavior::IconId;
+use craft::behavior::overlay::{Align, Side};
+use craft::theme::ControlSize;
 use craft::ui::buttons::{Button, IconButton, PopupMark, ToggleButton};
 use craft::ui::choice::{Segmented, Switch};
-use craft::ui::contract::{Bind, Entry, MemoProps, Props, Remember, Show, ShowContainer, Trigger};
+use craft::ui::contract::overlay::{Anchor, Place};
+use craft::ui::contract::{Bind, Entry, Gap, LeastWidth, MemoProps, Props, Remember, Show, ShowContainer, Sizing, Trigger};
 use craft::ui::display::{Picture, PictureSize};
 use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::menu::MenuItem;
-use craft::ui::patterns::presets::{GroupHeads, PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetSource, PresetState, PresetView};
+use craft::ui::patterns::presets::{PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetSource, PresetState, PresetView};
 use craft::ui::pickers::Select;
 use craft::ui::popover::Popover;
 use craft::ui::runtime::env::{Env, UnitKind, with_env};
 use craft::ui::sections::{HeaderStrength, Section};
 use craft::ui::style::SurfaceKind;
-use craft::ui::text::{TextField, UnitPlacement};
-use craft::ui::value_drag::{AngleDial, DialLook, DialSize};
+use craft::ui::text::{NumberField, TextField, UnitPlacement};
+use craft::ui::value_drag::{AngleDial, AngleOrientation, DialLook, DialSize, Slider};
 use egui::Ui;
 use serde_json::{Value, json};
 use texturecraft_engine::brush_ranges::{
@@ -39,7 +42,10 @@ const BRUSH_SHEET: &str = "brush-sheet";
 
 /// The most brush rows the presets popover shows before its list scrolls: the list keeps its own scroll, as the
 /// presets did in a scroll area about this many rows tall
-const PRESET_ROWS: u16 = 16;
+const PRESET_ROWS: u16 = 17;
+
+/// Width of the preset name entry, in characters, leaving room for the adjacent save button
+const PRESET_NAME_CHARS: u16 = 14;
 
 /// The alignments in `Select` order: the value, `tool.brush`'s name for it and its label
 const ALIGNMENTS: [(Alignment, &str, &str); 2] = [(Alignment::Tangent, "tangent", "Tangent | Wrap"), (Alignment::Camera, "camera", "Camera")];
@@ -96,21 +102,17 @@ struct SliderRow<'a> {
     why_off: Option<&'static str>,
     /// Pen pressure on Size: the pen button in the row's trailing group, with its state
     pen: Option<bool>,
-    /// An angle: a small dial on the same value after the row's number, as the angle rows always had
-    dial: bool,
     /// The command a new value is sent as
     send: &'a dyn Fn(f64) -> Value,
 }
 
 /// Shows `row` and queues its command on every edit
 fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
-    let SliderRow { label, value, range, step, decimals, unit, enabled, why_off, pen, dial, send } = row;
+    let SliderRow { label, value, range, step, decimals, unit, enabled, why_off, pen, send } = row;
     // The trailing group runs with the body, so the last run's report stands
     let pen_edit = Cell::new(None::<bool>);
-    let dial_edit = Cell::new(None::<f64>);
     let mut field = Field::new(t(label)).enabled(enabled);
     if !enabled && let Some(reason) = why_off {
-        // PLAN: assumed `Field::disabled_reason(impl Into<Label>)`, the hover text of a greyed field (L-146 #5)
         field = field.disabled_reason(t(reason));
     }
     if let Some(on) = pen {
@@ -124,21 +126,6 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
     if matches!(label, "Minimum Size (%)" | "Spacing") {
         field = field.trailing(|ui, _| {
             ui.allocate_exact_size(egui::vec2(24.0, 1.0), egui::Sense::hover());
-        });
-    }
-    if dial {
-        let (dial_edit, range) = (&dial_edit, range.clone());
-        let name = crate::i18n::trf("{name} dial", &[("name", &tr(label))]);
-        field = field.trailing(move |ui, _| {
-            // The small ring dial the angle rows always had, not the standard filled face
-            let turned = with_env(
-                ui,
-                |overrides| {
-                    overrides.values.set(DialSize::Small).set(DialLook::Ring);
-                },
-                |ui| AngleDial::new(Bind::given(value)).range(range.clone()).label(name.clone()).enabled(enabled).show(ui),
-            );
-            dial_edit.set(turned.value().copied());
         });
     }
     let shown = field
@@ -158,14 +145,12 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
             slider.show(ui)
         })
         .inner;
+
     if let Some(next) = shown.as_ref().and_then(|output| output.value()) {
         queue.push(send(*next));
     }
     if let Some(next) = pen_edit.get() {
         queue.push(json!({"sizePressure": next}));
-    }
-    if let Some(next) = dial_edit.get() {
-        queue.push(send(next));
     }
 }
 
@@ -185,7 +170,6 @@ fn percent_slider(ui: &mut Ui, queue: &Queue, label: &'static str, key: &'static
             enabled: true,
             why_off: None,
             pen: None,
-            dial: false,
             send: &send,
         },
     );
@@ -242,7 +226,6 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
                     enabled: true,
                     why_off: None,
                     pen: Some(brush.size_pressure),
-                    dial: false,
                     send: &size,
                 },
             );
@@ -260,7 +243,6 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
                     enabled: brush.size_pressure,
                     why_off: Some("Applies only while pen pressure on Size is on"),
                     pen: None,
-                    dial: false,
                     send: &min_size,
                 },
             );
@@ -299,7 +281,7 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
                     .picture(t("Stamp preview"), AppThumbKey::brush(BrushPicture::stamp(&brush, image.as_ref(), text_tint(ui)), BRUSH_SHEET))
                     .over(move |cx, rect| dial_ring(cx, rect, angle))
                     .checker(false)
-                    .extent(PictureSize::Thumb(ThumbSize::Large))
+                    .extent(PictureSize::Thumb(ThumbSize::Medium))
                     .show(ui);
                 let turned = SliderField::new(t("Angle"), Bind::given(f64::from(angle)), wide(ANGLE))
                     .layout(SliderFieldLayout::Stacked)
@@ -331,11 +313,16 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
             "jitterAngle": percent(defaults.jitter_angle), "jitterPosition": percent(defaults.jitter_position),
         }),
         |ui| {
-            // The dab strip on a well; `Fill` takes the strip's height from the picture's own aspect
+            // Render the strip at its own aspect, independently of the Orientation stamp
             Stack::new().surface(SurfaceKind::Well).show(ui, |ui, _| {
-                let strip = |tint| AppThumbKey::brush(BrushPicture::jitter(&brush, image.as_ref(), tint), BRUSH_SHEET);
-                let aspect = ThumbAspect::from_ratio(BrushPicture::jitter(&brush, image.as_ref(), text_tint(ui)).aspect());
-                thumbs.picture(t("Jitter preview"), strip(text_tint(ui))).aspect(aspect).checker(false).extent(PictureSize::Fill).show(ui);
+                let ink = craft::ui::style::rgba_color(Env::of(ui).tokens.color.text.normal);
+                let strip = BrushPicture::jitter(&brush, image.as_ref(), [ink.r(), ink.g(), ink.b()]);
+                thumbs
+                    .picture(t("Jitter preview"), AppThumbKey::brush(strip, BRUSH_SHEET))
+                    .checker(false)
+                    .extent(PictureSize::Fill)
+                    .over(crate::brush_pictures::jitter_border)
+                    .show(ui);
             });
             percent_slider(ui, &queue, "Size Jitter", "jitterSize", brush.jitter_size, FRACTION_PERCENT);
             percent_slider(ui, &queue, "Flow Jitter", "jitterFlow", brush.jitter_flow, FRACTION_PERCENT);
@@ -376,6 +363,44 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 }
 
+/// Keep the dial between the track and the degree field. Zero points up and the fade increases clockwise.
+fn fade_row(ui: &mut Ui, label: &'static str, value: f32, enabled: bool) -> Option<f64> {
+    let mut field = Field::new(t(label)).enabled(enabled);
+    if !enabled {
+        field = field.disabled_reason(t("Fades only while Backface culling is on"));
+    }
+    let value = f64::from(value);
+    let mut edit = None;
+    field.show(ui, |ui, _| {
+        Row::new().fill_width().gap(Gap::Tight).show(ui, |ui, _| {
+            let track = Slider::new(Bind::given(value), wide(ANGLE_FADE)).label(t(label)).step(1.0).short(true).sizing(Sizing::FillWidth).show(ui);
+            let dial = with_env(
+                ui,
+                |overrides| {
+                    overrides.values.set(DialSize::Small).set(DialLook::Ring);
+                },
+                |ui| {
+                    AngleDial::new(Bind::given(value))
+                        .range(wide(ANGLE_FADE))
+                        .orientation(AngleOrientation::Clockwise)
+                        .label(crate::i18n::trf("{name} dial", &[("name", &tr(label))]))
+                        .show(ui)
+                },
+            );
+            let number = NumberField::new(t(label), Bind::given(Some(value)))
+                .range(wide(ANGLE_FADE))
+                .step(1.0)
+                .whole_only(true)
+                .unit_kind(UnitKind::Degrees)
+                .sizing(Sizing::Content)
+                .size(ControlSize::Sm)
+                .show(ui);
+            edit = track.value().copied().or_else(|| dial.value().copied()).or_else(|| number.edit.events.landed().copied().flatten());
+        });
+    });
+    edit.filter(|next| *next != value)
+}
+
 /// Alignment, Backface culling with its Angle fade under it, Size Space and Stamp depth
 fn projection_rows(ui: &mut Ui, queue: &Queue, brush: &BrushSettings) {
     let entries: Vec<Entry<u8>> = ALIGNMENTS.iter().enumerate().map(|(at, entry)| Entry::new(at as u8, t(entry.2))).collect();
@@ -394,57 +419,26 @@ fn projection_rows(ui: &mut Ui, queue: &Queue, brush: &BrushSettings) {
     }
 
     let culled = brush.backface_culling;
-    // The picture, then the name and its switch, as the fill's culling rows read; the field's label names the switch
-    let toggled = Row::new()
-        .show(ui, |ui, _| {
+    // Keep the illustration before its switch, in the same control column as the other brush fields.
+    let mut toggled = None;
+    Field::new(t("Backface culling")).show(ui, |ui, _| {
+        Row::new().gap(Gap::Tight).show(ui, |ui, _| {
             Picture::painter(t("Backface culling"), ThumbAspect::SQUARE, move |cx, rect| backface_picture(cx, rect, culled)).show(ui);
-            Field::new(t("Backface culling")).show(ui, |ui, _| Switch::new(Bind::given(culled)).show(ui).value().copied()).inner.flatten()
-        })
-        .inner
-        .flatten();
+            toggled = Switch::new(Bind::given(culled)).size(ControlSize::Sm).sizing(Sizing::Content).show(ui).value().copied();
+        });
+    });
     if let Some(next) = toggled {
         queue.push(json!({"backfaceCulling": next}));
     }
 
     // Faces only fade towards their edge while backfaces are culled
     let (from, to) = brush.angle_fade;
-    let why = "Fades only while Backface culling is on";
-    let fade_from = |value: f64| json!({"angleFade": [value, f64::from(to)]});
-    slider(
-        ui,
-        queue,
-        SliderRow {
-            label: "Angle fade from",
-            value: f64::from(from),
-            range: wide(ANGLE_FADE),
-            step: 1.0,
-            decimals: 0,
-            unit: Some(UnitKind::Degrees),
-            enabled: culled,
-            why_off: Some(why),
-            pen: None,
-            dial: true,
-            send: &fade_from,
-        },
-    );
-    let fade_to = |value: f64| json!({"angleFade": [f64::from(from), value]});
-    slider(
-        ui,
-        queue,
-        SliderRow {
-            label: "Angle fade to",
-            value: f64::from(to),
-            range: wide(ANGLE_FADE),
-            step: 1.0,
-            decimals: 0,
-            unit: Some(UnitKind::Degrees),
-            enabled: culled,
-            why_off: Some(why),
-            pen: None,
-            dial: true,
-            send: &fade_to,
-        },
-    );
+    if let Some(value) = fade_row(ui, "Angle fade from", from, culled) {
+        queue.push(json!({"angleFade": [value, to]}));
+    }
+    if let Some(value) = fade_row(ui, "Angle fade to", to, culled) {
+        queue.push(json!({"angleFade": [from, value]}));
+    }
 
     let spaces = [Entry::new(0u8, t("Object")), Entry::new(1, t("Viewport"))];
     let space = Field::new(t("Size Space"))
@@ -469,7 +463,6 @@ fn projection_rows(ui: &mut Ui, queue: &Queue, brush: &BrushSettings) {
             enabled: true,
             why_off: None,
             pen: None,
-            dial: false,
             send: &depth,
         },
     );
@@ -503,9 +496,9 @@ fn preset_rows(names: &SavedNames, _env: &Env) -> Vec<PresetRow<PresetKey>> {
         row.tooltip = Some(tr("Use this brush (keeps its size)").to_owned());
         rows.push(row);
     }
-    if !names.0.is_empty() {
-        rows.push(PresetRow::group(PresetKey::Group(MY_BRUSHES), tr(MY_BRUSHES), 0));
-    }
+
+    // The save row belongs under this heading even before the first brush is saved
+    rows.push(PresetRow::group(PresetKey::Group(MY_BRUSHES), tr(MY_BRUSHES), 0));
     for name in &names.0 {
         let mut row = PresetRow::item(PresetKey::User(name.clone()), name.clone(), 1);
         row.tooltip = Some(tr("Use this brush (with its size)").to_owned());
@@ -537,38 +530,52 @@ struct PopoverWork {
 pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
     let button = IconButton::new(IconId::new("list")).label(t("Brush presets")).tooltip(t("Brush presets")).popup_mark(PopupMark::Menu).show(ui);
 
-    let names = SavedNames(app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).collect());
-    let source = PresetSource::new(names, PresetFns::new(preset_rows).can_rename(is_user).can_delete(is_user));
-    // The press on the button opens and closes the popover, which keeps its own open flag
-    let mut shown = Popover::new(t("Brush presets"), Bind::kept()).overlay(|overlay| overlay.opened_by(&button.response, Trigger::Press)).show(ui, |ui, cx| {
-        // Replace acts on the row the menu was opened on, without applying it
-        let replace = RefCell::new(Vec::<String>::new());
-        // PLAN: this framework revision has `row_body`, not `row_items`: the entry joins the standard menu after Rename and Delete
-        let browsed = PresetBrowser::new(t("Brush presets"), Bind::<PresetState<PresetKey>>::kept(), &source)
-            .view_lock(PresetView::List)
-            .list_style(PresetListStyle::TextOnly)
-            .group_heads(GroupHeads::Titled)
-            .max_rows(PRESET_ROWS)
-            .row_body(|ui, key| {
-                if let PresetKey::User(name) = key
-                    && MenuItem::new(t("Replace with the current brush")).show(ui).ran
-                {
-                    replace.borrow_mut().push(name.clone());
-                }
-            })
-            .show(ui);
+    // Only an open popover needs names, and its sizing and drawing passes can share them
+    let source = LazyCell::new(|| {
+        let names = SavedNames(app.session.brush_presets.list.iter().map(|preset| preset.name.clone()).collect());
+        PresetSource::new(names, PresetFns::new(preset_rows).can_rename(is_user).can_delete(is_user))
+    });
 
+    let popover = Popover::new(t("Brush presets"), Bind::kept())
+        .overlay(|overlay| overlay.place(Place::anchored(Anchor::Response, Side::Below, Align::End)).opened_by(&button.response, Trigger::Press));
+    let mut shown = popover.show(ui, |ui, cx| {
+        let replace = RefCell::new(Vec::<String>::new());
         let typed = cx.keep::<BrushName>();
         let mut save = None;
-        Row::new().show(ui, |ui, _| {
-            TextField::new(t("Brush name"), Bind::bound(&mut typed.0)).show(ui);
-            let named = !typed.0.trim().is_empty();
-            if Button::new(t("Save current brush")).enabled(named).show(ui).clicked() {
-                save = Some(typed.0.clone());
-            }
-        });
-        PopoverWork { events: browsed.events, replace: replace.take(), save }
+
+        // Keep the list wide enough for the save row even while it is scrolled out of view
+        let events = Stack::new()
+            .width(LeastWidth::Popover)
+            .show(ui, |ui, _| {
+                PresetBrowser::new(t("Brush presets"), Bind::<PresetState<PresetKey>>::kept(), LazyCell::force(&source))
+                    .view_lock(PresetView::List)
+                    .list_style(PresetListStyle::Names)
+                    .max_rows(PRESET_ROWS)
+                    .row_body(|ui, key| {
+                        if let PresetKey::User(name) = key
+                            && MenuItem::new(t("Replace with the current brush")).show(ui).ran
+                        {
+                            replace.borrow_mut().push(name.clone());
+                        }
+                    })
+                    .after(|ui| {
+                        Row::new().show(ui, |ui, _| {
+                            TextField::new(t("Brush name"), Bind::bound(&mut typed.0)).placeholder(t("Brush name")).width_chars(PRESET_NAME_CHARS).show(ui);
+                            let named = !typed.0.trim().is_empty();
+                            if Button::new(t("Save current brush")).enabled(named).show(ui).clicked() {
+                                save = Some(typed.0.clone());
+                            }
+                        });
+                    })
+                    .show(ui)
+                    .events
+            })
+            .inner
+            .unwrap_or_default();
+
+        PopoverWork { events, replace: replace.take(), save }
     });
+
     let saved = match shown.inner.as_ref() {
         Some(work) => run_popover_work(app, work),
         None => false,
@@ -612,6 +619,6 @@ fn run_popover_work(app: &mut TextureCraftApp, work: &PopoverWork) -> bool {
 
 /// The sRGB text ink the brush pictures are drawn in on their well, so they read in every theme
 fn text_tint(ui: &Ui) -> [u8; 3] {
-    let ink = ui.visuals().text_color();
+    let ink = craft::ui::style::rgba_color(Env::of(ui).tokens.color.text.normal);
     [ink.r(), ink.g(), ink.b()]
 }

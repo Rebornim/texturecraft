@@ -788,6 +788,12 @@ pub(crate) fn panel_body(app: &mut TextureCraftApp, ui: &mut Ui, panel: Panel, j
         return;
     }
 
+    // One ground under every docked panel, as Properties has
+    if panel != Panel::Viewport {
+        let ground = craft::ui::runtime::env::Env::of(ui).tokens.color.surface.panel;
+        ui.painter().rect_filled(ui.clip_rect(), 0.0, egui::Color32::from(craft::theme::Srgba::from(ground)));
+    }
+
     // Let panels with full-width content set their own side margins; the shelf's grid measures its own padding
     let Some(edges) = body_inset(panel) else {
         panel_content(app, ui, panel, jumped);

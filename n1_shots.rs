@@ -214,7 +214,7 @@ fn recover() {
     let folder = data.path().join("autosave");
     let crashed = texturecraft_engine::session_marker::SessionMarker::start(&folder).unwrap();
     let copy = folder.join("Robot-copy-0123456789abcdef.tcraft");
-    let mut project = texturecraft_engine::sample_session(64, 16).unwrap();
+    let mut project = texturecraft_engine::sample_session(128, 32).unwrap();
     texturecraft_engine::execute(&mut project, "file.saveCopy", &json!({"path": copy})).unwrap();
     texturecraft_engine::autosave_cmds::record_origin(&copy, None, Some(crashed.id())).unwrap();
     drop(crashed);

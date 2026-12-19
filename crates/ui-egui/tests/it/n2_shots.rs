@@ -38,6 +38,13 @@ fn view(h: &mut Harness<'_, TextureCraftApp>, id: &str) {
     let ctx = h.ctx.clone();
     texturecraft_ui_egui::menus::invoke(h.state_mut(), &ctx, id);
     h.run_steps(8);
+    // No control holds the keyboard focus, as in the BEFORE pictures
+    ctx.memory_mut(|memory| {
+        if let Some(id) = memory.focused() {
+            memory.surrender_focus(id);
+        }
+    });
+    h.run_steps(4);
 }
 
 #[test]

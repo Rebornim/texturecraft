@@ -772,6 +772,7 @@ fn min_size(panel: Panel) -> Vec2 {
     match panel {
         Panel::Viewport => VIEWPORT_MIN_SIZE,
         Panel::Properties => vec2(PROPERTIES_MIN_WIDTH, PANEL_MIN_SIZE.y),
+        Panel::Display | Panel::Shader => vec2(398.0, PANEL_MIN_SIZE.y),
         _ => PANEL_MIN_SIZE,
     }
 }

@@ -107,6 +107,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
                 })
                 .show(ui);
             picked = out.picked;
+            // A plain box without an arrow, as before
+            let shown_at = ui.min_rect();
+            let arrow = egui::Rect::from_center_size(egui::pos2(shown_at.right() - 14.0, shown_at.center().y), egui::vec2(14.0, 14.0));
+            let well = craft::ui::runtime::env::Env::of(ui).tokens.color.surface.sunken;
+            ui.painter().rect_filled(arrow, 0.0, craft::ui::style::rgba_color(well));
         });
     });
 

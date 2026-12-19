@@ -7,6 +7,7 @@ use craft::theme::Srgba;
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::{Checkbox, Segmented, Swatch};
 use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, Show as _, ShowContainer as _, TooltipSpec};
+use craft::ui::display::Divider;
 use craft::ui::form::{Field, FieldDecimals, SliderField};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::pickers::Select;
@@ -52,8 +53,19 @@ const WIREFRAME_COLOR_SHOWN: Srgba = Srgba { r: 89.0 / 255.0, g: 89.0 / 255.0, b
 /// The Display Settings panel's strip, pinned above its body: the view mode and the section tabs. `cx` is the dock
 /// group's context, whose scroll is the body's; the result is the section a tab click asked for, which the body reveals.
 pub(crate) fn strip(app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> Option<Part> {
-    crate::view_mode_picker::show(app, ui);
-    JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped
+    let _ = Divider::horizontal().show(ui);
+    ui.add_space(10.0);
+    let width = (ui.available_width() - 28.0).max(200.0);
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        crate::view_mode_picker::show(app, ui);
+        ui.add_space(4.0);
+        let jumped = JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped;
+        ui.add_space(7.0);
+        let _ = Divider::horizontal().show(ui);
+        jumped
+    })
+    .inner
 }
 
 /// The Display Settings panel body (a dock tab or rail popup), which the dock group scrolls; `jumped` is the section the
@@ -140,7 +152,10 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
     let display = app.session.doc.project.display.clone();
     let enabled = !matches!(app.session.view, ViewMode::MeshMap(_));
     let mut import_hdr = false;
+    // The environment rows stop short of the camera rows' end, as they did
+    let width = (ui.available_width() - 28.0).max(200.0);
     let _ = Stack::new().enabled(enabled).show(ui, |ui, _| {
+        ui.set_max_width(width);
         let _ = Section::fixed(tr("Environment")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, false, |ui| {
             let mut picked = display.clone();
             import_hdr = crate::environment_picker::show(app, ui, &mut picked);

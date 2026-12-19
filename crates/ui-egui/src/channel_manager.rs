@@ -214,7 +214,7 @@ fn check(ui: &mut Ui, ticked: &mut [bool], channel: Channel) {
             }
             let toggled = checkbox.show(ui).value().copied();
             if unread {
-                Icon::new(IconSpec::svg(IconId::new("ban"))).label(tr("Not used by the shader")).show(ui);
+                Icon::new(IconSpec::svg(IconId::new("ban")).data_color(craft::ui::style::DataColor::new(craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.text.muted)))).size(craft::theme::ControlSize::Sm).label(tr("Not used by the shader")).show(ui);
             }
             toggled
         })

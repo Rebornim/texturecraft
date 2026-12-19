@@ -98,6 +98,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                     return;
                 };
                 crate::tool_page::brush_preview_band(&app, ui);
+                ui.add_space(16.0);
             }
         })
         .show(ui, |ui, _| {
@@ -106,7 +107,9 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 return;
             };
             // Values read as plain text after their sliders, as the panel's rows always did
-            ui.set_max_width(ui.available_width() - 8.0);
+            ui.set_max_width(ui.available_width() - 4.0);
+            let room = ui.available_rect_before_wrap();
+            ui.scope_builder(egui::UiBuilder::new().max_rect(room.with_min_x(room.min.x + 4.0)), |ui|
             crate::control_look::plain_values(ui, |ui| {
                 craft::ui::runtime::env::with_env(
                     ui,
@@ -115,7 +118,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                     },
                     |ui| properties_contents(&mut app, ui, jumped.get()),
                 );
-            });
+            }));
         });
     });
 }

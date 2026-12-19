@@ -50,6 +50,8 @@ fn sections() -> [JumpSection<&'static str>; 2] {
 /// The Shader Settings panel's strip, pinned above its body: the header and the section tabs. `cx` is the dock group's
 /// context, whose scroll is the body's; the result is the section a tab click asked for, which the body reveals.
 pub(crate) fn strip(_app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> Option<&'static str> {
+    let _ = craft::ui::display::Divider::horizontal().show(ui);
+    ui.add_space(8.0);
     header(ui);
     JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped
 }
@@ -59,10 +61,10 @@ pub(crate) fn strip(_app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) ->
 /// click asked for in this pass.
 pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&&'static str>) {
     let _ = JumpTabs::section(ui, &PARAMETERS, jumped, None, |ui| {
-        let _ = Section::fixed(tr("Shader parameters").to_uppercase()).show(ui, |ui, _| shader_parameters(app, ui));
+        let _ = Section::fixed(tr("Shader parameters").to_uppercase()).strength(craft::ui::sections::HeaderStrength::Capitals).show(ui, |ui, _| shader_parameters(app, ui));
     });
     let _ = JumpTabs::section(ui, &DISPLACEMENT, jumped, None, |ui| {
-        let _ = Section::fixed(tr("Displacement & tessellation").to_uppercase()).show(ui, |ui, _| displacement(app, ui));
+        let _ = Section::fixed(tr("Displacement & tessellation").to_uppercase()).strength(craft::ui::sections::HeaderStrength::Capitals).show(ui, |ui, _| displacement(app, ui));
     });
 }
 

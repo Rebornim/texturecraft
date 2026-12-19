@@ -118,14 +118,14 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
     if let Some(on) = pen {
         let pen_edit = &pen_edit;
         field = field.trailing(move |ui, _| {
-            let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().show(ui);
+            let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().size(ControlSize::Sm).show(ui);
             pen_edit.set(toggled.value().copied());
         });
     }
     // The rows under Size keep the pen button's room, so the section's tracks end at one place
     if matches!(label, "Minimum Size (%)" | "Spacing") {
         field = field.trailing(|ui, _| {
-            ui.allocate_exact_size(egui::vec2(24.0, 1.0), egui::Sense::hover());
+            ui.allocate_exact_size(egui::vec2(18.0, 1.0), egui::Sense::hover());
         });
     }
     let shown = field
@@ -528,7 +528,7 @@ struct PopoverWork {
 
 /// The "Brush presets" button of the Brush page header and its popover: the built-in and saved brushes, and the saving of the current one
 pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let button = IconButton::new(IconId::new("list")).label(t("Brush presets")).tooltip(t("Brush presets")).popup_mark(PopupMark::Menu).show(ui);
+    let button = IconButton::new(IconId::new("texturecraft_list")).label(t("Brush presets")).tooltip(t("Brush presets")).show(ui);
 
     // Only an open popover needs names, and its sizing and drawing passes can share them
     let source = LazyCell::new(|| {

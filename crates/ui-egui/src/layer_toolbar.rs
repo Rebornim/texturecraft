@@ -6,7 +6,6 @@ use craft::behavior::IconId;
 use craft::ui::bars::{Bar, BarKind};
 use craft::ui::buttons::{IconButton, PopupMark};
 use craft::ui::contract::{Bind, Entry, PopupKind, Props as _, Show as _, ShowContainer as _, Trigger};
-use craft::ui::layout_components::Row;
 use craft::ui::menu::Menu;
 use craft::ui::pickers::Select;
 use egui::{Rect, Ui};
@@ -84,19 +83,22 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 let scroll = ui;
                 let mut action = None;
                 scroll.horizontal_centered(|ui| {
-                    if let Some(view) = Select::new(tr("Channel"), Bind::given(current), &views).sizing(craft::ui::contract::Sizing::Content).show(ui).value().copied() {
+                    ui.spacing_mut().item_spacing.x = 1.0;
+                    let channel = ui.allocate_ui(egui::vec2(71.0, 26.0), |ui| Select::new(tr("Channel"), Bind::given(current), &views).sizing(craft::ui::contract::Sizing::FillWidth).show(ui).value().copied());
+                    ui.painter().rect_stroke(channel.response.rect, 5.0, egui::Stroke::new(1.0, craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.line.button_edge)), egui::StrokeKind::Inside);
+                    ui.add_space(6.0);
+                    if let Some(view) = channel.inner {
                         action = Some(ToolbarAction::View(view));
                     }
                     for (icon, label, entries) in [("texturecraft_magic_wand", tr("Add effect"), &effect_entries), ("texturecraft_square_half", tr("Add mask"), &mask_entries)] {
                         let button =
-                            IconButton::new(IconId::new(icon)).label(label).tooltip(label).popup(PopupKind::Menu).popup_mark(PopupMark::Menu).show(ui).response;
+                            IconButton::new(IconId::new(icon)).label(label).tooltip(label).popup(PopupKind::Menu).popup_mark(PopupMark::Beside).show(ui).response;
                         if let Some(command) = Menu::new(label).opened_by(&button, Trigger::Press).pick(ui, entries).picked {
                             action = Some(ToolbarAction::Add { command });
                         }
                     }
                     // The add-layer group leaves a short bar before the channel list and the menus narrow
-                    let layers = Row::new().fit_rank(1).show(ui, |ui, _| layer_buttons(ui, smart_open));
-                    if let Some(picked) = layers.inner.flatten() {
+                    if let Some(picked) = layer_buttons(ui, smart_open) {
                         action = Some(picked);
                     }
                 });
@@ -148,6 +150,7 @@ fn layer_buttons(ui: &mut Ui, smart_open: bool) -> Option<ToolbarAction> {
         .label(tr("Add smart material"))
         .tooltip(tr("Add smart material"))
         .popup(PopupKind::Dialog)
+        .popup_mark(PopupMark::Beside)
         .expanded(smart_open)
         .show(ui)
         .response;

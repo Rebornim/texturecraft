@@ -4,7 +4,6 @@
 //! container holding one layer that carries the mask) and applied back like a preset.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use serde_json::{Value, json};
 use texturecraft_core::{
@@ -13,7 +12,8 @@ use texturecraft_core::{
 };
 
 use crate::commands::{CommandSpec, always, bad, has_layer, layer_param, strp};
-use crate::session::StackTarget;
+use crate::smart_mask_file::SmartMaskFile;
+use crate::smart_mask_source::SmartMaskSource;
 use crate::{EngineError, Result, Session, cmd};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -188,18 +188,19 @@ pub(crate) fn mask(p: &mut Project, id: &str, invert: bool) -> Result<Mask> {
     Ok(build_mask(p, bg, fx))
 }
 
+/// Gives `layer` this mask in place of the one it has, whose painted pixels go
+pub(crate) fn replace_mask(s: &mut Session, layer: LayerId, mask: Mask) -> Result<()> {
+    let old = s.doc.project.layer_mut(layer)?.mask.replace(mask);
+    for effect in old.map(|mask| mask.effects).unwrap_or_default() {
+        s.doc.pixels.masks.remove(&effect.id);
+    }
+
+    Ok(())
+}
+
 /// Replace layer `layer`'s mask with smart mask `name` (one undo step).
 pub fn apply(s: &mut Session, layer: LayerId, name: &str) -> Result<()> {
-    let sm = find(name).ok_or_else(|| EngineError::Other(format!("unknown smart mask `{name}`")))?;
-    s.edit(&crate::session::history_label(crate::session::APPLY_SMART_MASK_TEMPLATE, sm.label), |s| {
-        let m = mask(&mut s.doc.project, sm.id, false)?;
-        let old = s.doc.project.layer_mut(layer)?.mask.replace(m);
-        for e in old.map(|m| m.effects).unwrap_or_default() {
-            s.doc.pixels.masks.remove(&e.id);
-        }
-        s.target = StackTarget::Mask;
-        Ok(())
-    })
+    SmartMaskSource::built_in(name)?.apply(s, layer)
 }
 
 impl Session {
@@ -222,73 +223,12 @@ impl Session {
     /// Replace layer `layer`'s mask with the one in a user smart mask file (one undo step).
     pub fn apply_smart_mask_bytes(&mut self, layer: LayerId, bytes: &[u8]) -> Result<()> {
         let pf = texturecraft_formats::load_project_bytes(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
-        self.apply_smart_mask_file(layer, pf)
-    }
-
-    fn apply_smart_mask_file(&mut self, layer: LayerId, pf: texturecraft_formats::ProjectFile) -> Result<()> {
-        let mask = pf
-            .project
-            .texture_sets
-            .first()
-            .and_then(|t| t.stack.last().copied())
-            .and_then(|root| pf.project.layers.get(&root))
-            .and_then(|l| l.mask.clone())
-            .ok_or_else(|| EngineError::Other("the smart mask file has no mask".into()))?;
-
-        let resources: BTreeMap<String, Arc<Vec<u8>>> = pf.resources.into_iter().map(|(k, v)| (k, Arc::new(v))).collect();
-        let src = crate::session::Document {
-            bake_meshes: Default::default(),
-            bake_paint: BTreeMap::new(),
-            project: pf.project,
-            pixels: pf.pixels,
-            stroke_replays: Default::default(),
-            baked: BTreeMap::new(),
-            resources: BTreeMap::new(),
-            painted_regions: Default::default(),
-        };
-
-        let label = src.project.texture_sets.first().map(|t| t.name.clone()).unwrap_or_default();
-        self.edit(&format!("Apply smart mask {label}"), |s| {
-            let (ts, _, _) = s.doc.project.locate(layer).ok_or_else(|| EngineError::Other("layer not in a stack".into()))?;
-            let size = s.doc.project.texture_set(ts)?.size();
-
-            // An image whose name the project already uses for other bytes comes in under a new name
-            let mut renames = BTreeMap::new();
-            for (name, bytes) in &resources {
-                let mut taken = name.clone();
-                let mut number = 2;
-                while s.doc.resources.get(&taken).is_some_and(|have| have != bytes) {
-                    let (stem, ext) = name.rsplit_once('.').map_or((name.as_str(), String::new()), |(stem, ext)| (stem, format!(".{ext}")));
-                    taken = format!("{stem}_{number}{ext}");
-                    number += 1;
-                }
-                s.doc.resources.entry(taken.clone()).or_insert_with(|| bytes.clone());
-                if taken != *name {
-                    renames.insert(name.clone(), taken);
-                }
-            }
-            let mut new = copy_mask(&src, &mask, &mut s.doc, size)?;
-            for source in new.effects.iter_mut().flat_map(|effect| sources_mut(&mut effect.kind)) {
-                if let Source::Image { name, .. } = source
-                    && let Some(renamed) = renames.get(name.as_str())
-                {
-                    *name = renamed.clone();
-                }
-            }
-            let old = s.doc.project.layer_mut(layer)?.mask.replace(new);
-            for e in old.map(|m| m.effects).unwrap_or_default() {
-                s.doc.pixels.masks.remove(&e.id);
-            }
-            s.target = StackTarget::Mask;
-            Ok(())
-        })?;
-        self.sync_images();
-        Ok(())
+        SmartMaskSource::File(Box::new(SmartMaskFile::read(pf)?)).apply(self, layer)
     }
 }
 
 /// The sources an effect reads.
-fn sources_mut(kind: &mut EffectKind) -> Vec<&mut Source> {
+pub(crate) fn sources_mut(kind: &mut EffectKind) -> Vec<&mut Source> {
     match kind {
         EffectKind::Fill { source, .. } => vec![source],
         EffectKind::Material(fill) => fill.sources.values_mut().collect(),
@@ -298,7 +238,7 @@ fn sources_mut(kind: &mut EffectKind) -> Vec<&mut Source> {
 }
 
 /// `mask` of document `src` with fresh effect ids from `dst` (anchor sources follow), its painted pixels moved to `dst` at `size`.
-fn copy_mask(src: &crate::session::Document, mask: &Mask, dst: &mut crate::session::Document, size: (u32, u32)) -> Result<Mask> {
+pub(crate) fn copy_mask(src: &crate::session::Document, mask: &Mask, dst: &mut crate::session::Document, size: (u32, u32)) -> Result<Mask> {
     let mut copy = mask.clone();
     let mut moved = BTreeMap::new();
     for e in &mut copy.effects {
@@ -322,25 +262,11 @@ fn copy_mask(src: &crate::session::Document, mask: &Mask, dst: &mut crate::sessi
 }
 
 fn apply_cmd(s: &mut Session, p: &Value) -> Result<Value> {
-    let layer = layer_param(s, "mask.smart.apply", p)?;
-    if let Some(path) = strp(p, "path") {
-        apply_file(s, layer, path)?;
-    } else {
-        let name = strp(p, "name").ok_or_else(|| bad("mask.smart.apply", "`name` or `path` is required"))?;
-        apply(s, layer, name)?;
-    }
+    const CMD: &str = "mask.smart.apply";
+    let layer = layer_param(s, CMD, p)?;
+    SmartMaskSource::from_params(CMD, p)?.apply(s, layer)?;
+
     Ok(json!({ "layer": layer.0 }))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn apply_file(s: &mut Session, layer: LayerId, path: &str) -> Result<()> {
-    let file = texturecraft_formats::load_project(std::path::Path::new(path)).map_err(|e| bad("mask.smart.apply", format!("cannot read {path}: {e}")))?;
-    s.apply_smart_mask_file(layer, file)
-}
-
-#[cfg(target_arch = "wasm32")]
-fn apply_file(_: &mut Session, _: LayerId, _: &str) -> Result<()> {
-    Err(EngineError::Other("file paths are not available in the browser".into()))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

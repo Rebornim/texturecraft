@@ -978,14 +978,19 @@ fn add_filter(s: &mut Session, p: &Value) -> Result<Value> {
     // An empty filter changes nothing until one is picked into it
     let kind = if id == EMPTY_FILTER { EffectKind::Filter(Filter::Empty) } else { crate::filter_lib::build(id, p)? };
 
-    // Library filters are named after their shelf entry (material finishes are fill effects)
+    push_effect(s, &named_after_filter(p, id), kind, BlendMode::Normal)
+}
+
+/// The parameters `p` with library filter `id`'s shelf name unless they give one (material finishes are fill effects)
+pub(crate) fn named_after_filter(p: &Value, id: &str) -> Value {
     let mut p = p.clone();
     if name_param(&p).is_none()
         && let (Some(d), Some(o)) = (crate::filter_lib::find(id), p.as_object_mut())
     {
         o.insert("name".into(), json!(d.label));
     }
-    push_effect(s, &p, kind, BlendMode::Normal)
+
+    p
 }
 
 fn add_compare(s: &mut Session, p: &Value) -> Result<Value> {

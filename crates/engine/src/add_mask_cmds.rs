@@ -5,7 +5,8 @@ use texturecraft_core::{BlendMode, Channel, EffectKind, Sampling, Source};
 use texturecraft_paint::alphas;
 
 use crate::commands::{CommandSpec, bad, content_param, has_layer, strp};
-use crate::mask_cmds::{color_selection, mask_target, new_compare, push_effect_as, push_own_mask_effect};
+use crate::filter_lib;
+use crate::mask_cmds::{color_selection, mask_target, named_after_filter, new_compare, push_effect_as, push_own_mask_effect};
 use crate::{Result, Session, cmd};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -18,6 +19,15 @@ pub fn specs() -> Vec<CommandSpec> {
             "{layer?, image: image resource name | alpha: library alpha id or name (its picture becomes the image resource alpha_<id>.png), projection? (see effect.add.fill)} → {effect} — a mask fill reading the image's gray, in the layer's mask (a new black one if it has none); selected",
             has_layer,
             add_bitmap
+        ),
+        cmd!(
+            "mask.add.filter",
+            "Add mask with filter",
+            ["Layers", "Mask"],
+            None,
+            "{layer?, filter: a filter.list id or label that works on masks, name?, the filter's parameters (see effect.add.filter)} → {effect} — the filter in the layer's mask (a new white one if it has none); selected",
+            has_layer,
+            add_mask_filter
         ),
         cmd!(
             "mask.add.heightCombination",
@@ -74,4 +84,16 @@ fn add_bitmap(s: &mut Session, p: &Value) -> Result<Value> {
     let add_library = |s: &mut Session| library.map_or(Ok(()), |alpha| s.add_library_alpha(alpha).map(|_| ()));
 
     push_own_mask_effect(s, p, kind, "Add bitmap mask", add_library)
+}
+
+/// A library filter in the layer's own mask. Filters that only work on channels are refused instead of landing on the content
+fn add_mask_filter(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "mask.add.filter";
+    let id = strp(p, "filter").ok_or_else(|| bad(CMD, "`filter` is required"))?;
+    let kind = filter_lib::build_for(CMD, id, p)?;
+    if filter_lib::find(id).is_some_and(|filter| !filter.mask) {
+        return Err(bad(CMD, format!("`{id}` does not work on a mask")));
+    }
+
+    push_own_mask_effect(s, &named_after_filter(p, id), kind, "Add mask with filter", |_| Ok(()))
 }

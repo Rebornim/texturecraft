@@ -879,6 +879,7 @@ images they read.
 |---|---|
 | `mask.smart.create` | `{layer?, path, name?}`: save the layer's mask (an instance without its own mask saves its source's) to `path` (`.tcmask` is appended if missing, folders are made); `name` defaults to the layer's name. Returns `{path}` |
 | `mask.smart.apply` | `{path, layer?}`: replace the layer's mask with the one in a `.tcmask` file (one undo step; images it needs are added to the project, painted pixels are fitted to the texture set) |
+| `layer.add.smartMask` | `{name \| path, above?, inside?, below?, index?, top?}`: a new fill layer with that smart mask, placed as `material.apply` places a material (default: above the selected layer), its mask selected; one undo step. Returns `{layer}` |
 
 In the app: right-click a layer > *Create smart mask* saves into the library folder next to the smart
 materials (never over an earlier file), and the shelf lists it under *My smart masks* (Smart masks tab,
@@ -1039,6 +1040,10 @@ with `material.apply` instead. The command rejects linked MaterialCraft fills. T
   and `effect.blending.paste {effect?}` carry every channel's blending between effects (a mask effect takes
   the shared one). `effect.set {effect, channel, blend?, opacity?}` sets one channel's blending and
   `effect.set {effect, channels: {roughness: false}}` switches a content effect's channels on or off.
+- `layer.add.image {name | alpha, channel?, projection?, scale?, above?, inside?, below?, index?, top?}` adds a
+  fill layer showing an image or a library alpha in one channel; `channel: "mask"` masks a new fill layer with it.
+- `mask.add.filter {layer?, filter, ...}` starts a layer's mask with a library filter (a white mask when it has none).
+  A filter that only works on channels is refused.
 - `mask.add.bitmap {layer?, image | alpha, projection?}` adds a mask fill reading an image's gray;
   `effect.set {effect, idMap: image resource | null}` gives a colour selection its own ID map in place of
   the baked one; `tool.material {maskImage: image resource | null}` paints an image's gray into masks.

@@ -40,7 +40,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add fill layer from image",
             [],
             None,
-            "{name (exact resource name with extension or unique stem), channel?: baseColor, projection?: uv|triplanar|planar, scale?}",
+            "{name (exact resource name with extension or unique stem) | alpha: library alpha id or name (its picture becomes the image resource alpha_<id>.png), channel?: baseColor | \"mask\" (a new fill layer masked by the picture's gray), projection?: uv|triplanar|planar, scale?, above?: layer id, inside?: with `above`, inside that folder, below?: layer id, index?, top?: true (default: above the selected layer)} → {layer, maskEffect: the mask fill effect holding the picture with channel \"mask\"}",
             always,
             add_image_fill
         ),
@@ -480,7 +480,7 @@ const IMPORT_HINT: &str = "resource.import";
 const IMPORT_HINT: &str = "File > Import resources";
 
 /// Resolve an image resource by exact name or unique file stem.
-fn resolve_resource_name(s: &Session, name: &str) -> Result<String> {
+pub(crate) fn resolve_resource_name(s: &Session, name: &str) -> Result<String> {
     if s.images.contains_key(name) {
         return Ok(name.to_string());
     }
@@ -501,14 +501,23 @@ fn resolve_resource_name(s: &Session, name: &str) -> Result<String> {
     }
 }
 
+/// What a layer showing image resource `name` is named after: the file without its extension
+pub(crate) fn image_label(name: &str) -> &str {
+    std::path::Path::new(name).file_stem().and_then(|stem| stem.to_str()).unwrap_or("Image")
+}
+
 fn add_image_fill(s: &mut Session, p: &Value) -> Result<Value> {
-    let raw_name = strp(p, "name").ok_or_else(|| bad("layer.add.image", "`name` is required"))?;
+    if crate::layer_asset_cmds::is_placed_picture(p) {
+        let projection = crate::layer_cmds::projection_from(p, "layer.add.image", None, || crate::warp_cmds::fitted_frame(&s.mesh))?;
+        return crate::layer_asset_cmds::add_picture(s, p, projection);
+    }
+
+    let raw_name = strp(p, "name").ok_or_else(|| bad("layer.add.image", "`name` or `alpha` is required"))?;
     let name = resolve_resource_name(s, raw_name)?;
     let ch = channel_param("layer.add.image", p, "channel")?.unwrap_or(Channel::BaseColor);
     let projection = crate::layer_cmds::projection_from(p, "layer.add.image", None, || crate::warp_cmds::fitted_frame(&s.mesh))?;
     let ts = s.ts();
-    let label = std::path::Path::new(&name).file_stem().and_then(|n| n.to_str()).unwrap_or("Image").to_string();
-    let layer_name = s.doc.project.next_layer_name(ts, &label);
+    let layer_name = s.doc.project.next_layer_name(ts, image_label(&name));
     let id = s.edit("Add image fill", |s| {
         let id = s.doc.project.alloc_id();
         let mut fill = Fill { projection, ..Fill::default() };

@@ -170,11 +170,15 @@ fn radial_axis_edits_preserve_combined_symmetry() {
 }
 
 #[test]
-fn the_symmetry_popup_keeps_its_visible_color_label_and_large_radial_preview() {
+fn the_symmetry_popup_keeps_its_visible_labels_and_large_radial_preview() {
     let mut harness = app_harness();
     harness.state_mut().run("tool.brush", json!({"symmetryX": true, "symmetryRadial": 6})).unwrap();
     settings_button(&harness).click();
     harness.run_steps(2);
+
+    let axis = harness.get_by_role_and_label(egui::accesskit::Role::Label, "Axis").rect();
+    let first_radio = harness.get_by_role_and_label(egui::accesskit::Role::RadioButton, "X").rect();
+    assert!(axis.right() <= first_radio.left() && first_radio.y_range().contains(axis.center().y), "Axis shares the radio buttons' row");
 
     let label = harness.get_by_role_and_label(egui::accesskit::Role::Label, "Symmetry color display");
     assert!(label.rect().is_positive(), "the color name is visible beside its swatch");

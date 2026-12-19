@@ -261,7 +261,14 @@ pub(crate) fn show<K: Value + Eq + Hash + MemoProps + Send + Sync + 'static>(
         .caption_place(CaptionPlace::BelowWrapped)
         .toolbar(true)
         .search(true);
-    let out = with_env(ui, |overrides| overrides.values.set(TilePick::Tile), |ui| configure(picker).show(ui)).map_keys(|key| match key {
+    let out = with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(TilePick::Tile);
+        },
+        |ui| configure(picker).show(ui),
+    )
+    .map_keys(|key| match key {
         RowKey::Item(id) => Some(id),
         RowKey::Group(_) => None,
     });

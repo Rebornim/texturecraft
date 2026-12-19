@@ -88,7 +88,7 @@ const ROTATION_FIELD_SPEED: f32 = 0.5;
 const SCALE_FIELD_SPEED: f32 = 0.01;
 
 /// The icon of a section's reset and of Reset frame
-const RESET: IconId = IconId::new("reset");
+const RESET: IconId = crate::app_icons::HISTORY;
 
 /// The projection gizmos' eye while they show, and while they are hidden
 const EYE: IconId = IconId::new("eye");

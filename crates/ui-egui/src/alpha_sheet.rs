@@ -181,7 +181,7 @@ fn parameters_band(app: &mut TextureCraftApp, ui: &mut Ui) {
     Section::new(tr("Parameters").to_owned())
         .strength(HeaderStrength::Sheet)
         .controls(|ui, _| {
-            let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults").to_owned()).enabled(changed).show(ui);
+            let button = IconButton::new(crate::app_icons::HISTORY).label(tr("Restore defaults").to_owned()).enabled(changed).show(ui);
             reset = clicked(&button);
         })
         .show(ui, |ui, _| parameter_rows(ui, app, &mut edits));

@@ -165,7 +165,7 @@ fn columns(ui: &mut Ui, ticked: &mut [bool]) {
     const ROW: f32 = 26.0;
     const TITLE: f32 = 30.0;
     const TOP: f32 = -11.0;
-    let (_, room) = ui.allocate_space(egui::vec2(3.0 * PITCH + 2.0 * HALF_PITCH - AIR, TOP + 16.0 * ROW + 4.0 * TITLE + 18.0));
+    let (_, room) = ui.allocate_space(egui::vec2(3.0 * PITCH + 2.0 * HALF_PITCH - AIR, TOP + 16.0 * ROW + 4.0 * TITLE + 12.0));
     let line = craft::ui::style::rgba_color(craft::ui::runtime::env::Env::of(ui).tokens.color.line.divider);
     for (column, groups) in COLUMNS.iter().enumerate() {
         let left = room.left() + column as f32 * PITCH;
@@ -196,7 +196,9 @@ fn columns(ui: &mut Ui, ticked: &mut [bool]) {
             y += half as f32 * ROW;
         }
     }
-    let _ = craft::ui::display::Divider::horizontal().show(ui);
+    // The rule above the footer, edge to edge
+    let y = room.bottom() - 2.0;
+    ui.ctx().layer_painter(ui.layer_id()).hline(room.left() - 11.0..=room.left() + 957.0, y, egui::Stroke::new(1.0, line));
 }
 
 /// A channel's check, and the "Not used by the shader" mark after it on a material channel the shader ignores

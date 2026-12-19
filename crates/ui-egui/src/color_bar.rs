@@ -125,7 +125,7 @@ pub(crate) fn color_bar(
                 }
                 let bar = if label.as_str() == tr("Symmetry color display") {
                     let (_, at) = ui.allocate_space(egui::vec2(ui.available_width(), 24.0));
-                    well.show_at(ui, at.shrink2(egui::vec2(0.0, 3.5)))
+                    well.show_at(ui, at.with_max_y(at.top() + 17.0))
                 } else {
                     well.show(ui)
                 };

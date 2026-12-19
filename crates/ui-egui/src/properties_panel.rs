@@ -91,7 +91,10 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 let fill = craft::ui::runtime::env::Env::of(ui).tokens.color.surface.background;
                 ui.painter().rect_filled(band, 0.0, craft::ui::style::rgba_color(fill));
                 let tabs = ui.available_rect_before_wrap();
-                ui.scope_builder(egui::UiBuilder::new().max_rect(tabs.with_max_x(tabs.right() + 10.0)), |ui| jumped.set(JumpTabs::new(&sections).show_in_strip(ui, cx).jumped));
+                let mut wide = ui.new_child(egui::UiBuilder::new().max_rect(tabs.with_max_x(tabs.right() + 10.0)));
+                jumped.set(JumpTabs::new(&sections).show_in_strip(&mut wide, cx).jumped);
+                let took = wide.min_rect();
+                ui.allocate_rect(took.with_max_x(took.right().min(tabs.right())), egui::Sense::hover());
             }
             if page == Some(TabbedPage::Tool) {
                 let Ok(app) = app.try_borrow() else {

@@ -300,7 +300,7 @@ fn edge_rows(ui: &mut Ui, fill: &Fill, base: &Value, kind: ProjectionKind) -> Ve
             {
                 edits.push(projection_edit(base, json!({"shapeCrop": picked.id()})));
             }
-            ui.add_space(3.0);
+            ui.add_space(-3.0);
             edits
         });
 

@@ -1,5 +1,4 @@
-//! The look of the menus: the row under the pointer and the open title take a neutral tint instead of the accent, and
-//! the rows stand taller than the panels' controls
+//! The look of the menus: neutral highlights instead of the accent, rows taller than the panels' controls, no fade on closing
 
 use egui::accesskit::Role;
 use egui::{Color32, Rect, Shape};
@@ -7,9 +6,9 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::docking::{Dock, Panel};
-use texturecraft_ui_egui::theme::Accent;
+use texturecraft_ui_egui::theme::{Accent, Brightness};
 
-use crate::{BAKE_RESOLUTION, SETTLE_FRAMES, STARTUP_FRAMES, TEXTURE_RESOLUTION, click_widget};
+use crate::{BAKE_RESOLUTION, FRAME_SECONDS, SETTLE_FRAMES, STARTUP_FRAMES, TEXTURE_RESOLUTION, click_widget};
 
 /// Room for the menu bar, an open menu and the docked panels
 const WINDOW_SIZE: egui::Vec2 = egui::vec2(1600.0, 1000.0);
@@ -17,16 +16,14 @@ const WINDOW_SIZE: egui::Vec2 = egui::vec2(1600.0, 1000.0);
 /// How far a highlight's edges may lie from the row it fills, in points
 const HIGHLIGHT_INSET: f32 = 6.0;
 
+/// The least contrast of text on the surface under it (WCAG 2.2 AA)
+const LEAST_TEXT_CONTRAST: f64 = 4.5;
+
 /// The app in `accent` with the File menu open and the pointer on its Save row
 fn file_menu_on_save(accent: Accent) -> Harness<'static, TextureCraftApp> {
-    let session = texturecraft_engine::sample_session(TEXTURE_RESOLUTION, BAKE_RESOLUTION).unwrap();
-    let mut harness = Harness::builder()
-        .with_size(WINDOW_SIZE)
-        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
-        .build_eframe(|cc| TextureCraftApp::new(cc, session));
-    harness.state_mut().ui.prefs.language = "en".into();
+    let mut harness = app();
     harness.state_mut().ui.prefs.accent = accent;
-    harness.run_steps(STARTUP_FRAMES);
+    harness.run_steps(SETTLE_FRAMES);
 
     click_widget(&mut harness, Role::MenuItem, "File");
     let save = menu_item(&harness, "Save");
@@ -84,8 +81,8 @@ pub(crate) fn painted(harness: &Harness<'_, TextureCraftApp>, text: &str) -> Opt
     painted_texts(harness).into_iter().find(|(shown, _)| shown == text).map(|(_, italic)| italic)
 }
 
-/// Length of a frame, in seconds, short enough for a fade to span several
-const FRAME_SECONDS: f32 = 1.0 / 60.0;
+/// Frames for a menu to take the key that closes it and be gone, too few for a fade
+const CLOSED_FRAMES: usize = 2;
 
 /// Frames for an opening menu's fade to end
 const OPENED_FRAMES: usize = 30;
@@ -137,17 +134,16 @@ fn the_view_modes_group_titles_read_in_italics() {
 }
 
 #[test]
-fn the_row_under_the_pointer_and_the_open_title_keep_the_accent_out() {
+fn the_row_under_the_pointer_keeps_the_accent_out_and_the_open_title_stays_plain() {
     let copper = file_menu_on_save(Accent::Copper);
     let blue = file_menu_on_save(Accent::Blue);
+    let shown = fills(&copper, menu_item(&copper, "Save"));
 
-    for label in ["Save", "File"] {
-        let shown = fills(&copper, menu_item(&copper, label));
-
-        assert!(!shown.is_empty(), "{label} is highlighted");
-        assert_eq!(shown, fills(&blue, menu_item(&blue, label)), "{label}'s highlight is the same in every accent");
+    assert!(!shown.is_empty(), "the row under the pointer is highlighted");
+    assert_eq!(shown, fills(&blue, menu_item(&blue, "Save")), "its highlight is the same in every accent");
+    for label in ["Save As", "File"] {
+        assert!(fills(&copper, menu_item(&copper, label)).is_empty(), "{label} is not highlighted");
     }
-    assert!(fills(&copper, menu_item(&copper, "Save As")).is_empty(), "only the row under the pointer is highlighted");
 }
 
 #[test]
@@ -195,12 +191,48 @@ fn the_current_row_of_a_list_follows_the_accent() {
 }
 
 #[test]
+fn the_current_row_of_a_list_reads_in_every_brightness_and_accent() {
+    use craft::theme::{Rgba, contrast_ratio};
+
+    let mut harness = app();
+    open_view_modes(&mut harness);
+    for brightness in Brightness::ALL {
+        for accent in Accent::ALL {
+            harness.state_mut().ui.prefs.brightness = brightness;
+            harness.state_mut().ui.prefs.accent = accent;
+            harness.run_steps(SETTLE_FRAMES);
+
+            let row = harness
+                .get_all_by_role(Role::ListBoxOption)
+                .find(|row| row.accesskit_node().is_selected() == Some(true))
+                .expect("the list stays open on its current row")
+                .rect();
+            let fill = *fills(&harness, row).last().expect("the current row is filled");
+            let ink = crate::output_templates::ink_in(&harness, row).expect("the current row shows its name");
+            assert_eq!((fill.a(), ink.a()), (u8::MAX, u8::MAX), "{brightness:?} {accent:?}: both colours are opaque");
+            let contrast = contrast_ratio(Rgba(ink.to_array()), Rgba(fill.to_array()));
+            assert!(contrast >= LEAST_TEXT_CONTRAST, "{brightness:?} {accent:?}: {ink:?} on {fill:?} is {contrast:.2}:1");
+        }
+    }
+}
+
+#[test]
+fn the_file_menus_exports_end_without_dots() {
+    let harness = file_menu_on_save(Accent::default());
+
+    for label in ["Export Textures", "Export Mesh"] {
+        assert!(painted(&harness, label).is_some(), "{label} ends without dots");
+        assert_eq!(harness.query_all_by_role_and_label(Role::MenuItem, label).count(), 1, "{label} is named as it reads");
+    }
+}
+
+#[test]
 fn a_closed_menu_leaves_nothing_painted() {
     let mut harness = app();
     open_animated(&mut harness);
 
     harness.key_press(egui::Key::Escape);
-    harness.run_steps(2);
+    harness.run_steps(CLOSED_FRAMES);
     assert!(painted(&harness, "Anchor point").is_none(), "nothing of the menu is left two frames after Escape");
 }
 
@@ -260,6 +292,6 @@ fn a_floated_panels_menu_looks_and_closes_as_a_docked_ones() {
     assert_eq!(menu_row_heights(&floated), menu_row_heights(&docked), "the same rows in both places");
 
     floated.key_press(egui::Key::Escape);
-    floated.run_steps(2);
+    floated.run_steps(CLOSED_FRAMES);
     assert!(painted(&floated, "Anchor point").is_none(), "nothing of the menu is left two frames after Escape");
 }

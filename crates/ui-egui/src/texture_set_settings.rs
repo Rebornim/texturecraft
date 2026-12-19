@@ -505,6 +505,8 @@ mod tests {
 
         // The dialog opens on the frame after the click and lays itself out before its checks are in the tree
         harness.run_steps(4);
+        let dialog = harness.get_by_role_and_label(egui::Role::Dialog, "Add or remove channels").rect();
+        assert!((dialog.width() - 970.0).abs() <= 4.0, "the channel dialog takes its reference width: {dialog:?}");
         let marked = |label: &str| {
             let row_y = harness.get_by_role_and_label(egui::Role::CheckBox, label).rect().center().y;
             harness.query_all_by_label("Not used by the shader").any(|marker| (marker.rect().center().y - row_y).abs() <= 1.0)
@@ -526,5 +528,20 @@ mod tests {
         for title in ["BASE", "COAT", "GEOMETRY", "USER"] {
             assert!(harness.query_by_label(title).is_some(), "the dialog shows the open {title} group");
         }
+    }
+
+    #[test]
+    fn the_channel_window_fits_a_narrow_viewport() {
+        let mut harness = harness("material_ball");
+        harness.set_size(vec2(760.0, 2400.0));
+        harness.run_steps(4);
+        let ctx = harness.ctx.clone();
+        crate::channel_manager::open(harness.state_mut(), &ctx, 0);
+        harness.run_steps(4);
+
+        let dialog = harness.get_by_role_and_label(egui::Role::Dialog, "Add or remove channels").rect();
+        let viewport = ctx.content_rect();
+        assert!(viewport.contains_rect(dialog), "the channel dialog stays inside the viewport: {dialog:?}");
+        assert!((dialog.width() - (viewport.width() - 24.0)).abs() <= 4.0, "the narrow dialog keeps its reference side margins: {dialog:?}");
     }
 }

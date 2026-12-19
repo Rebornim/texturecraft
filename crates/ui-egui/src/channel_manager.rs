@@ -2,7 +2,8 @@
 
 use craft::behavior::IconId;
 use craft::ui::choice::Checkbox;
-use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _, TooltipSpec};
+use craft::ui::contract::overlay::{OverlayFit, ViewportShare, layer_room};
+use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _, TooltipSpec};
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, FieldRefusal, StackDialog, dialog_id};
 use craft::ui::display::{Divider, Icon, Shade, Text};
 use craft::ui::layout::RowAlign;
@@ -23,6 +24,9 @@ const COLUMNS: [&[ChannelGroup]; 4] = [
     &[ChannelGroup::Geometry, ChannelGroup::Miscellaneous],
     &[ChannelGroup::User],
 ];
+
+const DIALOG_WIDTH: u16 = 970;
+const DIALOG_SIDE_MARGIN: f32 = 12.0;
 
 /// The automation field of "Apply to all Texture Sets"; every other field is a channel id
 const ALL_SETS: &str = "allSets";
@@ -81,11 +85,18 @@ impl StackDialog for ChannelsDialog {
 
     fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<ChannelPick>> {
         let all_sets = &mut self.all_sets;
+        let room = layer_room(ui.ctx()).width().max(1.0);
+        // The content asks for the reference width, and the overlay limits it to the room between the side margins.
+        let width_share = (room - 2.0 * DIALOG_SIDE_MARGIN).clamp(1.0, f32::from(DIALOG_WIDTH)) / room;
         let shown = FormDialog::new(tr("Add or remove channels"), Bind::bound(&mut self.ticked))
             .ok_label(tr("Apply"))
             .button_places(1, 0)
             .closable(true)
-            .shaped(|dialog| dialog.overlay(|overlay| overlay.size(egui::vec2(960.0, 620.0))))
+            .shaped(|dialog| {
+                dialog
+                    .least_width(LeastWidth::Points(DIALOG_WIDTH))
+                    .overlay(|overlay| overlay.fit(OverlayFit::ContentCapped(ViewportShare::new(width_share, 0.9))))
+            })
             .footer_extra(move |ui| footer(ui, all_sets))
             .show(ui, |ui, _, ticked| {
                 columns(ui, ticked);

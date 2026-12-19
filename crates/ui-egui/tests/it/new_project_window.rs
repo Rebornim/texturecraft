@@ -143,6 +143,14 @@ fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
         Some("Import mesh normal maps and baked maps for all materials."),
         "the advanced-form explanation is exposed through the focusable button",
     );
+    for (label, explanation) in [
+        ("Import cameras", "Keep the cameras stored in the mesh file"),
+        ("Rebuild mesh UVs", "Generate a fresh UV layout even when the mesh already has UVs. Meshes without UVs are always unwrapped."),
+    ] {
+        assert_eq!(h.query_all_by_role_and_label(Role::CheckBox, label).count(), 1, "{label} names one checkbox");
+        let information = h.get_by_role_and_label(Role::Button, &format!("{label} information"));
+        assert_eq!(information.accesskit_node().description().as_deref(), Some(explanation));
+    }
 }
 
 #[test]

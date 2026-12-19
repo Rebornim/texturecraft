@@ -324,6 +324,8 @@ fn basic_settings(
 /// ADVANCED SETTINGS (open at first); true when Add was pressed. `template_format` is the normal map format the
 /// chosen template gives.
 fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: NormalFormat, normal_entries: &[Entry<NormalFormat>]) -> bool {
+    use craft::ui::contract::FieldLayout;
+
     let mut add_maps = false;
     Section::new(tr("Advanced settings").to_uppercase()).initially_open(true).show(ui, |ui, _| {
         info_field(
@@ -352,14 +354,20 @@ fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: Nor
             });
 
         Section::fixed(tr("Import settings")).strength(HeaderStrength::Subheading).show(ui, |ui, _| {
-            Checkbox::new(Bind::bound(&mut project.import_cameras))
-                .label(tr("Import cameras"))
-                .tooltip(tr("Keep the cameras stored in the mesh file"))
-                .show(ui);
-            Checkbox::new(Bind::bound(&mut project.rebuild_uvs))
-                .label(tr("Rebuild mesh UVs"))
-                .tooltip(tr("Generate a fresh UV layout even when the mesh already has UVs. Meshes without UVs are always unwrapped."))
-                .show(ui);
+            info_field(tr("Import cameras").to_owned(), tr("Keep the cameras stored in the mesh file").to_owned()).layout(FieldLayout::After).show(
+                ui,
+                |ui, _| {
+                    Checkbox::new(Bind::bound(&mut project.import_cameras)).show(ui);
+                },
+            );
+            info_field(
+                tr("Rebuild mesh UVs").to_owned(),
+                tr("Generate a fresh UV layout even when the mesh already has UVs. Meshes without UVs are always unwrapped.").to_owned(),
+            )
+            .layout(FieldLayout::After)
+            .show(ui, |ui, _| {
+                Checkbox::new(Bind::bound(&mut project.rebuild_uvs)).show(ui);
+            });
         });
 
         add_maps = baked_maps(ui, project);

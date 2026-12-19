@@ -266,7 +266,66 @@ fn file_tree(ui: &mut Ui, lines: &Lines<'_>, opened: &mut Vec<(String, bool)>) {
     }
 }
 
-/// The console: one line per event, oldest first, following the newest line
+mod console_label {
+    use craft::behavior::{Input, Metrics, Proposal};
+    use craft::ui::contract::{Common, Component, Cx, MeasureCx, PaintUi, Role, Show};
+    use craft::ui::display::Text;
+    use craft::ui::style::{ComponentStyle, StyleCx};
+    use egui::{Response, Vec2};
+
+    pub(super) fn wrapped(text: Text) -> impl Show {
+        ConsoleLabel { common: Common::new(), text: Some(text) }
+    }
+
+    #[derive(Clone, Debug, PartialEq, ComponentStyle)]
+    struct ConsoleLabelStyle {
+        #[style(metrics)]
+        metrics: Metrics,
+    }
+
+    /// A wrapped label takes the row's width instead of setting the console's horizontal extent.
+    #[derive(craft::ui::contract::Component, craft::ui::contract::Props)]
+    struct ConsoleLabel {
+        #[common]
+        common: Common,
+        text: Option<Text>,
+    }
+
+    impl Component for ConsoleLabel {
+        const ROLE: Role = Role::None;
+        const INPUT: Input = Input::Display;
+        const PARTS: bool = false;
+        const STOPS: bool = false;
+        const OVERLAYS: bool = false;
+        type Style = ConsoleLabelStyle;
+        type Output = Response;
+
+        fn style(_: &StyleCx<'_>, _: ConsoleLabelStyleKey) -> Self::Style {
+            ConsoleLabelStyle { metrics: Metrics::new() }
+        }
+
+        fn measure(&mut self, cx: &MeasureCx<'_, Self>) -> Vec2 {
+            let Some(text) = &mut self.text else { return Vec2::ZERO };
+            let mut size = cx.child("text", text, cx.proposal);
+            if matches!(cx.proposal, Proposal::Ideal | Proposal::Min) {
+                size.x = 0.0;
+            }
+            size
+        }
+
+        fn paint(&mut self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>) {
+            if let Some(text) = self.text.take() {
+                ui.child("text", cx.content_rect, text);
+            }
+        }
+
+        fn finish(self, cx: Cx<'_, Self>) -> Self::Output {
+            cx.response.clone()
+        }
+    }
+}
+
+/// The console: one row per event, oldest first, following the newest row
 fn console(ui: &mut Ui, log: &EventLog<'_>) {
     if log.event(0).is_none() {
         Text::new(tr("No export activity yet").to_owned()).show(ui);
@@ -285,7 +344,8 @@ fn console(ui: &mut Ui, log: &EventLog<'_>) {
         };
         // Wrap the primary label rather than adding a second copy under it. The row keeps the accessible name.
         let text = Text::styled(spans).tone(event.level.tone()).label("");
-        event.console_row(words, icx.format()).role(TypeRole::Body).label_field(text, |_| {})
+        let label = console_label::wrapped(text);
+        event.console_row(words, icx.format()).label("").label_spans(Vec::new()).role(TypeRole::Body).label_field(label, |_| {})
     });
 }
 

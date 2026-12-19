@@ -200,16 +200,18 @@ fn long_export_console_messages_wrap_and_remain_fully_named() {
     assert!(row.rect().height() > heading_row.rect().height(), "only the long message needs multiple lines");
     assert_eq!(h.query_all_by_label_contains(&heading).count(), 1, "only the row announces the set name");
 
-    fn paints(shape: &egui::Shape, message: &str) -> usize {
+    fn painted_lines(shape: &egui::Shape, message: &str) -> usize {
         match shape {
-            egui::Shape::Text(text) => usize::from(text.galley.text() == message),
-            egui::Shape::Vec(shapes) => shapes.iter().map(|shape| paints(shape, message)).sum(),
-            egui::Shape::PaintChunk(shapes) => shapes.iter().map(|clipped| paints(&clipped.shape, message)).sum(),
+            egui::Shape::Text(text) if text.galley.text() == message => text.galley.rows.len(),
+            egui::Shape::Vec(shapes) => shapes.iter().map(|shape| painted_lines(shape, message)).sum(),
+            egui::Shape::PaintChunk(shapes) => shapes.iter().map(|clipped| painted_lines(&clipped.shape, message)).sum(),
             _ => 0,
         }
     }
 
-    assert_eq!(h.output().shapes.iter().map(|clipped| paints(&clipped.shape, &heading)).sum::<usize>(), 1, "the set name paints once");
+    let lines = |message| h.output().shapes.iter().map(|clipped| painted_lines(&clipped.shape, message)).sum::<usize>();
+    assert_eq!(lines(&heading), 1, "the set name paints once");
+    assert!(lines(&message) > 1, "the full path paints on multiple lines instead of widening the console");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

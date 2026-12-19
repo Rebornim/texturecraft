@@ -471,6 +471,14 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
 
     let not_now = output.picked == Some(0) || output.closed.is_some() || !open;
     let request = asked.take();
+    if not_now || request.is_some() {
+        craft::ui::runtime::diag::log(format!(
+            "recover dialog: footer_picked={:?} closed={:?} open={open} copy_button={} opening={opening}",
+            output.picked,
+            output.closed,
+            request.is_some()
+        ));
+    }
 
     if let Some(forward) = step
         && let Some(recovery) = &mut app.autosave_recovery

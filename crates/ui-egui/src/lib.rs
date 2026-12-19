@@ -1561,7 +1561,8 @@ fn resize_on_gpu(
 }
 
 fn autosave_period_seconds(minutes: u32) -> f64 {
-    f64::from(minutes) * 60.0
+    // Throwaway: the test build autosaves after 20 seconds, so the Recover prompt is quick to reach
+    if minutes == 0 { 0.0 } else { 20.0 }
 }
 
 impl TextureCraftApp {

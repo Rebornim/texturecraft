@@ -319,6 +319,7 @@ pub fn invoke(app: &mut TextureCraftApp, ctx: &egui::Context, id: &str) {
     // The id Hide UI had before the shell's command replaced it stays valid for scripts
     // PLAN: chrome-w7's keymap `RETIRED_IDS` is the one alias table; read it here once it is `pub(crate)`
     let id = if id == "ui.hideUi" { TOGGLE_PANELS } else { id };
+    craft::ui::runtime::diag::log(format!("menu command {id} enabled={}", enabled(app, id)));
     if !enabled(app, id) {
         return;
     }

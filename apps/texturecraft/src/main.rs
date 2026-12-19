@@ -221,11 +221,36 @@ fn set_taskbar_icon(w: &winit::window::Window) {
 /// else `TEXTURECRAFT_DATA_DIR` (when non-empty, as a Stable package wrapper sets it), else
 /// eframe's own folder for this app.
 fn storage_dir() -> Option<std::path::PathBuf> {
+    if let Some(folder) = TEST_FOLDER.get() {
+        return Some(folder.clone());
+    }
     settings_folder(
         launch_profile::current().root(),
         std::env::var_os(DATA_DIR_ENV).filter(|v| !v.is_empty()).map(std::path::PathBuf::from),
         eframe::storage_dir(APP_NAME),
     )
+}
+
+/// Throwaway: where this test build keeps everything it writes.
+static TEST_FOLDER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Throwaway: opens the test log beside the program, or in Documents where that folder takes no files, and keeps this
+/// build's settings and autosaves away from an installed TextureCraft.
+fn start_test_log() {
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
+    for folder in beside.into_iter().chain([texturecraft_ui_egui::data_folder("")]) {
+        let data = folder.join("texturecraft-test-data");
+        if std::fs::create_dir_all(&data).is_err() {
+            continue;
+        }
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        let Ok(file) = std::fs::File::create(folder.join(format!("texturecraft-test-log-{stamp}.txt"))) else { continue };
+        craft::ui::runtime::diag::start(file);
+        craft::ui::runtime::diag::log(format!("{} on {} {}", version(), std::env::consts::OS, std::env::consts::ARCH));
+        texturecraft_ui_egui::set_data_root(data.clone());
+        let _ = TEST_FOLDER.set(data);
+        return;
+    }
 }
 
 /// The settings folder, in the order a launch decides it: a Nightly profile, a Stable wrapper's
@@ -523,6 +548,7 @@ fn main() {
         return;
     };
 
+    start_test_log();
     let nightly = launch_profile::current().is_nightly();
     let args = match launch_arguments(arguments).and_then(parse_args_from) {
         Ok(Some(a)) => a,

@@ -60,17 +60,31 @@ pub(crate) fn ask_reset_ui(app: &mut TextureCraftApp, ctx: &egui::Context) {
     .title(tr("Reset UI").to_owned())
     .button(PromptChoice::Proceed, tr("Reset").to_owned())
     .button(PromptChoice::Cancel, tr("Cancel").to_owned());
+    let open_before: Vec<DialogId> = app.framework_dialogs.stack().ids().collect();
     // From inside the pass, so the dialog holds the window from this pass
-    let _ = app.framework_dialogs.open_unless_open_in(ctx, prompt);
+    let opened = app.framework_dialogs.open_unless_open_in(ctx, prompt);
+    craft::ui::runtime::diag::log(format!(
+        "ask_reset_ui: {}; dialogs open before: {open_before:?}",
+        if opened.is_ok() { "question opened" } else { "REFUSED, another question is open" }
+    ));
 }
 
 /// Applies the Reset UI answer the dialog host kept from its last pass.
 fn reset_ui(app: &mut TextureCraftApp) {
     // The host knows the question by the id its kind and instance give it
     let id: DialogId = StandardPrompt::custom(String::new()).instance(RESET_UI_PROMPT).id();
-    if let Some(DialogResult::Ok(answer)) = app.framework_dialogs.take_by_id::<StandardPrompt>(id)
+    let result = app.framework_dialogs.take_by_id::<StandardPrompt>(id);
+    if let Some(result) = &result {
+        let text = match result {
+            DialogResult::Ok(answer) => format!("answered {:?}", answer.choice),
+            _ => "closed without an answer".to_owned(),
+        };
+        craft::ui::runtime::diag::log(format!("reset_ui: question {text}"));
+    }
+    if let Some(DialogResult::Ok(answer)) = result
         && matches!(answer.choice, PromptChoice::Proceed)
     {
+        craft::ui::runtime::diag::log("reset_ui: RESET the interface");
         app.ui.reset_ui();
     }
 }

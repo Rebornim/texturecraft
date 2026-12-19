@@ -407,7 +407,9 @@ pub(crate) fn resolutions() -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
-    use egui::vec2;
+    use craft::ui::runtime::env::Env;
+    use craft::ui::style::rgba_color;
+    use egui::{Color32, epaint::ClippedShape, vec2};
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
@@ -578,6 +580,31 @@ mod tests {
         }
     }
 
+    fn painted_button_fill(shapes: &[ClippedShape], button: Rect, pixels_per_point: f32) -> Option<Color32> {
+        // The surface painter rounds the face to physical pixels; the accessibility bounds are unrounded
+        let pixel = 1.0 / pixels_per_point;
+        let interior = button.shrink(pixel);
+        let mut pending: Vec<_> = shapes
+            .iter()
+            .filter(|clipped| clipped.clip_rect.contains_rect(interior))
+            .map(|clipped| (clipped.transform_after_tessellation, &clipped.shape))
+            .collect();
+        while let Some((transform, shape)) = pending.pop() {
+            match shape {
+                egui::Shape::Vec(children) => pending.extend(children.iter().map(|shape| (transform, shape))),
+                egui::Shape::Rect(face) if face.fill.a() > 0 && face.blur_width == 0.0 => {
+                    // Egui has already transformed the clip, but a face can still carry a deferred transform
+                    let bounds = transform * face.rect;
+                    if (bounds.min - button.min).length() <= pixel && (bounds.max - button.max).length() <= pixel && bounds.contains_rect(interior) {
+                        return Some(face.fill);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
     #[test]
     fn the_channel_window_marks_unread_material_channels_but_not_user_channels() {
         let mut harness = harness("material_ball");
@@ -608,6 +635,18 @@ mod tests {
         assert!(x("Base color") < x("Coat weight") && x("Coat weight") < x("Height") && x("Height") < x("User0"));
         for title in ["BASE", "COAT", "GEOMETRY", "USER"] {
             assert!(harness.query_by_label(title).is_some(), "the dialog shows the open {title} group");
+        }
+
+        // Neutral outlined buttons have no fill at rest, so hover each action without changing focus or activating it
+        let tokens = Env::of_root(&harness.ctx).tokens;
+        let [neutral, accent] = [tokens.color.state.hover, tokens.color.accent.strong_hover].map(rgba_color);
+        assert_ne!(neutral, accent, "the test theme distinguishes neutral and primary hover fills");
+        for label in ["Cancel", "Apply"] {
+            harness.hover_at(harness.get_by_role_and_label(egui::Role::Button, label).rect().center());
+            harness.run_steps(4);
+            let button = harness.get_by_role_and_label(egui::Role::Button, label).rect();
+            let fill = painted_button_fill(&harness.output().shapes, button, harness.output().pixels_per_point);
+            assert_eq!(fill, Some(neutral), "{label} paints a neutral button face under the pointer");
         }
     }
 

@@ -339,3 +339,59 @@ fn create_asks_before_discarding_edits_made_after_the_form_opened() {
     assert_eq!(h.state().session.doc.project.name, "tiles");
     assert!(new_project_dialog(&mut h).is_none());
 }
+
+/// Whether the `role` named `label` takes input
+fn is_enabled(h: &Harness<'_, TextureCraftApp>, role: Role, label: &str) -> bool {
+    !h.get_by_role_and_label(role, label).accesskit_node().is_disabled()
+}
+
+#[test]
+fn create_waits_for_the_size_of_a_custom_unit_and_gives_it_to_the_project() {
+    let dir = TempDir::new("new-project-unit-scale");
+    let mut h = harness();
+    set(&mut h, "file", json!(mesh_file(&dir, TILE_1002_QUAD)));
+    set(&mut h, "resolution", json!(128));
+    assert!(!is_enabled(&h, Role::SpinButton, "1 unit ="), "the mesh file's own scale has no size to type");
+    assert!(is_enabled(&h, Role::Button, "Create"));
+
+    h.get_by_role_and_label(Role::RadioButton, "Custom unit scale").click();
+    h.run_steps(3);
+    assert!(is_enabled(&h, Role::SpinButton, "1 unit ="));
+    assert!(!is_enabled(&h, Role::Button, "Create"), "a custom scale needs a size");
+
+    let field = h.get_by_role_and_label(Role::SpinButton, "1 unit =").rect().center();
+    super::click_at(&mut h, field);
+    h.event(egui::Event::Text("2.54".into()));
+    h.run_steps(3);
+    assert_eq!(form(&mut h)["unitScale"], json!({"cm": 2.54}));
+    assert!(is_enabled(&h, Role::Button, "Create"));
+
+    h.get_by_role_and_label(Role::Button, "Create").click();
+    h.run_steps(3);
+    super::project_loading::settle(&mut h);
+
+    assert_eq!(h.state().session.doc.project.name, "tiles");
+    let inspected = h.state_mut().run("project.inspect", Value::Null).unwrap();
+    assert!((inspected["unitScale"]["cm"].as_f64().unwrap() - 2.54).abs() < 1e-5, "{}", inspected["unitScale"]);
+}
+
+#[test]
+fn automation_sets_the_unit_scale_only_to_what_the_form_can_hold() {
+    let mut h = harness();
+    set(&mut h, "file", json!("/meshes/robot.fbx"));
+    set(&mut h, "unitScale", json!({"cm": 2.54}));
+    let ctx = h.ctx.clone();
+
+    for refused in [json!({"cm": 0}), json!({"cm": "2.54"}), json!({"inches": 1}), json!(2.54), json!("inches"), json!(null)] {
+        let params = json!({"dialog": "top", "field": "unitScale", "value": refused});
+        let reply = texturecraft_ui_egui::control::handle(h.state_mut(), &ctx, "ui.dialog.set", &params);
+        assert_eq!(reply["ok"], false, "{params}");
+    }
+    assert_eq!(form(&mut h)["unitScale"], json!({"cm": 2.54}));
+
+    set(&mut h, "unitScale", json!({"cm": null}));
+    assert!(!is_enabled(&h, Role::Button, "Create"));
+
+    set(&mut h, "unitScale", json!("file"));
+    assert!(is_enabled(&h, Role::Button, "Create"));
+}

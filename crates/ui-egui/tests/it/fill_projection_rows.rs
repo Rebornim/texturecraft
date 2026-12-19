@@ -169,3 +169,41 @@ fn crop(projection: &Projection) -> Option<ShapeCrop> {
         _ => None,
     }
 }
+
+/// The number the first Size (cm) field shows, and the ends of the range it can have
+fn size_cm(harness: &Harness<'_, TextureCraftApp>) -> [f64; 3] {
+    let field = harness.get_by_role_and_label(Role::SpinButton, "Size (cm) 1");
+    let node = field.accesskit_node();
+    [node.numeric_value(), node.min_numeric_value(), node.max_numeric_value()].map(|number| number.expect("a number field reports its number and range"))
+}
+
+#[test]
+fn physical_size_follows_the_projects_unit_scale() {
+    // A tenth of what a mesh unit is without a scale
+    const UNIT_CM: f64 = 10.0;
+    let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.01;
+
+    let (mut harness, layer) = app_with_fill("planar");
+    click_label(&mut harness, "Physical size");
+    let metres = size_cm(&harness);
+    let placed = projection(&harness, layer);
+
+    harness.state_mut().run("project.settings", json!({"unitScaleCm": UNIT_CM})).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+
+    let scaled = size_cm(&harness);
+    for (scaled, metres) in scaled.into_iter().zip(metres) {
+        assert!(near(scaled * 10.0, metres), "the size and its reach scale together: {scaled} cm was {metres} cm");
+    }
+    assert_eq!(projection(&harness, layer), placed, "the fill itself does not change");
+
+    click_node(&mut harness, Role::SpinButton, "Size (cm) 1");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.event(egui::Event::Text(format!("{}", scaled[0] * 10.0)));
+    harness.run_steps(1);
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(SETTLE_FRAMES);
+
+    let (Projection::Planar { uv: before, .. }, Projection::Planar { uv: after, .. }) = (placed, projection(&harness, layer)) else { panic!("still planar") };
+    assert!(near(f64::from(before.tiling[0] / after.tiling[0]), 10.0), "ten times the size: {:?} became {:?}", before.tiling, after.tiling);
+}

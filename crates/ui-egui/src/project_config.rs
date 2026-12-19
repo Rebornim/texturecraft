@@ -1,7 +1,7 @@
 //! Edit > Project Configuration...: the project's settings in sections, as a framework form dialog. 3D MESH picks
 //! another mesh file for the project or reads the current one again; PROJECT SETTINGS sets the project name and
-//! normal map format and shows the UV tiles. Unsupported options such as physical size and OpenColorIO are shown
-//! disabled; tangent space per fragment is shown disabled and ticked.
+//! normal map format and shows the UV tiles; Physical size sets the unit scale. Unsupported options such as
+//! OpenColorIO are shown disabled; tangent space per fragment is shown disabled and ticked
 //!
 //! OK is held: the dialog files its draft, [`poll`] runs the commands and answers, so a failing command keeps the
 //! dialog open with the draft.
@@ -34,9 +34,11 @@ use crate::TextureCraftApp;
 use crate::file_dialogs::Bound;
 use crate::i18n::{tr, trf};
 use crate::project_form::{
-    ColorManagement, NOT_AVAILABLE, auto_unwrap_field, color_management_section, physical_size_section, tangent_space_field, uv_layout_radios,
+    ColorManagement, NOT_AVAILABLE, UNIT_SIZE_MISSING, auto_unwrap_field, color_management_section, physical_size_section, tangent_space_field,
+    uv_layout_radios,
 };
 use crate::state::ProjectConfig;
+use crate::unit_scale_draft::UnitScaleDraft;
 
 /// The menu command that opens the dialog, which the host keeps with its result and automation lists as its key.
 const KEY: &str = "ui.projectConfig";
@@ -68,6 +70,7 @@ pub(crate) fn open(app: &mut TextureCraftApp) {
         draft_name: None,
         normal_format: None,
         color_management: ColorManagement::Legacy,
+        unit_scale: None,
         project: app.session.project_id,
         opening_id: NEXT_OPENING_ID.fetch_add(1, Ordering::Relaxed),
     };
@@ -127,8 +130,7 @@ fn ask_mesh(app: &mut TextureCraftApp, opening_id: u64) {
     });
 }
 
-/// Applies a filed OK: the name is checked before anything runs, then the mesh, the normal map format and the name
-/// are applied in that order. Success closes the dialog; a failure reports and keeps it open with the draft.
+/// Checks the name of a filed OK, then applies the mesh, the normal map format, the unit scale and the name in that order; a failure reports and keeps the dialog open with the draft
 fn apply(app: &mut TextureCraftApp, config: ProjectConfig, facts: &ProjectFacts) {
     let opening_id = config.opening_id;
     let withdraw = |app: &mut TextureCraftApp| {
@@ -164,9 +166,14 @@ fn apply(app: &mut TextureCraftApp, config: ProjectConfig, facts: &ProjectFacts)
 
     // Another panel may have set the same format while this dialog was open
     let format = config.normal_format.filter(|format| *format != app.session.doc.project.normal_format);
+    let unit_scale_cm = config.unit_scale.map(|draft| draft.custom_cm());
     let done = mesh_applied
         && match format {
             Some(format) => app.run("textureSet.settings", json!({"normalFormat": format_key(format)})).is_some(),
+            None => true,
+        }
+        && match unit_scale_cm {
+            Some(cm) => app.run("project.settings", json!({"unitScaleCm": cm})).is_some(),
             None => true,
         }
         && match config.draft_name.as_deref() {
@@ -223,6 +230,8 @@ struct ProjectFacts {
     source_available: bool,
     normal_format: NormalFormat,
     name: String,
+    /// The project's custom unit scale in centimetres
+    unit_scale_cm: Option<f32>,
     /// Each texture set that has UV tiles, by name, with its tiles.
     tiles: Vec<(String, Vec<u32>)>,
     /// How many texture sets the project has.
@@ -238,6 +247,7 @@ impl ProjectFacts {
             source_available: session.remembered_mesh_path().is_some(),
             normal_format: project.normal_format,
             name: project.name.clone(),
+            unit_scale_cm: session.unit_scale_cm(),
             tiles: project.texture_sets.iter().filter(|set| !set.uv_tiles.is_empty()).map(|set| (set.name.clone(), set.uv_tiles.clone())).collect(),
             sets: project.texture_sets.len(),
         }
@@ -251,6 +261,11 @@ impl ProjectFacts {
     /// The file picked with Select...; re-selecting the project's own path cancels an earlier choice.
     fn chosen<'c>(&self, config: &'c ProjectConfig) -> Option<&'c str> {
         config.mesh.as_deref().filter(|chosen| *chosen != self.mesh_path)
+    }
+
+    /// The unit scale the form shows: the draft's, or the project's while the user has not changed it
+    fn unit_scale(&self, config: &ProjectConfig) -> UnitScaleDraft {
+        config.unit_scale.unwrap_or_else(|| UnitScaleDraft::of_project(self.unit_scale_cm))
     }
 
     /// Whether Reimport mesh can be ticked: a chosen file is read anyway, and a missing file cannot be read again.
@@ -296,8 +311,11 @@ impl StackDialog for ProjectConfigDialog {
 
     fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<()>> {
         let facts = &self.facts;
+        let complete = facts.unit_scale(&self.value).is_complete();
         let mut shown = FormDialog::new(tr("Project Configuration"), Bind::bound(&mut self.value))
             .held(&mut self.held)
+            .ok_enabled(complete)
+            .ok_reason(tr(UNIT_SIZE_MISSING))
             .show(ui, |ui, form, config| body(ui, form, config, facts));
         if let Some(request) = shown.requests.take_path() {
             self.path_request = Some(request);
@@ -319,7 +337,7 @@ impl StackDialog for ProjectConfigDialog {
         if self.held.is_accepted() {
             return self.held.finish().map(|_| ());
         }
-        if !self.held.is_waiting() {
+        if self.facts.unit_scale(&self.value).is_complete() && !self.held.is_waiting() {
             self.held.file(self.value.clone());
         }
         None
@@ -329,6 +347,7 @@ impl StackDialog for ProjectConfigDialog {
         self.held.state()
     }
 
+    /// `unitScale`: `"file"`, or `{"cm": number or null}` for a custom scale
     /// `mesh` (the chosen file, `null` for none), `reimport` (the user's own tick), `preserve`, `name`,
     /// `normalFormat` (`openGl` or `directX`) and `colorManagement` (`legacy` or `openColorIo`).
     fn json_fields(&self) -> Option<Value> {
@@ -341,6 +360,7 @@ impl StackDialog for ProjectConfigDialog {
             "name": config.draft_name.as_deref().unwrap_or(&facts.name),
             "normalFormat": format_key(config.normal_format.unwrap_or(facts.normal_format)),
             "colorManagement": color_key(config.color_management),
+            "unitScale": facts.unit_scale(config).to_json(),
         }))
     }
 
@@ -379,21 +399,34 @@ impl StackDialog for ProjectConfigDialog {
             "colorManagement" => {
                 config.color_management = COLOR_KEYS.iter().find(|(_, key)| value.as_str() == Some(*key)).map(|(mode, _)| *mode).ok_or_else(rejects)?;
             }
+            "unitScale" => {
+                let mut draft = facts.unit_scale(config);
+                if !draft.set_json(&value) {
+                    return Err(rejects());
+                }
+                config.unit_scale = Some(draft);
+            }
             _ => return Err(FieldRefusal::Unknown.message(field)),
         }
         Ok(())
     }
 }
 
-/// The form: the sections in the order users expect, then the warning. Every draft can be filed; the name is
+/// The form: the sections in the order users expect, then the warning. True while the draft can be filed; the name is
 /// checked when OK is applied.
 fn body(ui: &mut Ui, form: &mut FormCx<'_, '_>, config: &mut ProjectConfig, facts: &ProjectFacts) -> bool {
     Section::fixed(tr("3D MESH")).show(ui, |ui, _| mesh_rows(ui, form, config, facts));
     Section::fixed(tr("PROJECT SETTINGS")).show(ui, |ui, _| settings_rows(ui, config, facts));
-    physical_size_section(ui, "project_config_physical_size", false);
+
+    let mut unit_scale = facts.unit_scale(config);
+    physical_size_section(ui, "project_config_physical_size", false, &mut unit_scale);
+    if unit_scale != facts.unit_scale(config) {
+        config.unit_scale = Some(unit_scale);
+    }
+
     color_management_section(ui, "project_config_color_management", &mut config.color_management);
     Notice::new(Tone::Warn, tr("Changing the mesh or normal format can recalculate texture channels.")).layout(NoticeLayout::Inline).show(ui);
-    true
+    unit_scale.is_complete()
 }
 
 /// 3D MESH: the file with Select..., and Reimport mesh.

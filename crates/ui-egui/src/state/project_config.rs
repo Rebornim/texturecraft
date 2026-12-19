@@ -13,6 +13,8 @@ pub struct ProjectConfig {
     pub normal_format: Option<texturecraft_engine::core::NormalFormat>,
     /// Color management as chosen in the window; nothing is applied (the project stays Legacy)
     pub color_management: crate::project_form::ColorManagement,
+    /// Physical size > Unit scale when it differs from the project's
+    pub unit_scale: Option<crate::unit_scale_draft::UnitScaleDraft>,
     /// The project that was open when this window opened
     pub project: u64,
     /// This opening's identity, used to reject late file picker answers

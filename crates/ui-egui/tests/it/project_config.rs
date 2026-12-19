@@ -732,3 +732,72 @@ fn a_reopened_name_field_cannot_undo_to_a_discarded_draft() {
     let field = in_window(&h, Role::TextInput, "Project name");
     assert_eq!(field.accesskit_node().value().as_deref(), Some(original.as_str()));
 }
+
+/// Opens Project Configuration with its Physical size section unfolded, in a window tall enough to show it
+fn open_physical_size(h: &mut Harness<'_, TextureCraftApp>) {
+    const WINDOW: egui::Vec2 = egui::vec2(1600.0, 2000.0);
+
+    h.set_size(WINDOW);
+    open_window(h);
+    if h.query_by_role_and_label(Role::RadioButton, "Custom unit scale").is_some() {
+        return;
+    }
+
+    // The dock's Fill section has a Physical size of its own
+    let from_middle = |rect: &egui::Rect| (rect.center().x - WINDOW.x / 2.0).abs();
+    let headers = h.get_all_by_label("Physical size").map(|node| node.rect());
+    let header = headers.min_by(|a, b| from_middle(a).total_cmp(&from_middle(b))).unwrap();
+    super::click_at(h, header.center());
+    h.run_steps(20);
+}
+
+/// The project's custom unit scale in centimetres, as the engine reports it
+fn unit_scale(h: &mut Harness<'_, TextureCraftApp>) -> Option<f64> {
+    h.state_mut().run("project.inspect", Value::Null).unwrap()["unitScale"]["cm"].as_f64()
+}
+
+fn is_enabled(h: &Harness<'_, TextureCraftApp>, role: Role, label: &str) -> bool {
+    !h.get_by_role_and_label(role, label).accesskit_node().is_disabled()
+}
+
+#[test]
+fn ok_applies_the_unit_scale_and_waits_while_it_has_no_size() {
+    let dir = temp_dir("unit-scale");
+    let mut h = app_on_a_quad(&dir);
+    let tool = h.state().session.tool.tool;
+
+    open_physical_size(&mut h);
+    click(&mut h, Role::RadioButton, "Custom unit scale");
+    assert!(!is_enabled(&h, Role::Button, "OK"), "a custom scale needs a size");
+
+    let field = h.get_by_role_and_label(Role::SpinButton, "1 unit =").rect().center();
+    super::click_at(&mut h, field);
+    for (key, digit) in [(egui::Key::Num2, "2"), (egui::Key::Num5, "5")] {
+        h.key_press(key);
+        h.event(egui::Event::Text(digit.into()));
+        h.run_steps(2);
+    }
+    assert_eq!(dialog_fields(&mut h)["unitScale"], json!({"cm": 25.0}));
+    assert_eq!(h.state().session.tool.tool, tool, "digits typed into the form pick no tool");
+    assert_eq!(unit_scale(&mut h), None, "nothing changes before OK");
+
+    let steps = h.state().session.history_labels().len();
+    click(&mut h, Role::Button, "OK");
+    assert!(!window_is_open(&h));
+    assert_eq!(unit_scale(&mut h), Some(25.0));
+    assert_eq!(h.state().session.history_labels().len(), steps + 1);
+
+    open_physical_size(&mut h);
+    assert_eq!(dialog_fields(&mut h)["unitScale"], json!({"cm": 25.0}), "it opens with the saved choice");
+    click(&mut h, Role::Button, "OK");
+    assert_eq!(h.state().session.history_labels().len(), steps + 1, "an OK that changes nothing is not a step");
+
+    open_physical_size(&mut h);
+    click(&mut h, Role::RadioButton, "Use the mesh file’s unit scale");
+    assert!(!is_enabled(&h, Role::SpinButton, "1 unit ="));
+    click(&mut h, Role::Button, "OK");
+    assert_eq!(unit_scale(&mut h), None);
+
+    h.state_mut().run("edit.undo", Value::Null);
+    assert_eq!(unit_scale(&mut h), Some(25.0));
+}

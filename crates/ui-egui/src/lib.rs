@@ -220,6 +220,7 @@ mod tool_header;
 mod tool_page;
 pub mod toolbar;
 pub mod ui_state_store;
+pub mod unit_scale_draft;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod updates_ui;
 mod user_activity;

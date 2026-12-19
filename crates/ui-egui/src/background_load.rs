@@ -485,7 +485,8 @@ mod tests {
     fn a_failed_creation_restores_the_submitted_form_after_reset() {
         let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut h = harness();
-        let form = NewProject { file: Some("wall.obj".into()), baked_maps: vec!["Wall_normal.png".into()], ..NewProject::default() };
+        let unit_scale = crate::unit_scale_draft::UnitScaleDraft { custom: true, cm: Some(2.54) };
+        let form = NewProject { file: Some("wall.obj".into()), baked_maps: vec!["Wall_normal.png".into()], unit_scale, ..NewProject::default() };
         let worker = start_held_load(&mut h, AfterLoad::Create(Box::new(form.clone())));
         let ctx = h.ctx.clone();
 

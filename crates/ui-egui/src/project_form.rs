@@ -2,24 +2,29 @@
 //! have yet (shown disabled, with a hint that says so), the UV tile layout, physical size and colour management.
 
 use craft::ui::choice::{Checkbox, Radio, RadioGroup};
-use craft::ui::contract::{Bind, Entry, Props, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, Entry, Props, Show as _, ShowContainer as _, TooltipSpec};
 use craft::ui::display::{Shade, Text};
 use craft::ui::form::{Field, Help};
 use craft::ui::layout_components::Row;
 use craft::ui::pickers::Select;
 use craft::ui::runtime::env::Label;
 use craft::ui::sections::{HeaderStrength, Section};
-use craft::ui::text::TextField;
+use craft::ui::text::{NumberField, TextField};
 use egui::Ui;
+use texturecraft_engine::unit_scale::UNIT_SCALE_CM_RANGE;
 
 pub use crate::color_management::ColorManagement;
 use crate::i18n::{n_, tr};
+use crate::unit_scale_draft::UnitScaleDraft;
 
 /// Hint of a control whose function TextureCraft does not have yet.
 pub(crate) const NOT_AVAILABLE: &str = n_("Not available yet");
 
 /// Hint of the Color management dropdown while OpenColorIO is chosen.
 pub const OCIO_NOT_AVAILABLE: &str = n_("OpenColorIO is not available yet. The project uses Legacy.");
+
+/// Why Create and OK wait while a custom unit scale has no size
+pub(crate) const UNIT_SIZE_MISSING: &str = n_("Type the size of one unit first");
 
 /// Each colour management mode with the id automation reads and sets it by.
 pub(crate) const COLOR_MANAGEMENT_IDS: [(ColorManagement, &str); 2] = [(ColorManagement::Legacy, "legacy"), (ColorManagement::OpenColorIo, "openColorIo")];
@@ -63,19 +68,25 @@ pub(crate) fn auto_unwrap_field(ui: &mut Ui) {
     });
 }
 
-/// The Physical size section: the mesh file's own unit scale is what TextureCraft uses; a custom scale and
-/// physical-size fill layers are not available yet. `id` keeps the section's open state apart per window; `open` is
-/// whether it starts open.
-pub(crate) fn physical_size_section(ui: &mut Ui, id: &str, open: bool) {
-    Section::new(tr("Physical size")).id_salt(id).initially_open(open).description(tr("The real-world size of one unit of the mesh")).show(ui, |ui, _| {
-        let scale: Bind<'_, bool> = Bind::given(true);
-        RadioGroup::new(tr("Unit scale"), scale).show(ui, |ui, _| {
-            Radio::new(true).label(tr("Use the mesh file’s unit scale")).tooltip(tr("Use the unit scale stored in the mesh file")).show(ui);
-            unavailable(Radio::new(false).label(tr("Custom unit scale"))).description(tr("Set the size of one unit yourself")).show(ui);
+/// The Physical size section, editing `unit_scale`; `id` keeps its open state apart per window and `open` is whether it starts open
+pub(crate) fn physical_size_section(ui: &mut Ui, id: &str, open: bool, unit_scale: &mut UnitScaleDraft) {
+    // Enough for the smallest scale and for units such as 0.0254 cm
+    const UNIT_SIZE_DECIMALS: usize = 6;
+
+    let size_info = tr("The real-world size of one unit of the mesh");
+    Section::new(tr("Physical size")).id_salt(id).initially_open(open).description(size_info).show(ui, |ui, _| {
+        RadioGroup::new(tr("Unit scale"), Bind::bound(&mut unit_scale.custom)).show(ui, |ui, _| {
+            Radio::new(false).label(tr("Use the mesh file’s unit scale")).tooltip(tr("Use the unit scale stored in the mesh file")).show(ui);
+            Radio::new(true).label(tr("Custom unit scale")).description(tr("Set the size of one unit yourself")).show(ui);
         });
         Field::new(tr("1 unit =")).show(ui, |ui, _| {
             Row::new().show(ui, |ui, _| {
-                unavailable(TextField::new(tr("1 unit ="), Bind::given(String::new()))).show(ui);
+                NumberField::new(tr("1 unit ="), Bind::bound(&mut unit_scale.cm))
+                    .range(f64::from(*UNIT_SCALE_CM_RANGE.start())..=f64::from(*UNIT_SCALE_CM_RANGE.end()))
+                    .max_decimals(UNIT_SIZE_DECIMALS)
+                    .enabled(unit_scale.custom)
+                    .tooltip(TooltipSpec::new(size_info).disabled_text(tr("Choose Custom unit scale first")))
+                    .show(ui);
                 Text::new(tr("cm")).show(ui);
             });
         });

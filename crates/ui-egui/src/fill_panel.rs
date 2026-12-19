@@ -23,6 +23,7 @@ use texturecraft_engine::compose::frame_placement;
 use texturecraft_engine::compose::tile_length::{MeshSize, tile_length, tiling_for_length};
 use texturecraft_engine::core::{Backface, Channel, Fill, Filtering, LayerId, Projection, Projector, ScaleMode, ShapeCrop, UvWrap};
 use texturecraft_engine::layer_cmds::{MAX_PLACEMENT, MIN_SCALE};
+use texturecraft_engine::unit_scale::DEFAULT_CM_PER_MESH_UNIT;
 
 use crate::TextureCraftApp;
 use crate::dock::with;
@@ -39,19 +40,16 @@ use crate::projection_kind::ProjectionKind;
 use crate::projection_preview::{PreviewColors, projection_preview};
 use crate::state::ViewLink;
 
-/// Centimetres in one mesh unit: meshes are read in metres
-const CM_PER_UNIT: f32 = 100.0;
-
 /// What a Tiling track spans
 const TILING_TRACK: RangeInclusive<f32> = 0.01..=5.0;
 
 /// What a typed tiling may be: the command's own limits
 const TILING_TYPED: RangeInclusive<f32> = MIN_SCALE..=MAX_PLACEMENT;
 
-/// What a Size (cm) track spans
+/// What a Size (cm) track spans while a mesh unit is a metre
 const SIZE_CM_TRACK: RangeInclusive<f32> = 1.0..=500.0;
 
-/// What a typed size (cm) may be
+/// What a typed size (cm) may be while a mesh unit is a metre
 const SIZE_CM_TYPED: RangeInclusive<f32> = 0.1..=100_000.0;
 
 /// What a typed Offset may be: the command's own limits, past the track
@@ -466,6 +464,19 @@ fn preview(
     })
 }
 
+/// The decimals that show the smaller of `sizes` (cm) to three digits: none from 10 cm, as without a unit scale
+fn size_decimals(sizes: [f32; 2]) -> usize {
+    const MAX_DECIMALS: f32 = 6.0;
+    const WHOLE_FROM_CM: f32 = 10.0;
+    const DIGITS: f32 = 3.0;
+
+    let smallest = sizes[0].min(sizes[1]);
+    if smallest >= WHOLE_FROM_CM {
+        return 0;
+    }
+    (DIGITS - 1.0 - smallest.log10().floor()).clamp(0.0, MAX_DECIMALS) as usize
+}
+
 /// The preview square beside the size (tiling, or the tile's length while Physical size) and offset, held to move `target` on the model; Rotation under it
 fn placement_rows(
     app: &mut TextureCraftApp,
@@ -489,12 +500,19 @@ fn placement_rows(
     let salt = fill_key(base);
     let link = ViewLink::Tiling(salt);
     let linked = app.ui.property_views.links.get(&link).copied().unwrap_or(tiling[0] == tiling[1]);
+    let cm_per_unit = app.session.cm_per_mesh_unit();
     let shown = match length {
-        Some(length) => length.map(|units| units * CM_PER_UNIT),
+        Some(length) => length.map(|units| units * cm_per_unit),
         None => tiling,
     };
     let (label, track, typed, decimals) = match length {
-        Some(_) => (tr("Size (cm)"), SIZE_CM_TRACK, SIZE_CM_TYPED, 0),
+        Some(_) => {
+            // With another unit scale the same tilings are within reach
+            let scale = cm_per_unit / DEFAULT_CM_PER_MESH_UNIT;
+            let scaled = |range: RangeInclusive<f32>| range.start() * scale..=range.end() * scale;
+            let decimals = app.session.unit_scale_cm().map_or(0, |_| size_decimals(shown));
+            (tr("Size (cm)"), scaled(SIZE_CM_TRACK), scaled(SIZE_CM_TYPED), decimals)
+        }
         None => (tr("Tiling"), TILING_TRACK, TILING_TYPED, 2),
     };
     let hardness = match &fill.projection {
@@ -549,7 +567,7 @@ fn placement_rows(
                 });
                 if values != shown {
                     let tiling = match length {
-                        Some(_) => tiling_for_length(&fill.projection, size, values.map(|cm| cm / CM_PER_UNIT)).map_or(tiling, |converted| {
+                        Some(_) => tiling_for_length(&fill.projection, size, values.map(|cm| cm / cm_per_unit)).map_or(tiling, |converted| {
                             // Keep the stored tiling for axes that did not change
                             std::array::from_fn(|axis| if values[axis] == shown[axis] { tiling[axis] } else { converted[axis] })
                         }),

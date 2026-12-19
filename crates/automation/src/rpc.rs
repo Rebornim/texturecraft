@@ -290,6 +290,49 @@ mod tests {
     }
 
     #[test]
+    fn an_imported_mesh_takes_a_unit_scale() {
+        const FBX: &str = r#"FBXHeaderExtension: { FBXVersion: 7400 }
+GlobalSettings: { Properties70: { P: "UnitScaleFactor", "double", "Number", "",1 } }
+Objects: {
+ Geometry: 1, "Geometry::G", "Mesh" {
+  Vertices: 0,0,0,4,0,0,0,4,0
+  PolygonVertexIndex: 0,1,-3
+ }
+ Model: 2, "Model::M", "Mesh" { }
+}
+Connections: {
+ C: "OO",1,2
+ C: "OO",2,0
+}
+"#;
+        let root = std::env::temp_dir().join(format!("tc-rpc-unit-scale-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("m.fbx"), FBX).unwrap();
+        let workspace = crate::workspace::AuthorizedWorkspace::new(Some(&root), None).unwrap();
+        let client = Mutex::new(Headless::new(texturecraft_engine::Session::closed().unwrap(), Filesystem::Workspace(workspace)));
+        let input = concat!(
+            r#"{"id":1,"method":"mesh.import","params":{"path":"m.fbx","resolution":128}}"#,
+            "\n",
+            r#"{"id":2,"method":"command.run","params":{"id":"project.settings","params":{"unitScaleCm":2.5}}}"#,
+            "\n",
+            r#"{"id":3,"method":"command.run","params":{"id":"project.inspect"}}"#,
+            "\n",
+        );
+        let mut out = Vec::new();
+
+        serve_lines(&client, input.as_bytes(), &mut out).unwrap();
+
+        let _ = std::fs::remove_dir_all(&root);
+        let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert!(replies.iter().all(|reply| reply["ok"] == true), "{replies:?}");
+        let scale = &replies[2]["result"]["unitScale"];
+        assert_eq!(scale["cm"], 2.5);
+
+        // The centimetre file was read in metres, so a mesh unit is 100 of its units
+        assert!((scale["cmPerMeshUnit"].as_f64().unwrap() - 250.0).abs() < 1e-3, "{scale}");
+    }
+
+    #[test]
     fn tcp_requires_the_token() {
         use std::io::{BufRead, BufReader};
         let h = Arc::new(session());

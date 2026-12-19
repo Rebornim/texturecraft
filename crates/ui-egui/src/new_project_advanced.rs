@@ -28,7 +28,9 @@ use texturecraft_engine::template_cmds::template_label;
 
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
-use crate::project_form::{COLOR_MANAGEMENT_IDS, color_management_section, physical_size_section, tangent_space_field, unavailable, uv_layout_radios};
+use crate::project_form::{
+    COLOR_MANAGEMENT_IDS, UNIT_SIZE_MISSING, color_management_section, physical_size_section, tangent_space_field, unavailable, uv_layout_radios,
+};
 use crate::state::{Mode, NewProject, Unsaved};
 
 /// Each normal map format with its command id and label
@@ -137,7 +139,7 @@ impl StackDialog for NewProjectDialog {
         let NewProjectDialog { value, held, templates, template_format, path_request, .. } = self;
         let templates: &[TemplateChoice] = templates;
         let template_format: &(String, NormalFormat) = template_format;
-        let can_create = value.file.is_some();
+        let missing = missing_reason(value);
         let template_entries: Vec<Entry<String>> = templates.iter().map(|choice| Entry::new(choice.name.clone(), choice.label.clone())).collect();
         let resolution_entries: Vec<Entry<u32>> = RESOLUTIONS.iter().map(|&size| Entry::new(size, format!("{size} x {size}"))).collect();
         let normal_entries: Vec<Entry<NormalFormat>> = NORMAL_FORMATS.iter().map(|&(format, _, label)| Entry::new(format, label)).collect();
@@ -145,8 +147,8 @@ impl StackDialog for NewProjectDialog {
         let shown = FormDialog::new(tr("New Project"), Bind::bound(value))
             .held(held)
             .ok_label(tr("Create"))
-            .ok_enabled(can_create)
-            .ok_reason(tr("Select a 3D mesh first"))
+            .ok_enabled(missing.is_none())
+            .ok_reason(missing.unwrap_or_default())
             .show(ui, |ui, form, project| {
                 let pick_mesh = basic_settings(ui, project, templates, &template_entries, &resolution_entries);
                 let normal_format = NewProjectDialog::template_normal_format(templates, template_format, &project.template);
@@ -157,7 +159,7 @@ impl StackDialog for NewProjectDialog {
                 if add_maps {
                     form.requests().request_path(PathRequest::new(BAKED_MAPS_KEY, PathKind::open_file(crate::web_files::IMAGE_EXTS)));
                 }
-                project.file.is_some()
+                missing_reason(project).is_none()
             });
 
         let mut requests = shown.requests;
@@ -175,7 +177,7 @@ impl StackDialog for NewProjectDialog {
         if let Some(answer) = self.held.finish() {
             return Some(answer);
         }
-        if self.value.file.is_some() && !self.held.is_waiting() {
+        if missing_reason(&self.value).is_none() && !self.held.is_waiting() {
             self.held.file(self.value.clone());
         }
         None
@@ -203,6 +205,7 @@ impl StackDialog for NewProjectDialog {
             "rebuildUvs": value.rebuild_uvs,
             "bakedMaps": value.baked_maps,
             "colorManagement": color_management,
+            "unitScale": value.unit_scale.to_json(),
         }))
     }
 
@@ -256,10 +259,23 @@ impl StackDialog for NewProjectDialog {
                 let id = given.as_str().ok_or_else(|| rejects(&given))?;
                 value.color_management = COLOR_MANAGEMENT_IDS.iter().find(|(_, listed)| *listed == id).map(|(mode, _)| *mode).ok_or_else(|| rejects(&given))?;
             }
+            "unitScale" => {
+                if !value.unit_scale.set_json(&given) {
+                    return Err(rejects(&given));
+                }
+            }
             _ => return Err(FieldRefusal::Unknown.message(field)),
         }
         Ok(())
     }
+}
+
+/// Why the form cannot create a project yet; `None` when it can
+fn missing_reason(project: &NewProject) -> Option<&'static str> {
+    if project.file.is_none() {
+        return Some(tr("Select a 3D mesh first"));
+    }
+    (!project.unit_scale.is_complete()).then(|| tr(UNIT_SIZE_MISSING))
 }
 
 /// BASIC SETTINGS: the mesh file, the template and the resolution; true when Select… was pressed.
@@ -345,7 +361,7 @@ fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: Nor
         });
 
         add_maps = baked_maps(ui, project);
-        physical_size_section(ui, "np_physical_size", true);
+        physical_size_section(ui, "np_physical_size", true, &mut project.unit_scale);
         color_management_section(ui, "np_color_management", &mut project.color_management);
     });
     add_maps
@@ -542,6 +558,7 @@ pub fn create_command(new_project: &NewProject) -> Option<Value> {
         "template": new_project.template,
         "importCameras": new_project.import_cameras,
         "rebuildUvs": new_project.rebuild_uvs,
+        "unitScaleCm": new_project.unit_scale.custom_cm(),
     }))
 }
 
@@ -577,6 +594,7 @@ fn create_project(app: &mut TextureCraftApp, new_project: &NewProject) -> bool {
             if let Some(template) = &template {
                 next.apply_template(template);
             }
+            next.doc.project.unit_scale_cm = new_project.unit_scale.custom_cm().map(|cm| cm as f32);
             app.session.switch_to(next);
             crate::pbr_import::discard(app);
             app.discard_resize();

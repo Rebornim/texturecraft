@@ -160,7 +160,7 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   file, *Reimport mesh* is ticked for you (or tick it alone to read the same file again), OK applies. *Import settings* decides whether painted
   strokes follow the surface (on by default), and PROJECT SETTINGS sets the project's normal map format and
   shows its UV tiles in the UV workflow tooltip. Edit the tiles in Texture Set Settings.
-  Tangent space, physical size and color management show the same settings as New project.
+  *Physical size* changes the unit scale. Tangent space and color management show the same settings as New project.
 - **File › Open Sample Project** opens a `.tcraft` picker. On desktop, the picker starts in
   `Samples` under the data folder and offers the bundled `Material Ball.tcraft`. In the browser,
   the picker uses local files.
@@ -169,7 +169,8 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   map format, *Use UV Tile workflow*, *Import cameras*, *Rebuild mesh UVs*, *Import baked maps*, physical size, color
   management). The project is named after the mesh file. *Compute tangent space per fragment* is
   checked and disabled because TextureCraft always uses this mode. Using separate texture sets per
-  UV tile, a custom unit scale, and OpenColorIO are also unavailable. Projects use Legacy color
+  UV tile and OpenColorIO are also unavailable. *Physical size* takes a custom unit scale (1 unit = …
+  cm, in the mesh file's own units), which *Size (cm)* on fills follows. Projects use Legacy color
   management. In the browser, *Select...* opens the browser's file picker.
 - **UDIM / UV tiles:** detected on import or switched on later, with a resolution per tile (blurs,
   other filters and height-to-normal slopes keep their size in UV space at any tile resolution)

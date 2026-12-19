@@ -1186,7 +1186,9 @@ fn finish_effect_rename(app: &mut TextureCraftApp) {
 /// The Geometry mask tool: what a click does, and the selected layer's parts.
 fn geometry_tool_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     ui.label(caption(tr("Geometry mask")));
-    geometry_part_rows(app, ui);
+    if !crate::geometry_tiles::rows(app, ui) {
+        geometry_part_rows(app, ui);
+    }
 }
 
 /// The hint, the selected layer's parts and the button that shows it on all of them
@@ -1726,8 +1728,6 @@ pub(crate) fn properties_title(app: &TextureCraftApp) -> String {
         // Polygon fill keeps its own properties wherever it can fill
         _ if tool == Tool::PolygonFill && tool_usable => tr(tool.label()).to_string(),
 
-        (Some(_), _) if tool == Tool::GeometryMask => tr("Geometry mask").to_string(),
-
         // Filters share a title even when the effect is renamed
         (Some(_), StackTarget::Effect(effect)) => project.effect(effect).map(|(_, found)| tr(effect_type_label(&found.kind)).to_string()).unwrap_or_default(),
         (Some(layer), StackTarget::Content) if matches!(layer.kind, LayerKind::Fill(_)) => tr("Fill").to_string(),
@@ -1808,10 +1808,6 @@ fn tabbed_page(app: &TextureCraftApp) -> Option<TabbedPage> {
         return None;
     }
 
-    if app.session.tool.tool == Tool::GeometryMask {
-        return None;
-    }
-
     let project = &app.session.doc.project;
     let layer = app.session.selected_layer().and_then(|id| project.layers.get(&id));
     let tool_shown = match (layer, app.session.target) {
@@ -1865,18 +1861,17 @@ pub(crate) fn properties_contents(app: &mut TextureCraftApp, ui: &mut Ui) {
     let tool_usable = app.session.tool_usable(tool);
     let tokens = Tokens::get(ui.ctx());
 
+    // Pages without the tool's own section get it on top, the rest of the page stays
+    if tool == Tool::GeometryMask && selected.is_some() && tabbed_page(app) != Some(TabbedPage::Tool) {
+        legacy_body(ui, |ui| {
+            geometry_tool_section(app, ui);
+            ui.separator();
+        });
+    }
+
     match (selected.and_then(|id| app.session.project().layers.get(&id)), app.session.target) {
         // Polygon fill keeps its own settings on any target it can fill
         _ if tool == Tool::PolygonFill && tool_usable => legacy_body(ui, |ui| polygon_fill_properties(app, ui)),
-        // The geometry mask belongs to the layer, whatever its kind
-        (Some(layer), _) if tool == Tool::GeometryMask => {
-            let id = layer.id;
-            let ts = app.session.doc.project.locate(id).map_or(app.session.ts(), |(ts, _, _)| ts);
-            match crate::geometry_tiles::tiles(app, ts) {
-                Some(tiles) => crate::geometry_tiles::section(app, ui, id.0, &tiles),
-                None => legacy_body(ui, |ui| geometry_tool_section(app, ui)),
-            }
-        }
         (Some(layer), StackTarget::Effect(effect)) if mask_fill_of(&app.session.doc.project, effect).is_some() => {
             let layer_id = layer.id;
             mask_fill_properties(app, ui, layer_id, effect);

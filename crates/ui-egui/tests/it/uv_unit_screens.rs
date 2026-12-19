@@ -67,36 +67,22 @@ fn geometry_app(name: &str) -> App {
 fn geometry_mask_section() {
     let mut harness = geometry_app("Tiles");
     save(&mut harness, "tool-start");
-    let paint = harness.state().session.doc.project.texture_sets[0].stack.iter().copied().find(|id| Some(*id) != harness.state().session.selected_layer());
+    if !before() {
+        click(&mut harness, Role::CheckBox, "1001");
+        save(&mut harness, "tool-fill-tile-off");
+    }
+    let layers = harness.state().session.doc.project.texture_sets[0].stack.clone();
+    let paint = layers.into_iter().find(|id| Some(*id) != harness.state().session.selected_layer()).unwrap().0;
+    execute(&mut harness.state_mut().session, "layer.select", &json!({"layer": paint})).unwrap();
+    save(&mut harness, "tool-paint-layer");
     if before() {
-        let layer = paint.unwrap().0;
-        execute(&mut harness.state_mut().session, "layer.select", &json!({"layer": layer})).unwrap();
-        save(&mut harness, "tool-paint-layer");
         return;
     }
 
     click(&mut harness, Role::CheckBox, "1001");
-    let row = harness.get_by_role_and_label(Role::CheckBox, "1001").rect();
-    harness.hover_at(row.left_center() + vec2(90.0, 4.0));
-    save(&mut harness, "tool-one-tile-off");
-
+    save(&mut harness, "tool-paint-tile-off");
     click_label(&mut harness, "Mesh parts");
-    let body = harness.get_by_label_contains("Lid").rect();
-    harness.hover_at(body.right_center() + vec2(60.0, 4.0));
-    save(&mut harness, "tool-mesh-parts");
-}
-
-#[test]
-#[ignore = "pictures"]
-fn limit_by_list() {
-    if before() {
-        return;
-    }
-    let mut harness = geometry_app("List variant");
-    save(&mut harness, "tool-list");
-    let at = harness.get_by_role_and_label(Role::ComboBox, "UV tiles").rect().center();
-    super::click_at(&mut harness, at);
-    save(&mut harness, "tool-list-open");
+    save(&mut harness, "tool-paint-mesh-parts");
 }
 
 #[test]

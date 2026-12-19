@@ -388,7 +388,7 @@ fn tool_controls(app: &mut TextureCraftApp, ui: &mut egui::Ui, tokens: &Tokens) 
         }
         Tool::GeometryMask => {
             let hint = if crate::geometry_tiles::by_tiles(app) {
-                tr("Tick UV tiles in Properties to show or hide the selected layer on them.")
+                tr("Tick the UV tiles the selected layer shows on.")
             } else {
                 tr("Click a mesh part to show or hide the selected layer on it.")
             };

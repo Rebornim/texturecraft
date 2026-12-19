@@ -7,7 +7,6 @@ use egui::Ui;
 
 use crate::TextureCraftApp;
 use crate::i18n::tr;
-use crate::property_sheet::PropertySheet;
 
 /// What a layer's geometry mask chooses by
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,39 +63,37 @@ pub(crate) fn show_all(layer: u64) {
     set_limit(layer, Limit { hidden: 0, ..limit(layer) });
 }
 
-/// The Geometry mask section in a set with several UV tiles: what the mask chooses by, then one check per tile or the mesh parts
-pub(crate) fn section(app: &mut TextureCraftApp, ui: &mut Ui, layer: u64, tiles: &[u32]) {
-    PropertySheet::show(ui, ("geometry_tiles", layer), |sheet| {
-        sheet.space(10.0);
-        sheet.embed(|ui| ui.label(crate::theme::caption(tr("Geometry mask"))));
-        sheet.space(4.0);
-        let current = limit(layer).by;
-        let name = |by: LimitBy| if by == LimitBy::UvTiles { tr("UV tiles") } else { tr("Mesh parts") };
-        let modes = [LimitBy::UvTiles, LimitBy::MeshParts];
-        let picked = if app.session.doc.project.name == "List variant" {
-            sheet.dropdown(tr("Limit by"), current, &modes, |by| name(by).to_owned(), None).0
-        } else {
-            sheet.switch(tr("Limit by"), &modes.map(name), usize::from(current == LimitBy::MeshParts)).map(|index| modes[index])
-        };
-        if let Some(by) = picked.filter(|by| *by != current) {
-            set_limit(layer, Limit { by, hidden: 0 });
-        }
-        if current == LimitBy::MeshParts {
-            sheet.space(4.0);
-            sheet.embed(|ui| crate::dock::geometry_part_rows(app, ui));
-            return;
-        }
+/// What the mask chooses by and, while that is UV tiles, one check per tile; false while the mesh part rows follow
+pub(crate) fn rows(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
+    let Some(layer) = app.session.selected_layer() else { return false };
+    let ts = app.session.doc.project.locate(layer).map_or(app.session.ts(), |(ts, _, _)| ts);
+    let Some(tiles) = tiles(app, ts) else { return false };
+    let layer = layer.0;
+    let current = limit(layer).by;
 
-        for (index, tile) in tiles.iter().enumerate() {
-            let mut on = shown(layer, index);
-            if sheet.check(&tile.to_string(), &mut on) {
-                toggle(layer, index);
+    // Laid out as the Clone tool's Copy from
+    ui.horizontal(|ui| {
+        ui.label(tr("Limit by"));
+        for (by, label) in [(LimitBy::UvTiles, tr("UV tiles")), (LimitBy::MeshParts, tr("Mesh parts"))] {
+            if crate::widgets::chip(ui, label, current == by).clicked() && current != by {
+                set_limit(layer, Limit { by, hidden: 0 });
             }
         }
-        sheet.space(4.0);
-        let show = egui::Button::new(tr("Show on all UV tiles"));
-        if sheet.embed(|ui| ui.add_enabled(limited(layer), show)).clicked() {
-            show_all(layer);
-        }
     });
+    if current == LimitBy::MeshParts {
+        return false;
+    }
+
+    let dim = crate::theme::Tokens::get(ui.ctx()).text_dim;
+    ui.label(egui::RichText::new(tr("Tick the UV tiles the selected layer shows on.")).color(dim));
+    for (index, tile) in tiles.iter().enumerate() {
+        let mut on = shown(layer, index);
+        if ui.checkbox(&mut on, tile.to_string()).changed() {
+            toggle(layer, index);
+        }
+    }
+    if ui.add_enabled(limited(layer), egui::Button::new(tr("Show on all UV tiles"))).clicked() {
+        show_all(layer);
+    }
+    true
 }

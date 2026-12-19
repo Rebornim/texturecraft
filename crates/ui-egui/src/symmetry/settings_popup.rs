@@ -137,7 +137,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     Section::new(tr("Display")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
         let color = app.ui.symmetry.color;
-        Row::new().show(ui, |ui, _| {
+        Row::new().fill_width().align(craft::ui::contract::RowAlign::SpaceBetween).show(ui, |ui, _| {
             Text::new(tr("Symmetry color display")).show(ui);
             Stack::new().width(LeastWidth::Points(SYMMETRY_COLOR_WIDTH)).show(ui, |ui, _| {
                 if let Some(edit) = crate::color_bar::color_bar(app, ui, tr("Symmetry color display"), None, color, ColorPopoverKind::Hanging) {

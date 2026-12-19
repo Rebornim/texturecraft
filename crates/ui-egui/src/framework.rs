@@ -157,6 +157,8 @@ impl TextureCraftApp {
         root.values.set(craft::ui::list::ThumbAir::new(12));
         root.values.set(craft::ui::list::TreeIndent::new(14.0));
         root.values.set(craft::ui::buttons::ActiveLook::Tint);
+        root.values.set(craft::ui::contract::CaptionInk::Normal);
+        root.values.set(craft::ui::dialog::DialogHeaderLook::Band);
         root.values.set(craft::ui::pickers::SelectDress::Button);
         root.values.set(craft::ui::style::ScrollBarRest::Solid);
         root.values.set(craft::ui::text::InlineInk::Normal);

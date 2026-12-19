@@ -85,7 +85,7 @@ impl StackDialog for ChannelsDialog {
             .ok_label(tr("Apply"))
             .button_places(1, 0)
             .closable(true)
-            .shaped(|dialog| dialog.overlay(|overlay| overlay.size(egui::vec2(960.0, 620.0))))
+            .shaped(|dialog| dialog.overlay(|overlay| overlay.size(egui::vec2(970.0, 620.0)).min_width(craft::behavior::overlay::MinWidth::Points(970))))
             // The checks show their state by the tick alone, as the dialog's always did
             .footer_extra(move |ui| crate::control_look::ticks(ui, |ui| footer(ui, all_sets)))
             .show(ui, |ui, _, ticked| {
@@ -158,14 +158,16 @@ pub(crate) fn poll(app: &mut TextureCraftApp, ctx: &egui::Context) {
 
 /// The groups side by side, a check per channel
 fn columns(ui: &mut Ui, ticked: &mut [bool]) {
-    Row::new().fill_width().show(ui, |ui, _| {
+    Row::new().fill_width().gap(craft::ui::contract::Gap::Section).show(ui, |ui, _| {
         for groups in COLUMNS {
-            Stack::new().fill_width().show(ui, |ui, _| {
+            Stack::new().gap(craft::ui::contract::Gap::Tight).fill_width().show(ui, |ui, _| {
                 for (index, group) in groups.iter().enumerate() {
                     if index > 0 {
                         let _ = Divider::horizontal().show(ui);
                     }
-                    Text::new(tr(group.label()).to_uppercase()).show(ui);
+                    ui.add_space(4.0);
+                    Text::new(tr(group.label()).to_uppercase()).role(craft::ui::style::TypeRole::BodyStrong).show(ui);
+                    ui.add_space(4.0);
                     let channels = group.channels();
                     if *group != ChannelGroup::User {
                         for channel in channels {

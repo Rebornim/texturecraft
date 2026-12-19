@@ -66,12 +66,12 @@ getrandom = "0.3"
 rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
 # Craft libraries: storytold/craft-libs, MIT OR Apache-2.0, pinned to one rev. App code reaches them through the
 # `craft` facade, one feature per library (ruling L-145).
-craft = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
+craft = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
 # The build scripts' side of the catalogs and fonts (build helpers stay direct).
-craft-i18n-build = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-craft-fonts-build = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
+craft-i18n-build = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+craft-fonts-build = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
 # Mesh import without 3MF: the facade's `mesh` feature takes craft-mesh's default formats, so this stays direct.
-craft-mesh = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882", default-features = false, features = ["stl", "ply", "fbx", "obj", "gltf", "dae", "abc"] }
+craft-mesh = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784", default-features = false, features = ["stl", "ply", "fbx", "obj", "gltf", "dae", "abc"] }
 
 # egui 0.37 and winit: the suite's forks (storytold/egui, storytold/winit), as craft-libs pins them.
 [workspace.lints.rust]
@@ -162,18 +162,18 @@ eframe = ["accesskit", "default_fonts", "links", "persistence", "ron", "serde", 
 # BEGIN port-kit framework patch
 [patch.crates-io]
 egui-phosphor = { path = "vendor/egui-phosphor" }
-krilla = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-hayro = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-hayro-interpret = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-hayro-syntax = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-hayro-jbig2 = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-hayro-cmap = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-hayro-postscript = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-linesweeper = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-vello_common = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-vello_cpu = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-skrifa = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
-kurbo = { git = "https://github.com/Rebornim/craft-libs", rev = "296ba547e6820e47a4cdfe1ea662f1feef5ca882" }
+krilla = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+hayro = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+hayro-interpret = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+hayro-syntax = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+hayro-jbig2 = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+hayro-cmap = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+hayro-postscript = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+linesweeper = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+vello_common = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+vello_cpu = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+skrifa = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
+kurbo = { git = "https://github.com/Rebornim/craft-libs", rev = "a0e25988dd4260c44632593c09dba30431326784" }
 ecolor = { git = "https://github.com/storytold/egui.git", rev = "327a96f97134fe6b677b902a02534d4583043c4c" }
 emath = { git = "https://github.com/storytold/egui.git", rev = "327a96f97134fe6b677b902a02534d4583043c4c" }
 epaint = { git = "https://github.com/storytold/egui.git", rev = "327a96f97134fe6b677b902a02534d4583043c4c" }

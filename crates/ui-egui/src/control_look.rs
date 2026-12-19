@@ -71,7 +71,7 @@ pub(crate) fn beside<R>(ui: &mut Ui, label: &str, control: impl FnOnce(&mut Ui) 
     use craft::ui::contract::{Show as _, ShowContainer as _};
     let mut out = None;
     let mut control = Some(control);
-    let _ = craft::ui::layout_components::Row::new().fill_width().show(ui, |ui, _| {
+    let _ = craft::ui::layout_components::Row::new().fill_width().least_height(craft::ui::contract::LeastHeight::Points(24.0)).show(ui, |ui, _| {
         craft::ui::display::Text::new(label.to_owned()).show(ui);
         if let Some(control) = control.take() {
             out = Some(control(ui));

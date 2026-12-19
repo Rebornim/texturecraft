@@ -407,6 +407,7 @@ pub(crate) fn resolutions() -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
+    use craft::theme::Variant;
     use craft::ui::runtime::env::Env;
     use craft::ui::style::rgba_color;
     use egui::{Color32, epaint::ClippedShape, vec2};
@@ -645,8 +646,9 @@ mod tests {
 
         // Neutral outlined buttons have no fill at rest, so hover each action without changing focus or activating it
         let tokens = Env::of_root(&harness.ctx).tokens;
-        let [neutral, accent] = [tokens.color.state.hover, tokens.color.accent.strong_hover].map(rgba_color);
-        assert_ne!(neutral, accent, "the test theme distinguishes neutral and primary hover fills");
+        let neutral = rgba_color(tokens.color.state.hover);
+        let primary = rgba_color(Variant::PRIMARY.resolve(tokens.tokens()).fill.hover);
+        assert_ne!(neutral, primary, "the test theme distinguishes neutral and primary hover fills");
         for label in ["Cancel", "Apply"] {
             harness.hover_at(harness.get_by_role_and_label(egui::Role::Button, label).rect().center());
             harness.run_steps(4);

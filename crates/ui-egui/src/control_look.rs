@@ -5,9 +5,9 @@
 
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::ChoiceLook;
-use craft::ui::contract::{Props as _, Show as _};
+use craft::ui::contract::{InspectorLabelColumn, Props as _, Show as _};
 use craft::ui::controls::disclosure::DisclosureLook;
-use craft::ui::form::StackedSliderLook;
+use craft::ui::form::{SliderValueRoom, StackedSliderLook};
 use craft::ui::runtime::env::with_env;
 use craft::ui::style::GlyphRole;
 use craft::ui::text::NumberLook;
@@ -48,6 +48,28 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
         ui,
         |overrides| {
             overrides.values.set(NumberLook::PlainFlush).set(StackedSliderLook::Close).set(ChoiceLook::Well).set(DisclosureLook::Chevron);
+        },
+        body,
+    )
+}
+
+/// `body` with a label column at least `least` points wide: its sliders start together and stay short for a fine drag
+pub(crate) fn label_column<R>(ui: &mut Ui, least: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(InspectorLabelColumn::at_least(least));
+        },
+        body,
+    )
+}
+
+/// `body` with `room` points kept at the end of every slider's row for its value, so the tracks end together
+pub(crate) fn value_room<R>(ui: &mut Ui, room: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(SliderValueRoom::points(room));
         },
         body,
     )

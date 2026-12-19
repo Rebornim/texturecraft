@@ -143,6 +143,7 @@ impl TextureCraftApp {
         let mut root = RootEnv::new().theme(theme).mode(mode).scale(Scale::new(scale)).accents(Some(self.ui.prefs.accent.seeds()));
         // As the shortcuts always did, a held key runs its command again on each repeat
         root.shortcuts_repeat = true;
+        crate::menu_look::set_root(&mut root);
 
         // Show or Hide Panels on another key leaves Tab to focus traversal and the shortcuts
         let tab = craft::keymap::Chord::parse("Tab").ok();

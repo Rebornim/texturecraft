@@ -149,6 +149,7 @@ pub(crate) fn brush_preview_band(app: &TextureCraftApp, ui: &mut Ui) {
         })
         .extent(PictureSize::Band)
         .show(ui);
+        ui.add_space(15.0);
     });
 }
 

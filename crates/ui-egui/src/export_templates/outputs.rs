@@ -196,7 +196,7 @@ fn create_buttons(ui: &mut Ui, editable: bool) -> Option<MapAction> {
         let _ = Text::new(tr("Output maps")).role(TypeRole::BodyStrong).show(ui);
         let _ = Text::new(tr("Create:")).show(ui);
         for (label, layout, split, file) in CREATE {
-            if Button::new(tr(label)).enabled(editable).show(ui).clicked() {
+            if Button::new(tr(label)).enabled(editable).read_only_look(!editable).show(ui).clicked() {
                 action = Some(MapAction::Add(layout, split, file));
             }
         }

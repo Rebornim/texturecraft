@@ -49,8 +49,8 @@ pub(crate) fn cell<'a>(app: &'a TextureCraftApp, modes: &'a [Entry<String>]) -> 
             let layer = project.layers.get(&id.0)?;
             let content = project.content_layer(id.0).unwrap_or(layer);
             let pair = match content.blend(app.ui.layer_channel) {
-                Some(blend) => BlendPair::new(modes.to_vec(), &format!("{:?}", blend.mode), f64::from(blend.opacity) * 100.0),
-                None => BlendPair::new(modes.to_vec(), &format!("{:?}", BlendMode::Normal), 100.0).off(),
+                Some(blend) => BlendPair::new(modes.to_vec(), &format!("{:?}", blend.mode), f64::from(blend.opacity) * 100.0).lists_every_option(),
+                None => BlendPair::new(modes.to_vec(), &format!("{:?}", BlendMode::Normal), 100.0).lists_every_option().off(),
             };
             Some(pair.name(&layer.name))
         }
@@ -58,7 +58,7 @@ pub(crate) fn cell<'a>(app: &'a TextureCraftApp, modes: &'a [Entry<String>]) -> 
             let (effect, in_mask) = effect_of(app, key)?;
             let blend = effect.blend_of(effect_channel(app, in_mask));
             Some(
-                BlendPair::new(modes.to_vec(), &format!("{:?}", blend.mode), f64::from(blend.opacity) * 100.0)
+                BlendPair::new(modes.to_vec(), &format!("{:?}", blend.mode), f64::from(blend.opacity) * 100.0).lists_every_option()
                     .arrangement(BlendArrangement::Inline)
                     .name(&effect.name),
             )

@@ -16,7 +16,7 @@ use craft::ui::form::{Field, Help};
 use craft::ui::layout_components::Row;
 use craft::ui::list::{List, ListRow};
 use craft::ui::patterns::form_dialogs::FormDialog;
-use craft::ui::pickers::Select;
+use craft::ui::pickers::{Select, SelectLook};
 use craft::ui::runtime::env::Label;
 use craft::ui::runtime::requests::{PathKind, PathRequest};
 use craft::ui::sections::{HeaderStrength, Section};
@@ -285,7 +285,7 @@ fn basic_settings(
         Field::new(tr("Project template"))
             .help(Help::Text(tr("Templates set the starting channels, resolution, normal map format and shader settings.").into()))
             .show(ui, |ui, _| {
-                let picked = Select::new(tr("Project template"), Bind::given(project.template.clone()), template_entries)
+                let picked = Select::new(tr("Project template"), Bind::given(project.template.clone()), template_entries).look(SelectLook::Filled)
                     .unlisted_label(project.template.clone())
                     .show(ui)
                     .value()
@@ -298,7 +298,7 @@ fn basic_settings(
         Field::new(tr("Document resolution (px)")).help(Help::Text(tr("The texture size of every texture set. It can be changed later.").into())).show(
             ui,
             |ui, _| {
-                Select::new(tr("Document resolution (px)"), Bind::bound(&mut project.resolution), resolution_entries).show(ui);
+                Select::new(tr("Document resolution (px)"), Bind::bound(&mut project.resolution), resolution_entries).look(SelectLook::Filled).show(ui);
             },
         );
     });
@@ -314,7 +314,7 @@ fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: Nor
             .help(Help::Text(tr("Green channel convention of normal maps: OpenGL (Y+) or DirectX (Y-). Imported and exported normal maps follow it.").into()))
             .show(ui, |ui, _| {
                 let shown = project.normal_format.unwrap_or(template_format);
-                let picked = Select::new(tr("Normal map format"), Bind::given(shown), normal_entries).show(ui).value().copied();
+                let picked = Select::new(tr("Normal map format"), Bind::given(shown), normal_entries).look(SelectLook::Filled).show(ui).value().copied();
                 if let Some(format) = picked.filter(|format| *format != shown) {
                     project.normal_format = Some(format);
                 }

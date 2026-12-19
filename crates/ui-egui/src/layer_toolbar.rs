@@ -54,6 +54,10 @@ enum ToolbarAction {
 
 /// The Layers panel's top row and the picker it has open
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
+    crate::menu_look::chevrons(ui, |ui| toolbar(app, ui));
+}
+
+fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui) {
     let selected = app.session.selected_layer().filter(|id| app.session.doc.project.layers.contains_key(id));
     let layer = layer_of(app, selected);
     let effects = effect_items(app, layer, false, false);
@@ -85,7 +89,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             }
             for (icon, label, entries) in [("wand", tr("Add effect"), &effect_entries), ("layer_mask", tr("Add mask"), &mask_entries)] {
                 let button =
-                    IconButton::new(IconId::new(icon)).label(label).tooltip(label).popup(PopupKind::Menu).popup_mark(PopupMark::Menu).show(ui).response;
+                    IconButton::new(IconId::new(icon)).label(label).tooltip(label).popup(PopupKind::Menu).popup_mark(PopupMark::Beside).show(ui).response;
                 if let Some(command) = Menu::new(label).opened_by(&button, Trigger::Press).pick(ui, entries).picked {
                     action = Some(ToolbarAction::Add { command });
                 }

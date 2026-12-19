@@ -7,7 +7,7 @@ use craft::color_ui::ui::ColorPopoverKind;
 use craft::ui::buttons::Button;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, RowAlign, Show as _, ShowContainer as _, Sizing, TooltipSpec};
-use craft::ui::form::{Field, FieldDecimals, SliderField};
+use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::pickers::Select;
 use craft::ui::primitives::IconSpec;
@@ -89,8 +89,7 @@ fn slider_off(ui: &mut Ui, label: &str, shown: f32, range: RangeInclusive<f32>, 
 /// A choice the reference shows and TextureCraft lacks, holding its one entry
 fn select_off(ui: &mut Ui, label: &str, shown: &str) {
     let entries = [Entry::new(0u8, shown.to_string())];
-    let _ = Field::new(label.to_string())
-        .show(ui, |ui, _| Select::new(label.to_string(), Bind::given(0u8), &entries).enabled(false).tooltip(unavailable()).show(ui));
+    let _ = crate::control_look::beside(ui, label, |ui| Select::new(label.to_string(), Bind::given(0u8), &entries).sizing(Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui));
 }
 
 /// How a display setting's slider reads: its label, range, decimals and tooltip
@@ -137,11 +136,12 @@ fn header(ui: &mut Ui) {
 
     // TextureCraft currently draws with only this shader, so show it as a full-width read-only bar.
     let _ = Row::new().fill_width().show(ui, |ui, _| {
-        let _ = Button::new(CURRENT_SHADER).sizing(Sizing::FillWidth).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
+        let _ = Button::new(CURRENT_SHADER).sizing(Sizing::FillWidth).fill_weight(1.0).show(ui);
     });
 
-    let _ = Field::new(tr("Instance name"))
-        .show(ui, |ui, _| TextField::new(tr("Instance name"), Bind::given(tr(INSTANCE_NAME).to_string())).enabled(false).tooltip(unavailable()).show(ui));
+    let _ = crate::control_look::beside(ui, tr("Instance name"), |ui| {
+        TextField::new(tr("Instance name"), Bind::given(tr(INSTANCE_NAME).to_string())).sizing(Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui)
+    });
 }
 
 /// Base Surface, Specular, Transmission and Subsurface
@@ -181,7 +181,7 @@ fn shader_parameters(app: &mut TextureCraftApp, ui: &mut Ui) {
 
         checkbox_off(ui, tr("Enable specular color"), false);
     }));
-    let _ = Section::new(tr("Transmission")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| checkbox_off(ui, tr("Enable transmission"), false));
+    let _ = Section::new(tr("Transmission")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| checkbox_off(ui, tr("Enable transmission"), false)));
     let _ = Section::new(tr("Subsurface")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
         checkbox_off(ui, tr("Enable"), true);
         let look = SliderLook {
@@ -196,7 +196,7 @@ fn shader_parameters(app: &mut TextureCraftApp, ui: &mut Ui) {
 
         let description = tr("Color of the light that travels under the surface (each channel goes as far as its value)");
         let mut picked = None;
-        let _ = Field::new(tr("Scatter color")).show(ui, |ui, _| {
+        let _ = crate::control_look::beside(ui, tr("Scatter color"), |ui| {
             picked = color_bar(app, ui, tr("Scatter color"), Some(description), display.scatter_color, ColorPopoverKind::Hanging);
         });
         if let Some(edit) = picked {
@@ -222,7 +222,7 @@ fn shader_model(app: &mut TextureCraftApp, ui: &mut Ui, display: &DisplaySetting
 
     let entries = [Entry::new(false, model_name(false)), Entry::new(true, model_name(true))];
     let mut shown = None;
-    let _ = Field::new(tr("Shader model")).show(ui, |ui, _| {
+    let _ = craft::ui::layout_components::Stack::new().show(ui, |ui, _| {
         shown = Select::new(tr("Shader model"), Bind::given(display.spec_gloss), &entries)
             .tooltip(format!("{model_text} {channels} {optional}"))
             .show(ui)
@@ -261,7 +261,7 @@ fn displacement(app: &mut TextureCraftApp, ui: &mut Ui) {
     let _ = Section::new(tr("Displacement")).strength(craft::ui::sections::HeaderStrength::Plain).show(ui, |ui, _| crate::control_look::indented(ui, true, |ui| {
         // The height channel is the only source TextureCraft displaces by
         let entries = [Entry::new(0u8, tr("Height"))];
-        let _ = Field::new(tr("Source Channel")).show(ui, |ui, _| Select::new(tr("Source Channel"), Bind::given(0u8), &entries).show(ui));
+        let _ = crate::control_look::beside(ui, tr("Source Channel"), |ui| Select::new(tr("Source Channel"), Bind::given(0u8), &entries).sizing(Sizing::FillWidth).show(ui));
         select_off(ui, tr("Scale unit"), tr("Normalized"));
         slider_off(ui, tr("Scale amount"), 0.0, -1.0..=1.0, 0);
     }));

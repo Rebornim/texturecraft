@@ -1,7 +1,6 @@
 //! The view-mode picker of a view's header and of Display Settings: the lit material, one channel, the mesh maps, or any image of the project ("Other...")
 
 use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, Remember as _, Show as _, ShowContainer as _};
-use craft::ui::form::Field;
 use craft::ui::layout::Placed;
 use craft::ui::layout_components::Stack;
 use craft::ui::patterns::presets::PresetPicker;
@@ -173,11 +172,14 @@ fn image_picker(app: &TextureCraftApp, ui: &mut Ui, at: Pos2, open: &mut bool) -
 }
 
 /// The member's body: the `Select` and, under it, the image list "Other..." opens. The pick, if any, is for `apply`.
-fn member(app: &TextureCraftApp, ui: &mut Ui, cx: &mut BodyCx<'_>) -> Option<ViewChoice> {
+fn member(app: &TextureCraftApp, ui: &mut Ui, cx: &mut BodyCx<'_>, wide: bool) -> Option<ViewChoice> {
     let entries = entries(app);
     let mut select = Select::new(tr("View mode").to_owned(), Bind::given(current(app)), &entries).enabled(app.session.project_open);
     if app.session.view == ViewMode::Image {
         select = select.unlisted_label(app.session.view_image.clone().unwrap_or_else(|| tr(OTHER).to_owned()));
+    }
+    if wide {
+        select = select.sizing(craft::ui::contract::Sizing::FillWidth);
     }
     let out = select.show(ui);
     // Only a pick counts: a proposal while the list is open, and the cancel that restores the value, change nothing
@@ -197,8 +199,8 @@ fn member(app: &TextureCraftApp, ui: &mut Ui, cx: &mut BodyCx<'_>) -> Option<Vie
 
 /// The picker as the Display panel's row: a pick runs at once.
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let shown = Field::new(tr("View mode")).show(ui, |ui, _| Stack::new().show(ui, |ui, cx| member(app, ui, cx)));
-    if let Some(choice) = shown.inner.and_then(|stack| stack.inner.flatten()) {
+    let shown = crate::control_look::beside(ui, tr("View mode"), |ui| Stack::new().fill_width().show(ui, |ui, cx| member(app, ui, cx, true)));
+    if let Some(choice) = shown.and_then(|stack| stack.inner.flatten()) {
         apply(app, choice);
     }
 }
@@ -206,5 +208,5 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 /// The picker as a member of the view header (the `Placed` of `furniture::show`): its pick lands in `out` and the
 /// caller applies it after `arrange`, since the body runs once for the sizing and once for the show.
 pub(crate) fn placed<'c>(app: &'c TextureCraftApp, out: &'c mut Option<ViewChoice>) -> Option<Placed<'c>> {
-    Some(Placed::container_with_output("view_mode", Stack::new(), move |ui, cx| member(app, ui, cx), out))
+    Some(Placed::container_with_output("view_mode", Stack::new(), move |ui, cx| member(app, ui, cx, false), out))
 }

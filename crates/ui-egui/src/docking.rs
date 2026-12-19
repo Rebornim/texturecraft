@@ -856,8 +856,8 @@ impl DockPanels<Panel> for Panels<'_> {
         }
         let Self { app, jumped } = self;
         Stack::new().gap(Gap::None).pad(Pad::Regular).fill_width().show(ui, |ui, _| match panel {
-            Panel::Display => jumped.display = crate::display_settings::strip(app, ui, cx),
-            Panel::Shader => jumped.shader = crate::shader_settings::strip(app, ui, cx),
+            Panel::Display => jumped.display = crate::control_look::plain_panel(ui, |ui| crate::display_settings::strip(app, ui, cx)),
+            Panel::Shader => jumped.shader = crate::control_look::plain_panel(ui, |ui| crate::shader_settings::strip(app, ui, cx)),
             _ => {}
         });
     }

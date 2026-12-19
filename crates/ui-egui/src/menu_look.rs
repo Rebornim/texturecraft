@@ -6,7 +6,7 @@ use craft::theme::{AppSizes, SizeValue};
 use craft::ui::buttons::ActiveLook;
 use craft::ui::contract::overlay::PopupExit;
 use craft::ui::list::{ChosenOption, CommandHighlight};
-use craft::ui::menu::{MenuGutters, MenuHeadingLook, MenuRowLook, MenuRows, MenuShortcutType, MenuTitleLook};
+use craft::ui::menu::{BarMenuWidth, MenuGutters, MenuHeadingLook, MenuRowLook, MenuRows, MenuShortcutType, MenuTitleLook};
 use craft::ui::pickers::PickListHeading;
 use craft::ui::runtime::env::{RootEnv, with_env};
 use craft::ui::style::PopupLook;
@@ -18,6 +18,9 @@ const MENU_ROW_HEIGHT: f32 = 28.0;
 /// The least width of a menu, in points: short menus stay as narrow as their rows let them
 const MENU_LEAST_WIDTH: f32 = 120.0;
 
+/// The least width of the menu bar's menus, in points, so their shortcuts stand clear of the labels
+const BAR_MENU_LEAST_WIDTH: u16 = 220;
+
 /// Size of a menu's text and its line's height, in points: a step over the panels' text
 const MENU_TEXT: (f32, f32) = (13.0, 17.0);
 
@@ -26,6 +29,7 @@ pub(crate) fn set_root(root: &mut RootEnv) {
     root.sizes = sizes();
     root.values.set(CommandHighlight::Hover);
     root.values.set(MenuTitleLook::Button);
+    root.values.set(BarMenuWidth(BAR_MENU_LEAST_WIDTH));
     root.values.set(MenuHeadingLook::Overline);
     root.values.set(PickListHeading::ItalicCaption);
     root.values.set(MenuRows::Large);

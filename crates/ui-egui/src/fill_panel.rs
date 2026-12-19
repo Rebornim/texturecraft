@@ -446,32 +446,64 @@ fn culling_rows(ui: &mut Ui, fill: &Fill, base: &Value) -> Vec<Edit> {
 /// A warp's frame as its preview draws it: its corners, its size in lengths of the mesh's diagonal and its turn, as its gizmo leaves them
 type WarpFrame = ([[f32; 2]; 4], [f32; 2], f32);
 
-/// The preview square of `projection`: a warp's frame over its checker, a 3D projection's preview on its shape (lighter while `held`), else the window of tiles `placement` lays
-fn preview_pad(
+/// The preview square's picture of `projection`: a warp's frame over its checker, a 3D projection's preview on its shape (lighter while `held`), else the window of tiles `placement` lays
+fn preview_picture(
     app: &TextureCraftApp,
     projection: &Projection,
     warp: Option<WarpFrame>,
     placement: Placement,
     held: bool,
     colors: PreviewColors,
-) -> Button<'static> {
+) -> Picture<'static> {
     let name = tr("Projection preview");
-    let button = Button::new(tr("Move on model"));
     if matches!(projection, Projection::Triplanar { .. }) {
-        let picture = Picture::painter(name, ThumbAspect::SQUARE, triplanar_move_picture).extent(PictureSize::FitCentred);
-        return button.picture_face(picture);
+        return Picture::painter(name, ThumbAspect::SQUARE, triplanar_move_picture);
     }
-    let picture = if let Some((corners, size, turn)) = warp {
+    if let Some((corners, size, turn)) = warp {
         let shown = format!("{corners:?} {size:?} {turn} {placement:?}");
-        Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| warp_preview(cx, rect, corners, size, turn, placement)).revision(Revision::of(&shown))
-    } else {
-        let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
-        projection_preview(app, projection, bounds, held, colors).unwrap_or_else(|| {
-            let shown = format!("{placement:?}");
-            Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| window_preview(cx, rect, placement)).revision(Revision::of(&shown))
-        })
-    };
-    button.picture(ThumbAspect::SQUARE, picture).trailing_icon(IconId::new("hand"))
+        return Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| warp_preview(cx, rect, corners, size, turn, placement)).revision(Revision::of(&shown));
+    }
+    let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
+    projection_preview(app, projection, bounds, held, colors).unwrap_or_else(|| {
+        let shown = format!("{placement:?}");
+        Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| window_preview(cx, rect, placement)).revision(Revision::of(&shown))
+    })
+}
+
+/// The tiling block's lines and air, in points: a caption, a slider line, the air between the two groups, the square's
+/// inset from the block's top and bottom, the air beside it, a direction glyph's room, and the link's side and room
+const CAPTION_LINE: f32 = 14.0;
+const PART_LINE: f32 = 22.0;
+const PART_GAP: f32 = 6.0;
+const SQUARE_TOP: f32 = 4.0;
+const SQUARE_SHORTER: f32 = 10.0;
+const SQUARE_TO_SIDE: f32 = 12.0;
+const GLYPH_TRACK: f32 = 18.0;
+const LINK_SIDE: f32 = 18.0;
+const LINK_ROOM: f32 = 24.0;
+
+/// One slider line beside the preview square, at `rect`: its track over `track`, typing reaching `typed`
+#[allow(clippy::too_many_arguments)]
+fn side_slider(
+    ui: &mut Ui,
+    rect: Rect,
+    name: String,
+    value: f32,
+    track: &RangeInclusive<f32>,
+    typed: &RangeInclusive<f32>,
+    decimals: usize,
+    fill: SliderFill,
+    salt: (FillKey, &'static str, usize),
+) -> Option<(f32, bool)> {
+    let wide = |range: &RangeInclusive<f32>| f64::from(*range.start())..=f64::from(*range.end());
+    let shown = craft::ui::form::SliderField::new(name, Bind::given(f64::from(value)), wide(track))
+        .layout(craft::ui::form::SliderFieldLayout::Inline)
+        .typed_range(wide(typed))
+        .field_decimals(craft::ui::form::FieldDecimals::Fixed(decimals))
+        .fill(fill)
+        .id_salt(salt)
+        .show_at(ui, rect);
+    last_edit(ui.ctx(), &shown.edit.events).map(|(value, merge)| (value as f32, merge))
 }
 
 /// The preview square beside the size (tiling, or the tile's length while Physical size) and offset, held to move `target` on the model; Rotation under it
@@ -527,69 +559,90 @@ fn placement_rows(
     let colors = PreviewColors::of(&Env::of(ui).tokens);
     let held = !pointer::held_in_any_window(ui.ctx()).is_empty();
 
-    // The sliders beside the square take the row's room after it, so their tracks end at the panel's end
-    let block = Row::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
-        let mut edits = Vec::new();
-        let button = preview_pad(app, &fill.projection, warp, placement, held, colors);
-        pad(app, ui, button, target, matches!(fill.projection, Projection::Triplanar { .. }));
+    let mut edits = Vec::new();
+    let picture = preview_picture(app, &fill.projection, warp, placement, held, colors);
+    let lines = if linked { 1 } else { 2 };
+    let lower = if hardness.is_some() { 1 } else { 2 };
+    let height = 2.0 * CAPTION_LINE + PART_LINE * (lines + lower) as f32 + PART_GAP;
+    let (_, block) = ui.allocate_space(egui::vec2(ui.available_width(), height));
+    let square = Rect::from_min_size(block.min + egui::vec2(0.0, SQUARE_TOP), egui::Vec2::splat(height - SQUARE_SHORTER));
+    pad(app, ui, Button::new(tr("Move on model")).painted("").variant(craft::theme::Variant::GHOST), target, square);
+    let _ = picture.extent(PictureSize::FitCentred).show_at(ui, square);
+    crate::move_on_model::paint_badge(app, ui, square, target);
 
-        Stack::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
-            let values = shown.map(|value| Mixed::Same(Some(f64::from(value))));
-            let range = f64::from(*typed.start())..=f64::from(*typed.end());
-            // PLAN: assumed `LinkedLayout::Sliders` with `track(range)` and `decimals(n)`: linked slider pairs over a track, typing reaching `range` (ruling 21, controls-w2)
-            let track = f64::from(*track.start())..=f64::from(*track.end());
-            let sized = LinkedFields::new(label, Bind::given(values), Bind::given(linked))
-                .mode(LinkMode::Equal)
-                .layout(LinkedLayout::Sliders)
-                .track(track)
-                .decimals(decimals)
-                .range(range)
-                .edit_target(salt)
-                .sizing(Sizing::FillWidth)
-                .show(ui);
-            if let Some(&on) = sized.link.value().filter(|on| **on != linked) {
-                edits.push(Edit::Link(link.clone(), on));
+    // Every track beside the square ends before one value column, and the link keeps its room on every line
+    let (left, right) = (square.right() + SQUARE_TO_SIDE, block.right() - LINK_ROOM);
+    let line = |y: f32, from: f32| Rect::from_min_max(egui::pos2(from, y), egui::pos2(right, y + PART_LINE));
+    let caption = |ui: &mut Ui, y: f32, text: &str| {
+        let at = Rect::from_min_max(egui::pos2(left, y), egui::pos2(right, y + CAPTION_LINE));
+        let _ = craft::ui::display::Text::new(text.to_owned()).shade(craft::ui::display::Shade::Muted).role(craft::ui::style::TypeRole::Caption).show_at(ui, at);
+    };
+    let glyph = |ui: &mut Ui, y: f32, part: usize| {
+        let name = if part == 0 { "texturecraft_arrows_left_right" } else { "texturecraft_arrows_down_up" };
+        let at = Rect::from_center_size(egui::pos2(left + 5.0, y + PART_LINE / 2.0), egui::Vec2::splat(12.0));
+        let _ = craft::ui::display::Icon::new(IconId::new(name)).show_at(ui, at);
+    };
+    let mut y = block.top();
+    caption(ui, y, label);
+    y += CAPTION_LINE;
+    for part in 0..lines {
+        if !linked {
+            glyph(ui, y, part);
+        }
+        let from = if linked { left } else { left + GLYPH_TRACK };
+        let name = if part == 0 { label.to_owned() } else { format!("{label} 2") };
+        if let Some((value, merge)) = side_slider(ui, line(y, from), name, shown[part], &track, &typed, decimals, SliderFill::Start, (salt, "size", part)) {
+            let mut values = shown;
+            values[part] = value;
+            if linked {
+                values[1 - part] = value;
             }
-            if let Some((parts, merge)) = last_edit(ui.ctx(), &sized.edit.events) {
-                let values: [f32; 2] = std::array::from_fn(|axis| match parts[axis] {
-                    Mixed::Same(Some(value)) => value as f32,
-                    _ => shown[axis],
-                });
-                if values != shown {
-                    let tiling = match length {
-                        Some(_) => tiling_for_length(&fill.projection, size, values.map(|cm| cm / CM_PER_UNIT)).map_or(tiling, |converted| {
-                            // Keep the stored tiling for axes that did not change
-                            std::array::from_fn(|axis| if values[axis] == shown[axis] { tiling[axis] } else { converted[axis] })
-                        }),
-                        None => values,
-                    };
-                    edits.push(projection_edit(base, json!({"tiling": tiling, "merge": merge})));
-                }
-            }
+            let tiling = match length {
+                Some(_) => tiling_for_length(&fill.projection, size, values.map(|cm| cm / CM_PER_UNIT)).map_or(tiling, |converted| {
+                    // Keep the stored tiling for axes that did not change
+                    std::array::from_fn(|axis| if values[axis] == shown[axis] { tiling[axis] } else { converted[axis] })
+                }),
+                None => values,
+            };
+            edits.push(projection_edit(base, json!({"tiling": tiling, "merge": merge})));
+        }
+        y += PART_LINE;
+    }
+    let link_at = Rect::from_center_size(egui::pos2(block.right() - LINK_SIDE / 2.0, y - PART_LINE / 2.0), egui::Vec2::splat(LINK_SIDE));
+    let toggled = ToggleButton::new(tr("Link"), Bind::given(linked)).icon(IconId::new("texturecraft_link")).icon_only().show_at(ui, link_at);
+    if let Some(&on) = toggled.value().filter(|on| **on != linked) {
+        edits.push(Edit::Link(link.clone(), on));
+        if on && shown[0] != shown[1] && length.is_none() {
+            edits.push(projection_edit(base, json!({"tiling": [tiling[0]; 2], "merge": false})));
+        }
+    }
+    y += PART_GAP;
 
-            match hardness {
-                Some(hardness) => {
-                    if let Some((hardness, merge)) = slider_row(ui, tr("Hardness"), hardness, HARDNESS_RANGE, 2, SliderFill::Start) {
-                        edits.push(projection_edit(base, json!({"sharpness": triplanar_sharpness(hardness), "merge": merge})));
-                    }
-                }
-                None => {
-                    for (axis, name) in [tr("Offset U"), tr("Offset V")].into_iter().enumerate() {
-                        if let Some((value, merge)) =
-                            slider_ranged(ui, Field::new(name), offset[axis], OFFSET_TRACK, 2, SliderFill::From(0.0), SliderNumber::typed(OFFSET_TYPED))
-                        {
-                            let mut moved = offset;
-                            moved[axis] = value;
-                            edits.push(projection_edit(base, json!({offset_key: moved, "merge": merge})));
-                        }
-                    }
-                }
+    match hardness {
+        Some(hardness) => {
+            caption(ui, y, tr("Hardness"));
+            y += CAPTION_LINE;
+            let sides = (HARDNESS_RANGE, HARDNESS_RANGE);
+            if let Some((hardness, merge)) = side_slider(ui, line(y, left), tr("Hardness").to_owned(), hardness, &sides.0, &sides.1, 2, SliderFill::Start, (salt, "hardness", 0)) {
+                edits.push(projection_edit(base, json!({"sharpness": triplanar_sharpness(hardness), "merge": merge})));
             }
-        });
-        edits
-    });
+        }
+        None => {
+            caption(ui, y, tr("Offset"));
+            y += CAPTION_LINE;
+            for (axis, name) in [tr("Offset U"), tr("Offset V")].into_iter().enumerate() {
+                glyph(ui, y, axis);
+                let at = line(y, left + GLYPH_TRACK);
+                if let Some((value, merge)) = side_slider(ui, at, name.to_owned(), offset[axis], &OFFSET_TRACK, &OFFSET_TYPED, 2, SliderFill::From(0.0), (salt, "offset", axis)) {
+                    let mut moved = offset;
+                    moved[axis] = value;
+                    edits.push(projection_edit(base, json!({offset_key: moved, "merge": merge})));
+                }
+                y += PART_LINE;
+            }
+        }
+    }
 
-    let mut edits = block.inner.unwrap_or_default();
     if let Some((degrees, merge)) = angle_row(ui, tr("Rotation"), rotation) {
         edits.push(projection_edit(base, json!({"rotation": degrees, "merge": merge})));
     }

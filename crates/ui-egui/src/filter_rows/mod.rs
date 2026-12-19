@@ -218,18 +218,50 @@ pub(crate) fn angle_row(ui: &mut Ui, label: &str, degrees: f32) -> Option<(f32, 
 pub(crate) fn angle_in(ui: &mut Ui, label: &str, level: u8, degrees: f32, range: RangeInclusive<f32>) -> Option<(f32, bool)> {
     let turn = span(&range, degrees);
     let dial_name = trf("{name} dial", &[("name", &label)]);
-    let mut turned = None;
-    let field = Field::new(label.to_owned()).level(level).trailing(|ui, _| {
-        let shown = AngleDial::new(Bind::given(f64::from(degrees))).range(turn.clone()).label(dial_name.clone()).show(ui);
-        if let Some(found) = last_edit(ui.ctx(), &shown.events) {
-            turned = Some(found);
+    let mut edit = None;
+    Field::new(label.to_owned()).level(level).show(ui, |ui, _| {
+        // The track, the dial and the value on one line, the value at the row's end
+        let (_, row) = ui.allocate_space(egui::vec2(ui.available_width(), ANGLE_ROW_HEIGHT));
+        let value = egui::Rect::from_min_max(egui::pos2(row.right() - ANGLE_VALUE_WIDTH, row.top()), row.max);
+        let dial = egui::Rect::from_center_size(egui::pos2(value.left() - DIAL_SIDE / 2.0, row.center().y), egui::Vec2::splat(DIAL_SIDE));
+        let track = egui::Rect::from_min_max(row.min, egui::pos2(dial.left() - DIAL_AIR, row.bottom()));
+        let slid = craft::ui::value_drag::Slider::new(Bind::given(f64::from(degrees)), turn.clone()).label(label.to_owned()).show_at(ui, track);
+        if let Some(found) = last_edit(ui.ctx(), &slid.events) {
+            edit = Some(found);
+        }
+        let turned = craft::ui::runtime::env::with_env(
+            ui,
+            |overrides| {
+                overrides.values.set(craft::ui::value_drag::DialLook::Ring);
+            },
+            |ui| {
+                AngleDial::new(Bind::given(f64::from(degrees)))
+                    .range(turn.clone())
+                    .orientation(craft::ui::value_drag::AngleOrientation::Clockwise)
+                    .label(dial_name.clone())
+                    .show_at(ui, dial)
+            },
+        );
+        if let Some(found) = last_edit(ui.ctx(), &turned.events) {
+            edit = Some(found);
+        }
+        let typed = craft::ui::text::NumberField::new(label.to_owned(), Bind::given(Some(f64::from(degrees))))
+            .range(turn.clone())
+            .unit_kind(UnitKind::Degrees)
+            .fixed_decimals(0)
+            .show_at(ui, value);
+        if let Some(typed) = typed.edit.events.landed().copied().flatten() {
+            edit = Some((typed, false));
         }
     });
-    // Whole degrees with the degree sign, as the old rows read ("45°")
-    let slid =
-        slider(ui, field, degrees, &range, None, SliderFill::Start, |slider| slider.unit_kind(UnitKind::Degrees).field_decimals(FieldDecimals::Fixed(0)));
-    slid.or_else(|| turned.map(|(value, merge)| (value as f32, merge)))
+    edit.map(|(value, merge)| (value as f32, merge))
 }
+
+/// An angle row's height, its value's width, its dial's side and the air between the track and the dial
+const ANGLE_ROW_HEIGHT: f32 = 24.0;
+const ANGLE_VALUE_WIDTH: f32 = 32.0;
+const DIAL_SIDE: f32 = 19.0;
+const DIAL_AIR: f32 = 4.0;
 
 /// A switch row named `label` (shown as given, so pass it through `tr`); returns the new state when it was flipped
 pub(crate) fn toggle_row(ui: &mut Ui, label: &str, on: bool) -> Option<bool> {

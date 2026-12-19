@@ -60,11 +60,10 @@ pub(crate) fn symmetry_section(
 
         JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
             Section::fixed(key)
-                .strength(craft::ui::sections::HeaderStrength::Capitals)
+                .strength(craft::ui::sections::HeaderStrength::CapitalsQuiet)
                 .ruled_header()
-                .enabled(false)
                 .controls(move |ui, _| {
-                    Text::new(reason).show(ui);
+                    Text::new(reason).shade(craft::ui::display::Shade::Muted).show(ui);
                 })
                 .show(ui, |_, _| ());
         });

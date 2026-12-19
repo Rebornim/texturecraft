@@ -75,7 +75,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         .wrap()
         .trailing(|ui, _| {
             // Remove stays at the bar's trailing edge at every width
-            if IconButton::new(IconId::new("trash")).label(tr("Remove layer")).tooltip(remove_tip.clone()).show(ui).response.clicked() {
+            if IconButton::new(IconId::new("texturecraft_trash")).label(tr("Remove layer")).tooltip(remove_tip.clone()).show(ui).response.clicked() {
                 remove = true;
             }
         })
@@ -86,7 +86,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                     if let Some(view) = Select::new(tr("Channel"), Bind::given(current), &views).sizing(craft::ui::contract::Sizing::Content).show(ui).value().copied() {
                         action = Some(ToolbarAction::View(view));
                     }
-                    for (icon, label, entries) in [("wand", tr("Add effect"), &effect_entries), ("layer_mask", tr("Add mask"), &mask_entries)] {
+                    for (icon, label, entries) in [("texturecraft_magic_wand", tr("Add effect"), &effect_entries), ("texturecraft_square_half", tr("Add mask"), &mask_entries)] {
                         let button =
                             IconButton::new(IconId::new(icon)).label(label).tooltip(label).popup(PopupKind::Menu).popup_mark(PopupMark::Menu).show(ui).response;
                         if let Some(command) = Menu::new(label).opened_by(&button, Trigger::Press).pick(ui, entries).picked {
@@ -141,9 +141,9 @@ fn layer_buttons(ui: &mut Ui, smart_open: bool) -> Option<ToolbarAction> {
             action = Some(ToolbarAction::Run(command));
         }
     };
-    button(ui, "brush", tr("Add paint layer"), "layer.add.paint");
-    button(ui, "paint_bucket", tr("Add fill layer"), "layer.add.fill");
-    let smart = IconButton::new(IconId::new("layers"))
+    button(ui, "texturecraft_paint_brush", tr("Add paint layer"), "layer.add.paint");
+    button(ui, "texturecraft_paint_bucket", tr("Add fill layer"), "layer.add.fill");
+    let smart = IconButton::new(IconId::new("texturecraft_stack"))
         .label(tr("Add smart material"))
         .tooltip(tr("Add smart material"))
         .popup(PopupKind::Dialog)
@@ -158,7 +158,7 @@ fn layer_buttons(ui: &mut Ui, smart_open: bool) -> Option<ToolbarAction> {
             action = Some(ToolbarAction::Run(command));
         }
     };
-    button(ui, "folder", "Add folder", "layer.add.group");
+    button(ui, "texturecraft_folder_simple", "Add folder", "layer.add.group");
     action
 }
 
@@ -297,7 +297,7 @@ fn smart_material_tabs(library: &[PathBuf]) -> Vec<PickerTab<SmartMaterialChoice
     if !saved.is_empty() {
         groups.push(PickerGroup { header: Some(tr("Your assets")), items: saved });
     }
-    vec![PickerTab { icon: IconId::new("layers"), name: tr("Smart materials"), groups }]
+    vec![PickerTab { icon: IconId::new("texturecraft_stack"), name: tr("Smart materials"), groups }]
 }
 
 #[cfg(all(test, unix))]

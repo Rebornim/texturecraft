@@ -84,6 +84,12 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
         .past_end(past_end)
         .strip(|ui, cx| {
             if !sections.is_empty() {
+                // The tabs stand on a dark band from the panel's top edge to their own bottom, over its side padding
+                let (top, clip) = (ui.max_rect().top(), ui.clip_rect());
+                ui.add_space(-4.0);
+                let band = egui::Rect::from_min_max(egui::pos2(clip.left() - 40.0, clip.top().min(top) - 12.0), egui::pos2(clip.right() + 40.0, top - 4.0 + 28.0));
+                let fill = craft::ui::runtime::env::Env::of(ui).tokens.color.surface.background;
+                ui.painter().rect_filled(band, 0.0, craft::ui::style::rgba_color(fill));
                 jumped.set(JumpTabs::new(&sections).show_in_strip(ui, cx).jumped);
             }
             if page == Some(TabbedPage::Tool) {
@@ -100,6 +106,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 return;
             };
             // Values read as plain text after their sliders, as the panel's rows always did
+            ui.set_max_width(ui.available_width() - 8.0);
             crate::control_look::plain_values(ui, |ui| {
                 craft::ui::runtime::env::with_env(
                     ui,
@@ -129,8 +136,8 @@ fn jump_sections(app: &TextureCraftApp, page: TabbedPage) -> Vec<JumpSection<&'s
     match page {
         TabbedPage::Fill { mask } => {
             // A mask fill reads one gray; a fill layer paints a material
-            let last = if mask { (tr("Grayscale"), "square_half") } else { (tr("Material"), "contrast") };
-            [(tr("Fill"), "adjustments"), (tr("Symmetry"), "flip_horizontal"), last]
+            let last = if mask { (tr("Grayscale"), "texturecraft_square_half") } else { (tr("Material"), "texturecraft_circle_half") };
+            [(tr("Fill"), "texturecraft_sliders_horizontal"), (tr("Symmetry"), "texturecraft_flip_horizontal"), last]
                 .into_iter()
                 .map(|(key, icon)| JumpSection::new(key, key, IconSpec::svg(IconId::new(icon))))
                 .collect()

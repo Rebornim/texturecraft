@@ -138,7 +138,8 @@ pub(crate) fn brush_preview_band(app: &TextureCraftApp, ui: &mut Ui) {
     let stroke = AppThumbKey::brush(BrushPicture::stroke(brush, alpha, look.stroke.clone()), "properties.band");
 
     Stack::new().surface(SurfaceKind::Canvas).fill_width().show(ui, |ui, _| {
-        Picture::painter(tr("Brush preview"), ThumbAspect::SQUARE, |cx, rect| {
+        let aspect = ThumbAspect::from_ratio(ui.available_width().max(88.0) / 88.0);
+        Picture::painter(tr("Brush preview"), aspect, |cx, rect| {
             let half_width = rect.width() * 0.5;
             // The store fits the stroke picture inside its cell at the picture's own aspect
             // Solid on the band's dark fill, as v0.7.4 drew it: a white stroke over the light transparency grid hardly reads
@@ -148,7 +149,7 @@ pub(crate) fn brush_preview_band(app: &TextureCraftApp, ui: &mut Ui) {
                 paint_material_sphere(&cx.painter, center, rect.height() * SPHERE_HEIGHT_SHARE, sphere.base_color, sphere.metallic, sphere.roughness);
             }
         })
-        .extent(PictureSize::Band)
+        .extent(PictureSize::Fill)
         .show(ui);
     });
 }

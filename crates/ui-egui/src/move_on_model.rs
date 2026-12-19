@@ -78,21 +78,13 @@ const TURN_PER_POINT: f32 = 0.5;
 const SCALE_PER_WHEEL_POINT: f32 = 0.0015;
 
 /// Enables pointer capture on the preview button so dragging and the wheel move the target's projection.
-pub(crate) fn pad(app: &mut TextureCraftApp, ui: &mut Ui, button: Button<'_>, target: MoveOnModel, square_face: bool) {
+pub(crate) fn pad(app: &mut TextureCraftApp, ui: &mut Ui, button: Button<'_>, target: MoveOnModel, square: egui::Rect) {
     let held = app.moving_on_model.map(|hold| hold.target) == Some(target);
     let mut button = button.holds_pointer();
     if !held {
         button = button.tooltip(tr("Hold and drag to slide the projection; Shift or the right button turns it, the wheel scales it"));
     }
-    let output = if square_face {
-        // Give the whole picture face a square hit target, with room for the tight button's side insets
-        let tokens = &Env::of(ui).tokens;
-        let side = tokens.size.thumb.lg + 2.0 * tokens.space.gap.tight;
-        let (id, rect) = ui.allocate_space(Vec2::splat(side));
-        button.id(id).tight().show_at(ui, rect)
-    } else {
-        button.show(ui)
-    };
+    let output = button.show_at(ui, square);
     let Some(phase) = output.gesture else { return };
 
     match phase {
@@ -112,6 +104,18 @@ pub(crate) fn pad(app: &mut TextureCraftApp, ui: &mut Ui, button: Button<'_>, ta
         GesturePhase::Commit | GesturePhase::Cancel if held => app.moving_on_model = None,
         _ => {}
     }
+}
+
+/// The hand in the corner of the preview `square`: the picture is held to move `target`; lit while it is
+pub(crate) fn paint_badge(app: &TextureCraftApp, ui: &mut Ui, square: egui::Rect, target: MoveOnModel) {
+    let held = app.moving_on_model.map(|hold| hold.target) == Some(target);
+    let colors = Env::of(ui).tokens.color.clone();
+    let ink = craft::ui::style::rgba_color;
+    let edge = if held { colors.accent.indicator } else { colors.line.button_edge };
+    ui.painter().rect_stroke(square, 0.0, egui::Stroke::new(1.0, ink(if held { colors.accent.indicator } else { colors.line.control_edge })), egui::StrokeKind::Inside);
+    let badge = egui::Rect::from_min_size(square.max - Vec2::splat(20.0), Vec2::splat(16.0));
+    ui.painter().rect(badge, 3.0, ink(colors.surface.control), egui::Stroke::new(1.0, ink(edge)), egui::StrokeKind::Inside);
+    let _ = craft::ui::display::Icon::new(craft::behavior::IconId::new("texturecraft_hand")).show_at(ui, badge.shrink(2.0));
 }
 
 /// Whether a Move on model hold is under way; the 3D view then keeps its camera, brush and gizmos still. The pad's release or cancel ends it

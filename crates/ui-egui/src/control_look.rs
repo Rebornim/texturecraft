@@ -42,3 +42,9 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
         body,
     )
 }
+
+/// The soft fill of a channel's card: the page surface, without an edge
+pub(crate) fn card_fill(ui: &Ui) -> egui::Color32 {
+    let fill = craft::ui::runtime::env::Env::of(ui).tokens.color.surface.page;
+    craft::ui::style::rgba_color(fill)
+}

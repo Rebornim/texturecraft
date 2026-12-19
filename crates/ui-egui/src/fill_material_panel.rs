@@ -41,7 +41,7 @@ use texturecraft_engine::paint::alphas;
 use texturecraft_engine::texel::linear_to_srgb;
 
 use crate::TextureCraftApp;
-use crate::channel_pills::{channel_pills, pill_name};
+use crate::channel_pills::{channel_pills_with_faces, pill_name, tool_pill_name};
 use crate::color_bar::{ColorEdit, color_bar};
 use crate::dock::{anchors_below, project_effect_anchors_below, with};
 use crate::edit_merge::merged;
@@ -125,7 +125,8 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
     let channels = app.session.doc.project.texture_set(app.session.ts()).map(|texture_set| texture_set.channel_list()).unwrap_or_default();
     let names: Vec<Label> = channels.iter().map(|channel| Label::from(tr(pill_name(*channel)))).collect();
     let enabled: Vec<bool> = channels.iter().map(|channel| on.contains(channel)).collect();
-    if let Some(pick) = channel_pills(ui, tr("Channels"), &names, &enabled, None, None)
+    let faces: Vec<Label> = channels.iter().map(|channel| Label::from(tr(tool_pill_name(*channel)))).collect();
+    if let Some(pick) = channel_pills_with_faces(ui, tr("Channels"), &names, Some(&faces), &enabled, None, None)
         && let Some(channel) = channels.get(pick.index)
     {
         let enable = pick.solo || !enabled.get(pick.index).copied().unwrap_or(false);
@@ -178,7 +179,7 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         (None, FillMaterialMode::Material) => whole_material_card(app, ui, fill, base),
         _ => {
             for channel in channels.into_iter().filter(|channel| on.contains(channel)) {
-                egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
+                egui::Frame::new().fill(crate::control_look::card_fill(ui)).corner_radius(6).inner_margin(6).show(ui, |ui| {
                     source_card(app, ui, &fill.source(channel), base, SourceSlot::Channel(channel), reader, false);
                 });
             }

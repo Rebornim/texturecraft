@@ -40,11 +40,11 @@ impl PaintSection {
     /// The tab's icon, a catalog id
     pub(crate) fn icon(self) -> IconId {
         IconId::new(match self {
-            PaintSection::Brush => "brush",
-            PaintSection::Alpha => "contrast",
-            PaintSection::Stencil => "artboard",
-            PaintSection::Material => "sphere",
-            PaintSection::Grayscale => "square_half",
+            PaintSection::Brush => "texturecraft_paint_brush",
+            PaintSection::Alpha => "texturecraft_circle_half",
+            PaintSection::Stencil => "texturecraft_frame_corners",
+            PaintSection::Material => "texturecraft_sphere",
+            PaintSection::Grayscale => "texturecraft_square_half",
         })
     }
 }

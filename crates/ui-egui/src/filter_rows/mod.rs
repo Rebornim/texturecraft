@@ -258,7 +258,7 @@ pub(crate) fn choice_row<T: Copy + PartialEq + Send + Sync + 'static>(
     let mut picked = None;
     Field::new(label.clone()).show(ui, |ui, _| {
         let shown = match look {
-            ChoiceLook::Segmented => Segmented::new(label.clone(), Bind::given(current), &entries).show(ui),
+            ChoiceLook::Segmented => Segmented::new(label.clone(), Bind::given(current), &entries).sizing(craft::ui::contract::Sizing::FillWidth).show(ui),
             ChoiceLook::Select => Select::new(label.clone(), Bind::given(current), &entries).show(ui),
         };
         if let Some(value) = shown.events.value().copied().filter(|value| *value != current) {

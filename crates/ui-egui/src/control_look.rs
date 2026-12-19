@@ -14,7 +14,7 @@ pub(crate) fn plain_values<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::PlainStrong);
+            overrides.values.set(NumberLook::PlainStrong).set(craft::ui::pickers::SelectDress::StrongButton);
         },
         body,
     )
@@ -37,7 +37,7 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::PlainFlush).set(ChoiceLook::Button);
+            overrides.values.set(NumberLook::PlainFlush).set(ChoiceLook::Button).set(craft::ui::controls::disclosure::DropdownArrow::Triangle);
         },
         body,
     )

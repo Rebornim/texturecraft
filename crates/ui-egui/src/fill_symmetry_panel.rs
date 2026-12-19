@@ -62,6 +62,7 @@ pub(crate) fn symmetry_section(
             Section::fixed(key)
                 .strength(craft::ui::sections::HeaderStrength::Capitals)
                 .ruled_header()
+                .enabled(false)
                 .controls(move |ui, _| {
                     Text::new(reason).show(ui);
                 })

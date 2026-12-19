@@ -148,7 +148,7 @@ fn material_rows(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Val
         .show(ui, |ui, _| {
             // As large as v0.7.4's preview sphere beside the Material / Channels switch, not a dot
             let _ = orb_picture(tr("Material preview"), shown, (salt, "orb"), thumbs).extent(PictureSize::Sample(ThumbSize::Large)).show(ui);
-            Segmented::new(tr("Material mode"), Bind::given(mode), &modes).show(ui).events.committed().copied()
+            Segmented::new(tr("Material mode"), Bind::given(mode), &modes).sizing(craft::ui::contract::Sizing::FillWidth).show(ui).events.committed().copied()
         })
         .inner
         .flatten();

@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use craft::behavior::IconId;
 use craft::ui::buttons::IconButton;
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _, clicked};
+use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _, Sizing, clicked};
 use craft::ui::display::Picture;
 use craft::ui::display::PictureSize;
 use craft::ui::form::{Field, FieldDecimals, SliderField};
@@ -105,10 +105,11 @@ fn stencil_slot(app: &mut TextureCraftApp, ui: &mut Ui) {
     let tabs = [PickerTab { icon: IconId::new("frame_corners"), name: tr("Stencils"), groups: vec![PickerGroup { header: None, items: textures }] }];
 
     let mut output = None;
-    let drop = DropAction::<ShelfDrag>::new(slot_takes(AssetZone::ImageSlot)).show(ui, |ui, _| {
+    let drop = DropAction::<ShelfDrag>::new(slot_takes(AssetZone::ImageSlot)).sizing(Sizing::FillWidth).show(ui, |ui, _| {
         let shown = resource_picker::show(ui, tr("Stencil"), Bind::given(current.clone()), &tabs, &app.thumbs, |picker| {
             let picker = picker
                 .field(PickerField::Card)
+                .face_sizing(Sizing::FillWidth)
                 .placeholder(tr("None"))
                 .detail(detail)
                 .tooltip(tr("S + left-drag rotates (with Shift in 15° steps), S + right-drag scales, S + middle-drag moves the stencil"));

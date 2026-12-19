@@ -371,18 +371,18 @@ pub fn mesh_map_settings_panel(app: &mut TextureCraftApp, ui: &mut Ui) {
     // The strip holds copies only: the body owns the app
     let mut strip = |ui: &mut Ui, _: &mut BodyCx<'_>| {
         Row::new().show(ui, |ui, _| {
-            let set_button = IconButton::new(IconId::new("caret_right")).label(tr("Switch Texture Set")).show(ui);
+            let set_button = IconButton::new(IconId::new("chevron_right")).label(tr("Switch Texture Set")).show(ui);
             if let Some(crumb) = Menu::new(tr("Switch Texture Set")).opened_by(&set_button.response, Trigger::Press).pick(ui, &menus[0]).picked {
                 picked.set(Some(crumb));
             }
             ui.label(names.get(active).map(String::as_str).unwrap_or_default());
 
-            let map_button = IconButton::new(IconId::new("caret_right")).label(tr("Switch Mesh Map")).show(ui);
+            let map_button = IconButton::new(IconId::new("chevron_right")).label(tr("Switch Mesh Map")).show(ui);
             if let Some(crumb) = Menu::new(tr("Switch Mesh Map")).opened_by(&map_button.response, Trigger::Press).pick(ui, &menus[1]).picked {
                 picked.set(Some(crumb));
             }
             ui.label(egui::RichText::new(tr(crate::i18n::baked_map_label(selected))).strong());
-            if has_parameters && IconButton::new(IconId::new("clock-counter-clockwise")).label(tr("Restore Defaults")).show(ui).response.clicked() {
+            if has_parameters && IconButton::new(IconId::new("reset")).label(tr("Restore Defaults")).show(ui).response.clicked() {
                 restore.set(true);
             }
         });

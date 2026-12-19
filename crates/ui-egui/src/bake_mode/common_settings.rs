@@ -42,7 +42,7 @@ const BRUSH_RADIUS: std::ops::RangeInclusive<f32> = 0.002..=0.2;
 const MAX_DILATION_WIDTH: u32 = 128;
 
 /// The icon of every section's reset button
-const RESET_ICON: &str = "clock-counter-clockwise";
+const RESET_ICON: &str = "reset";
 
 /// The settings this panel compares across selected texture sets
 pub(super) fn model(settings: &BakeSettings) -> Value {

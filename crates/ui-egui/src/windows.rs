@@ -811,14 +811,10 @@ mod tests {
 
         for label in ["Bake Mesh Maps (F8)", "Painting (F9)", "Rendering (path traced) (F10)"] {
             let button = h.get_by_label(label);
-            let expected_tooltip = match label {
-                "Rendering (path traced) (F10)" => "Rendering (path traced) (F10)\nRendering (path traced)",
-                _ => label,
-            };
-            let tooltip_count = h.query_all_by_label(expected_tooltip).count();
+            let tooltip_count = h.query_all_by_label(label).count();
             button.hover();
             h.run_steps(6);
-            assert_eq!(h.query_all_by_label(expected_tooltip).count(), tooltip_count + 1, "hovering exposes the expected tooltip: {expected_tooltip}");
+            assert_eq!(h.query_all_by_label(label).count(), tooltip_count + 1, "hovering exposes the expected tooltip: {label}");
         }
     }
 

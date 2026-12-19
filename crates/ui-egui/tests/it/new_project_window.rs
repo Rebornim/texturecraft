@@ -150,7 +150,8 @@ fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
         ("Rebuild mesh UVs", "Generate a fresh UV layout even when the mesh already has UVs. Meshes without UVs are always unwrapped."),
     ] {
         assert_eq!(h.query_all_by_role_and_label(Role::CheckBox, label).count(), 1, "{label} names one checkbox");
-        let information = h.get_by_role_and_label(Role::Button, &format!("{label} information"));
+        let information_label = format!("{label} information");
+        let information = h.get_by_role_and_label(Role::Button, &information_label);
         assert_eq!(information.accesskit_node().description().as_deref(), Some(explanation));
     }
 }

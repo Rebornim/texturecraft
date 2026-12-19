@@ -400,13 +400,13 @@ fn projection_rows(ui: &mut Ui, queue: &Queue, brush: &BrushSettings) {
     }
 
     let culled = brush.backface_culling;
-    // The field names the switch directly. Its illustration follows the switch in the same row.
+    // Keep the illustration before its switch, in the same control column as the other brush fields.
     let mut toggled = None;
-    Row::new().show(ui, |ui, _| {
-        Field::new(t("Backface culling")).sizing(Sizing::Content).show(ui, |ui, _| {
-            toggled = Switch::new(Bind::given(culled)).size(ControlSize::Sm).show(ui).value().copied();
+    Field::new(t("Backface culling")).show(ui, |ui, _| {
+        Row::new().gap(Gap::Tight).show(ui, |ui, _| {
+            Picture::painter(t("Backface culling"), ThumbAspect::SQUARE, move |cx, rect| backface_picture(cx, rect, culled)).show(ui);
+            toggled = Switch::new(Bind::given(culled)).size(ControlSize::Sm).sizing(Sizing::Content).show(ui).value().copied();
         });
-        Picture::painter(t("Backface culling"), ThumbAspect::SQUARE, move |cx, rect| backface_picture(cx, rect, culled)).show(ui);
     });
     if let Some(next) = toggled {
         queue.push(json!({"backfaceCulling": next}));

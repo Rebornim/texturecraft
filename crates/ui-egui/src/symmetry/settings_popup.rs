@@ -62,6 +62,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     if radial {
         let preview_color = super::view_overlay::color(app.ui.symmetry.color, u8::MAX);
         Section::new(tr("Radial settings")).show(ui, |ui, _| {
+            Text::new(tr("Axis")).show(ui);
             let axis = RadioGroup::new(tr("Axis"), Bind::given(edited.axis)).show(ui, |ui, _| {
                 Row::new().show(ui, |ui, _| {
                     for (axis, name) in AXIS_NAMES.into_iter().enumerate() {

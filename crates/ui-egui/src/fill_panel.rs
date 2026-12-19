@@ -580,7 +580,7 @@ fn placement_rows(
     let glyph = |ui: &mut Ui, y: f32, part: usize| {
         let name = if part == 0 { "texturecraft_arrows_left_right" } else { "texturecraft_arrows_down_up" };
         let at = Rect::from_center_size(egui::pos2(left + 5.0, y + PART_LINE / 2.0), egui::Vec2::splat(12.0));
-        let _ = craft::ui::display::Icon::new(IconId::new(name)).show_at(ui, at);
+        let _ = craft::ui::display::Icon::new(IconId::new(name).into()).show_at(ui, at);
     };
     let mut y = block.top();
     caption(ui, y, label);

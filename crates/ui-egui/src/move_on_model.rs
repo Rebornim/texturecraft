@@ -115,7 +115,7 @@ pub(crate) fn paint_badge(app: &TextureCraftApp, ui: &mut Ui, square: egui::Rect
     ui.painter().rect_stroke(square, 0.0, egui::Stroke::new(1.0, ink(if held { colors.accent.indicator } else { colors.line.control_edge })), egui::StrokeKind::Inside);
     let badge = egui::Rect::from_min_size(square.max - Vec2::splat(20.0), Vec2::splat(16.0));
     ui.painter().rect(badge, 3.0, ink(colors.surface.control), egui::Stroke::new(1.0, ink(edge)), egui::StrokeKind::Inside);
-    let _ = craft::ui::display::Icon::new(craft::behavior::IconId::new("texturecraft_hand")).show_at(ui, badge.shrink(2.0));
+    let _ = craft::ui::display::Icon::new(craft::behavior::IconId::new("texturecraft_hand").into()).show_at(ui, badge.shrink(2.0));
 }
 
 /// Whether a Move on model hold is under way; the 3D view then keeps its camera, brush and gizmos still. The pad's release or cancel ends it

@@ -30,6 +30,17 @@ compared them with the wording recorded in [#663](https://github.com/storytold/t
 and looked for exact phrase matches in painting software on 2026-12-01.
 Trademark registry coverage remains open.
 
+## Geometry mask and unit scale
+
+The Geometry mask tool limits a layer by **UV tiles** or **Mesh parts**, and the
+project settings have a **Unit scale**. Each label describes what it selects or
+sets. On 2026-12-19, web searches found no product or feature sold under these
+names; Blender's manual uses UDIM tiles as a general term. Adobe's trademark list
+could not be opened in this review environment, and the USPTO, TMview and WIPO
+registers were not searched.
+
+- [Blender's UDIM documentation](https://docs.blender.org/manual/en/dev/modeling/meshes/uv/workflows/udims.html)
+
 ## Zoom axis
 
 **Zoom axis** describes the direction of the drag that controls zoom. On

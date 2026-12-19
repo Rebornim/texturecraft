@@ -43,8 +43,9 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
 - **Paint, fill, folder and instance layers** with **32 blend modes per channel** (Normal through
   Normal map detail), per-channel opacity, visibility, color tags, drag-and-drop reordering,
   duplicate, group, flatten, cut, copy and paste across texture sets, and **geometry masks** that
-  show a layer only on the mesh parts you pick (right-click a layer, or click parts with the
-  **Geometry mask** tool, 8). **Solo layer** (right-click a layer, or Alt+click its eye) shows
+  show a layer only on the mesh parts or the UV tiles you pick (right-click a layer, or use the
+  **Geometry mask** tool, 8: Properties shows a picture of each, and parts can also be clicked in the
+  3D view). **Solo layer** (right-click a layer, or Alt+click its eye) shows
   one layer alone in the 3D and 2D views, optionally without its mask (Alt+Shift+click, or
   **Solo layer without its mask**), to judge a material hidden behind a mask. It is only a view:
   the document, the undo history, saving, exporting and baking never see it.

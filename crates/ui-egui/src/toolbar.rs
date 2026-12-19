@@ -274,7 +274,12 @@ pub(crate) fn tool_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
             Text::new(tr("Click the mesh to pick its material into the brush")).shade(Shade::Muted).show(ui);
         }
         Tool::GeometryMask => {
-            Text::new(tr("Click a mesh part to show or hide the selected layer on it.")).shade(Shade::Muted).show(ui);
+            let hint = if crate::geometry_panel::chooses_tiles(app) {
+                tr("Tick the UV tiles the selected layer shows on.")
+            } else {
+                tr("Click a mesh part to show or hide the selected layer on it.")
+            };
+            Text::new(hint).shade(Shade::Muted).show(ui);
         }
     }
 }

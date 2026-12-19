@@ -14,6 +14,7 @@ use texturecraft_engine::core::{Channel, ChannelBlend, Effect, EffectKind, Layer
 use super::events::toggle_solo;
 use super::tree::LayerKey;
 use crate::TextureCraftApp;
+use crate::geometry_panel::{self, GeometryLimit, LayerGeometry};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::i18n::trf;
 use crate::i18n::{n_, tr};
@@ -33,6 +34,7 @@ pub(crate) const NEW_FILTER: &str = texturecraft_engine::mask_cmds::EMPTY_FILTER
 const UI_SOLO: &str = "ui.solo";
 const UI_SOLO_MASK: &str = "ui.soloMask";
 const UI_GEOMETRY: &str = "ui.geometry";
+const UI_GEOMETRY_TILE: &str = "ui.geometryTile";
 const UI_GEOMETRY_ALL: &str = "ui.geometryAll";
 #[cfg(not(target_arch = "wasm32"))]
 const UI_EXPORT_MASK: &str = "ui.exportMask";
@@ -323,18 +325,38 @@ fn layer_rows(app: &TextureCraftApp, layer: &Layer, content_thumbnail: bool) -> 
     rows
 }
 
-/// Geometry mask: the mesh parts of the layer's texture set it shows on (when the set has several parts).
+/// Geometry mask: the UV tiles and mesh parts of the layer's texture set it shows on, where the set has several. A layer
+/// is limited by one of them, so the other list is greyed.
 fn geometry_mask_rows(app: &TextureCraftApp, layer: &Layer) -> Option<MenuRow<String>> {
-    let ts = app.session.doc.project.locate(layer.id).map_or(app.session.ts(), |(ts, _, _)| ts);
-    let parts = texturecraft_engine::set_cmds::parts(&app.session, ts);
-    if parts.len() < 2 {
+    let geometry = LayerGeometry::of(&app.session, layer);
+    let (offers_tiles, offers_parts) = (geometry.offers_tiles(), geometry.parts.len() > 1);
+    if !offers_tiles && !offers_parts {
         return None;
     }
-    let shown = layer.geometry_mask.as_ref().map_or(parts.as_slice(), |mask| mask.parts().unwrap_or_default());
-    let mut rows: Vec<MenuRow<String>> =
-        parts.iter().map(|part| MenuRow::Entry(Entry::new(format!("{UI_GEOMETRY}#{part}"), part.clone()).checked(shown.contains(part)))).collect();
+
+    let masked_by = geometry.mask.is_some().then(|| geometry.limit(GeometryLimit::default()));
+    let entry = |command: &str, name: &str, shown: bool, enabled: bool| {
+        MenuRow::Entry(Entry::new(format!("{command}#{name}"), name.to_owned()).checked(shown).enabled(enabled))
+    };
+    let parts_enabled = masked_by != Some(GeometryLimit::UvTiles);
+    let part_rows = geometry.parts.iter().map(|part| entry(UI_GEOMETRY, part, geometry.part_shown(part), parts_enabled));
+    let mut rows: Vec<MenuRow<String>> = Vec::new();
+    if offers_tiles {
+        let tiles_enabled = geometry.tiled && masked_by != Some(GeometryLimit::MeshParts);
+        rows.push(MenuRow::Entry(Entry::heading(tr("UV tiles"))));
+        rows.extend(geometry.tiles.iter().map(|tile| entry(UI_GEOMETRY_TILE, &tile.to_string(), geometry.tile_shown(*tile), tiles_enabled)));
+        if offers_parts {
+            rows.push(separator());
+            rows.push(MenuRow::Entry(Entry::heading(tr("Mesh parts"))));
+        }
+    }
+    if offers_parts {
+        rows.extend(part_rows);
+    }
+
     rows.push(separator());
-    rows.push(item(app, "Show on all parts", UI_GEOMETRY_ALL, None, layer.geometry_mask.is_some(), false));
+    let show_all = if offers_tiles { n_("Show everywhere") } else { n_("Show on all parts") };
+    rows.push(item(app, show_all, UI_GEOMETRY_ALL, None, geometry.mask.is_some(), false));
     Some(MenuRow::Submenu(tr("Geometry mask").into(), rows))
 }
 
@@ -475,16 +497,15 @@ pub(crate) fn apply(app: &mut TextureCraftApp, ctx: &Context, target: &MenuTarge
             app.run("view.solo", json!({"layer": id.0, "ignoreMask": !ignoring}));
         }
         UI_GEOMETRY => {
-            let ts = app.session.doc.project.locate(id).map_or(app.session.ts(), |(ts, _, _)| ts);
-            let parts = texturecraft_engine::set_cmds::parts(&app.session, ts);
-            let shown = layer.geometry_mask.as_ref().map_or(parts.as_slice(), |mask| mask.parts().unwrap_or_default());
-            let next: Vec<&String> = parts.iter().filter(|part| if part.as_str() == variant { !shown.contains(part) } else { shown.contains(part) }).collect();
-            let value = if next.len() == parts.len() { Value::Null } else { json!(next) };
-            app.run("layer.set", json!({"layer": id.0, "geometryMask": value}));
+            let mask = LayerGeometry::of(&app.session, &layer).with_part_switched(variant);
+            geometry_panel::set_mask(app, id.0, mask);
         }
-        UI_GEOMETRY_ALL => {
-            app.run("layer.set", json!({"layer": id.0, "geometryMask": null}));
+        UI_GEOMETRY_TILE => {
+            let Ok(tile) = variant.parse() else { return };
+            let mask = LayerGeometry::of(&app.session, &layer).with_tile_switched(tile);
+            geometry_panel::set_mask(app, id.0, mask);
         }
+        UI_GEOMETRY_ALL => geometry_panel::set_mask(app, id.0, Value::Null),
         UI_BLEND_ALL => blend_all(app, &layer, variant),
         UI_BLEND_COPY => {
             let project = &app.session.doc.project;

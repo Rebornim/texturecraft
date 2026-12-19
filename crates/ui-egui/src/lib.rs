@@ -80,6 +80,7 @@ mod generator_preview_window;
 mod generator_section_rows;
 mod generator_slot;
 mod generator_wear_rows;
+pub mod geometry_panel;
 pub mod gpu;
 pub mod gpu_incident;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -474,6 +475,8 @@ pub struct TextureCraftApp {
     pub(crate) export_previews: export_templates::MapPreviews,
     /// The Mesh Map Bakers rows' thumbnails
     pub(crate) bake_map_thumbnails: bake_mode::MapThumbnails,
+    /// The Geometry mask tool's pictures of UV tiles and mesh parts
+    pub(crate) geometry_pictures: geometry_panel::GeometryPictures,
     /// The map preview: the selected map on the model while Mesh Map Settings shows it
     pub(crate) live_preview: bake_mode::LivePreview,
     /// Last frame's viewport rect (logical points), for scripted input.
@@ -751,6 +754,7 @@ impl TextureCraftApp {
             layers_view: layers_panel::LayersView::default(),
             export_previews: Default::default(),
             bake_map_thumbnails: bake_mode::MapThumbnails::new(&cc.egui_ctx),
+            geometry_pictures: geometry_panel::GeometryPictures::new(&cc.egui_ctx),
             live_preview,
             viewport_rect: egui::Rect::NOTHING,
             hovered_texture_set: None,
@@ -1799,6 +1803,7 @@ impl eframe::App for TextureCraftApp {
             self.poll_bake(ctx);
         }
         self.bake_map_thumbnails.retain_mesh(ctx, self.session.mesh_id);
+        self.geometry_pictures.retain_mesh(ctx, self.session.mesh_id);
         bake_mode::poll_live_preview(self);
         auto_rebake::poll(self, ctx);
         self.poll_resize();

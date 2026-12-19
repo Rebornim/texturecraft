@@ -700,6 +700,9 @@ pub struct UiState {
     /// Layer menu ▸ Blending options ▸ Copy: each channel's blend mode and opacity of the copied layer.
     #[serde(skip)]
     pub blend_clipboard: Option<Vec<(Channel, ChannelBlend)>>,
+    /// What the Geometry mask tool limits a layer without a mask by
+    #[serde(skip)]
+    pub geometry_limit: crate::geometry_panel::GeometryLimit,
     pub mode: Mode,
     pub layout: ViewLayout,
     /// The split layout shows the 2D view on the left and the 3D view on the right
@@ -1017,6 +1020,7 @@ impl Default for UiState {
     fn default() -> Self {
         UiState {
             mode: Mode::Painting,
+            geometry_limit: Default::default(),
             layout: ViewLayout::Split,
             swap_views: false,
             split_ratio: default_split_ratio(),

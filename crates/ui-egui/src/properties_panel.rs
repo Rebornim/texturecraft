@@ -33,6 +33,8 @@ pub(crate) fn properties_title(app: &TextureCraftApp) -> String {
     let tool = app.session.tool.tool;
     let tool_usable = app.session.tool_usable(tool);
     let what = match (app.session.selected_layer().and_then(|id| project.layers.get(&id)), app.session.target) {
+        _ if crate::geometry_panel::page_shown(app) => tr(tool.label()).to_string(),
+
         // Polygon fill keeps its own properties wherever it can fill
         _ if tool == Tool::PolygonFill && tool_usable => tr(tool.label()).to_string(),
 
@@ -63,6 +65,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     let title = properties_title(app);
     let selection = properties_selection(app);
     let project = app.session.project_id;
+    let geometry_page = crate::geometry_panel::page_shown(app);
     let page = tabbed_page(app);
     let sections = page.map(|page| jump_sections(app, page)).unwrap_or_default();
 
@@ -76,7 +79,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
         // Both hosts salt by the same selection: their own scopes keep their scroll states apart. The project's id
         // joins it, as layer ids restart in each project: a new project's layer starts at the top, not at the place
         // an old project's layer of the same id was left (main cleared its offsets on a project replace)
-        .id_salt((project, selection))
+        .id_salt((project, selection, geometry_page))
         .past_end(past_end)
         .strip(|ui, cx| {
             if !sections.is_empty() {
@@ -127,6 +130,9 @@ fn jump_sections(app: &TextureCraftApp, page: TabbedPage) -> Vec<JumpSection<&'s
 
 /// The page under the panel's jump tabs, if it shows one
 fn tabbed_page(app: &TextureCraftApp) -> Option<TabbedPage> {
+    if crate::geometry_panel::page_shown(app) {
+        return None;
+    }
     if !app.session.project_open || app.session.tool.tool == Tool::PolygonFill && app.session.tool_usable(Tool::PolygonFill) {
         return None;
     }
@@ -161,6 +167,12 @@ pub(crate) fn mask_fill_of(project: &Project, effect: LayerId) -> Option<(&Sourc
 pub(crate) fn properties_contents(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&'static str>) {
     if !app.session.project_open {
         let _ = Notice::new(Tone::Info, tr("No properties found")).layout(NoticeLayout::Centred).show(ui);
+        return;
+    }
+
+    // This tool uses no brush, and acts on a layer of any kind
+    if crate::geometry_panel::page_shown(app) {
+        crate::geometry_panel::page(app, ui);
         return;
     }
 

@@ -53,6 +53,7 @@ mod frame_selection;
 mod generator_bake_note;
 mod generator_panel;
 mod generator_picker;
+mod geometry_panel;
 mod help_menu_664;
 mod high_poly_loading;
 mod history_panel;

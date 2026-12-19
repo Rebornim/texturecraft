@@ -725,6 +725,11 @@ impl CanvasTool for ViewportTool<'_> {
             return ToolAction::Ignored;
         }
 
+        // UV tiles are ticked in Properties
+        if crate::geometry_panel::chooses_tiles(app) {
+            return ToolAction::Done;
+        }
+
         if app.session.tool.tool == Tool::PolygonFill {
             app.viewport_tool.gesture = Some(Gesture::FillBox { origin: pointer.pos, opposite: None });
             return ToolAction::Claimed;

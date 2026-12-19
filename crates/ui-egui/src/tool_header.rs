@@ -1,14 +1,12 @@
 //! What only the equipped tool has, above the sections every brush tool shares: the quick mask note and the Clone,
-//! Smudge, Path and Geometry mask sections
+//! Smudge and Path sections
 
-use craft::behavior::IconId;
 use craft::ui::buttons::Button;
 use craft::ui::choice::{Checkbox, Segmented};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
-use craft::ui::display::{Icon, Shade, Text};
+use craft::ui::display::{Shade, Text};
 use craft::ui::form::{Field, FieldDecimals, SliderField};
 use craft::ui::layout_components::Row;
-use craft::ui::primitives::IconSpec;
 use craft::ui::sections::{HeaderStrength, Section};
 use craft::ui::style::TypeRole;
 use egui::Ui;
@@ -19,7 +17,7 @@ use texturecraft_engine::{CloneFrom, Tool};
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
 
-/// The quick mask note, then the section of what only the equipped tool has (Clone, Smudge, Path or Geometry mask)
+/// The quick mask note, then the section of what only the equipped tool has (Clone, Smudge or Path)
 pub(crate) fn tool_header(app: &mut TextureCraftApp, ui: &mut Ui) {
     if app.session.quick_mask.editing {
         Text::new(tr("Editing the quick mask: strokes paint where painting is allowed. Press U to finish.")).shade(Shade::Muted).show(ui);
@@ -29,7 +27,6 @@ pub(crate) fn tool_header(app: &mut TextureCraftApp, ui: &mut Ui) {
         Tool::Clone => (tr("Clone"), clone_section),
         Tool::Smudge => (tr("Smudge"), smudge_section),
         Tool::Path => (tr("Path"), path_section),
-        Tool::GeometryMask => (tr("Geometry mask"), geometry_tool_section),
         _ => return,
     };
     // The Section strength carries the rule that sets the block off from the page's sections below
@@ -118,27 +115,4 @@ fn path_section(app: &mut TextureCraftApp, ui: &mut Ui) {
         &[("n", &points)],
     );
     Text::new(hint).role(TypeRole::Caption).shade(Shade::Muted).show(ui);
-}
-
-/// The Geometry mask tool: what a click does, and on which parts of the mesh the selected layer shows
-fn geometry_tool_section(app: &mut TextureCraftApp, ui: &mut Ui) {
-    Text::new(tr("Click a mesh part to show or hide the selected layer on it.")).shade(Shade::Muted).show(ui);
-    let project = &app.session.doc.project;
-    let Some(layer) = app.session.selected_layer().and_then(|id| project.layers.get(&id)) else { return };
-    let ts = project.locate(layer.id).map_or(app.session.ts(), |(ts, _, _)| ts);
-    let (layer_id, masked) = (layer.id.0, layer.geometry_mask.is_some());
-
-    for part in texturecraft_engine::set_cmds::parts(&app.session, ts) {
-        let shown = layer.geometry_mask.as_ref().is_none_or(|mask| mask.parts().is_some_and(|parts| parts.contains(&part)));
-        Row::new().show(ui, |ui, _| {
-            // The eye and the muted name both say a part is hidden, so colour is not the only sign
-            let (icon, state) = if shown { ("eye", tr("Shown")) } else { ("eye_off", tr("Hidden")) };
-            Icon::new(IconSpec::svg(IconId::new(icon))).label(state).show(ui);
-            Text::new(part.clone()).shade(if shown { Shade::Normal } else { Shade::Muted }).show(ui);
-        });
-    }
-
-    if Button::new(tr("Show on all parts")).enabled(masked).show(ui).clicked() {
-        app.run("layer.set", json!({"layer": layer_id, "geometryMask": null}));
-    }
 }

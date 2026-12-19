@@ -91,6 +91,15 @@ pub fn specs() -> Vec<CommandSpec> {
             color_space
         ),
         cmd!(
+            "material.link.transparency",
+            "Set material transparency output",
+            [],
+            None,
+            "{layer?, output: an output id or null} — cuts a MaterialCraft material layer by the gray of an output of the material, white solid and black clear, kept through re-cooks; null makes the layer solid",
+            has_layer,
+            transparency
+        ),
+        cmd!(
             "material.link.resolution",
             "Set material resolution",
             [],
@@ -294,6 +303,34 @@ fn color_space(s: &mut Session, p: &Value) -> Result<Value> {
 
     s.edit("Material: Color space", |s| {
         s.doc.project.layer_mut(id)?.kind = LayerKind::Fill(changed);
+        Ok(())
+    })?;
+    Ok(json!({"layer": id.0, "output": output, "changed": true}))
+}
+
+fn transparency(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "material.link.transparency";
+    let id = layer_param(s, CMD, p)?;
+    let output = match p.get("output") {
+        Some(Value::Null) => None,
+        Some(Value::String(output)) => Some(output.clone()),
+        _ => return Err(bad(CMD, "`output` is required: an output id, or null for none")),
+    };
+    if link_of(s, CMD, id)?.transparency == output {
+        return Ok(json!({"layer": id.0, "output": output, "changed": false}));
+    }
+
+    s.edit("Material: Transparency", |s| {
+        let LayerKind::Fill(fill) = &mut s.doc.project.layer_mut(id)?.kind else { return Ok(()) };
+        let outputs = fill.link_outputs();
+        if let Some(missing) = output.as_ref().filter(|output| !outputs.contains_key(*output)) {
+            return Err(bad(CMD, format!("the material has no output `{missing}`")));
+        }
+
+        if let Some(link) = &mut fill.link {
+            link.transparency = output.clone();
+            link.outputs = outputs;
+        }
         Ok(())
     })?;
     Ok(json!({"layer": id.0, "output": output, "changed": true}))
@@ -612,6 +649,7 @@ impl Session {
                 mapping: BTreeMap::new(),
                 outputs: BTreeMap::new(),
                 color_spaces: BTreeMap::new(),
+                transparency: None,
             };
             let mut fill = Fill { link: Some(Box::new(link)), ..Fill::default() };
             let names = put_maps(s, &stem, &m.maps, &mut fill);

@@ -53,12 +53,17 @@ fn with_ramp(mut out: Value, ramp: &[[f32; 3]]) -> Value {
     out
 }
 
-fn fill_json(fill: &Fill) -> Value {
+fn fill_json(session: &Session, fill: &Fill) -> Value {
     let sources = fill.sources.iter().map(|(channel, source)| (channel.id().to_string(), source_json(source)));
     let mut out = json!({ "sources": sources.collect::<serde_json::Map<_, _>>() });
     placement_json(&fill.projection, &fill.sampling, &mut out);
     if let Some(link) = &fill.link {
         out["link"] = json!(link);
+
+        // The fill is solid until a cook brings the output back
+        if link.transparency.is_some() && !fill.transparency_image().is_some_and(|name| session.images.contains_key(name)) {
+            out["transparencyMissing"] = json!(true);
+        }
     }
     if let Some(material) = &fill.material {
         out["material"] = json!(material);
@@ -139,7 +144,7 @@ fn effect_json(session: &Session, effect: &Effect, content: bool) -> Value {
             out["source"] = source_json(source);
             placement_json(projection, sampling, &mut out);
         }
-        EffectKind::Material(fill) => out["fill"] = fill_json(fill),
+        EffectKind::Material(fill) => out["fill"] = fill_json(session, fill),
         EffectKind::Filter(filter) => {
             out["filter"] = json!(filter);
             match filter {
@@ -214,7 +219,7 @@ fn layer_json(s: &Session, l: &Layer, depth: usize) -> Value {
         "colorTag": l.color_tag,
     });
     if let LayerKind::Fill(f) = &l.kind {
-        v["fill"] = fill_json(f);
+        v["fill"] = fill_json(s, f);
     }
     if let Some(src) = l.instance_source() {
         let source = s.doc.project.layers.get(&src);

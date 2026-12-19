@@ -36,6 +36,8 @@ pub(crate) struct OrbMaterial {
     sampling: Sampling,
     /// The images the sources read, shared with the session
     images: BTreeMap<String, Arc<ImageRes>>,
+    /// The output whose gray is the material's transparency
+    cut: Option<Source>,
     /// The one channel shown on its own, unlit, as the viewport's channel view draws it; `None` = the whole material, lit
     alone: Option<Channel>,
 }
@@ -49,7 +51,7 @@ impl OrbMaterial {
             (Channel::Metallic, Source::Uniform([metallic; 3])),
             (Channel::Roughness, Source::Uniform([roughness; 3])),
         ]);
-        OrbMaterial { sources, projection: Projection::default(), sampling: Sampling::default(), images: BTreeMap::new(), alone: None }
+        OrbMaterial { sources, projection: Projection::default(), sampling: Sampling::default(), images: BTreeMap::new(), cut: None, alone: None }
     }
 
     /// `fill` with the channels in `on`; channels that are off show their defaults, images come from `images`
@@ -84,8 +86,11 @@ impl OrbMaterial {
             })
             .collect();
 
-        let images = sources.values().flat_map(Source::images).filter_map(|name| images.get(name).map(|image| (name.to_owned(), image.clone()))).collect();
-        OrbMaterial { sources, projection: fill.projection.clone(), sampling: fill.sampling, images, alone }
+        // A channel shown on its own is its values, uncut
+        let cut = fill.transparency_source().filter(|_| alone.is_none());
+        let read = sources.values().chain(&cut).flat_map(Source::images);
+        let images = read.filter_map(|name| images.get(name).map(|image| (name.to_owned(), image.clone()))).collect();
+        OrbMaterial { sources, projection: fill.projection.clone(), sampling: fill.sampling, images, cut, alone }
     }
 
     /// The channel the orb shows on its own, if any
@@ -109,7 +114,7 @@ impl OrbMaterial {
         let mut hasher = DefaultHasher::new();
 
         // Writing to a hasher cannot fail
-        let _ = write!(HashWriter(&mut hasher), "{:?}{:?}{:?}{:?}", self.sources, self.projection, self.sampling, self.alone);
+        let _ = write!(HashWriter(&mut hasher), "{:?}{:?}{:?}{:?}{:?}", self.sources, self.projection, self.sampling, self.cut, self.alone);
         for (name, image) in &self.images {
             // The same name re-imported is a new image
             (name, Arc::as_ptr(image) as usize, image.width, image.height).hash(&mut hasher);
@@ -119,13 +124,17 @@ impl OrbMaterial {
 
     /// Whether any channel varies over the surface (a uniform material needs no per-pixel reads)
     pub(crate) fn varies(&self) -> bool {
-        self.sources.values().any(|source| !matches!(source, Source::Uniform(_)))
+        self.sources.values().chain(&self.cut).any(|source| !matches!(source, Source::Uniform(_)))
     }
 
     /// The material at `coords`; `footprint` = how far one orb pixel reaches in UVs
     pub(crate) fn sample(&self, coords: &Coords, footprint: f32) -> OrbSample {
         let value = |channel: Channel| self.value(channel, coords, footprint);
         let [metallic, roughness, opacity] = [Channel::Metallic, Channel::Roughness, Channel::Opacity].map(|channel| value(channel)[0]);
+
+        // An output that is not loaded reads as opacity's default, so the ball stays solid
+        let cut = self.cut.as_ref().map_or(1.0, |cut| self.source_value(cut, Channel::Opacity, coords, footprint)[0].clamp(0.0, 1.0));
+        let opacity = opacity * cut;
         OrbSample { base: value(Channel::BaseColor), metallic, roughness, normal: value(Channel::Normal), emissive: value(Channel::Emissive), opacity }
     }
 
@@ -141,7 +150,11 @@ impl OrbMaterial {
 
     /// `channel`'s value at `coords` (linear; normals 0..1 per component, height -1..1)
     pub(crate) fn value(&self, channel: Channel, coords: &Coords, footprint: f32) -> [f32; 3] {
-        let Some(source) = self.sources.get(&channel) else { return channel.default_value() };
+        self.sources.get(&channel).map_or_else(|| channel.default_value(), |source| self.source_value(source, channel, coords, footprint))
+    }
+
+    /// The value `source` gives `channel` at `coords`
+    fn source_value(&self, source: &Source, channel: Channel, coords: &Coords, footprint: f32) -> [f32; 3] {
         match source {
             Source::Uniform(value) => *value,
             Source::Procedural { pattern, low, high, ramp } => {
@@ -254,6 +267,26 @@ mod tests {
         assert_ne!(automatic.key(), raw.key());
         assert_eq!(raw.value(channel, &coords, 1.0), [0.5; 3]);
         assert!(automatic.value(channel, &coords, 1.0)[0] < 0.3, "an sRGB file is decoded by itself");
+    }
+
+    #[test]
+    fn the_ball_is_cut_by_the_transparency_output() {
+        let channel = Channel::BaseColor;
+        let images = std::collections::HashMap::from([("cut".to_owned(), Arc::new(ImageRes::new(1, 1, vec![[0.25; 4]], false)))]);
+        let look = |output: Option<&str>, images: &std::collections::HashMap<_, _>| {
+            let link = serde_json::json!({
+                "name": "Steel", "package": "steel.mcmat", "graph": "main", "params": [], "size": 1,
+                "outputs": {"opacity": "cut"}, "transparency": output
+            });
+            OrbMaterial::of_fill(&Fill { link: Some(serde_json::from_value(link).unwrap()), ..Fill::default() }, &[channel], images)
+        };
+        let opacity = |material: &OrbMaterial| material.sample(&orb_coords(Vec3::X), 1.0).opacity;
+        let (solid, cut) = (look(None, &images), look(Some("opacity"), &images));
+
+        assert_ne!(solid.key(), cut.key());
+        assert!(cut.varies(), "its pixels are read one by one");
+        assert_eq!((opacity(&solid), opacity(&cut)), (1.0, 0.25));
+        assert_eq!(opacity(&look(Some("opacity"), &Default::default())), 1.0, "solid while the output is not loaded");
     }
 
     #[test]

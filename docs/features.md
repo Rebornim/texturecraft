@@ -108,6 +108,8 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   DirectX normal maps (Y down) by choosing **DirectX** in **Normal format** under the image.
   **Color space** reads any other image as raw values or from a named color space: sRGB, linear
   Rec.709, ACEScg or ACES2065-1 (`layer.fill.set` with `colorSpace`).
+  An output of a linked MaterialCraft material can be the layer's transparency
+  (**Channels mapping › Transparency**, `material.link.transparency`).
   For a color channel that reads a pattern or anchor point, use `layer.fill.set` with
   `gradientMap: true` to initialize a ramp, or supply its stops in `colors`. Up to 16 stops map dark to light across the
   pattern or recolor the stack below by its lightness. The **Gradient map** filter does the

@@ -337,6 +337,65 @@ fn an_outputs_color_space_survives_remaps_and_cooks() {
     assert!(serde_json::to_value(link(&s, id)).unwrap().get("color_spaces").is_none(), "a link without choices saves as before");
 }
 
+/// An output cuts the layer by its gray on every channel, through re-cooks; a cook without it leaves the layer solid
+#[test]
+fn a_transparency_output_cuts_the_layer() {
+    const OUTPUT: &str = "roughness";
+    let mut s = session();
+    let id = install(&mut s);
+    let layer = json!({"layer": id.0});
+    let cut = |s: &mut Session, output: Value| execute(s, "material.link.transparency", &json!({"layer": id.0, "output": output}));
+    let metallic = |s: &mut Session| {
+        s.update();
+        s.caches[0].composite.value(Channel::Metallic, 64, 64)[0]
+    };
+    let missing = |s: &mut Session| execute(s, "project.inspect", &Value::Null).unwrap().to_string().contains("transparencyMissing");
+    execute(&mut s, "layer.fill.set", &json!({"layer": id.0, "channel": "metallic", "value": 1.0})).unwrap();
+
+    assert!(serde_json::to_value(link(&s, id)).unwrap().get("transparency").is_none(), "a link without the choice saves as before");
+    assert!(cut(&mut s, json!("no such output")).is_err());
+    assert!(execute(&mut s, "material.link.transparency", &layer).is_err(), "the output, or null, is required");
+    assert!((metallic(&mut s) - 1.0).abs() < 2e-3);
+
+    cut(&mut s, json!(OUTPUT)).unwrap();
+
+    // Nothing is below, so metallic shows its default, 0, through the cut
+    assert!((metallic(&mut s) - 0.25).abs() < 4e-3, "a channel without an image is cut too");
+
+    let steps = s.history_labels().len();
+    cut(&mut s, json!(OUTPUT)).unwrap();
+
+    assert_eq!(s.history_labels().len(), steps, "the output it already has adds no undo step");
+
+    let saved = Session::from_project_bytes(&s.to_project_bytes().unwrap()).unwrap();
+
+    assert_eq!(link(&saved, id), link(&s, id));
+
+    s.apply_link_cook(id, &cooked(0.75, 0.5), false).unwrap();
+
+    assert!((metallic(&mut s) - 0.75).abs() < 4e-3, "a re-cook keeps the choice and cuts by the new map");
+    assert!(!missing(&mut s));
+
+    let mut without = cooked(0.5, 0.5);
+    without.maps.retain(|map| map.channel != Channel::Roughness);
+    s.apply_link_cook(id, &without, false).unwrap();
+
+    assert!((metallic(&mut s) - 1.0).abs() < 2e-3, "the material no longer has the output");
+    assert!(missing(&mut s));
+
+    s.apply_link_cook(id, &cooked(0.5, 0.5), false).unwrap();
+
+    assert!((metallic(&mut s) - 0.5).abs() < 4e-3, "the output is back");
+
+    cut(&mut s, Value::Null).unwrap();
+
+    assert!((metallic(&mut s) - 1.0).abs() < 2e-3);
+
+    execute(&mut s, "edit.undo", &Value::Null).unwrap();
+
+    assert!((metallic(&mut s) - 0.5).abs() < 4e-3);
+}
+
 /// The cook size: relative sizes follow the texture set, a fixed size is stored and cooked at
 #[test]
 fn materials_cook_at_their_picked_resolution() {

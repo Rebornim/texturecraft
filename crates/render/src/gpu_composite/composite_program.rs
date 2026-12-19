@@ -10,7 +10,7 @@ use super::{
     ProceduralInputs, Project, Source, StackWork, TILE, TILE_GENERATOR_OPCODE, TileImage, TilePatterns, UvGBuffer, Zeroable, bind_generator_sources,
     bind_input_sources, bind_tile_source, blend_code, blends_per_channel, channel_filter, channel_slot, compile_mask, content_depends_on_channel,
     content_deposit, content_filter, content_paint, display_bit, fill_projection, fill_source_operation, groups, needs_surface, packages, placed,
-    register_decal, sparse_channel, stack, udim,
+    register_decal, sparse_channel, stack, transparency_operation, udim,
 };
 
 /// Farthest an island-padding texel looks for covered texels (texels): the shader tests the whole
@@ -731,9 +731,21 @@ impl CompositeProgram {
                 continue;
             }
 
+            let fill = match &layer.kind {
+                LayerKind::Fill(fill) => Some(fill),
+                LayerKind::Paint => None,
+                _ => return Err("A group or another layer type uses CPU compositing."),
+            };
+            let decal = fill.map(|fill| register_decal(fill, &mut procedural)).transpose()?.flatten();
+
+            // The transparency output cuts the fill before every content effect, so each anchor's content cut counts it
+            let transparency = fill.map(|fill| transparency_operation(fill, around, decal, &mut procedural)).transpose()?.flatten();
             let mut content_anchors = Vec::new();
-            let mut visible_cut = 0u32;
+            let mut visible_cut = u32::from(transparency.is_some());
             let per_channel = layer.content_effects.iter().any(|effect| effect.visible && (content_depends_on_channel(effect) || blends_per_channel(effect)));
+            if !per_channel {
+                effects.extend(transparency);
+            }
             let mut templates = Vec::new();
             for effect in layer.content_effects.iter().filter(|e| e.visible) {
                 if matches!(effect.kind, EffectKind::Anchor) {
@@ -778,12 +790,6 @@ impl CompositeProgram {
                     effects.push(op);
                 }
             }
-            let fill = match &layer.kind {
-                LayerKind::Fill(fill) => Some(fill),
-                LayerKind::Paint => None,
-                _ => return Err("A group or another layer type uses CPU compositing."),
-            };
-            let decal = fill.map(|fill| register_decal(fill, &mut procedural)).transpose()?.flatten();
 
             let height = layer.height_mask;
             let height_params = if height.enabled && mask_count != 0 {
@@ -817,6 +823,9 @@ impl CompositeProgram {
                     (None, None)
                 };
                 let content_start = if per_channel { effects.len() as u32 } else { shared_content };
+                if per_channel {
+                    effects.extend(transparency);
+                }
                 let mut adds_coverage = false;
                 for (effect, shared_stage, shared_template, channel_ops) in &templates {
                     // A channel without a stage of its own keeps the placeholder, so an anchor's content cut holds on every channel

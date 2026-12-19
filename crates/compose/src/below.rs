@@ -183,14 +183,14 @@ impl StackKey {
             };
             for layer in render_tree.iter().filter_map(|id| project.layers.get(id)) {
                 if let LayerKind::Fill(fill) = &layer.kind {
-                    fill.sources.values().flat_map(Source::images).for_each(&mut record_image_name);
+                    fill.images_read().for_each(&mut record_image_name);
                 }
                 for effect in layer.mask.iter().flat_map(|mask| &mask.effects).chain(&layer.content_effects) {
                     // A filter's image inputs, also one its mode leaves unread: that only empties the cache more often
                     effect.inputs.values().flat_map(Source::images).for_each(&mut record_image_name);
                     match &effect.kind {
                         EffectKind::Fill { source, .. } => source.images().into_iter().for_each(&mut record_image_name),
-                        EffectKind::Material(fill) => fill.sources.values().flat_map(Source::images).for_each(&mut record_image_name),
+                        EffectKind::Material(fill) => fill.images_read().for_each(&mut record_image_name),
                         EffectKind::Generator(generator) => generator.sources().flat_map(Source::images).for_each(&mut record_image_name),
                         EffectKind::ColorSelection(selection) => selection.id_map.iter().for_each(|name| record_image_name(name)),
                         _ => {}
@@ -616,6 +616,35 @@ mod tests {
     fn key(project: &Project, pixels: &PixelStore) -> StackKey {
         let stack = project.texture_sets[0].stack.clone();
         StackKey::new(project, pixels, &BakedMaps::default(), &ImageStore::default(), 0, &stack).unwrap()
+    }
+
+    #[test]
+    fn a_replaced_transparency_image_changes_the_stack_key() {
+        let (mut project, pixels, _) = painted();
+        let link = texturecraft_core::MaterialLink {
+            name: "Steel".into(),
+            package: "steel.mcmat".into(),
+            graph: "main".into(),
+            params: Vec::new(),
+            presets: Vec::new(),
+            inputs: Vec::new(),
+            size: 1,
+            resolution: None,
+            mapping: BTreeMap::new(),
+            outputs: [("opacity".to_owned(), "cut".to_owned())].into(),
+            color_spaces: BTreeMap::new(),
+            transparency: Some("opacity".to_owned()),
+        };
+        let fill = texturecraft_core::Fill { link: Some(Box::new(link)), ..Default::default() };
+        let layer = Layer::new(project.alloc_id(), "Linked", LayerKind::Fill(fill), &[Channel::BaseColor]);
+        project.insert_layer(0, layer, None, false).unwrap();
+        let stack = project.texture_sets[0].stack.clone();
+        let image = || Arc::new(crate::ImageRes::new(1, 1, vec![[0.5; 4]], false));
+        let (first, second) = (ImageStore::from([("cut".to_owned(), image())]), ImageStore::from([("cut".to_owned(), image())]));
+        let key = |images: &ImageStore| StackKey::new(&project, &pixels, &BakedMaps::default(), images, 0, &stack).unwrap();
+
+        assert_eq!(key(&first).changed_tiles(&key(&first)), Some(BTreeSet::new()));
+        assert_eq!(key(&first).changed_tiles(&key(&second)), None, "the whole stack is drawn again");
     }
 
     #[test]

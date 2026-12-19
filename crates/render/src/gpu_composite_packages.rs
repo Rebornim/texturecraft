@@ -12,11 +12,12 @@
 //! | P5 gather and whole-set neighbourhood | `gpu_neighbourhood_gather.rs` | `neighbourhood_gather.wgsl` | neighbourhood kinds 32..56 | – | `packages[4]` (compose) |
 //! | P6 lighting and material-reading | `gpu_composite_lighting.rs` | `composite_lighting.wgsl` | [`LIGHTING_OPCODES`] | `ext[2]` [`LIGHTING_OP_BITS`] | `packages[5]` |
 //! | P7 brush and live stroke | `gpu_composite_brush.rs` | `composite_brush.wgsl` | none | `ext[2]` [`BRUSH_OP_BITS`] | `packages[6]` |
+//! | Fill transparency | `gpu_composite.rs` (`transparency_operation`) | `composite_packages.wgsl` | [`TRANSPARENCY_OPCODE`] | – | – |
 //! | P8 UDIM and baked layouts | `gpu_composite_udim.rs` | `composite_udim.wgsl` | none | `ext[3]` | `packages[7]` |
 //!
 //! Shared layouts defined here once:
 //! - Effect opcodes are classified by range (see the comment at `FIRST_GENERATOR`). The packages'
-//!   effects live in [`EXTENDED_EFFECTS`]; 160..192 stay spare. Existing opcodes never move.
+//!   effects live in [`EXTENDED_EFFECTS`]; 161..188 stay spare. Existing opcodes never move
 //! - `Operation::ext[0]` is the offset of the operation's parameters in the side table
 //!   (`ProceduralInputs::pack_params`/`pack_words`, read in WGSL with `param(op, i)` and
 //!   `param_word(op, i)`). The table is the lookup buffer at binding 2, so it needs no binding of
@@ -75,6 +76,8 @@ pub(super) const POINT_OPCODES: Range<u32> = 128..144;
 pub(super) const STACK_OPCODES: Range<u32> = 144..152;
 /// P6: lighting and material-reading effects.
 pub(super) const LIGHTING_OPCODES: Range<u32> = 152..160;
+/// Cuts a fill by the gray of its linked material's transparency output, before the content effects
+pub(super) const TRANSPARENCY_OPCODE: u32 = 160;
 /// P1: projection selectors in `procedural[3]` (warp, copies with symmetry, cropped or culled
 /// variants). 0-10 are taken: UV, triplanar, planar ×3, spherical, cylindrical ×3, decal, UV tile.
 pub(super) const PROJECTION_SELECTORS: Range<u32> = 16..32;
@@ -300,7 +303,7 @@ mod tests {
         BlendMode, Channel, ChannelBlend, ContentsOffset, EffectKind, Fill, Filter, Layer, LayerKind, Mask, MaskBackground, Project, Source, TextureSet,
     };
 
-    use super::{EXTENDED_EFFECTS, LIGHTING_OPCODES, POINT_OPCODES, STACK_OPCODES};
+    use super::{EXTENDED_EFFECTS, LIGHTING_OPCODES, POINT_OPCODES, STACK_OPCODES, TRANSPARENCY_OPCODE};
     use crate::gpu_composite::CompositeProgram;
     use crate::gpu_composite::oracle::{compile_effects, effect};
 
@@ -1197,7 +1200,7 @@ mod tests {
 
     #[test]
     fn package_opcode_blocks_are_disjoint_and_inside_the_extended_range() {
-        let blocks = [POINT_OPCODES, STACK_OPCODES, LIGHTING_OPCODES];
+        let blocks = [POINT_OPCODES, STACK_OPCODES, LIGHTING_OPCODES, TRANSPARENCY_OPCODE..TRANSPARENCY_OPCODE + 1];
         for (index, block) in blocks.iter().enumerate() {
             assert!(EXTENDED_EFFECTS.start <= block.start && block.end <= EXTENDED_EFFECTS.end, "{block:?}");
             for other in &blocks[index + 1..] {

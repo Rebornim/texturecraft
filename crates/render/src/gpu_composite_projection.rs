@@ -650,8 +650,8 @@ mod tests {
     use texturecraft_compose::{BakedMaps, ImageRes, ImageStore, PixelStore};
     use texturecraft_core::{
         Backface, BlendMode, Channel, ChannelBlend, ChannelFormat, ChannelKind, ContentsOffset, Decal, DepthCulling, Effect, EffectKind, Fill, FillSymmetry,
-        Filter, Filtering, ImageColorSpace, Layer, LayerId, LayerKind, Mask, MaskBackground, NormalFormat, OutputResolution, Procedural, ProceduralKind,
-        Project, Projection, Projector, Sampling, ShapeCrop, Source, SymmetryKind, TextureSet, UvTransform, UvWrap,
+        Filter, Filtering, ImageColorSpace, Layer, LayerId, LayerKind, Mask, MaskBackground, MaterialLink, NormalFormat, OutputResolution, Procedural,
+        ProceduralKind, Project, Projection, Projector, Sampling, ShapeCrop, Source, SymmetryKind, TextureSet, UvTransform, UvWrap,
     };
     use texturecraft_geom::{Mesh, UvGBuffer, primitives};
     use texturecraft_texel::TILE;
@@ -937,6 +937,94 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Cut the fill `owner` by the gray of image `name`, its linked material's transparency output
+    fn cut_by(project: &mut Project, owner: LayerId, name: &str) {
+        let link = MaterialLink {
+            name: "Steel".into(),
+            package: String::new(),
+            graph: String::new(),
+            params: Vec::new(),
+            presets: Vec::new(),
+            inputs: Vec::new(),
+            size: 1,
+            resolution: None,
+            mapping: BTreeMap::new(),
+            outputs: [("opacity".to_owned(), name.to_owned())].into(),
+            color_spaces: BTreeMap::new(),
+            transparency: Some("opacity".to_owned()),
+        };
+        assert!(matches!(project.layers.get(&owner), Some(Layer { kind: LayerKind::Fill(_), .. })), "only a fill has a linked material");
+        if let Some(LayerKind::Fill(fill)) = project.layers.get_mut(&owner).map(|layer| &mut layer.kind) {
+            fill.link = Some(Box::new(link));
+        }
+    }
+
+    /// A transparency output cuts a fill as on the CPU: through every way of placing it, with effects after it, anchors around them, and in a turned folder
+    #[test]
+    fn transparency_matches_the_cpu() {
+        type Change = fn(&mut Project, LayerId);
+        let unchanged: Change = |_, _| {};
+        let effects: Change = |project, owner| {
+            let deposit = Fill { sources: [(Channel::Roughness, Source::Uniform([0.2; 3]))].into(), ..Fill::default() };
+            let mut deposit = Effect::new(project.alloc_id(), EffectKind::Material(deposit));
+            deposit.opacity = 0.5;
+            let blur = Effect::new(project.alloc_id(), EffectKind::Filter(Filter::Blur { radius: 24.0, wrap: false }));
+            project.layer_mut(owner).unwrap().content_effects.extend([blur, deposit]);
+        };
+        let anchors: Change = |project, owner| {
+            let (first, second, invert) = (project.alloc_id(), project.alloc_id(), project.alloc_id());
+            let layer = project.layer_mut(owner).unwrap();
+            let invert = Effect::new(invert, EffectKind::Filter(Filter::Invert));
+            layer.content_effects.insert(0, Effect::new(first, EffectKind::Anchor));
+            layer.content_effects.extend([Effect::new(second, EffectKind::Anchor), invert]);
+            let read = |anchor| Source::Anchor { anchor, channel: Channel::BaseColor, ramp: Vec::new() };
+            let sources = [(Channel::BaseColor, read(first)), (Channel::Metallic, read(second))].into();
+            let above =
+                Layer::new(project.alloc_id(), "Reader", LayerKind::Fill(Fill { sources, ..Fill::default() }), &[Channel::BaseColor, Channel::Metallic]);
+            project.insert_layer(0, above, None, false).unwrap();
+        };
+        let folder: Change = |project, owner| {
+            let mut group = Layer::new(project.alloc_id(), "Folder", LayerKind::folder(), &[Channel::BaseColor, Channel::Roughness]);
+            if let LayerKind::Group { children, contents, .. } = &mut group.kind {
+                children.push(owner);
+                *contents = ContentsOffset { scale: 1.7, rotation: 33.0 };
+            }
+            for id in project.texture_sets[0].stack.iter_mut().filter(|id| **id == owner) {
+                *id = group.id;
+            }
+            project.layers.insert(group.id, group);
+        };
+
+        let mut gpu = headless();
+        let uv = Projection::Uv { scale: [2.6, 1.7], rotation: 21.0, offset: [0.17, -0.31] };
+        let triplanar = Projection::Triplanar { scale: 2.5, sharpness: 4.0, offset: [0.0; 3], uv: UvTransform::default(), projector: Projector::default() };
+        let cases = [
+            ("UV", plane(), uv.clone(), "color", unchanged),
+            ("tri-planar", sphere(), triplanar, "float", unchanged),
+            ("decal", sphere(), Projection::decal(frame()), "color", unchanged),
+            ("effects", plane(), uv.clone(), "color", effects),
+            ("anchors", plane(), uv.clone(), "color", anchors),
+            ("folder", plane(), uv.clone(), "color", folder),
+            ("missing image", plane(), uv, "not loaded", unchanged),
+        ];
+        for (name, mesh, projection, output, change) in cases {
+            for filtering in [Filtering::BilinearSharp, Filtering::BilinearHq] {
+                let sampling = Sampling { filtering, ..Sampling::SAVED_BEFORE };
+                let (mut project, owner) = fill_project(&projection, sampling, Some(NormalFormat::DirectX));
+                cut_by(&mut project, owner, output);
+                change(&mut project, owner);
+                assert_project_matches(&mut gpu, &mesh, (project, owner), Tolerance::BILINEAR, (false, false), &format!("cut {name} {filtering:?}"));
+            }
+        }
+
+        // The cut differs per copy, so a symmetric fill stays on the CPU
+        let symmetric = Sampling { symmetry: FillSymmetry { on: true, ..FillSymmetry::default() }, ..Sampling::default() };
+        let (mut project, owner) = fill_project(&Projection::triplanar(), symmetric, None);
+        assert!(CompositeProgram::try_compile_region(&project, &PixelStore::default(), 0, None).is_ok());
+        cut_by(&mut project, owner, "color");
+        assert!(CompositeProgram::try_compile_region(&project, &PixelStore::default(), 0, None).is_err());
     }
 
     /// Image sources read the nearest texel through every projection the built-in paths have

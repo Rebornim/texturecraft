@@ -14,7 +14,8 @@ use craft::ui::buttons::Button;
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
-use craft::ui::form::{FieldDecimals, FieldGroup, SliderField};
+use craft::ui::display::Divider;
+use craft::ui::form::{Field, FieldDecimals, FieldGroup, SliderField};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::patterns::presets::PickerField;
@@ -44,7 +45,7 @@ use crate::edit_merge::merged;
 use crate::fill_color_space::{image_row, output_rows};
 use crate::fill_panel::fill_key;
 use crate::filter_rows::slider_row;
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::material_orb::orb_picture;
 use crate::orb_material::OrbMaterial;
 use crate::pattern_panel::tile_generator_sections;
@@ -641,23 +642,50 @@ fn material_tabs() -> Vec<PickerTab<&'static str>> {
     vec![PickerTab { icon: MATERIAL_ICON, name: tr("Materials"), groups }]
 }
 
-/// Channels mapping: which of the material's outputs each channel that is on reads
+/// Channels mapping: which of the material's outputs each channel that is on reads, then the one read as the layer's transparency
 fn mapping_band(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, shown: &[Channel], layer: LayerId) {
     let Some(link) = &fill.link else { return };
     let entries: Vec<Entry<String>> = fill.link_outputs().into_keys().map(|output| Entry::new(output.clone(), output)).collect();
-    let picks = Section::new(tr("Channels mapping")).show(ui, |ui, _| {
-        let mut picks = Vec::new();
-        for channel in shown {
-            let reads = link.output_of(*channel).to_owned();
-            if let Some(output) = Select::new(tr(channel.label()), Bind::given(reads), &entries).show(ui).events.committed() {
-                picks.push((*channel, output.clone()));
+    let cuts = transparency_entries(app, fill, link);
+    let shown_rows = Section::new(tr("Channels mapping")).show(ui, |ui, _| {
+        let mut edits = Vec::new();
+        FieldGroup::new(tr("Channels mapping")).show(ui, |ui, _| {
+            for channel in shown {
+                let reads = link.output_of(*channel).to_owned();
+                if let Some(output) = named_select(ui, tr(channel.label()), &reads, &entries) {
+                    edits.push(("material.link.map", json!({"layer": layer.0, "channel": channel.id(), "output": output})));
+                }
             }
-        }
-        picks
+            let _ = Divider::horizontal().show(ui);
+            if let Some(output) = named_select(ui, tr("Transparency"), &link.transparency, &cuts) {
+                edits.push(("material.link.transparency", json!({"layer": layer.0, "output": output})));
+            }
+        });
+        edits
     });
-    for (channel, output) in picks.inner.unwrap_or_default() {
-        app.run("material.link.map", json!({"layer": layer.0, "channel": channel.id(), "output": output}));
+    for (command, edit) in shown_rows.inner.unwrap_or_default() {
+        app.run(command, edit);
     }
+}
+
+/// The choices of the Transparency row: None, then the outputs; the output in use says when the material no longer has it or its image is not loaded
+fn transparency_entries(app: &TextureCraftApp, fill: &Fill, link: &MaterialLink) -> Vec<Entry<Option<String>>> {
+    let missing = !fill.transparency_image().is_some_and(|image| app.session.images.contains_key(image));
+    let mut outputs: Vec<String> = fill.link_outputs().into_keys().collect();
+    outputs.extend(link.transparency.clone().filter(|output| !outputs.contains(output)));
+
+    let named = outputs.into_iter().map(|output| {
+        let in_use = link.transparency.as_ref() == Some(&output);
+        let name = if in_use && missing { trf("{name} (missing)", &[("name", &output)]) } else { output.clone() };
+        Entry::new(Some(output), name)
+    });
+    std::iter::once(Entry::new(None, tr("None"))).chain(named).collect()
+}
+
+/// A list of `entries` in the field `label`; the entry other than `current` picked this pass
+fn named_select<T: Clone + PartialEq + Send + Sync + 'static>(ui: &mut Ui, label: &'static str, current: &T, entries: &[Entry<T>]) -> Option<T> {
+    let picked = Field::new(label).show(ui, |ui, _| Select::new(label, Bind::given(current.clone()), entries).show(ui).events.committed().cloned());
+    picked.inner.flatten().filter(|picked| picked != current)
 }
 
 /// What one input of a linked material did this pass: the typed values to store, each with its `merge` flag, and whether an edit ended, which cooks the maps

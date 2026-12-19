@@ -1,4 +1,4 @@
-use texturecraft_core::{Fill, Projection};
+use texturecraft_core::{Fill, Projection, Source};
 
 use crate::fill_depth::FillDepth;
 
@@ -10,4 +10,6 @@ pub(crate) struct FillPlace<'f> {
     pub depth: Option<&'f FillDepth>,
     /// Decided once per tile, so a texel never works its coverage out
     pub covers_all: bool,
+    /// The output whose gray cuts the fill (white solid, black clear)
+    pub cut: Option<&'f Source>,
 }

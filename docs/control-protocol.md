@@ -1080,6 +1080,7 @@ operation returns a busy error and can be retried.
 | `material.link.preset` | `{layer?, name, cook?: true}` |
 | `material.link.map` | `{layer?, channel, output}`: the channel reads another output of the material |
 | `material.link.colorSpace` | `{layer?, output, colorSpace?, normalFormat?}`: how every channel reading the output reads it, kept through re-cooks and mapping changes; `layer.fill.set {channel, colorSpace}` on a channel reading an output sets the same |
+| `material.link.transparency` | `{layer?, output: id \| null}`: cuts the layer by the gray of an output (white solid, black clear), kept through re-cooks; `null` makes it solid. While the last cook has no such output the layer is solid and `project.inspect` adds `transparencyMissing` |
 | `material.link.resolution` | `{layer?, relative: -3..3 \| fixed: 128..8192, cook?: true}`: the size the material cooks at |
 | `material.link.cook` | `{layer?}`: re-cook at its picked resolution (default: the texture set's) with its baked mesh maps (after a bake or a resize) |
 | `material.link.saveSource` | `{layer?, path}`: the original linked source with its `.mcmat`, `.mcraft` or `.sbs` extension |

@@ -551,6 +551,10 @@ fn content_deposit(
 
     let mut op = if let EffectKind::Material(fill) = &effect.kind {
         let Some(source) = fill.sources.get(&channel) else { return Ok(None) };
+        if fill.transparency_image().is_some() {
+            return Err("A content material with a transparency output uses CPU compositing.");
+        }
+
         let mut op = fill_source_operation(Some(source), &placed(around, &fill.projection), fill.sampling, channel.default_value(), channel.kind(), procedural)
             .ok_or("A content material source or projection uses CPU compositing.")?;
         if let Some(decal) = register_decal(fill, procedural)? {
@@ -748,6 +752,29 @@ fn bind_tile_source(op: &mut Operation, source: Option<&Source>, patterns: &mut 
 fn register_decal(fill: &texturecraft_core::Fill, inputs: &mut ProceduralInputs) -> Result<Option<u32>, &'static str> {
     let Some(frame) = fill.projection.frame() else { return Ok(None) };
     register_frame(*frame, fill.sources.values(), fill.sampling, inputs).map(Some)
+}
+
+/// The operation that cuts `fill` by its linked material's transparency output: the output, placed as the fill is (with its frame record `decal`), is the operation's image input. None without such an output
+fn transparency_operation(
+    fill: &texturecraft_core::Fill,
+    around: ContentsOffset,
+    decal: Option<u32>,
+    inputs: &mut ProceduralInputs,
+) -> Result<Option<Operation>, &'static str> {
+    let Some(output) = fill.transparency_source() else { return Ok(None) };
+    if fill.sampling.symmetry.on && fill.projection.takes_symmetry() {
+        return Err("A fill with symmetry and a transparency output uses CPU compositing.");
+    }
+
+    let projection = placed(around, &fill.projection);
+    let mut source = source_operation(Some(&output), &projection, fill.sampling, [1.0; 3], ChannelKind::Scalar, inputs)
+        .ok_or("A transparency output's projection uses CPU compositing.")?;
+    if let Some(decal) = decal {
+        source.uv[0] = decal as f32;
+    }
+    let mut op = Operation { ids: [0, packages::TRANSPARENCY_OPCODE, 0, 0], ..Operation::zeroed() };
+    op.effects[3] = inputs.register_input(source);
+    Ok(Some(op))
 }
 
 /// The frame record of `frame` cropped by the alpha of the first of `sources` with an image

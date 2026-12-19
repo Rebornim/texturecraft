@@ -8,6 +8,7 @@ const STACK_OPCODES_START: u32 = 144u;
 const STACK_OPCODES_END: u32 = 152u;
 const LIGHTING_OPCODES_START: u32 = 152u;
 const LIGHTING_OPCODES_END: u32 = 160u;
+const TRANSPARENCY_OPCODE: u32 = 160u;
 
 // Flag bytes of Operation.ext.z
 const POINT_OP_BITS: u32 = 0x000000ffu;
@@ -67,7 +68,20 @@ fn extended_content_effect(effect: Operation, content: vec4<f32>, channel: u32, 
         return lighting_content_effect(effect, content, channel, texel);
     }
 
+    if kind == TRANSPARENCY_OPCODE {
+        return transparency_cut(effect, content, texel);
+    }
+
     return content;
+}
+
+// The fill cut by its material's transparency output (compose Texel::fill_texel), solid while the output's image is missing
+fn transparency_cut(effect: Operation, content: vec4<f32>, texel: LayerTexel) -> vec4<f32> {
+    if layers[effect.effects.w - 1u].ids.z == 0xffffffffu {
+        return content;
+    }
+
+    return vec4(content.rgb, content.a * clamp(effect_input(effect, texel), 0.0, 1.0));
 }
 
 // The caller mixes each mask hook result by its opacity

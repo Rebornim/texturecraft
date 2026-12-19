@@ -142,13 +142,12 @@ impl Session {
         let mut linked_packages = std::collections::HashSet::new();
         let mut linked_images = std::collections::HashMap::new();
         for layer in self.doc.project.layers.values() {
-            let LayerKind::Fill(Fill { link: Some(link), sources, .. }) = &layer.kind else { continue };
+            let LayerKind::Fill(fill @ Fill { link: Some(link), sources, .. }) = &layer.kind else { continue };
 
             linked_packages.insert(link.package.as_str());
-            for source in sources.values() {
-                if let Source::Image { name, .. } = source {
-                    linked_images.entry(name.as_str()).and_modify(|size: &mut u32| *size = (*size).max(link.size)).or_insert(link.size);
-                }
+            let channel_maps = sources.values().filter_map(|source| if let Source::Image { name, .. } = source { Some(name.as_str()) } else { None });
+            for name in channel_maps.chain(fill.transparency_image()) {
+                linked_images.entry(name).and_modify(|size: &mut u32| *size = (*size).max(link.size)).or_insert(link.size);
             }
         }
 
@@ -635,6 +634,7 @@ mod tests {
             mapping: BTreeMap::new(),
             outputs: BTreeMap::from([("basecolor".to_string(), package.clone())]),
             color_spaces: BTreeMap::new(),
+            transparency: None,
         };
         let effect_id = session.doc.project.alloc_id();
         let material = Effect::new(effect_id, EffectKind::Material(Fill { link: Some(Box::new(link)), ..Fill::default() }));

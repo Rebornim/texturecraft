@@ -245,6 +245,7 @@ fn link_fill(harness: &mut Harness<'_, TextureCraftApp>, layer: LayerId, params:
         mapping: Default::default(),
         outputs: outputs.iter().map(|(output, image)| ((*output).to_owned(), (*image).to_owned())).collect(),
         color_spaces: Default::default(),
+        transparency: None,
     };
     if let Some(LayerKind::Fill(fill)) = harness.state_mut().session.doc.project.layers.get_mut(&layer).map(|layer| &mut layer.kind) {
         fill.link = Some(Box::new(link));
@@ -574,4 +575,23 @@ fn a_material_output_picks_its_color_space() {
     click(&mut harness, Role::ListBoxOption, "Raw");
 
     assert_eq!(link_of(&harness, layer).color_space_of("wearMask"), ImageColorSpace::Raw);
+}
+
+#[test]
+fn a_material_output_becomes_the_transparency_and_says_when_it_is_gone() {
+    let (mut harness, layer) = app_with_outputs(&["baseColor", "wearMask"]);
+
+    click_below(&mut harness, Role::ComboBox, "Transparency");
+    click(&mut harness, Role::ListBoxOption, "wearMask");
+
+    assert_eq!(link_of(&harness, layer).transparency.as_deref(), Some("wearMask"));
+
+    // A cook whose material no longer has the output
+    if let Some(LayerKind::Fill(fill)) = harness.state_mut().session.doc.project.layers.get_mut(&layer).map(|layer| &mut layer.kind) {
+        fill.link.as_mut().unwrap().outputs.remove("wearMask");
+    }
+    harness.run_steps(SETTLE_FRAMES);
+    let shown = harness.get_by_role_and_label(Role::ComboBox, "Transparency").accesskit_node().value().unwrap_or_default();
+
+    assert!(shown.contains("wearMask") && shown != "wearMask", "the row names the lost output as missing: {shown}");
 }

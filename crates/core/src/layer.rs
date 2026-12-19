@@ -853,6 +853,9 @@ pub struct MaterialLink {
     /// The color space an output is read in, by output id, where that is not automatic; it follows the output to every channel reading it
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub color_spaces: BTreeMap<String, ImageColorSpace>,
+    /// The output whose gray is the fill's transparency, by output id: white is solid, black clear. None leaves the fill solid
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transparency: Option<String>,
 }
 
 impl MaterialLink {
@@ -902,6 +905,25 @@ impl Fill {
     pub fn images_mut(&mut self) -> impl Iterator<Item = &mut String> {
         let link = self.link.iter_mut().map(|link| &mut **link).flat_map(|link| std::iter::once(&mut link.package).chain(link.outputs.values_mut()));
         self.sources.values_mut().flat_map(Source::images_mut).chain(link)
+    }
+
+    /// The image of the linked material's transparency output (None: no such output picked, or the last cook has none)
+    pub fn transparency_image(&self) -> Option<&str> {
+        let link = self.link.as_deref()?;
+        link.outputs.get(link.transparency.as_deref()?).map(String::as_str)
+    }
+
+    /// [`Fill::transparency_image`] as a source, read in its output's color space
+    pub fn transparency_source(&self) -> Option<Source> {
+        let name = self.transparency_image()?.to_owned();
+        let link = self.link.as_deref()?;
+        let color_space = link.color_space_of(link.transparency.as_deref()?).kept_for(ChannelKind::Scalar);
+        Some(Source::Image { name, normal_format: Default::default(), color_space })
+    }
+
+    /// The image resources the fill is drawn from: its sources' and its transparency's
+    pub fn images_read(&self) -> impl Iterator<Item = &str> {
+        self.sources.values().flat_map(Source::images).chain(self.transparency_image())
     }
 
     /// Value used for `c` when the fill has no source for it: the channel default.
@@ -2479,7 +2501,6 @@ impl EffectKind {
     pub fn images_read(&self) -> impl Iterator<Item = &str> {
         let sources: Vec<&Source> = match self {
             EffectKind::Fill { source, .. } => vec![source],
-            EffectKind::Material(fill) => fill.sources.values().collect(),
             EffectKind::Generator(generator) => generator.sources().collect(),
             _ => Vec::new(),
         };
@@ -2487,7 +2508,11 @@ impl EffectKind {
             EffectKind::ColorSelection(selection) => selection.id_map.as_deref(),
             _ => None,
         };
-        sources.into_iter().flat_map(Source::images).chain(id_map)
+        let material = match self {
+            EffectKind::Material(fill) => Some(fill.images_read()),
+            _ => None,
+        };
+        sources.into_iter().flat_map(Source::images).chain(id_map).chain(material.into_iter().flatten())
     }
 
     /// [`EffectKind::images_read`], to rename them

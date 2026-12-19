@@ -318,6 +318,8 @@ enum Content<'a> {
         depth: Option<Arc<FillDepth>>,
         /// Whether it covers every texel (see [`covers_every_texel`]), so no texel asks
         covers_all: bool,
+        /// The output that cuts it (see [`fill_cut`])
+        cut: Option<Source>,
     },
     Group(Vec<Node<'a>>),
 }
@@ -340,6 +342,8 @@ struct EffectPlan<'a> {
     depth: Option<Arc<FillDepth>>,
     /// Whether a fill or material effect covers every texel (see [`covers_every_texel`]), so no texel asks
     covers_all: bool,
+    /// The output that cuts a material effect (see [`fill_cut`])
+    cut: Option<Source>,
     /// The viewport environment's light, for Baked Lighting Environment
     environment: Option<EnvironmentSh>,
     /// Baked Lighting Stylized's settings worked out once for every texel it shades
@@ -2813,6 +2817,10 @@ fn effect_plans<'a>(
                 filtered_mask: None,
                 depth,
                 covers_all,
+                cut: match &effect.kind {
+                    EffectKind::Material(fill) => fill_cut(inp, fill),
+                    _ => None,
+                },
                 environment,
                 stylized,
                 input: match &effect.kind {
@@ -3013,7 +3021,7 @@ fn plan_content<'a>(
         LayerKind::Fill(fill) => {
             let (depth, covers_all) = fill_coverage(inp, &fill.projection, fill.sampling);
             let projection = (!place.offset.is_none()).then(|| Box::new(place.offset.apply(&fill.projection)));
-            Content::Fill { fill, projection, depth, covers_all }
+            Content::Fill { fill, projection, depth, covers_all, cut: fill_cut(inp, fill) }
         }
         LayerKind::Group { children, .. } => {
             Content::Group(if kids { plan_in(inp, children, channels, tx, ty, depth + 1, fields, place.children(inp, id, layer), stop) } else { Vec::new() })
@@ -3104,6 +3112,12 @@ fn fill_coverage(inp: &EvaluationInputs, projection: &Projection, sampling: Samp
     let depth = inp.projector_depth(projection, sampling);
     let covers_all = covers_every_texel(projection, sampling, depth.as_deref());
     (depth, covers_all)
+}
+
+/// The transparency output of the material linked to `fill`. None leaves the fill solid, also while the output's image is missing
+fn fill_cut(inp: &EvaluationInputs, fill: &Fill) -> Option<Source> {
+    fill.transparency_image().filter(|name| inp.images.contains_key(*name))?;
+    fill.transparency_source()
 }
 
 /// Whether a fill placed by `proj` is sampled once per copy of `sampling`'s symmetry
@@ -3513,7 +3527,7 @@ impl<'a, 'b> Texel<'a, 'b> {
     /// `place`'s fill sampled once at this texel: its value in channel `ch` (`source`, else the channel's default) and its coverage
     #[inline(always)]
     fn fill_texel(&mut self, place: FillPlace, source: Option<&Source>, ch: Channel) -> ([f32; 3], f32) {
-        let FillPlace { fill, projection, depth, covers_all } = place;
+        let FillPlace { fill, projection, depth, covers_all, cut } = place;
         let sampling = fill.sampling;
 
         // A UV tile without its image leaves this channel to the layers below
@@ -3523,7 +3537,13 @@ impl<'a, 'b> Texel<'a, 'b> {
             return (ch.default_value(), 0.0);
         }
 
-        let cover = if covers_all { 1.0 } else { self.cover(fill.sources.values(), projection, sampling, depth) };
+        let mut cover = if covers_all { 1.0 } else { self.cover(fill.sources.values(), projection, sampling, depth) };
+        if let Some(cut) = cut
+            && cover > 0.0
+        {
+            let [gray, ..] = self.source(cut, projection, sampling, ChannelKind::Scalar);
+            cover *= gray.clamp(0.0, 1.0);
+        }
         if let Some((name, read)) = source.and_then(|source| self.image_read(source))
             && sampling.alpha_coverage
             && cover > 0.0
@@ -4495,11 +4515,12 @@ impl<'a, 'b> Texel<'a, 'b> {
             }
             None => {
                 let (value, coverage) = match content {
-                    Content::Fill { fill, projection, depth, covers_all } => {
+                    Content::Fill { fill, projection, depth, covers_all, cut } => {
                         let ch = Channel::ALL.get(chan_plan.ch).copied()?;
                         let source = fill.sources.get(&ch);
                         let projection = projection.as_deref().unwrap_or(&fill.projection);
-                        self.fill_place_texel(FillPlace { fill, projection, depth: depth.as_deref(), covers_all: *covers_all }, source, ch)
+                        let place = FillPlace { fill, projection, depth: depth.as_deref(), covers_all: *covers_all, cut: cut.as_ref() };
+                        self.fill_place_texel(place, source, ch)
                     }
                     Content::Paint { preview } => self.painted(chan_plan.data.as_deref(), chan_plan, *preview),
                     Content::Group(_) => return None,
@@ -4598,7 +4619,7 @@ impl<'a, 'b> Texel<'a, 'b> {
             EffectKind::Material(fill) => match Channel::ALL.get(chan_plan.ch).and_then(|ch| fill.sources.get(ch).map(|source| (*ch, source))) {
                 Some((ch, source)) => {
                     let projection = effect.projection.as_ref().unwrap_or(&fill.projection);
-                    let place = FillPlace { fill, projection, depth: effect.depth.as_deref(), covers_all: effect.covers_all };
+                    let place = FillPlace { fill, projection, depth: effect.depth.as_deref(), covers_all: effect.covers_all, cut: effect.cut.as_ref() };
                     let (material_value, weight) = self.fill_place_texel(place, Some(source), ch);
                     over(chan_plan, effect.blend, value, coverage, material_value, weight * opacity)
                 }

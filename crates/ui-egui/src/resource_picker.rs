@@ -29,6 +29,10 @@ const COLUMNS: u16 = 4;
 const MAX_ROWS: u16 = 4;
 /// Size of a tile's picture as a factor of the grid's large thumbnail: 52 points
 const PICTURE_ZOOM: f64 = 52.0 / 48.0;
+/// The corners of a tile's picture
+const PICTURE_CORNERS: CornerRadius = CornerRadius::same(3);
+/// The least width of the popup, in points: that of the Properties panel's slots
+const POPUP_WIDTH: f32 = 287.0;
 
 /// What names a row of the picker: a header or caption row by its place among the group rows of the tab, an item by
 /// the caller's id. The framework keys groups and items by one type.
@@ -104,17 +108,24 @@ fn paint_thumb<K: Eq + Hash>(inputs: &PickerRows<'_, K>, cx: &ContentPainterCx, 
     let Some(picture) = inputs.index.get(info.key).and_then(|at| inputs.pictures.get(*at)).map(|(_, picture)| picture) else { return };
     match picture {
         TilePicture::Shape(alpha, hardness) => {
-            cx.with_draw(|draw| draw.swatch_well(rect, CornerRadius::ZERO, WellFill::Color(Srgba::from(egui::Color32::BLACK))));
+            cx.with_draw(|draw| draw.swatch_well(rect, PICTURE_CORNERS, WellFill::Color(Srgba::from(egui::Color32::BLACK))));
             crate::thumbs::paint_alpha(&cx.painter, rect, *alpha, *hardness);
         }
         TilePicture::Swatch(color) => {
-            cx.with_draw(|draw| draw.swatch_well(rect, CornerRadius::ZERO, WellFill::Color(Srgba::from(*color))));
+            cx.with_draw(|draw| draw.swatch_well(rect, PICTURE_CORNERS, WellFill::Color(Srgba::from(*color))));
         }
         // These tiles are icons, which the row carries
         TilePicture::Glyph(_) | TilePicture::Import => {}
         other => {
-            if let Some(key) = other.thumb_key() {
-                inputs.thumbs.paint(cx, rect, &key);
+            let Some(key) = other.thumb_key() else { return };
+            match inputs.thumbs.texture(cx.painter.ctx(), &key, rect.width(), Priority::VISIBLE) {
+                Some(texture) => {
+                    let whole = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+                    cx.painter.add(egui::epaint::RectShape::filled(rect, PICTURE_CORNERS, egui::Color32::WHITE).with_texture(texture, whole));
+                }
+                None => {
+                    inputs.thumbs.paint(cx, rect, &key);
+                }
             }
         }
     }
@@ -258,6 +269,7 @@ pub(crate) fn show<K: Value + Eq + Hash + MemoProps + Send + Sync + 'static>(
     let picker = PresetPicker::new(label, Bind::given(current.clone().map(RowKey::Item)), &source, Bind::bound(&mut memory.state))
         .head(head)
         .columns(COLUMNS)
+        .width(POPUP_WIDTH)
         .max_rows(MAX_ROWS)
         .caption_place(CaptionPlace::BelowWrapped)
         .toolbar(true)

@@ -33,7 +33,7 @@ use texturecraft_engine::template_cmds::template_label;
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
 use crate::project_form::{
-    COLOR_MANAGEMENT_IDS, color_management_section, info_field, physical_size_section, tangent_space_field, unavailable, uv_layout_radios,
+    COLOR_MANAGEMENT_IDS, color_management_section, info_field, physical_size_section, show_info_icon, tangent_space_field, unavailable, uv_layout_radios,
 };
 use crate::state::{Mode, NewProject, Unsaved};
 
@@ -345,6 +345,9 @@ fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: Nor
         Section::fixed(tr("UV Tile settings (UDIMs)"))
             .strength(HeaderStrength::Subheading)
             .description(tr("Paint meshes whose UVs span several UV tiles (UDIMs)"))
+            .controls(|ui, _| {
+                show_info_icon(ui, tr("UV Tile settings (UDIMs)").to_owned(), tr("Paint meshes whose UVs span several UV tiles (UDIMs)").to_owned());
+            })
             .show(ui, |ui, _| {
                 Text::new(tr("You can enable or disable UV tiles later in Texture Set Settings.")).italic().shade(Shade::Muted).show(ui);
                 let uv_tiles = project.uv_tiles == Some(true);

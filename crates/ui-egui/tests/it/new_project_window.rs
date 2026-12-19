@@ -154,6 +154,24 @@ fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
         let information = h.get_by_role_and_label(Role::Button, &information_label);
         assert_eq!(information.accesskit_node().description().as_deref(), Some(explanation));
     }
+    for (label, explanation) in [
+        ("UV Tile settings (UDIMs)", "Paint meshes whose UVs span several UV tiles (UDIMs)"),
+        ("Physical size", "The real-world size of one unit of the mesh"),
+        ("Keep UV tiles together per material", "Each material keeps its UV tiles in one texture set, and strokes paint across tiles"),
+        ("Use a separate texture set for each tile", "Each UV tile becomes a texture set of its own"),
+        ("Use the mesh file’s unit scale", "Use the unit scale stored in the mesh file"),
+        ("Custom unit scale", "Set the size of one unit yourself"),
+        ("Scale material fills in real-world units", "Fill layers of applied materials are scaled in physical size instead of UV space"),
+    ] {
+        let information_label = format!("{label} information");
+        let information = h.get_by_role_and_label(Role::Button, &information_label).accesskit_node();
+        assert!(!information.is_disabled(), "{label} help is available even when its option is disabled");
+        assert_eq!(information.description().as_deref(), Some(explanation), "{label} has its help text on the focusable icon");
+    }
+    let mesh_units = h.get_by_role_and_label(Role::RadioButton, "Use the mesh file’s unit scale").accesskit_node();
+    assert_eq!(mesh_units.toggled(), Some(egui::accesskit::Toggled::True), "the mesh unit scale stays selected");
+    let custom_units = h.get_by_role_and_label(Role::RadioButton, "Custom unit scale").accesskit_node();
+    assert!(custom_units.is_disabled(), "custom unit scale remains unavailable");
 }
 
 #[test]

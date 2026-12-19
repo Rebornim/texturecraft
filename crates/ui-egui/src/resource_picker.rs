@@ -13,6 +13,7 @@ use craft::ui::patterns::presets::{PresetFns, PresetPicker, PresetPickerOutput, 
 use craft::ui::primitives::{ContentPainterCx, WellFill};
 use craft::ui::runtime::env::{Env, Label, with_env};
 use craft::ui::runtime::memory::with_session;
+use craft::ui::style::PopupLook;
 use craft::ui::tabs::{Tab as TabItem, TabKind, TabStrip};
 use craft::ui::tile_grid::{BadgeKind, BadgeSlot, CaptionPlace, TileBadge, TilePick};
 use egui::{CornerRadius, Rect, Ui};
@@ -265,6 +266,7 @@ pub(crate) fn show<K: Value + Eq + Hash + MemoProps + Send + Sync + 'static>(
         ui,
         |overrides| {
             overrides.values.set(TilePick::Tile);
+            overrides.values.set(PopupLook::Picker);
         },
         |ui| configure(picker).show(ui),
     )

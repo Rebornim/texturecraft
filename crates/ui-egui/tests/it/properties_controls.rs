@@ -125,6 +125,9 @@ fn a_band_ends_with_its_reset_and_then_its_chevron() {
     assert!(!shown, "the chevron folds the band");
 }
 
+/// How far before a band's start edge a group title of the same panel may begin
+const TITLE_SLACK: f32 = 6.0;
+
 /// The titles of the page's groups are headings that stay open; only the bands under them fold
 #[test]
 fn a_group_title_does_not_fold() {
@@ -132,6 +135,28 @@ fn a_group_title_does_not_fold() {
     let panel = rightmost(&harness, egui::Role::Button, "Size").expect("the Size band").rect().left();
     let folds = harness
         .query_all_by_role(egui::Role::Button)
-        .any(|node| node.accesskit_node().label().as_deref() == Some("Brush") && node.rect().left() >= panel - EDGE_INSET);
+        .any(|node| node.accesskit_node().label().as_deref() == Some("Brush") && node.rect().left() >= panel - TITLE_SLACK);
     assert!(!folds, "the Brush title is no button");
+    assert!(harness.query_by_role_and_label(egui::Role::Heading, "Brush").is_some(), "but a heading");
+}
+
+/// Every slider of a band stands beside its label, on a track short enough for a fine drag
+#[test]
+fn the_tracks_of_a_band_start_together_and_stay_short() {
+    let mut harness = app();
+    for (band, labels) in [("Size", ["Size", "Minimum Size (%)", "Spacing"].as_slice()), ("Opacity", &["Flow", "Stroke opacity"])] {
+        show_band(&mut harness, band);
+        let start = rightmost(&harness, egui::Role::Button, band).expect("the band").rect().left();
+        let mut tracks = Vec::new();
+        for label in labels {
+            let track = rightmost(&harness, egui::Role::Slider, label).unwrap_or_else(|| panic!("no {label} slider")).rect();
+            let value = rightmost(&harness, egui::Role::SpinButton, label).unwrap_or_else(|| panic!("no {label} value")).rect();
+            assert!(track.width() < (value.right() - start) / 2.0, "{label}: the track {track:?} takes less than half of the row up to {value:?}");
+            tracks.push((label, track));
+        }
+        let (_, first) = tracks[0];
+        for (label, track) in &tracks {
+            assert!((track.left() - first.left()).abs() < 1.0 && (track.right() - first.right()).abs() < 1.0, "{label}: {track:?} lines up with {first:?}");
+        }
+    }
 }

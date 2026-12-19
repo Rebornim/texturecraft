@@ -42,7 +42,7 @@ use crate::TextureCraftApp;
 use crate::channel_pills::{channel_pills, pill_name};
 use crate::color_bar::{ColorEdit, color_bar};
 use crate::dock::{anchors_below, project_effect_anchors_below, with};
-use crate::edit_merge::merged;
+use crate::edit_merge::{last_edit, merged};
 use crate::fill_panel::fill_key;
 use crate::filter_rows::slider_row;
 use crate::i18n::tr;
@@ -476,8 +476,7 @@ fn uniform_rows(app: &mut TextureCraftApp, ui: &mut Ui, slot_of: SourceSlot, val
 
 /// A channel's scalar source track, showing its full black-to-white value range within the channel card
 fn channel_gray_ramp(ui: &mut Ui, field: Field<'_>, value: f32, range: RangeInclusive<f32>, fill: SliderFill) -> Option<(f32, bool)> {
-    let mut events = Vec::new();
-    field.show(ui, |ui, _| {
+    let shown = field.show(ui, |ui, _| {
         let ramp = TrackFace::new(TrackRamp::new(vec![Srgba::rgb(0.0, 0.0, 0.0), Srgba::rgb(1.0, 1.0, 1.0)], false));
         let shown = SliderField::new(Label::Empty, Bind::given(f64::from(value)), f64::from(*range.start())..=f64::from(*range.end()))
             .layout(SliderFieldLayout::Inline)
@@ -486,9 +485,9 @@ fn channel_gray_ramp(ui: &mut Ui, field: Field<'_>, value: f32, range: RangeIncl
             .fill(fill)
             .track_face(ramp)
             .show(ui);
-        events.extend(shown.events.iter().cloned());
+        shown.edit.events
     });
-    merged(ui.ctx(), &events).last().map(|&(value, merge)| (value as f32, merge))
+    shown.inner.as_ref().and_then(|events| last_edit(ui.ctx(), events)).map(|(value, merge)| (value as f32, merge))
 }
 
 /// The fill of a slider over `range`: a track that crosses zero fills from its centre, the others from the start

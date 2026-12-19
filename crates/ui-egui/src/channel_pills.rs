@@ -5,6 +5,7 @@ use craft::theme::Variant;
 use craft::ui::buttons::{ActiveLook, ToggleButton};
 use craft::ui::contract::{Bind, FieldLayout, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
 use craft::ui::form::Field;
+use craft::ui::layout_components::Row;
 use craft::ui::runtime::env::Label;
 use egui::Ui;
 use texturecraft_engine::core::Channel;
@@ -64,11 +65,16 @@ pub(crate) fn channel_pills_with_faces(
         None => Field::new(label).layout(FieldLayout::Inside),
     };
     let shown = field.show(ui, |ui, _| {
-        let mut picked = None;
-        ui.horizontal_wrapped(|ui| {
+        let compact = painted_names.is_some();
+        let sizing = if compact { Sizing::Content } else { Sizing::FillWidth };
+        let pills = |ui: &mut Ui| {
+            let mut picked = None;
             for (index, name) in names.iter().enumerate() {
                 let state = on.get(index).copied().unwrap_or(false);
-                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).sizing(Sizing::Content);
+                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).sizing(sizing);
+                if compact {
+                    pill = pill.variant(Variant::GHOST);
+                }
                 if let Some(painted_name) = painted_names.and_then(|names| names.get(index)) {
                     pill = pill.painted(painted_name.clone()).active_look(ActiveLook::Solid);
                 }
@@ -80,8 +86,9 @@ pub(crate) fn channel_pills_with_faces(
                     picked = Some(PillPick { index, solo: pill.mods.alt });
                 }
             }
-        });
-        picked
+            picked
+        };
+        if compact { ui.horizontal_wrapped(pills).inner } else { Row::new().fill_width().show(ui, |ui, _| pills(ui)).inner.flatten() }
     });
     shown.inner.flatten()
 }

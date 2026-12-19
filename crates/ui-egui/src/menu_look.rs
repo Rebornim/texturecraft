@@ -9,10 +9,14 @@ use craft::ui::list::{ChosenOption, CommandHighlight};
 use craft::ui::menu::{MenuGutters, MenuHeadingLook, MenuRowLook, MenuRows, MenuShortcutType, MenuTitleLook};
 use craft::ui::pickers::PickListHeading;
 use craft::ui::runtime::env::{RootEnv, with_env};
+use craft::ui::style::PopupLook;
 use egui::{Ui, UiBuilder};
 
 /// Height of a menu's rows, in points: airier than a control, so a long menu is easy to scan
 const MENU_ROW_HEIGHT: f32 = 28.0;
+
+/// The least width of a menu, in points: short menus stay as narrow as their rows let them
+const MENU_LEAST_WIDTH: f32 = 120.0;
 
 /// Size of a menu's text and its line's height, in points: a step over the panels' text
 const MENU_TEXT: (f32, f32) = (13.0, 17.0);
@@ -30,6 +34,7 @@ pub(crate) fn set_root(root: &mut RootEnv) {
     root.values.set(MenuShortcutType::Label);
     root.values.set(ChosenOption::Tint);
     root.values.set(PopupExit::AtOnce);
+    root.values.set(PopupLook::Card);
 }
 
 /// `body` with the menus it opens in rows as high as a panel's; a menu floats, so the scope takes no room beside its button
@@ -44,6 +49,7 @@ pub(crate) fn small_rows<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
         |overrides| {
             overrides.values.set(MenuRows::Item);
             overrides.values.set(MenuGutters::Fit);
+            overrides.values.set(PopupLook::Tool);
         },
         body,
     )
@@ -79,7 +85,12 @@ fn sizes() -> Arc<AppSizes> {
         .get_or_init(|| {
             let mut sizes = AppSizes::default();
             let (text, line) = MENU_TEXT;
-            for (token, value) in [("size.row.menu", MENU_ROW_HEIGHT), ("typography.body_large.size", text), ("typography.body_large.line_height", line)] {
+            for (token, value) in [
+                ("size.popup_min", MENU_LEAST_WIDTH),
+                ("size.row.menu", MENU_ROW_HEIGHT),
+                ("typography.body_large.size", text),
+                ("typography.body_large.line_height", line),
+            ] {
                 sizes.all.insert(token.into(), SizeValue::Number(value));
             }
             Arc::new(sizes)

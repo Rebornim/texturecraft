@@ -507,6 +507,39 @@ mod tests {
     }
 
     #[test]
+    fn settings_paint_the_reviewed_captions_without_colons() {
+        let mut harness = harness("material_ball");
+        harness.state_mut().ui.prefs.language = "en".into();
+        harness.run_steps(4);
+
+        let mut pending: Vec<_> = harness.output().shapes.iter().map(|clipped| (clipped.clip_rect, &clipped.shape)).collect();
+        let mut painted = Vec::new();
+        while let Some((clip, shape)) = pending.pop() {
+            match shape {
+                egui::Shape::Vec(children) => pending.extend(children.iter().map(|shape| (clip, shape))),
+                egui::Shape::Text(text) => {
+                    let bounds = text.visual_bounding_rect();
+                    if bounds.is_positive() && clip.contains_rect(bounds) {
+                        painted.push((text.galley.text(), bounds));
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        for label in ["Name", "Normal mixing", "Height to normal strength"] {
+            let nearby: Vec<_> = harness
+                .query_all_by_role_and_label(egui::Role::Label, label)
+                .flat_map(|node| {
+                    let caption = node.rect().expand(2.0);
+                    painted.iter().filter_map(move |(text, bounds)| caption.contains(bounds.center()).then_some(*text))
+                })
+                .collect();
+            assert!(nearby.contains(&label), "expected visible caption {label:?} without a colon; found {nearby:?}");
+        }
+    }
+
+    #[test]
     fn the_channel_format_gear_precedes_remove() {
         let harness = harness("material_ball");
         let gear = harness.get_by_role_and_label(egui::Role::Button, "Roughness format").rect();

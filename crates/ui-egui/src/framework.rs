@@ -148,6 +148,7 @@ impl TextureCraftApp {
         root.values.set(craft::ui::value_drag::KnobLook::Ring);
         root.values.set(craft::ui::controls::disclosure::DisclosureLook::Chevron);
         root.values.set(craft::ui::notices::PassingToast::Compact);
+        root.values.set(craft::ui::list::ThumbAir::new(12));
         // Show or Hide Panels on another key leaves Tab to focus traversal and the shortcuts
         let tab = craft::keymap::Chord::parse("Tab").ok();
         root.tab_toggles_chrome = tab.is_some() && self.bindings.map().shown_chord(&craft::keymap::CommandRef::new("window.toggle_panels")) == tab;

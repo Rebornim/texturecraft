@@ -120,6 +120,12 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
             pen_edit.set(toggled.value().copied());
         });
     }
+    // The rows under Size keep the pen button's room, so the section's tracks end at one place
+    if matches!(label, "Minimum Size (%)" | "Spacing") {
+        field = field.trailing(|ui, _| {
+            ui.allocate_exact_size(egui::vec2(24.0, 1.0), egui::Sense::hover());
+        });
+    }
     if dial {
         let (dial_edit, range) = (&dial_edit, range.clone());
         let name = crate::i18n::trf("{name} dial", &[("name", &tr(label))]);
@@ -195,7 +201,10 @@ fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bo
                 queue.push(reset.clone());
             }
         })
-        .show(ui, |ui, _| body(ui));
+        .show(ui, |ui, _| {
+            body(ui);
+            ui.add_space(4.0);
+        });
 }
 
 /// The Brush section's bands; every edit is one `tool.brush` command

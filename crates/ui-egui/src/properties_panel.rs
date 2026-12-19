@@ -71,6 +71,10 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     let app = RefCell::new(app);
     // The section a tab click revealed this pass: the body's `JumpTabs::section` calls reveal it
     let jumped = Cell::new(None);
+    let bleeds = |overrides: &mut craft::ui::runtime::env::Overrides| {
+        overrides.values.set(craft::ui::contract::SidePaint::Bleeds);
+    };
+    craft::ui::runtime::env::with_env(ui, bleeds, |ui| {
     let _ = Panel::new(title)
         .labels(LabelScheme::Inspector)
         // Both hosts salt by the same selection: their own scopes keep their scroll states apart. The project's id
@@ -106,6 +110,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 );
             });
         });
+    });
 }
 
 /// The layer and target the panel shows, or `None` for the polygon fill tool's own settings: the panel's id salt, so

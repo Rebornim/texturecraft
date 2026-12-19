@@ -17,22 +17,31 @@ fn before() -> bool {
 
 /// Two UV tiles in one texture set, one mesh part on each
 fn session(name: &str) -> Session {
-    let mut mesh = texturecraft_engine::geom::primitives::udim_plane();
-    let mut left = mesh.submeshes[0].clone();
-    let mut right = left.clone();
-    left.name = "Body".into();
-    left.count /= 2;
-    right.name = "Lid".into();
-    right.start = left.start + left.count;
-    right.count = left.count;
-    mesh.submeshes = vec![left, right];
+    use texturecraft_engine::geom::glam::{Vec2, Vec3};
+    use texturecraft_engine::geom::primitives::{cylinder, sphere};
+    let mut mesh = cylinder(1.0, 1.3, 32);
+    mesh.submeshes[0].name = "Body".into();
+    let mut lid = sphere(1.08, 32, 16);
+    for point in &mut lid.positions {
+        *point = Vec3::new(point.x, point.y * 0.35 + 0.72, point.z);
+    }
+    for normal in &mut lid.normals {
+        *normal = Vec3::new(normal.x, normal.y / 0.35, normal.z).normalize_or_zero();
+    }
+    for uv in &mut lid.uvs {
+        *uv += Vec2::X;
+    }
+    lid.submeshes[0].name = "Lid".into();
+    lid.materials.clear();
+    mesh.append(&lid);
+    mesh.submeshes[1].material = 0;
     Session::new_project(name, mesh, "builtin:udim_plane", None, 256).unwrap()
 }
 
 fn app(session: Session, size: egui::Vec2) -> App {
     let mut harness = Harness::builder()
         .with_size(size)
-        .with_pixels_per_point(1.0)
+        .with_pixels_per_point(2.0)
         .wgpu()
         .with_context_setup(texturecraft_ui_egui::framework::install_headless)
         .build_eframe(|cc| TextureCraftApp::new(cc, session));
@@ -57,8 +66,7 @@ fn click(harness: &mut App, role: Role, label: &str) {
 
 /// Moves the pointer off the rows it clicked
 fn rest_pointer(harness: &mut App) {
-    let row = harness.get_by_label("Limit by").rect();
-    harness.hover_at(row.left_center() + vec2(240.0, -20.0));
+    harness.hover_at(egui::pos2(700.0, 500.0));
 }
 
 fn geometry_app(name: &str) -> App {
@@ -76,15 +84,13 @@ fn geometry_mask_section() {
     if !before() {
         click(&mut harness, Role::CheckBox, "1001");
         rest_pointer(&mut harness);
-    save(&mut harness, "tool-fill-tile-off");
+        save(&mut harness, "tool-fill-tile-off");
     }
     let layers = harness.state().session.doc.project.texture_sets[0].stack.clone();
     let paint = layers.into_iter().find(|id| Some(*id) != harness.state().session.selected_layer()).unwrap().0;
     execute(&mut harness.state_mut().session, "layer.select", &json!({"layer": paint})).unwrap();
     save(&mut harness, "tool-paint-layer");
     if before() {
-        harness.state_mut().session.tool.tool = Tool::Clone;
-        save(&mut harness, "tool-clone");
         return;
     }
 
@@ -94,6 +100,9 @@ fn geometry_mask_section() {
     click_label(&mut harness, "Mesh parts");
     rest_pointer(&mut harness);
     save(&mut harness, "tool-paint-mesh-parts");
+    click(&mut harness, Role::CheckBox, "Lid");
+    rest_pointer(&mut harness);
+    save(&mut harness, "tool-paint-part-off");
 }
 
 #[test]
@@ -107,7 +116,13 @@ fn geometry_mask_menu() {
     harness.get_by_label(&row).click_secondary();
     harness.run_steps(6);
     save(&mut harness, "layer-menu-closed");
-    let at = harness.get_all_by_label_contains("Geometry mask").map(|node| node.rect()).filter(|rect| rect.top() < 455.0).max_by(|a, b| a.left().total_cmp(&b.left())).unwrap().center();
+    let at = harness
+        .get_all_by_label_contains("Geometry mask")
+        .map(|node| node.rect())
+        .filter(|rect| rect.top() < 455.0)
+        .max_by(|a, b| a.left().total_cmp(&b.left()))
+        .unwrap()
+        .center();
     harness.hover_at(at);
     harness.run_steps(10);
     super::click_at(&mut harness, at);

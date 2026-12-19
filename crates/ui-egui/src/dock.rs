@@ -1804,6 +1804,9 @@ pub(crate) fn properties_tabs(app: &TextureCraftApp) -> Option<Vec<(&'static str
 
 /// The page under the panel's jump tabs, if it shows one
 fn tabbed_page(app: &TextureCraftApp) -> Option<TabbedPage> {
+    if app.session.tool.tool == Tool::GeometryMask && app.session.selected_layer().is_some() {
+        return None;
+    }
     if !app.session.project_open || app.session.tool.tool == Tool::PolygonFill && app.session.tool_usable(Tool::PolygonFill) {
         return None;
     }
@@ -1861,12 +1864,10 @@ pub(crate) fn properties_contents(app: &mut TextureCraftApp, ui: &mut Ui) {
     let tool_usable = app.session.tool_usable(tool);
     let tokens = Tokens::get(ui.ctx());
 
-    // Pages without the tool's own section get it on top, the rest of the page stays
-    if tool == Tool::GeometryMask && selected.is_some() && tabbed_page(app) != Some(TabbedPage::Tool) {
-        legacy_body(ui, |ui| {
-            geometry_tool_section(app, ui);
-            ui.separator();
-        });
+    // The tool uses no brush, so its page is its own whole panel
+    if tool == Tool::GeometryMask && selected.is_some() {
+        crate::geometry_panel::panel(app, ui);
+        return;
     }
 
     match (selected.and_then(|id| app.session.project().layers.get(&id)), app.session.target) {

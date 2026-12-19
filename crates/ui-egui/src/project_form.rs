@@ -189,11 +189,16 @@ pub(crate) fn physical_size(ui: &mut Ui, id: &str, default_open: bool) {
     const UNIT_FIELD_WIDTH_POINTS: f32 = 60.0;
 
     collapsible(ui, id, tr("Physical size"), default_open, Some(tr("The real-world size of one unit of the mesh")), |ui| {
-        check_row(ui, Some(tr("Use the unit scale stored in the mesh file")), |ui| {
-            if ui.radio(!custom, tr("Use the mesh file’s unit scale")).clicked() {
-                custom = false;
-            }
-        }, |_| {});
+        check_row(
+            ui,
+            Some(tr("Use the unit scale stored in the mesh file")),
+            |ui| {
+                if ui.radio(!custom, tr("Use the mesh file’s unit scale")).clicked() {
+                    custom = false;
+                }
+            },
+            |_| {},
+        );
         check_row(
             ui,
             Some(tr("Set the size of one unit yourself")),

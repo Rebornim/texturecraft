@@ -46,6 +46,14 @@ pub(crate) fn by_tiles(app: &TextureCraftApp) -> bool {
     })
 }
 
+pub(crate) fn limit_by(layer: u64) -> LimitBy {
+    limit(layer).by
+}
+
+pub(crate) fn set_limit_by(layer: u64, by: LimitBy) {
+    set_limit(layer, Limit { by, hidden: 0 });
+}
+
 pub(crate) fn shown(layer: u64, index: usize) -> bool {
     limit(layer).hidden & (1 << index) == 0
 }

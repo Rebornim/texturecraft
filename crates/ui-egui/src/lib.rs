@@ -64,7 +64,6 @@ mod filter_properties;
 mod filter_slot;
 mod filter_transform_rows;
 mod folder_properties;
-mod geometry_tiles;
 pub mod fonts;
 mod frame_gizmo;
 pub mod framework;
@@ -78,6 +77,8 @@ mod generator_preview_window;
 mod generator_section_rows;
 mod generator_slot;
 mod generator_wear_rows;
+mod geometry_panel;
+mod geometry_tiles;
 pub mod gpu;
 pub mod gpu_incident;
 #[cfg(all(test, not(target_arch = "wasm32")))]

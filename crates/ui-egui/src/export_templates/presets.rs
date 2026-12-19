@@ -33,6 +33,9 @@ pub(super) fn list_id() -> egui::Id {
     egui::Id::unique(LIST_ID)
 }
 
+/// Width of the template list, in points: the output maps beside it keep the room for every Create button
+const LIST_WIDTH: u16 = 218;
+
 /// The Presets column: Duplicate, "−" and "+" with the template file menu in the header, the templates under it. A
 /// right click on a row offers Rename, Duplicate and Remove, then the template files. Returns what the user asked for
 /// in this pass; `tab` runs it after the column, so the unfinished-edit guard in `apply` sees every request.
@@ -46,7 +49,7 @@ pub(super) fn column(app: &mut TextureCraftApp, ui: &mut Ui) -> Option<ListActio
     // The header buttons, the header menu and the list each ask for at most one action a pass; input reaches only
     // the pass that receives it, so a second pass in the frame asks for nothing
     let act: Cell<Option<ListAction>> = Cell::new(None);
-    Stack::new().width(LeastWidth::DockColumn).sizing(Sizing::FillHeight).show(ui, |ui, _| {
+    Stack::new().width(LeastWidth::Points(LIST_WIDTH)).sizing(Sizing::FillHeight).show(ui, |ui, _| {
         let header = Section::fixed(tr("Presets"))
             .controls(|ui, _| {
                 let duplicate = IconButton::new(IconSpec::svg(IconId::new("copy"))).label(tr("Duplicate the selected template")).show(ui);

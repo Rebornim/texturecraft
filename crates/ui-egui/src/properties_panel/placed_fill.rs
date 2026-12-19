@@ -7,7 +7,7 @@ use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _
 use craft::ui::display::{Shade, Text};
 use craft::ui::form::Field;
 use craft::ui::pickers::Select;
-use craft::ui::sections::{JumpTabs, Section};
+use craft::ui::sections::{HeaderStrength, JumpTabs, Section};
 use craft::ui::text::{LinkMode, LinkedFields};
 use craft::ui::value_drag::SliderFill;
 use egui::Ui;
@@ -59,15 +59,12 @@ pub(crate) fn placed_fill_properties(
     let no_anchors = crate::dock::project_effect_anchors_below(&app.session.doc.project, layer.id, effect_id).is_empty();
 
     // The rows hand back their edits, run once after the section shows: a measuring run of the body edits nothing
-    // PLAN: assumed `JumpTabs::section(ui, &key, jumped: Option<&K>, estimate: Option<f32>, body)` with `K = &'static str` (decisions 13 and 14)
     let shown = JumpTabs::section(ui, &"fill", jumped.as_ref(), None, |ui| {
-        Section::new(tr("Fill")).id_salt(("placed_fill", id)).show(ui, |ui, _| {
-            // PLAN: note 9 lists the Value slider, the anchor channel Select and `pattern_properties` among this arm's rows, but pp.A8 `source_card` shows a Grayscale slot's uniform value, its content anchor's channel and its pattern's rows itself (fill_material_panel.rs:266-282), so this body adds only what the card does not
+        Section::fixed(tr("Fill")).strength(HeaderStrength::Capitals).id_salt(("placed_fill", id)).show(ui, |ui, _| {
             source_card(app, ui, source, &base, SourceSlot::Grayscale, layer.id, false);
 
             let edits = match source {
                 Source::Anchor { anchor, .. } if crate::dock::anchor_in_mask(app, *anchor) => {
-                    // PLAN: `mask_anchor_enabled` is private in dock.rs (dock.rs:2370); layers-w5 keeps it as `pub(crate)` for this note
                     let note =
                         if crate::dock::mask_anchor_enabled(app, *anchor) == Some(false) { tr("Off") } else { tr("A mask anchor reads as its mask's gray.") };
                     Text::new(note).shade(Shade::Muted).show(ui);
@@ -110,8 +107,10 @@ fn projection_editor(app: &mut TextureCraftApp, ui: &mut Ui, projection: &Projec
     }
 
     // One id per fill so each keeps its own open or closed state
-    let transform =
-        Section::new(tr("UV transformations")).id_salt(("sec_fill_transform", effect)).show(ui, |ui, _| projection_transform(app, ui, projection, effect));
+    let transform = Section::new(tr("UV transformations"))
+        .strength(HeaderStrength::Plain)
+        .id_salt(("sec_fill_transform", effect))
+        .show(ui, |ui, _| projection_transform(app, ui, projection, effect));
     edits.extend(transform.inner.unwrap_or_default());
     edits
 }

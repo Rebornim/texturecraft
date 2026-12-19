@@ -99,3 +99,39 @@ fn an_angle_reads_with_its_sign_and_a_percent_as_the_number() {
     let flow = value_text(&harness, "Flow");
     assert!(!flow.is_empty() && !flow.contains('%'), "Flow reads as the bare number: {flow:?}");
 }
+
+/// How far inside a value's end edge a click still lands on the header above it
+const EDGE_INSET: f32 = 6.0;
+
+/// A band's chevron stands at its end edge, after the reset, and folds the band as its title does
+#[test]
+fn a_band_ends_with_its_reset_and_then_its_chevron() {
+    let mut harness = app();
+    show_band(&mut harness, "Opacity");
+    let band = rightmost(&harness, egui::Role::Button, "Opacity").expect("the Opacity band").rect();
+    let end = rightmost(&harness, egui::Role::SpinButton, "Flow").expect("the Flow value").rect().right();
+    let reset = harness
+        .query_all_by_role(egui::Role::Button)
+        .find(|node| node.accesskit_node().label().as_deref() == Some("Restore defaults") && node.rect().y_range().contains(band.center().y))
+        .expect("the band's reset")
+        .rect();
+    let chevron = egui::pos2(end - EDGE_INSET, band.center().y);
+    assert!(reset.right() <= chevron.x, "the reset {reset:?} stands before the chevron at {chevron:?}");
+
+    crate::click_at(&mut harness, chevron);
+    harness.run_steps(SETTLE_FRAMES);
+    // The top bar has a Flow of its own, left of the panel
+    let shown = rightmost(&harness, egui::Role::SpinButton, "Flow").is_some_and(|value| value.rect().left() >= band.left());
+    assert!(!shown, "the chevron folds the band");
+}
+
+/// The titles of the page's groups are headings that stay open; only the bands under them fold
+#[test]
+fn a_group_title_does_not_fold() {
+    let harness = app();
+    let panel = rightmost(&harness, egui::Role::Button, "Size").expect("the Size band").rect().left();
+    let folds = harness
+        .query_all_by_role(egui::Role::Button)
+        .any(|node| node.accesskit_node().label().as_deref() == Some("Brush") && node.rect().left() >= panel - EDGE_INSET);
+    assert!(!folds, "the Brush title is no button");
+}

@@ -3,10 +3,19 @@
 //! its track, and a check box or radio button shows its state by its tick alone. The shared components keep their
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
+use craft::ui::buttons::IconButton;
 use craft::ui::choice::ChoiceLook;
+use craft::ui::contract::{Props as _, Show as _};
+use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::runtime::env::with_env;
+use craft::ui::style::GlyphRole;
 use craft::ui::text::NumberLook;
 use egui::Ui;
+
+use crate::app_icons::RESTORE_DEFAULTS;
+
+/// How strong a reset button shows while there is nothing to reset, beside any other disabled button
+const IDLE_RESET: f32 = 0.43;
 
 /// `body` with every number field and slider value as plain text at the end of its row, with no box until it takes
 /// the focus, its unit set against the number ("45°")
@@ -14,7 +23,7 @@ pub(crate) fn plain_values<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain);
+            overrides.values.set(NumberLook::Plain).set(DisclosureLook::Chevron);
         },
         body,
     )
@@ -37,8 +46,19 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain).set(ChoiceLook::Well);
+            overrides.values.set(NumberLook::Plain).set(ChoiceLook::Well).set(DisclosureLook::Chevron);
         },
         body,
     )
+}
+
+/// The button that puts a section back to its defaults, named `label`, dim until something is `changed`; true on a press
+pub(crate) fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
+    ui.scope(|ui| {
+        if !changed {
+            ui.multiply_opacity(IDLE_RESET);
+        }
+        IconButton::new(RESTORE_DEFAULTS).label(label).tooltip(label).glyphs(GlyphRole::Tool).enabled(changed).show(ui).clicked()
+    })
+    .inner
 }

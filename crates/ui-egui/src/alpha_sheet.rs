@@ -180,7 +180,7 @@ fn parameters_band(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mut reset = false;
     let mut edits = Map::new();
     Section::new(tr("Parameters").to_owned())
-        .strength(HeaderStrength::Band)
+        .strength(HeaderStrength::Sheet)
         .controls(|ui, _| {
             let button = IconButton::new(RESTORE_DEFAULTS).label(tr("Restore defaults").to_owned()).enabled(changed).show(ui);
             reset = clicked(&button);
@@ -263,7 +263,7 @@ fn parameter_rows(ui: &mut Ui, app: &TextureCraftApp, edits: &mut Map<String, Va
 
 /// Text drawn in a font, as the brush alpha or a decal (`resource.text`); closed at first, and the installed fonts are read when it first opens
 fn text_band(app: &mut TextureCraftApp, ui: &mut Ui) {
-    Section::new(tr("Text").to_owned()).strength(HeaderStrength::Band).initially_open(false).show(ui, |ui, _| text_rows(app, ui));
+    Section::new(tr("Text").to_owned()).strength(HeaderStrength::Sheet).initially_open(false).show(ui, |ui, _| text_rows(app, ui));
 }
 
 /// The text box, its font and style, and the two buttons that make an alpha or a decal of it

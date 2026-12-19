@@ -175,7 +175,7 @@ fn percent_slider(ui: &mut Ui, queue: &Queue, label: &'static str, key: &'static
 /// One Band section: `reset` goes out as a `tool.brush` command when its "Restore defaults" button, enabled only while `changed`, is pressed
 fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bool, reset: Value, mut body: impl FnMut(&mut Ui)) {
     Section::new(t(title))
-        .strength(HeaderStrength::Band)
+        .strength(HeaderStrength::Sheet)
         .initially_open(open)
         .controls(|ui, _| {
             if IconButton::new(RESTORE_DEFAULTS).label(t("Restore defaults")).enabled(changed).show(ui).clicked() {

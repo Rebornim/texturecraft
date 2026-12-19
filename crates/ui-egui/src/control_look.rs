@@ -4,6 +4,7 @@
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
 use craft::ui::choice::ChoiceLook;
+use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::runtime::env::with_env;
 use craft::ui::text::NumberLook;
 use egui::Ui;
@@ -14,7 +15,7 @@ pub(crate) fn plain_values<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain);
+            overrides.values.set(NumberLook::Plain).set(DisclosureLook::Chevron);
         },
         body,
     )
@@ -37,7 +38,7 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain).set(ChoiceLook::Well);
+            overrides.values.set(NumberLook::Plain).set(ChoiceLook::Well).set(DisclosureLook::Chevron);
         },
         body,
     )

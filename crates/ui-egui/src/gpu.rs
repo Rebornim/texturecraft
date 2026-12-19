@@ -537,6 +537,8 @@ const COMPOSITE_BUDGET_MS: f64 = 30.0;
 /// stroke's commit): compositing and display conversion leave the rest for the next frames, so
 /// a large (8K) texture set never stalls one frame.
 const FRAME_BUDGET_MS: f64 = 35.0;
+/// Throwaway: the last state the test log wrote.
+static N1_PENDING: AtomicBool = AtomicBool::new(false);
 /// Each frame still makes this much progress.
 const MIN_SLICE_MS: f64 = 4.0;
 /// Display tiles converted between budget checks.
@@ -667,7 +669,11 @@ pub(crate) fn init(
         diagnostics: diagnostics.clone(),
     });
     let dx12_override = dx12_composite_allowed(std::env::var(DX12_OVERRIDE_ENV).ok().as_deref(), std::env::var(DX12_COMPILER_ENV).ok().as_deref());
-    let composite_refusal = gpu_composite_refusal(info.backend, info.device_type, dx12_override);
+    // Throwaway: lets a software card composite layers, as a real one does
+    let forced = std::env::var("N1_GPU_LAYERS").as_deref() == Ok("1");
+    let device_type = if forced { wgpu::DeviceType::DiscreteGpu } else { info.device_type };
+    let composite_refusal = gpu_composite_refusal(info.backend, device_type, dx12_override);
+    craft::ui::runtime::diag::log(format!("graphics card {} {:?} {:?} forced={forced} layers refused={composite_refusal:?}", info.name, info.backend, info.device_type));
     if let Some(reason) = composite_refusal {
         log::info!("GPU compositing is off on {} ({:?}): {reason}", info.name, info.backend);
     }
@@ -717,7 +723,7 @@ pub(crate) fn init(
             && composite_refusal.is_none()
             && std::env::var("TEXTURECRAFT_GPU_COMPOSITE").as_deref() != Ok("0"),
         composite_refusal,
-        real_gpu: !cfg!(target_arch = "wasm32") && info.device_type != wgpu::DeviceType::Cpu,
+        real_gpu: !cfg!(target_arch = "wasm32") && device_type != wgpu::DeviceType::Cpu,
         #[cfg(not(target_arch = "wasm32"))]
         brush_device: Some(Arc::new(ViewportBrushDevice(rs.clone()))),
         #[cfg(not(target_arch = "wasm32"))]
@@ -929,7 +935,11 @@ impl GpuLink {
     }
 
     pub(crate) fn gpu_composite_pending(&self) -> bool {
-        self.gpu_composite_in_flight.load(Ordering::Acquire) > 0
+        let pending = self.gpu_composite_in_flight.load(Ordering::Acquire) > 0;
+        if N1_PENDING.swap(pending, Ordering::AcqRel) != pending {
+            craft::ui::runtime::diag::log(format!("gpu compositing pending={pending} status={:?}", self.compositor_status().0));
+        }
+        pending
     }
 
     pub(crate) fn cpu_padding_pending(&self) -> bool {

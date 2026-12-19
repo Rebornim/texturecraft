@@ -35,6 +35,7 @@ const SIZE_DECIMALS: usize = 1;
 /// The popover's content. Brush settings go through the brush command on an edit only; display preferences are
 /// written on their own edits
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
+    ui.set_min_width(337.0);
     let (minimum, maximum) = app.viewport_mesh_bounds.get(&app.session.mesh);
     let half_extent = (maximum - minimum) * 0.5;
     let mut edited = app.session.tool.brush.symmetry;

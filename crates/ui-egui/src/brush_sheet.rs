@@ -187,7 +187,9 @@ fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bo
             }
         })
         .show(ui, |ui, _| {
+            ui.add_space(if title == "Jitter" { 3.0 } else { 6.0 });
             body(ui);
+            ui.add_space(3.5);
         });
 }
 

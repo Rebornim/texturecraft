@@ -52,7 +52,7 @@ fn sections() -> [JumpSection<&'static str>; 2] {
 pub(crate) fn strip(_app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> Option<&'static str> {
     crate::control_look::title_rule(ui);
     ui.add_space(10.0);
-    ui.set_min_width(339.0);
+    ui.set_max_width(341.0_f32.min(ui.available_width()));
     header(ui);
     ui.add_space(4.0);
     let jumped = JumpTabs::new(&sections()).shows(craft::ui::tabs::TabShows::Icon).show_in_strip(ui, cx).jumped;

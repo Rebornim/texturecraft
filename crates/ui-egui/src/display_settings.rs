@@ -216,7 +216,7 @@ fn camera(app: &mut TextureCraftApp, ui: &mut Ui) {
     presets.extend(app.session.doc.project.cameras.iter().enumerate().map(|(index, camera)| Entry::new(Some(index), camera.name.clone())));
     let (mut picked, mut restore) = (None, false);
     {
-        const RESTORE: f32 = 59.0;
+        const RESTORE: f32 = 68.0;
         const GAP: f32 = 6.0;
         let room = ui.available_rect_before_wrap();
         let row = egui::Rect::from_min_size(room.min, egui::vec2(room.width(), 24.0));

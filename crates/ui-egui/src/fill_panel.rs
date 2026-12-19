@@ -286,6 +286,7 @@ fn edge_rows(ui: &mut Ui, fill: &Fill, base: &Value, kind: ProjectionKind) -> Ve
             }
         })
         .show(ui, |ui, _| {
+            ui.add_space(5.0);
             let mut edits = Vec::new();
             let filtering = fill.sampling.filtering;
             if let Some(picked) = pictured_select(ui, Field::new(tr("Filtering")), tr("Filtering"), filtering, &filterings, filtering_picture) {
@@ -299,6 +300,7 @@ fn edge_rows(ui: &mut Ui, fill: &Fill, base: &Value, kind: ProjectionKind) -> Ve
             {
                 edits.push(projection_edit(base, json!({"shapeCrop": picked.id()})));
             }
+            ui.add_space(3.0);
             edits
         });
 

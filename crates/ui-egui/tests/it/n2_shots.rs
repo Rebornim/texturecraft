@@ -103,6 +103,10 @@ fn channels() {
 #[ignore = "picture"]
 fn toast() {
     let mut h = app(false);
+    for _ in 0..10 {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     h.state_mut().toast("Saved C:/Users/me/Pictures/render.png", false);
     h.run_steps(4);
     let picture = h.render().unwrap();

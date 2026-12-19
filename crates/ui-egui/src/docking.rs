@@ -805,7 +805,12 @@ pub(crate) fn panel_body(app: &mut TextureCraftApp, ui: &mut Ui, panel: Panel, j
     // The dock group scrolls Display and Shader Settings, so their body takes the width and the height of its content
     let stack = Stack::new().gap(Gap::None).pad(Pad::Regular).pad_edges(edges);
     let stack = if matches!(panel, Panel::Display | Panel::Shader) { stack.fill_width() } else { stack.fill() };
-    stack.show(ui, |ui, _| panel_content(app, ui, panel, jumped));
+    stack.show(ui, |ui, _| {
+        if matches!(panel, Panel::Display | Panel::Shader) {
+            ui.add_space(-12.0);
+        }
+        panel_content(app, ui, panel, jumped);
+    });
 }
 
 /// The content of `panel`'s body, inside its inset
@@ -858,8 +863,8 @@ impl DockPanels<Panel> for Panels<'_> {
         }
         let Self { app, jumped } = self;
         Stack::new().gap(Gap::None).pad(Pad::Regular).fill_width().show(ui, |ui, _| match panel {
-            Panel::Display => jumped.display = crate::control_look::plain_panel(ui, |ui| crate::display_settings::strip(app, ui, cx)),
-            Panel::Shader => jumped.shader = crate::control_look::plain_panel(ui, |ui| crate::shader_settings::strip(app, ui, cx)),
+            Panel::Display => jumped.display = crate::control_look::plain_panel(ui, |ui| crate::control_look::inset(ui, 7.0, |ui| crate::display_settings::strip(app, ui, cx))),
+            Panel::Shader => jumped.shader = crate::control_look::plain_panel(ui, |ui| crate::control_look::inset(ui, 7.0, |ui| crate::shader_settings::strip(app, ui, cx))),
             _ => {}
         });
     }

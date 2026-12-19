@@ -98,6 +98,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
         let _ = crate::control_look::beside(ui, tr("Environment Map"), true, |ui| {
             let out = PresetPicker::new(tr("Environment Map"), Bind::given(Some(held.clone())), &source, Bind::kept())
                 .field(PickerField::Name)
+                .face_sizing(craft::ui::contract::Sizing::FillWidth)
                 .search(true)
                 .placeholder(shown.clone())
                 .tooltip(shown.clone())

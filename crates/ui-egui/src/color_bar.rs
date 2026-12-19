@@ -124,8 +124,8 @@ pub(crate) fn color_bar(
                     well = well.tooltip(description.clone());
                 }
                 let bar = if label.as_str() == tr("Symmetry color display") {
-                    let (_, at) = ui.allocate_space(egui::vec2(ui.available_width(), 17.0));
-                    well.show_at(ui, at)
+                    let (_, at) = ui.allocate_space(egui::vec2(ui.available_width(), 24.0));
+                    well.show_at(ui, at.shrink2(egui::vec2(0.0, 3.5)))
                 } else {
                     well.show(ui)
                 };

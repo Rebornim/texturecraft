@@ -121,7 +121,6 @@ pub(crate) fn section_rule(ui: &mut Ui) {
 
 /// The rows of a group of the symmetry settings: set in, with a guide line and the air they had under their heading
 pub(crate) fn group_rows<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.add_space(3.0);
     let room = ui.available_rect_before_wrap();
     let inner = room.with_min_x(room.min.x + 3.0);
     ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| indented(ui, true, body)).inner

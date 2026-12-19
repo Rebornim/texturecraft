@@ -85,7 +85,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             }
             for (icon, label, entries) in [("wand", tr("Add effect"), &effect_entries), ("layer_mask", tr("Add mask"), &mask_entries)] {
                 let button =
-                    IconButton::new(IconId::new(icon)).label(label).tooltip(label).popup(PopupKind::Menu).popup_mark(PopupMark::Menu).show(ui).response;
+                    IconButton::new(IconId::new(icon)).label(label).tooltip(label).popup(PopupKind::Menu).popup_mark(PopupMark::Beside).show(ui).response;
                 if let Some(command) = Menu::new(label).opened_by(&button, Trigger::Press).pick(ui, entries).picked {
                     action = Some(ToolbarAction::Add { command });
                 }

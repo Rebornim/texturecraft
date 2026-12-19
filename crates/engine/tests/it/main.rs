@@ -2,6 +2,7 @@
 //! Keep feature tests in their own modules; the standalone session.rs target remains available.
 
 mod add_mask_items;
+mod passthrough_probe;
 mod auto_rebake;
 mod autosaves;
 mod bake;

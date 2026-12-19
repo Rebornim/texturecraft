@@ -613,7 +613,7 @@ fn placement_rows(
     if let Some(&on) = toggled.value().filter(|on| **on != linked) {
         edits.push(Edit::Link(link.clone(), on));
         if on && shown[0] != shown[1] && length.is_none() {
-            edits.push(projection_edit(base, json!({"tiling": [tiling[0]; 2], "merge": false})));
+            edits.push(projection_edit(base, json!({"tiling": [tiling[0], tiling[0]], "merge": false})));
         }
     }
     y += PART_GAP;

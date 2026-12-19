@@ -465,6 +465,7 @@ fn rows_list(
                 None => {
                     let mut item = ListRow::new(row.name.clone())
                         .depth(0)
+                        .layer(true)
                         .cells(icx.cells())
                         .state(icx.row.clone())
                         .toggle(ToggleCell::eye(EYE, row.visible).name(tr("Show or hide the texture set")));

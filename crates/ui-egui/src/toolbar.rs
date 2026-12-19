@@ -461,7 +461,7 @@ pub(crate) fn tool_shelf(app: &mut TextureCraftApp, ui: &mut Ui) {
         }
     };
     // Named apart from the top bar, which is the tools' options
-    let shown = ToolRail::new(tr("Tool shelf"), &app.shelf_rail.slots, &current, &app.shelf_rail.last_used).show_rail(ui, footer);
+    let shown = ToolRail::new(tr("Tool shelf"), &app.shelf_rail.slots, &current, &app.shelf_rail.last_used).active_look(craft::ui::buttons::ActiveLook::Tint).show_rail(ui, footer);
 
     if let Some(last_used) = shown.last_used {
         app.shelf_rail.last_used.edit(|kept| *kept = last_used);

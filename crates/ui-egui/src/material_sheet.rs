@@ -61,7 +61,7 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
             Picture::painter("", ThumbAspect::new(1, 1), |cx, rect| {
                 cx.data_shapes(vec![Shape::rect_filled(rect, CornerRadius::ZERO, shown_color(value))]);
             })
-            .extent(PictureSize::Thumb(ThumbSize::Sm))
+            .extent(PictureSize::Thumb(ThumbSize::Custom(craft::ui::list::ThumbPoints::new(26))))
             .show(ui);
             Stack::new().fill_width().gap(Gap::None).show(ui, |ui, _| {
                 Text::new(slot.name()).role(TypeRole::BodyStrong).show(ui);

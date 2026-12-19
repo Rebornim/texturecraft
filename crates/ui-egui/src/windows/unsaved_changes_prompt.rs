@@ -19,7 +19,7 @@ impl StackDialog for UnsavedChangesPrompt {
 
     fn show(&mut self, ui: &mut egui::Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let word = Word::keyed("unsaved.dontSave", "Don't Save");
-        let use_app_label = Env::of(ui).resolve(&Label::Word(word)).as_str() == word.english;
+        let use_app_label = Env::of(ui).view().resolve(&Label::Word(word)).as_str() == word.english;
         with_env(
             ui,
             |overrides| {

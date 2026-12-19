@@ -140,8 +140,9 @@ fn header(ui: &mut Ui) {
         let _ = Button::new(CURRENT_SHADER).variant(FILLED).sizing(Sizing::FillWidth).fill_weight(1.0).enabled(false).tooltip(unavailable()).show(ui);
     });
 
-    let _ = Field::new(tr("Instance name"))
-        .show(ui, |ui, _| TextField::new(tr("Instance name"), Bind::given(tr(INSTANCE_NAME).to_string())).enabled(false).tooltip(unavailable()).show(ui));
+    let _ = Field::new(tr("Instance name")).show(ui, |ui, _| {
+        TextField::new(tr("Instance name"), Bind::given(tr(INSTANCE_NAME).to_string())).sizing(Sizing::FillWidth).enabled(false).tooltip(unavailable()).show(ui)
+    });
 }
 
 /// Base Surface, Specular, Transmission and Subsurface

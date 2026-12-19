@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use craft::behavior::{IconId, Mixed};
-use craft::ui::buttons::{Button, IconButton, ToggleButton};
+use craft::ui::buttons::{Button, ToggleButton};
 use craft::ui::choice::Switch;
 use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
 use craft::ui::display::Picture;
@@ -25,7 +25,7 @@ use texturecraft_engine::core::{Backface, Channel, Fill, Filtering, LayerId, Pro
 use texturecraft_engine::layer_cmds::{MAX_PLACEMENT, MIN_SCALE};
 
 use crate::TextureCraftApp;
-use crate::app_icons::RESTORE_DEFAULTS;
+use crate::control_look::reset_button;
 use crate::dock::with;
 use crate::edit_merge::last_edit;
 use crate::fill_pictures::{
@@ -155,7 +155,8 @@ pub(crate) fn placement_sections(app: &mut TextureCraftApp, ui: &mut Ui, fill: &
     let key = tr("Fill");
     // PLAN: assumed `JumpTabs::section(ui, key, jumped, estimate: Option<f32>, body)` (ruling 14: `None` keeps the last measured size)
     let shown = JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
-        Section::new(key)
+        Section::fixed(key)
+            .strength(HeaderStrength::Capitals)
             .controls(|ui, _| {
                 if reset_button(ui, tr("Reset Fill"), changed) {
                     reset = true;
@@ -171,11 +172,6 @@ pub(crate) fn placement_sections(app: &mut TextureCraftApp, ui: &mut Ui, fill: &
         apply(app, shown.inner.unwrap_or_default());
     }
     crate::fill_symmetry_panel::symmetry_section(app, ui, &fill.projection, fill.sampling, base, jumped);
-}
-
-/// An icon button named `label` that resets a section, inert while the section is at its defaults; whether it was pressed
-fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
-    IconButton::new(RESTORE_DEFAULTS).label(label).tooltip(label).enabled(changed).show(ui).clicked()
 }
 
 /// Runs `layer.fill.projection` on the fill `base` names with `fields`
@@ -278,7 +274,7 @@ fn edge_rows(ui: &mut Ui, fill: &Fill, base: &Value, kind: ProjectionKind) -> Ve
 
     let mut reset = false;
     let shown = Section::new(tr("Filtering and edges"))
-        .strength(HeaderStrength::Band)
+        .strength(HeaderStrength::Sheet)
         .controls(|ui, _| {
             if reset_button(ui, tr("Reset Filtering and edges"), edges_changed) {
                 reset = true;
@@ -651,7 +647,7 @@ fn world_rows(app: &TextureCraftApp, ui: &mut Ui, fill: &Fill, base: &Value) -> 
     let salt = fill_key(base);
     let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
 
-    let shown = Section::new(tr("3D projection settings")).strength(HeaderStrength::Band).show(ui, |ui, _| {
+    let shown = Section::new(tr("3D projection settings")).strength(HeaderStrength::Sheet).show(ui, |ui, _| {
         let mut edits = Vec::new();
 
         // A placed planar or a warp: the frame, its projector folded in

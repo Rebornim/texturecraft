@@ -32,8 +32,8 @@ use texturecraft_engine::paint::presets::PRESETS;
 use texturecraft_engine::paint::{Alignment, BrushSettings, StampBlending};
 
 use crate::TextureCraftApp;
-use crate::app_icons::RESTORE_DEFAULTS;
 use crate::brush_pictures::{BrushPicture, alignment_picture, dial_ring};
+use crate::control_look::reset_button;
 use crate::fill_pictures::backface_picture;
 use crate::i18n::tr;
 use crate::thumbs::AppThumbKey;
@@ -173,10 +173,10 @@ fn percent_slider(ui: &mut Ui, queue: &Queue, label: &'static str, key: &'static
 /// One Band section: `reset` goes out as a `tool.brush` command when its "Restore defaults" button, enabled only while `changed`, is pressed
 fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bool, reset: Value, mut body: impl FnMut(&mut Ui)) {
     Section::new(t(title))
-        .strength(HeaderStrength::Band)
+        .strength(HeaderStrength::Sheet)
         .initially_open(open)
         .controls(|ui, _| {
-            if IconButton::new(RESTORE_DEFAULTS).label(t("Restore defaults")).enabled(changed).show(ui).clicked() {
+            if reset_button(ui, tr("Restore defaults"), changed) {
                 queue.push(reset.clone());
             }
         })

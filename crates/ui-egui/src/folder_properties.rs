@@ -10,7 +10,7 @@ use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
 use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::{Label, UnitKind};
-use craft::ui::sections::Section;
+use craft::ui::sections::{HeaderStrength, Section};
 use craft::ui::value_drag::{AngleDial, SliderFill, SliderScale};
 use serde_json::json;
 use texturecraft_engine::core::{ContentsOffset, LayerId};
@@ -37,7 +37,8 @@ pub(crate) fn folder_properties(app: &mut TextureCraftApp, ui: &mut egui::Ui, fo
     let (low, high) = ContentsOffset::SCALE_RANGE;
     let (turn_start, turn_end) = ContentsOffset::ROTATION_RANGE;
 
-    Section::new(tr("Contents"))
+    Section::fixed(tr("Contents"))
+        .strength(HeaderStrength::Capitals)
         .id_salt(("folder_properties", folder.0))
         .controls(|ui, _| {
             // PLAN: assumed catalog icon id "undo"

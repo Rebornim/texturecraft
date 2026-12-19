@@ -47,31 +47,35 @@ pub(crate) fn tool_icon(tool: Tool) -> IconId {
 /// buttons stay at the end, outside the scroll, in every mode
 pub(crate) fn paint_bar(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mode = app.ui.mode;
+    let mode_names = [tr("Bake Mesh Maps"), tr("Painting"), tr("Rendering (path traced)")];
     let mode_tips = [
-        app.bindings.tip(tr("Bake Mesh Maps"), "ui.mode.bake"),
-        app.bindings.tip(tr("Painting"), "ui.mode.paint"),
-        app.bindings.tip(tr("Rendering (path traced)"), "ui.mode.render"),
+        app.bindings.tip(&mode_names[0], "ui.mode.bake"),
+        app.bindings.tip(&mode_names[1], "ui.mode.paint"),
+        app.bindings.tip(&mode_names[2], "ui.mode.render"),
     ];
-    Bar::new(tr("Tools"), BarKind::Options).trailing(move |ui: &mut Ui, _: &mut BodyCx<'_>| mode_buttons(ui, &mode_tips, mode)).show(ui, |ui, _| {
-        let mode = app.ui.mode;
-        if mode != Mode::Painting {
-            other_mode_bar(app, ui, mode);
-            return;
-        }
+    Bar::new(tr("Tools"), BarKind::Options).trailing(move |ui: &mut Ui, _: &mut BodyCx<'_>| mode_buttons(ui, &mode_tips, &mode_names, mode)).show(
+        ui,
+        |ui, _| {
+            let mode = app.ui.mode;
+            if mode != Mode::Painting {
+                other_mode_bar(app, ui, mode);
+                return;
+            }
 
-        let warp_target = WarpTarget::of(app);
-        let tool_usable = warp_target.is_none() && app.session.tool_usable(app.session.tool.tool);
-        if let Some(target) = warp_target {
-            warp_toolbar::controls(app, ui, target);
-        } else if tool_usable {
-            tool_controls(app, ui);
-        }
+            let warp_target = WarpTarget::of(app);
+            let tool_usable = warp_target.is_none() && app.session.tool_usable(app.session.tool.tool);
+            if let Some(target) = warp_target {
+                warp_toolbar::controls(app, ui, target);
+            } else if tool_usable {
+                tool_controls(app, ui);
+            }
 
-        if warp_target.is_some() || tool_usable {
-            Divider::vertical().show(ui);
-        }
-        view_buttons(app, ui);
-    });
+            if warp_target.is_some() || tool_usable {
+                Divider::vertical().show(ui);
+            }
+            view_buttons(app, ui);
+        },
+    );
 }
 
 /// Baking's and Rendering's bar: the layout, projection and rotation menus, the layout greyed in Rendering, which shows
@@ -88,16 +92,19 @@ fn other_mode_bar(app: &mut TextureCraftApp, ui: &mut Ui, mode: Mode) {
 }
 
 /// Bake, Painting and Rendering, in reading order; each runs its mode command, which also greys it without a project
-fn mode_buttons(ui: &mut Ui, tips: &[String; 3], mode: Mode) {
-    for (((icon, command), tip), selected) in
-        [("atom", "ui.mode.bake"), ("palette", "ui.mode.paint"), ("aperture", "ui.mode.render")].into_iter().zip(tips).zip(mode_button_selection(mode))
+fn mode_buttons(ui: &mut Ui, tips: &[String; 3], names: &[String; 3], mode: Mode) {
+    for ((((icon, command), tip), selected), name) in [("atom", "ui.mode.bake"), ("palette", "ui.mode.paint"), ("aperture", "ui.mode.render")]
+        .into_iter()
+        .zip(tips)
+        .zip(mode_button_selection(mode))
+        .zip(names)
     {
         ToggleButton::new(tip.clone(), Bind::given(selected))
             .command(command)
             .icon(IconId::new(icon))
             .icon_only()
             .label(tip.clone())
-            .tooltip(TooltipSpec::new(tip.clone()))
+            .tooltip(TooltipSpec::new(name.clone()))
             .active_look(ActiveLook::Solid)
             .id_salt(command)
             .show(ui);

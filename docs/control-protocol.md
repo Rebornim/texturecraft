@@ -28,6 +28,14 @@ files, which are read in metres: in an FBX made in centimetres, `unitScaleCm: 2.
 `cmPerMeshUnit` of 254. The scale only changes sizes shown in
 centimetres: the mesh, bakes, cameras and exports keep their coordinates.
 
+`layer.set {layer?, geometryMask}` limits where a layer shows on the mesh: a list of mesh parts
+(`textureSet.parts`), `{uvTiles: [1001, 1002]}` for UV tiles of its texture set, an empty list for
+nowhere, or `null` for everywhere. A layer has one kind at a time, so setting one replaces the other.
+Unknown parts and tiles the set does not have are refused. `project.inspect` reports `geometryMask`
+in the same form. The Geometry mask tool's `tool.click` toggles mesh parts and is an error on a layer
+limited to UV tiles. A project that uses tiles is saved in a newer format, which older versions of
+TextureCraft refuse to open.
+
 `effect.histogram {effect, channel?, bins?}` counts the values an effect reads (a levels
 effect's input), so an agent can pick its input range from the data. `effect.move {effect,
 index}` reorders an effect within its stack (0 = bottom) and `effect.duplicate {effect}` copies

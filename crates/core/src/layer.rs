@@ -25,6 +25,7 @@ mod dripping_rust_parameters;
 mod filtering;
 mod generator_global;
 mod generator_grayscale;
+mod geometry_mask;
 mod grayscale_conversion_parameters;
 mod kind_controls;
 mod light_parameters;
@@ -63,6 +64,7 @@ pub use dripping_rust_parameters::DrippingRustParameters;
 pub use filtering::Filtering;
 pub use generator_global::GeneratorGlobal;
 pub use generator_grayscale::GeneratorGrayscale;
+pub use geometry_mask::GeometryMask;
 pub use grayscale_conversion_parameters::GrayscaleConversionParameters;
 pub use kind_controls::KindControls;
 pub use light_parameters::LightParameters;
@@ -124,9 +126,9 @@ pub struct Layer {
     /// Combine the mask with the layer's height ("mask with height").
     #[serde(default)]
     pub height_mask: HeightMask,
-    /// Geometry mask: the mesh parts (submesh names) the layer shows on; None shows it on all.
+    /// Geometry mask: the mesh parts or UV tiles the layer shows on; None shows it on all
     #[serde(default)]
-    pub geometry_mask: Option<Vec<String>>,
+    pub geometry_mask: Option<GeometryMask>,
     /// The folder (instance) a Flatten made this fill layer of, so a later Flatten all instances leaves that one alone
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flattened_from: Option<LayerId>,

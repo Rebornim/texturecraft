@@ -279,6 +279,7 @@ fn panic_hunt() {
         json!({"resolution": 0, "maps": ["x"], "rays": u64::MAX, "antialiasing": 3, "color": [1], "value": "nan"}),
         json!({"effect": 0, "x": 1e30, "y": -1e30, "viewport": [0, 0], "mesh": "../../etc", "material": ""}),
         json!({"unitScaleCm": -1e300}),
+        json!({"geometryMask": {"uvTiles": [0, -1, 1e300, u64::MAX]}}),
         json!({"mesh": "missing.obj", "unitScaleCm": [1]}),
         json!({"ts": "all", "invertEnabled": 1, "enabled": "on", "maxFrontal": 1e30, "maxRear": 1e300}),
     ];

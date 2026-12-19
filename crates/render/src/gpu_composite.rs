@@ -1342,7 +1342,7 @@ mod procedural_tests {
     use crate::{headless::Headless, readback::Readback};
     use texturecraft_compose::PatternContext;
     use texturecraft_compose::pattern::{Coords, procedural_in};
-    use texturecraft_core::{CompareSource, Fill, HighpassSpace, Layer, Levels, Mask, OutputResolution, Procedural, TextureSet};
+    use texturecraft_core::{CompareSource, Fill, GeometryMask, HighpassSpace, Layer, Levels, Mask, OutputResolution, Procedural, TextureSet};
     use texturecraft_geom::primitives;
     use texturecraft_texel::{srgb_lut, to_u16};
 
@@ -1575,7 +1575,7 @@ mod procedural_tests {
         for blend in group.channels.values_mut() {
             blend.mode = BlendMode::Passthrough;
         }
-        group.geometry_mask = Some(vec![original.name]);
+        group.geometry_mask = Some(GeometryMask::Parts(vec![original.name]));
         project.insert_layer(0, group, None, false).unwrap();
 
         let donor = project.alloc_id();
@@ -2317,7 +2317,7 @@ mod procedural_tests {
         let override_mask = project.alloc_id();
         let mut layer = Layer::new(source, "Source layer", LayerKind::Paint, &channels);
         layer.visible = false;
-        layer.geometry_mask = Some(Vec::new());
+        layer.geometry_mask = Some(GeometryMask::Parts(Vec::new()));
         let mut inherited = Mask::new(MaskBackground::Black);
         inherited.effects.push(Effect::new(source_mask, EffectKind::Paint));
         layer.mask = Some(inherited);
@@ -2439,7 +2439,7 @@ mod procedural_tests {
         for blend in folder.channels.values_mut() {
             blend.mode = BlendMode::Passthrough;
         }
-        folder.geometry_mask = Some(vec!["Shared part".into(), "Folder only".into()]);
+        folder.geometry_mask = Some(GeometryMask::Parts(vec!["Shared part".into(), "Folder only".into()]));
         project.insert_layer(0, folder, None, false).unwrap();
 
         let owner = project.alloc_id();
@@ -2450,7 +2450,7 @@ mod procedural_tests {
         };
         let mut layer = Layer::new(owner, "Surface", LayerKind::Fill(fill), &channels);
         layer.height_mask = HeightMask { enabled: true, contrast: 0.9, offset: 0.1 };
-        layer.geometry_mask = Some(vec!["Shared part".into(), "Layer only".into()]);
+        layer.geometry_mask = Some(GeometryMask::Parts(vec!["Shared part".into(), "Layer only".into()]));
         layer.content_effects.push(Effect::new(project.alloc_id(), EffectKind::Filter(Filter::Invert)));
         let mut mask = Mask::new(MaskBackground::Black);
         mask.effects.push(Effect::new(
@@ -2584,7 +2584,7 @@ mod procedural_tests {
         }
         folder.channels.get_mut(&Channel::Roughness).unwrap().mode = BlendMode::Disable;
         folder.height_mask = HeightMask { enabled: true, contrast: 0.4, offset: 0.1 };
-        folder.geometry_mask = Some(vec![mesh.submeshes[0].name.clone()]);
+        folder.geometry_mask = Some(GeometryMask::Parts(vec![mesh.submeshes[0].name.clone()]));
         let mut mask = Mask::new(MaskBackground::Black);
         let position = Generator { direction: [1.0, 0.0, 0.0], softness: 0.18, ..crate::gpu_composite::oracle::earlier_generator(GeneratorKind::Position) };
         mask.effects.push(Effect::new(project.alloc_id(), EffectKind::Generator(position)));

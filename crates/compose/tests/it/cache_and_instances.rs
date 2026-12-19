@@ -10,8 +10,8 @@ use texturecraft_compose::{
 use texturecraft_core::project::ENV_RESOURCE_PREFIX;
 use texturecraft_core::{
     BakedMap, BlendMode, Channel, ColorSelection, CompareOp, CompareSource, ContentsOffset, Effect, EffectKind, Fill, Filter, Generator, GeneratorKind,
-    GrayscaleConversion, HeightMask, ImageInput, Layer, LayerId, LayerKind, Mask, MaskBackground, Procedural, ProceduralKind, Project, Projection, Source,
-    TextureSet,
+    GeometryMask, GrayscaleConversion, HeightMask, ImageInput, Layer, LayerId, LayerKind, Mask, MaskBackground, Procedural, ProceduralKind, Project,
+    Projection, Source, TextureSet,
 };
 use texturecraft_geom::{Mesh, UvGBuffer, primitives};
 use texturecraft_texel::{TILE, TileImage, to_u16};
@@ -1121,7 +1121,7 @@ fn cache_after_changing_mesh(owned: bool) {
 
     let mut fixture = fixture();
     let lower = add(&mut fixture, 0, fill(&[(Channel::BaseColor, Source::Uniform([1.0, 0.0, 0.0]))]), None);
-    fixture.project.layer_mut(lower).unwrap().geometry_mask = Some(vec!["Lid".into()]);
+    fixture.project.layer_mut(lower).unwrap().geometry_mask = Some(GeometryMask::Parts(vec!["Lid".into()]));
     let hot = add(&mut fixture, 0, LayerKind::Paint, None);
     let mut named = fixture.mesh.clone();
     named.submeshes[0].name = "Lid".into();

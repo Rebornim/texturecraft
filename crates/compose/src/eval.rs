@@ -5,6 +5,7 @@
 mod draw_placement;
 mod evaluation_inputs;
 mod layers_at;
+mod shown_on;
 pub(crate) mod thumbnail;
 
 use std::borrow::Cow;
@@ -55,6 +56,7 @@ use crate::wear_inputs::WearInputs;
 use draw_placement::DrawPlacement;
 use evaluation_inputs::EvaluationInputs;
 pub use layers_at::layers_at;
+use shown_on::ShownOn;
 
 const NCH: usize = Channel::ALL.len();
 
@@ -2746,8 +2748,8 @@ struct Node<'a> {
     /// Its base colour has an effect lit by the layer's material (see [`lights_material`])
     lights: bool,
     height_mask: HeightMask,
-    /// Geometry mask: whether the layer shows on each mesh submesh (None: everywhere).
-    parts: Option<Vec<bool>>,
+    /// Where its geometry mask shows the layer (None: everywhere)
+    shown_on: Option<ShownOn>,
 }
 
 /// Plans of the visible effects of a stack: mask effects (`channel` None) or the content
@@ -2924,7 +2926,7 @@ fn plan_node<'a>(
             has_anchor: false,
             lights: false,
             height_mask: HeightMask::default(),
-            parts: None,
+            shown_on: None,
         });
     }
 
@@ -2959,9 +2961,9 @@ fn plan_node<'a>(
     let base = Channel::BaseColor.index();
     let lights = chans.iter().any(|chan_plan| chan_plan.ch == base && chan_plan.effects.iter().any(|effect| lights_material(effect.kind)));
 
-    // The geometry mask is the layer's own (an instance in another set has other parts)
-    let parts = own.geometry_mask.as_ref().map(|names| inp.mesh.submeshes.iter().map(|s| names.contains(&s.name)).collect());
-    Some(Node { draw: (id, place.instance), content, chans, mask, anchors, has_anchor, lights, height_mask: layer.height_mask, parts })
+    // The geometry mask is the layer's own (an instance in another set has other parts and tiles)
+    let shown_on = own.geometry_mask.as_ref().map(|mask| ShownOn::of(inp, mask));
+    Some(Node { draw: (id, place.instance), content, chans, mask, anchors, has_anchor, lights, height_mask: layer.height_mask, shown_on })
 }
 
 /// Whether a base colour effect reads the layer's other channels as its material: Baked Lighting Stylized's highlights, Environment Lighting, PBR Validate's metal
@@ -4422,7 +4424,7 @@ impl<'a, 'b> Texel<'a, 'b> {
     /// The mask of node `n` at this texel, combined with the layer's height when it masks with
     /// height.
     fn node_mask(&mut self, n: &Node) -> f32 {
-        if n.parts.as_ref().is_some_and(|p| !self.in_parts(p)) {
+        if n.shown_on.as_ref().is_some_and(|shown_on| !shown_on.holds(self.inp, self.x, self.y)) {
             return 0.0;
         }
 
@@ -4437,24 +4439,6 @@ impl<'a, 'b> Texel<'a, 'b> {
         let height = Channel::Height.index();
         let h = n.chans.iter().find(|c| c.ch == height).and_then(|c| self.content(&n.content, c)).map_or(0.0, |(v, _)| v[0]);
         n.height_mask.apply(m, h)
-    }
-
-    /// Whether this texel's triangle lies in a submesh `allowed` marks (uncovered texels and
-    /// meshes without submeshes count as inside).
-    fn in_parts(&self, allowed: &[bool]) -> bool {
-        let g = self.inp.gbuf;
-        let tri = g.tri.get((self.y * g.width + self.x) as usize).copied().unwrap_or(NO_TRI);
-        if tri == NO_TRI {
-            return true;
-        }
-
-        let first = tri.saturating_mul(3);
-        let subs = &self.inp.mesh.submeshes;
-        let holds = |k: usize| subs.get(k).is_some_and(|s| s.start <= first && first < s.start.saturating_add(s.count));
-
-        // Submeshes are in index order; anything else is searched
-        let k = subs.partition_point(|s| s.start <= first).checked_sub(1).filter(|k| holds(*k)).or_else(|| (0..subs.len()).find(|k| holds(*k)));
-        k.and_then(|k| allowed.get(k).copied()).unwrap_or(true)
     }
 
     /// Record the anchors of the stack below layer `id` (`full` is the planned stack), to evaluate that layer on its own
@@ -5935,7 +5919,7 @@ pub fn flatten_folder(inputs: &Inputs, id: LayerId, tiles: &[(u32, u32)]) -> Res
                 }
             }
 
-            let masked = node.mask.is_some() || node.parts.is_some();
+            let masked = node.mask.is_some() || node.shown_on.is_some();
             let mut mask = masked.then(|| vec![0u16; TILE_AREA * 2]);
 
             for (x, y, offset) in tile_texels(inputs.gbuf, tx, ty) {
@@ -5999,8 +5983,8 @@ pub fn flatten_folder(inputs: &Inputs, id: LayerId, tiles: &[(u32, u32)]) -> Res
 mod tests {
     use super::*;
     use texturecraft_core::{
-        ChannelBlend, CompareOp, Effect, Layer, MicroDetails, OutputResolution, PbrValidate, Procedural, ProceduralKind, ResolutionMode, StylizedLighting,
-        TextureSet,
+        ChannelBlend, CompareOp, Effect, GeometryMask, Layer, MicroDetails, OutputResolution, PbrValidate, Procedural, ProceduralKind, ResolutionMode,
+        StylizedLighting, TextureSet,
     };
     use texturecraft_geom::primitives;
 
@@ -7939,13 +7923,45 @@ soft {soft:?}"
             (0..64 * 64).filter(|i| close(out.value(Channel::BaseColor, i % 64, i / 64), [1.0, 0.0, 0.0])).count()
         };
         let all = red(&f);
-        f.project.layer_mut(id).unwrap().geometry_mask = Some(vec!["Lid".into()]);
+        f.project.layer_mut(id).unwrap().geometry_mask = Some(GeometryMask::Parts(vec!["Lid".into()]));
         let lid = red(&f);
-        f.project.layer_mut(id).unwrap().geometry_mask = Some(vec!["Body".into()]);
+        f.project.layer_mut(id).unwrap().geometry_mask = Some(GeometryMask::Parts(vec!["Body".into()]));
         let body = red(&f);
         assert!(lid > 0 && body > 0 && lid + body == all, "{lid} + {body} of {all}");
-        f.project.layer_mut(id).unwrap().geometry_mask = Some(Vec::new());
+        f.project.layer_mut(id).unwrap().geometry_mask = Some(GeometryMask::Parts(Vec::new()));
         assert_eq!(red(&f), 0, "no parts: hidden everywhere");
+    }
+
+    #[test]
+    fn tile_masks_show_layers_in_chosen_tiles_only() {
+        let mut f = fixture();
+        f.mesh = primitives::plane(2.0, 1);
+
+        // Blocks 1011, 1012 over 1001, 1002, where 1002 holds no tile and 1012 is smaller than its block
+        let set = &mut f.project.texture_sets[0];
+        set.uv_tiles = vec![1001, 1011, 1012];
+        set.tile_resolutions.insert(1012, 32);
+        f.gbuf = UvGBuffer::new(&f.mesh, 0, 128, 128);
+        let id = fill_layer(&mut f.project, [1.0, 0.0, 0.0], 0.2);
+        let images = ImageStore::default();
+        let mut red_blocks = |tiles: &[u32]| {
+            f.project.layer_mut(id).unwrap().geometry_mask = Some(GeometryMask::UvTiles { tiles: tiles.to_vec() });
+            let mut out = Composite::new(&f.project.texture_sets[0].channel_list(), 128);
+            composite_tiles(&inputs(&f, &images, None), &mut out, &all_tiles(128, 128));
+            let red = |x, y| close(out.value(Channel::BaseColor, x, y), [1.0, 0.0, 0.0]);
+
+            // Both triangles of the plane cross tiles, and the cut must follow the tile
+            [(0, 0), (64, 0), (0, 64), (64, 64)].map(|(left, top)| {
+                let count = (0..64 * 64).filter(|texel| red(left + texel % 64, top + texel / 64)).count();
+                assert!(count == 0 || count == 64 * 64, "{count} texels of a block");
+                count > 0
+            })
+        };
+
+        assert_eq!(red_blocks(&[1001]), [false, false, true, false]);
+        assert_eq!(red_blocks(&[1012, 1011]), [true, true, false, false]);
+        assert_eq!(red_blocks(&[]), [false; 4], "no tiles: hidden everywhere");
+        assert_eq!(red_blocks(&[1005]), [false; 4], "a tile the set no longer has shows nothing");
     }
 
     #[test]

@@ -213,8 +213,8 @@ fn layer_json(s: &Session, l: &Layer, depth: usize) -> Value {
     if l.height_mask.enabled {
         v["heightMask"] = json!({ "contrast": l.height_mask.contrast, "offset": l.height_mask.offset });
     }
-    if let Some(parts) = &l.geometry_mask {
-        v["geometryMask"] = json!(parts);
+    if let Some(mask) = &l.geometry_mask {
+        v["geometryMask"] = crate::instance_cmds::geometry_mask_json(mask);
     }
     if matches!(l.kind, LayerKind::Paint) {
         // Sort the hash map entries for stable inspection output

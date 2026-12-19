@@ -71,7 +71,7 @@ impl BandedInputs {
 
         // Both inputs use the same first row from Params.inputs.x
         if banded.surface || banded.coverage {
-            banded.surface = banded.surface || (program.surface.is_some() && (program.needs_surface || !program.geometry.parts.is_empty()));
+            banded.surface = banded.surface || (program.surface.is_some() && (program.needs_surface || !program.geometry.is_empty()));
             banded.coverage = program.coverage.is_some();
         }
 

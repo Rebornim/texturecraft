@@ -399,7 +399,7 @@ impl GpuCompositor {
         program: &CompositeProgram,
     ) -> Result<(wgpu::TextureView, wgpu::Buffer), String> {
         let Some((mesh, gbuf)) = &program.surface else {
-            if program.needs_surface || !program.geometry.parts.is_empty() {
+            if program.needs_surface || !program.geometry.is_empty() {
                 return Err("Missing UV surface inputs for GPU layer composition".into());
             }
 

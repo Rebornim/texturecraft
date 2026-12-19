@@ -466,10 +466,10 @@ impl CompositeProgram {
         self.retry_identity.take();
         let bounds = mesh.bounds();
         self.material_images.set_surface(mesh, bounds);
-        if self.needs_surface || !self.geometry.parts.is_empty() {
+        if self.needs_surface || !self.geometry.is_empty() {
             self.surface = Some((mesh.clone(), gbuf.clone()));
         }
-        self.geometry.resolve(mesh);
+        self.geometry.resolve(mesh, gbuf)?;
 
         // P3a and P1: the mesh's bounds the 3D generators and the generator controls scale their position by
         generator_p3a::bind_bounds(&mut self.operations, bounds);
@@ -484,7 +484,7 @@ impl CompositeProgram {
         let partly_covered = super::uv_coverage::partly_covered(gbuf);
         if self.mask_preview
             || self.is_thumbnail()
-            || ((partly_covered || !self.filters.stages.is_empty() || !self.geometry.parts.is_empty()) && self.coverage.is_none())
+            || ((partly_covered || !self.filters.stages.is_empty() || !self.geometry.is_empty()) && self.coverage.is_none())
         {
             self.set_coverage(gbuf.clone(), 0);
         }
@@ -594,7 +594,7 @@ impl CompositeProgram {
         // P8: a UV tile atlas's block, its tile scales and the set's own resolution
         let layout = udim::UdimLayout::of(set);
         udim::prepare(layout.as_ref(), &mut procedural);
-        let mut geometry = GeometryMasks::default();
+        let mut geometry = GeometryMasks::of(set);
         let mut groups = GroupPlan::default();
         let mut group_depth = 0;
         let mut mask_layers = Vec::new();
@@ -627,7 +627,7 @@ impl CompositeProgram {
             }
 
             let Some(layer) = project.content_layer(id) else { continue };
-            let geometry_mask = geometry.register(inherited_geometry, own.geometry_mask.as_deref());
+            let geometry_mask = geometry.register(inherited_geometry, own.geometry_mask.as_ref());
             let mask = project.layers.get(&project.mask_owner(id)).and_then(|owner| owner.mask.as_ref()).filter(|m| m.enabled);
             let reads_below_cut = |effect: &Effect| effect.visible && (effect.reads(None) || effect.kind.reads_stack());
             let mask_reads_below_cut = || first_layer != 0 && mask.is_some_and(|mask| mask.effects.iter().any(reads_below_cut));
@@ -946,7 +946,7 @@ impl CompositeProgram {
         groups.finish(&operations);
         let layer_count = operations.len() as u32;
         if !operations.iter().any(|op| op.constraints[0] != 0) {
-            geometry.parts.clear();
+            geometry.clear();
         }
         operations.extend(effects);
         bind_input_sources(&mut operations, layer_count, &procedural.input_sources);

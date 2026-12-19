@@ -5,21 +5,24 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    BakeSettings, BakeSource, BakeSyncGroup, BakedMap, Channel, ChannelFormat, ContentsOffset, CoreError, Effect, HeightToNormalMethod, Layer, LayerId,
-    LayerKind, Result, UvPaddingMode,
+    BakeSettings, BakeSource, BakeSyncGroup, BakedMap, Channel, ChannelFormat, ContentsOffset, CoreError, Effect, GeometryMask, HeightToNormalMethod, Layer,
+    LayerId, LayerKind, Result, UvPaddingMode,
 };
 
 pub use crate::env_alignment::EnvAlignment;
 pub use crate::shadow_mode::ShadowMode;
 
 /// Latest project file format that TextureCraft can read.
-pub const FORMAT_VERSION: u32 = REBUILT_MESH_UVS_VERSION;
+pub const FORMAT_VERSION: u32 = UV_TILE_MASK_VERSION;
 
 /// First format whose baked bent normal maps are in tangent space
 pub const TANGENT_BENT_NORMAL_VERSION: u32 = 3;
 
 /// First format that can reopen a project using rebuilt mesh UVs.
 pub const REBUILT_MESH_UVS_VERSION: u32 = 4;
+
+/// First format that can limit a layer to UV tiles
+pub const UV_TILE_MASK_VERSION: u32 = 5;
 
 /// Maximum folder nesting: adding or moving a layer deeper is refused with a message, and the
 /// layer stack shows every level
@@ -682,9 +685,16 @@ impl Project {
         }
     }
 
-    /// The on-disk version that preserves the project's UV layout when read back.
+    /// The on-disk version that preserves the project's UV layout and UV tile masks when read back
     pub fn save_format_version(&self) -> u32 {
-        if self.mesh_rebuild_uvs { self.format_version.max(REBUILT_MESH_UVS_VERSION) } else { self.format_version }
+        let mut version = self.format_version;
+        if self.mesh_rebuild_uvs {
+            version = version.max(REBUILT_MESH_UVS_VERSION);
+        }
+        if self.layers.values().any(|layer| matches!(layer.geometry_mask, Some(GeometryMask::UvTiles { .. }))) {
+            version = version.max(UV_TILE_MASK_VERSION);
+        }
+        version
     }
 
     pub fn alloc_id(&mut self) -> LayerId {

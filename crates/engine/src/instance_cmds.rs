@@ -2,7 +2,7 @@
 //! per-layer properties set through `layer.set`.
 
 use serde_json::{Value, json};
-use texturecraft_core::{Layer, LayerId, LayerKind};
+use texturecraft_core::{GeometryMask, Layer, LayerId, LayerKind};
 
 use crate::commands::{CommandSpec, bad, boolp, content_param, f32p, has_layer, layer_param, u64p};
 use crate::session::{Document, StackTarget};
@@ -33,7 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set layer properties",
             [],
             None,
-            "{layer?, heightMask?: {enabled?, contrast?: 0..64, offset?: -1..1} | bool, geometryMask?: [part names] | null, collapsed?: bool} — mask with height: m' = saturate(m + contrast·4m(1−m)·(height + offset)); geometry mask: the mesh parts (textureSet.parts) the layer shows on, null for all; collapsed: fold or unfold a folder's rows in the Layers panel (a view state: no undo step, folders only)",
+            "{layer?, heightMask?: {enabled?, contrast?: 0..64, offset?: -1..1} | bool, geometryMask?: [part names] | {uvTiles: [tile numbers]} | null, collapsed?: bool} — mask with height: m' = saturate(m + contrast·4m(1−m)·(height + offset)); geometry mask: the mesh parts (textureSet.parts) or the set's UV tiles the layer shows on, null for all; collapsed: fold or unfold a folder's rows in the Layers panel (a view state: no undo step, folders only)",
             has_layer,
             set
         ),
@@ -154,7 +154,13 @@ pub(crate) fn toggle_part_at(s: &mut Session, screen: texturecraft_geom::glam::V
         return Err(bad(cmd, format!("mesh part `{part}` is not in the selected layer's texture set")));
     }
 
-    let mut shown = s.doc.project.layers.get(&layer).and_then(|l| l.geometry_mask.clone()).unwrap_or_else(|| parts.clone());
+    let mut shown = match &s.doc.project.layer(layer)?.geometry_mask {
+        None => parts.clone(),
+        Some(GeometryMask::Parts(shown)) => shown.clone(),
+        Some(GeometryMask::UvTiles { .. }) => {
+            return Err(bad(cmd, "the layer is limited to UV tiles: set them with layer.set {geometryMask: {uvTiles}}, or clear them with null first"));
+        }
+    };
     let on = !shown.contains(&part);
     if on {
         shown.push(part.clone());
@@ -165,16 +171,60 @@ pub(crate) fn toggle_part_at(s: &mut Session, screen: texturecraft_geom::glam::V
     let ordered: Vec<String> = parts.iter().filter(|p| shown.contains(p)).cloned().collect();
     let mask = (ordered.len() != parts.len()).then_some(ordered);
     s.edit(if on { "Show layer on part" } else { "Hide layer on part" }, |s| {
-        s.doc.project.layer_mut(layer)?.geometry_mask = mask.clone();
+        s.doc.project.layer_mut(layer)?.geometry_mask = mask.clone().map(GeometryMask::Parts);
         Ok(())
     })?;
     Ok(json!({ "layer": layer.0, "part": part, "shown": on, "geometryMask": mask }))
 }
 
+/// `layer.set`'s `geometryMask` for `layer`: names of its set's mesh parts, or {uvTiles: numbers of its set's UV tiles}
+fn geometry_mask_param(s: &Session, layer: LayerId, value: &Value) -> Result<GeometryMask> {
+    let cmd = "layer.set";
+    let malformed = || bad(cmd, "`geometryMask` must be a list of part names, {uvTiles: [tile numbers]} or null");
+    let ts = s.doc.project.locate(layer).map_or(s.ts(), |(ts, _, _)| ts);
+    if let Value::Array(names) = value {
+        let names = names.iter().map(|name| name.as_str().map(str::to_string)).collect::<Option<Vec<String>>>().ok_or_else(malformed)?;
+        let known = crate::set_cmds::parts(s, ts);
+        if let Some(unknown) = names.iter().find(|name| !known.contains(name)) {
+            return Err(bad(cmd, format!("unknown mesh part `{unknown}` (parts: {})", known.join(", "))));
+        }
+
+        return Ok(GeometryMask::Parts(names));
+    }
+
+    let keys = value.as_object().filter(|keys| keys.len() == 1).ok_or_else(malformed)?;
+    let numbers = keys.get("uvTiles").and_then(Value::as_array).ok_or_else(malformed)?;
+    let known = &s.doc.project.texture_set(ts)?.uv_tiles;
+    if known.is_empty() {
+        return Err(bad(cmd, "the layer's texture set has no UV tiles (textureSet.uvTiles turns them on)"));
+    }
+
+    let mut tiles = Vec::new();
+    for number in numbers {
+        let tile = number.as_u64().ok_or_else(malformed)?;
+        let Some(tile) = known.iter().copied().find(|known| u64::from(*known) == tile) else {
+            let known: Vec<String> = known.iter().map(u32::to_string).collect();
+            return Err(bad(cmd, format!("unknown UV tile {tile} (tiles: {})", known.join(", "))));
+        };
+
+        tiles.push(tile);
+    }
+    tiles.sort_unstable();
+    tiles.dedup();
+    Ok(GeometryMask::UvTiles { tiles })
+}
+
+/// A geometry mask as `layer.set` takes it
+pub(crate) fn geometry_mask_json(mask: &GeometryMask) -> Value {
+    match mask {
+        GeometryMask::Parts(parts) => json!(parts),
+        GeometryMask::UvTiles { tiles } => json!({ "uvTiles": tiles }),
+    }
+}
+
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "layer.set";
-    // Linked properties live on an instance's source; the geometry mask is the layer's own
-    // (an instance in another texture set has other parts).
+    // Linked properties live on an instance's source; the geometry mask is the layer's own, as an instance in another set has other parts and tiles
     let (own, id) = (layer_param(s, cmd, p)?, content_param(s, cmd, p)?);
     let hm = match p.get("heightMask") {
         Some(Value::Bool(on)) => Some(json!({ "enabled": on })),
@@ -185,18 +235,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let geometry = match p.get("geometryMask") {
         None => None,
         Some(Value::Null) => Some(None),
-        Some(Value::Array(a)) => {
-            let names: Option<Vec<String>> = a.iter().map(|v| v.as_str().map(str::to_string)).collect();
-            let names = names.ok_or_else(|| bad(cmd, "`geometryMask` must be a list of part names or null"))?;
-            let ts = s.doc.project.locate(own).map_or(s.ts(), |(ts, _, _)| ts);
-            let known = crate::set_cmds::parts(s, ts);
-            if let Some(unknown) = names.iter().find(|n| !known.contains(n)) {
-                return Err(bad(cmd, format!("unknown mesh part `{unknown}` (parts: {})", known.join(", "))));
-            }
-
-            Some(Some(names))
-        }
-        Some(_) => return Err(bad(cmd, "`geometryMask` must be a list of part names or null")),
+        Some(mask) => Some(Some(geometry_mask_param(s, own, mask)?)),
     };
     let collapsed = match p.get("collapsed") {
         None => None,
@@ -236,7 +275,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
         let h = *h;
-        let g = s.doc.project.layers.get(&own).and_then(|l| l.geometry_mask.clone());
+        let g = s.doc.project.layers.get(&own).and_then(|l| l.geometry_mask.as_ref()).map(geometry_mask_json);
         Ok(json!({ "layer": own.0, "heightMask": { "enabled": h.enabled, "contrast": h.contrast, "offset": h.offset }, "geometryMask": g }))
     })?;
     Ok(out)

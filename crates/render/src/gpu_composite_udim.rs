@@ -211,9 +211,9 @@ mod tests {
         BakedMaps, Composite, DisplayKind, ImageRes, ImageStore, Inputs, MaskGray, PaintTarget, PixelStore, StrokePreview, composite_tiles, tile_bytes,
     };
     use texturecraft_core::{
-        BakedMap, Bevel, BlendMode, Channel, ColorSelection, Effect, EffectKind, Fill, Filter, Generator, GeneratorKind, GradientInput, HeightToNormal, Layer,
-        LayerId, LayerKind, Mask, MaskBackground, Mirror, Procedural, ProceduralKind, Project, Projection, Sampling, Source, SourceWarp, StylizedLighting,
-        TextureSet, TileTransform, WarpMode, WarpSource, WarpSourceMode,
+        BakedMap, Bevel, BlendMode, Channel, ColorSelection, Effect, EffectKind, Fill, Filter, Generator, GeneratorKind, GeometryMask, GradientInput,
+        HeightToNormal, Layer, LayerId, LayerKind, Mask, MaskBackground, Mirror, Procedural, ProceduralKind, Project, Projection, Sampling, Source, SourceWarp,
+        StylizedLighting, TextureSet, TileTransform, WarpMode, WarpSource, WarpSourceMode,
     };
     use texturecraft_geom::glam::Vec2;
     use texturecraft_geom::{Mesh, UvGBuffer, primitives};
@@ -1105,6 +1105,74 @@ mod tests {
 
             assert_matches_cpu(&mut gpu, &case, Tolerance::BILINEAR, &format!("{label} fill on UV tiles"));
         }
+    }
+
+    /// Layers and folders limited to tiles, to parts, and to one inside the other, with UVs that end on the tile borders and a fraction of a texel past them
+    #[test]
+    fn tile_masks_match_the_cpu() {
+        let Some(mut gpu) = headless() else { return };
+        let channels = [Channel::BaseColor, Channel::Roughness];
+        let (baked, images, pixels) = (BakedMaps::default(), ImageStore::default(), PixelStore::default());
+        let tiles = |tiles: &[u32]| Some(GeometryMask::UvTiles { tiles: tiles.to_vec() });
+        let parts = |names: &[&str]| Some(GeometryMask::Parts(names.iter().map(|name| (*name).to_owned()).collect()));
+        let cases = [
+            ("a layer on tiles", None, tiles(&[1001, 1012])),
+            ("a layer on no tile", None, tiles(&[])),
+            ("a folder on tiles", tiles(&[1002, 1011]), None),
+            ("parts in a folder on tiles", tiles(&[1001, 1002]), parts(&["1002", "1012"])),
+            ("tiles in a folder on parts", parts(&["1001", "1011"]), tiles(&[1011, 1012])),
+        ];
+
+        for overshoot_texels in [0.0, 0.3] {
+            let (mut project, mut mesh) = atlas(true, &channels);
+            let mesh_parts = Arc::make_mut(&mut mesh);
+            for (submesh, tile) in mesh_parts.submeshes.iter_mut().zip([1001, 1002, 1011, 1012]) {
+                submesh.name = tile.to_string();
+            }
+            for uv in &mut mesh_parts.uvs {
+                *uv += Vec2::splat(overshoot_texels / SIDE as f32);
+            }
+            let (folder, owner) = (project.alloc_id(), project.alloc_id());
+            project.insert_layer(0, Layer::new(folder, "Folder", LayerKind::folder(), &channels), None, false).unwrap();
+            let sources = BTreeMap::from([(Channel::BaseColor, Source::Uniform([0.8, 0.3, 0.1])), (Channel::Roughness, Source::Uniform([0.2; 3]))]);
+            let fill = Layer::new(owner, "Fill", LayerKind::Fill(Fill { sources, ..Fill::default() }), &channels);
+            project.insert_layer(0, fill, Some(folder), true).unwrap();
+
+            for (label, folder_mask, layer_mask) in &cases {
+                for folder_blend in [BlendMode::Passthrough, BlendMode::Normal] {
+                    let row = project.layer_mut(folder).unwrap();
+                    row.geometry_mask = folder_mask.clone();
+                    for blend in row.channels.values_mut() {
+                        blend.mode = folder_blend;
+                    }
+                    project.layer_mut(owner).unwrap().geometry_mask = layer_mask.clone();
+                    let case = OracleCase::new(&project, &pixels, &baked, &images, &mesh);
+
+                    assert_matches_cpu(&mut gpu, &case, Tolerance::BILINEAR, &format!("{label}, {folder_blend:?} folder, {overshoot_texels} texels over"));
+                }
+            }
+        }
+    }
+
+    /// One bit per triangle cannot cut a triangle at a tile border, so the CPU draws such a mask
+    #[test]
+    fn a_triangle_across_shown_and_hidden_tiles_is_left_to_the_cpu() {
+        let channels = [Channel::BaseColor];
+        let (mut project, _) = atlas(false, &channels);
+        let owner = project.alloc_id();
+        let sources = BTreeMap::from([(Channel::BaseColor, Source::Uniform([0.8, 0.3, 0.1]))]);
+        project.insert_layer(0, Layer::new(owner, "Fill", LayerKind::Fill(Fill { sources, ..Fill::default() }), &channels), None, false).unwrap();
+
+        // One plane over the whole atlas
+        let mesh = Arc::new(primitives::plane(1.0, 1));
+        let gbuf = Arc::new(UvGBuffer::new(&mesh, 0, SIDE, SIDE));
+        let mut surface_inputs = |tiles: &[u32]| {
+            project.layer_mut(owner).unwrap().geometry_mask = Some(GeometryMask::UvTiles { tiles: tiles.to_vec() });
+            CompositeProgram::try_compile_region(&project, &PixelStore::default(), 0, None).unwrap().set_surface_inputs(&mesh, &gbuf, None)
+        };
+
+        assert!(surface_inputs(&[1001]).is_err());
+        assert_eq!(surface_inputs(&[1001, 1002, 1011, 1012]), Ok(()), "every tile it crosses shows the layer");
     }
 
     fn uv_frame() -> crate::Frame {

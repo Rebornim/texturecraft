@@ -82,8 +82,10 @@ covered texel it walks the stack bottom to top: paint layers are unpremultiplied
 (value, coverage) tiles, fill layers evaluate uniform values, procedurals (through UV, tri-planar,
 planar, spherical or cylindrical projections) or image resources; masks evaluate their effect
 stack (painted bitmaps, fills, mesh-map generators, levels, filters, ID color selection,
-compare); a layer's geometry mask (mesh part names) zeroes its mask on texels whose triangle, from
-the UV G-buffer, lies in another part; each enabled channel blends with its mode and opacity. Only
+compare); a layer's geometry mask zeroes its mask on texels whose triangle, from the UV G-buffer,
+lies in a mesh part it does not name, or on the atlas blocks of UV tiles it does not list. The GPU
+keeps one bit per triangle for it, so a set with a triangle across shown and hidden tiles is
+composited on the CPU; each enabled channel blends with its mode and opacity. Only
 dirty tiles are recomposited. Interactive CPU evaluation works in bounded groups when filters
 need neighboring tiles. The viewport prioritizes touched tiles during display conversion and
 limits the aligned payload it queues in one frame. On an eligible GPU layer stack, two distant

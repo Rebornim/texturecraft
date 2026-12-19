@@ -52,6 +52,7 @@ mod generator_swap;
 mod generator_texture;
 mod generator_three_d_distance;
 mod generator_wear;
+mod geometry_tiles;
 mod gradient_map;
 mod high_poly_missed;
 mod instances;

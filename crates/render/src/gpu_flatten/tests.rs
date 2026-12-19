@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use texturecraft_compose::PixelStore;
 use texturecraft_compose::eval::{FlatMaskTile, FlatTile, flatten_folder, flatten_layer};
 use texturecraft_core::{
-    BlendMode, Channel, ChannelBlend, CompareOp, CompareSource, Effect, EffectKind, Fill, Filter, HeightMask, Layer, LayerId, LayerKind, Mask, MaskBackground,
-    PbrValidate, Project, Source, TextureSet,
+    BlendMode, Channel, ChannelBlend, CompareOp, CompareSource, Effect, EffectKind, Fill, Filter, GeometryMask, HeightMask, Layer, LayerId, LayerKind, Mask,
+    MaskBackground, PbrValidate, Project, Source, TextureSet,
 };
 use texturecraft_texel::{to_u16, to_u16_signed};
 
@@ -517,7 +517,7 @@ fn folders_with_geometry_and_height_parts_flatten_on_the_gpu_as_on_the_cpu() {
             ramp_mask(&mut project, &mut pixels, folder);
             project.layers.get_mut(&folder).unwrap().height_mask = HeightMask { enabled: true, contrast: 8.0, offset: 0.5 };
         }
-        project.layers.get_mut(&folder).unwrap().geometry_mask = Some(vec!["Other part".into()]);
+        project.layers.get_mut(&folder).unwrap().geometry_mask = Some(GeometryMask::Parts(vec!["Other part".into()]));
 
         let label = if masked { "masked folder with geometry and height parts" } else { "folder with only a geometry part" };
         let (_, mask) = flatten_folder(&scene.cpu(&project, &pixels), folder, &scene.tiles).unwrap();

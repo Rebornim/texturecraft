@@ -21,7 +21,7 @@ use craft::ui::patterns::presets::PickerField;
 use craft::ui::pickers::Select;
 use craft::ui::primitives::FacePaint;
 use craft::ui::runtime::env::Label;
-use craft::ui::sections::{DropAction, JumpTabs, Section};
+use craft::ui::sections::{DropAction, HeaderStrength, JumpTabs, Section};
 use craft::ui::text::TextField;
 use craft::ui::value_drag::SliderFill;
 use egui::{Color32, Ui};
@@ -113,7 +113,8 @@ pub(crate) fn material_section(
 ) {
     // PLAN: assumed `JumpTabs::section(ui, key, jumped, estimate: Option<f32>, body)` (decision 14: `None` takes the section's last measured size)
     let _ = JumpTabs::section(ui, &tr("Material"), jumped.as_ref(), None, |ui| {
-        let _ = Section::new(tr("Material")).show(ui, |ui, _| material_rows(app, ui, fill, base, on, reader));
+        let _ =
+            Section::fixed(tr("Material")).strength(HeaderStrength::Capitals).ruled_header().show(ui, |ui, _| material_rows(app, ui, fill, base, on, reader));
     });
 }
 
@@ -303,6 +304,7 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
             let directx = *normal_format == NormalFormat::DirectX;
             let formats = [Entry::new(false, tr("OpenGL")), Entry::new(true, tr("DirectX"))];
             let picked = Section::new(tr("Attributes"))
+                .strength(HeaderStrength::Plain)
                 .initially_open(false)
                 .show(ui, |ui, _| Segmented::new(tr("Normal format"), Bind::given(directx), &formats).show(ui).events.committed().copied())
                 .inner
@@ -511,7 +513,7 @@ fn procedural_rows(
     if gray {
         edits.extend(balance_and_seed(ui, pattern));
     }
-    let attributes = Section::new(tr("Attributes")).initially_open(false).show(ui, |ui, _| {
+    let attributes = Section::new(tr("Attributes")).strength(HeaderStrength::Plain).initially_open(false).show(ui, |ui, _| {
         let mut edits = Vec::new();
         if !gray {
             edits.extend(balance_and_seed(ui, pattern));
@@ -652,7 +654,7 @@ fn material_tabs() -> Vec<PickerTab<&'static str>> {
 fn mapping_band(app: &mut TextureCraftApp, ui: &mut Ui, fill: &Fill, shown: &[Channel], layer: LayerId) {
     let Some(link) = &fill.link else { return };
     let entries: Vec<Entry<String>> = fill.link_outputs().into_keys().map(|output| Entry::new(output.clone(), output)).collect();
-    let picks = Section::new(tr("Channels mapping")).show(ui, |ui, _| {
+    let picks = Section::new(tr("Channels mapping")).strength(HeaderStrength::Sheet).show(ui, |ui, _| {
         let mut picks = Vec::new();
         for channel in shown {
             let reads = link.output_of(*channel).to_owned();

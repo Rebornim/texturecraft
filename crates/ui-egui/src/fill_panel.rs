@@ -6,10 +6,10 @@ use craft::behavior::{IconId, Mixed};
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::Switch;
 use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
-use craft::ui::display::Picture;
+use craft::ui::display::{Picture, PictureSize};
 use craft::ui::form::Field;
 use craft::ui::layout_components::{Row, Stack};
-use craft::ui::list::ThumbAspect;
+use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::pickers::Select;
 use craft::ui::primitives::{ContentPainterCx, Revision};
 use craft::ui::runtime::env::{Env, Label, UnitKind};
@@ -28,7 +28,7 @@ use crate::TextureCraftApp;
 use crate::dock::with;
 use crate::edit_merge::last_edit;
 use crate::fill_pictures::{
-    angle_picture, backface_picture, crop_picture, depth_picture, filtering_picture, projection_picture, triplanar_picture, warp_preview, window_preview,
+    angle_picture, backface_picture, crop_picture, depth_picture, filtering_picture, projection_picture, triplanar_move_picture, warp_preview, window_preview,
     wrap_picture,
 };
 use crate::fill_symmetry_panel::{AXIS_HUES, AXIS_NAMES};
@@ -446,28 +446,31 @@ fn culling_rows(ui: &mut Ui, fill: &Fill, base: &Value) -> Vec<Edit> {
 type WarpFrame = ([[f32; 2]; 4], [f32; 2], f32);
 
 /// The preview square of `projection`: a warp's frame over its checker, a 3D projection's preview on its shape (lighter while `held`), else the window of tiles `placement` lays
-fn preview(
+fn preview_pad(
     app: &TextureCraftApp,
     projection: &Projection,
     warp: Option<WarpFrame>,
     placement: Placement,
     held: bool,
     colors: PreviewColors,
-) -> Picture<'static> {
+) -> Button<'static> {
     let name = tr("Projection preview");
+    let button = Button::new(tr("Move on model"));
     if matches!(projection, Projection::Triplanar { .. }) {
-        return Picture::painter(name, ThumbAspect::SQUARE, triplanar_picture);
+        let picture = Picture::painter(name, ThumbAspect::SQUARE, triplanar_move_picture).extent(PictureSize::Thumb(ThumbSize::Large));
+        return button.picture_face(picture);
     }
-    if let Some((corners, size, turn)) = warp {
+    let picture = if let Some((corners, size, turn)) = warp {
         let shown = format!("{corners:?} {size:?} {turn} {placement:?}");
-        return Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| warp_preview(cx, rect, corners, size, turn, placement))
-            .revision(Revision::of(&shown));
-    }
-    let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
-    projection_preview(app, projection, bounds, held, colors).unwrap_or_else(|| {
-        let shown = format!("{placement:?}");
-        Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| window_preview(cx, rect, placement)).revision(Revision::of(&shown))
-    })
+        Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| warp_preview(cx, rect, corners, size, turn, placement)).revision(Revision::of(&shown))
+    } else {
+        let bounds = app.viewport_mesh_bounds.get(&app.session.mesh);
+        projection_preview(app, projection, bounds, held, colors).unwrap_or_else(|| {
+            let shown = format!("{placement:?}");
+            Picture::painter(name, ThumbAspect::SQUARE, move |cx, rect| window_preview(cx, rect, placement)).revision(Revision::of(&shown))
+        })
+    };
+    button.picture(ThumbAspect::SQUARE, picture).trailing_icon(IconId::new("hand"))
 }
 
 /// The preview square beside the size (tiling, or the tile's length while Physical size) and offset, held to move `target` on the model; Rotation under it
@@ -526,8 +529,8 @@ fn placement_rows(
     // The sliders beside the square take the row's room after it, so their tracks end at the panel's end
     let block = Row::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
         let mut edits = Vec::new();
-        let square = preview(app, &fill.projection, warp, placement, held, colors);
-        pad(app, ui, square, target);
+        let button = preview_pad(app, &fill.projection, warp, placement, held, colors);
+        pad(app, ui, button, target);
 
         Stack::new().sizing(Sizing::FillWidth).show(ui, |ui, _| {
             let values = shown.map(|value| Mixed::Same(Some(f64::from(value))));

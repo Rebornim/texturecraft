@@ -126,6 +126,15 @@ pub(crate) fn triplanar_picture(cx: &ContentPainterCx, rect: Rect) {
     });
 }
 
+/// The checker cube as the face of the Move on model pad, with its hand affordance.
+pub(crate) fn triplanar_move_picture(cx: &ContentPainterCx, rect: Rect) {
+    triplanar_picture(cx, rect);
+    let side = rect.height();
+    let center = pos2(rect.right() - side * 0.18, rect.bottom() - side * 0.14);
+    let hand = Rect::from_center_size(center, vec2(side, side) * 0.19);
+    cx.with_draw(|draw| draw.icon(hand, &IconSpec::svg(IconId::new("hand")).color(Ink::of(draw).text)));
+}
+
 /// Interpolate a point in a projected checker face
 fn quad_point(corners: [Pos2; 4], across: f32, down: f32) -> Pos2 {
     let top = corners[0] + (corners[1] - corners[0]) * across;

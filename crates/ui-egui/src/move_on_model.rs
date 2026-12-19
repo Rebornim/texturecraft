@@ -1,11 +1,9 @@
 //! Move on model: hold the preview square and drag to slide the selected fill's projection, with Shift or the right button held to turn it, and turn the wheel to scale it. The pad holds the pointer while it lasts (hidden, no screen edge stops it, back where the press began when let go). Letting go ends it, as one undo step; the 3D view keeps its own drags and wheel
 
-use craft::behavior::{Buttons, GesturePhase, IconId};
+use craft::behavior::{Buttons, GesturePhase};
 use craft::ui::buttons::Button;
 use craft::ui::canvas::CanvasSpace;
 use craft::ui::contract::{Props as _, Show as _};
-use craft::ui::display::Picture;
-use craft::ui::list::ThumbAspect;
 use craft::ui::runtime::pointer;
 use egui::{Pos2, Ui};
 use serde_json::{Value, json};
@@ -78,13 +76,10 @@ const TURN_PER_POINT: f32 = 0.5;
 /// Growth per wheel point (exponential)
 const SCALE_PER_WHEEL_POINT: f32 = 0.0015;
 
-/// The hand the pad shows at its end, which says the square can be held and dragged
-const HAND: IconId = IconId::new("hand");
-
-/// Move on model on `target`'s preview `picture`: a pad that holds the pointer; while it is held down its drags and wheel move the projection
-pub(crate) fn pad(app: &mut TextureCraftApp, ui: &mut Ui, picture: Picture<'_>, target: MoveOnModel) {
+/// Enables pointer capture on the preview button so dragging and the wheel move the target's projection.
+pub(crate) fn pad(app: &mut TextureCraftApp, ui: &mut Ui, button: Button<'_>, target: MoveOnModel) {
     let held = app.moving_on_model.map(|hold| hold.target) == Some(target);
-    let mut button = Button::new(tr("Move on model")).picture(ThumbAspect::SQUARE, picture).trailing_icon(HAND).holds_pointer();
+    let mut button = button.holds_pointer();
     if !held {
         button = button.tooltip(tr("Hold and drag to slide the projection; Shift or the right button turns it, the wheel scales it"));
     }

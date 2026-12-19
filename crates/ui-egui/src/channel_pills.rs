@@ -31,11 +31,13 @@ pub(crate) struct PillCaption {
 
 /// One filling toggle per entry of `names`, each on as `on` says (off past its end), across the panel's full width.
 /// `label` only names the strip; a `caption` shows over it instead, with its note. Each pill shows `hint` on hover.
+/// `painted_names` optionally changes face text while preserving each corresponding full accessible name in `names`.
 /// The pill activated this pass, with Alt as its solo flag; the host runs the command
 pub(crate) fn channel_pills(
     ui: &mut Ui,
     label: impl Into<Label>,
     names: &[Label],
+    painted_names: Option<&[Label]>,
     on: &[bool],
     caption: Option<PillCaption>,
     hint: Option<Label>,
@@ -55,7 +57,11 @@ pub(crate) fn channel_pills(
         ui.horizontal_wrapped(|ui| {
             for (index, name) in names.iter().enumerate() {
                 let state = on.get(index).copied().unwrap_or(false);
-                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).sizing(Sizing::Content);
+                let mut pill = ToggleButton::new(name.clone(), Bind::given(state));
+                if let Some(painted_name) = painted_names.and_then(|names| names.get(index)) {
+                    pill = pill.painted(painted_name.clone());
+                }
+                let mut pill = pill.variant(Variant::GHOST).sizing(Sizing::Content);
                 if let Some(hint) = &hint {
                     pill = pill.tooltip(hint.clone());
                 }
@@ -83,9 +89,19 @@ pub(crate) fn pill_name(channel: Channel) -> &'static str {
     }
 }
 
+/// A compact, localized face for tool material pills; the full `pill_name` remains their accessible name.
+pub(crate) fn tool_pill_name(channel: Channel) -> &'static str {
+    match channel {
+        Channel::BaseColor => n_("Color"),
+        Channel::Metallic => n_("Metal"),
+        Channel::Roughness => n_("Rough"),
+        other => pill_name(other),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::pill_name;
+    use super::{pill_name, tool_pill_name};
     use texturecraft_engine::core::Channel;
 
     #[test]
@@ -93,6 +109,18 @@ mod tests {
         assert_eq!(pill_name(Channel::BaseColor), "Base color");
         assert_eq!(pill_name(Channel::Metallic), "Metallic");
         assert_eq!(pill_name(Channel::Roughness), "Roughness");
+        assert_eq!(pill_name(Channel::Normal), "Normal");
         assert_eq!(pill_name(Channel::Height), "Height");
+        assert_eq!(pill_name(Channel::Opacity), "Opacity");
+    }
+
+    #[test]
+    fn tool_pills_use_compact_faces_for_default_material_channels() {
+        assert_eq!(tool_pill_name(Channel::BaseColor), "Color");
+        assert_eq!(tool_pill_name(Channel::Metallic), "Metal");
+        assert_eq!(tool_pill_name(Channel::Roughness), "Rough");
+        assert_eq!(tool_pill_name(Channel::Normal), "Normal");
+        assert_eq!(tool_pill_name(Channel::Height), "Height");
+        assert_eq!(tool_pill_name(Channel::Opacity), "Opacity");
     }
 }

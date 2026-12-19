@@ -11,7 +11,7 @@ use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::overlay::{Anchor, Place};
 use craft::ui::contract::{Bind, Entry, Gap, LeastWidth, MemoProps, Props, Remember, Show, ShowContainer, Sizing, Trigger};
 use craft::ui::display::{Picture, PictureSize};
-use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
+use craft::ui::form::{Field, FieldDecimals, FieldGroup, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::menu::MenuItem;
@@ -206,41 +206,44 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
             "minSize": percent(defaults.min_size), "spacing": percent(defaults.spacing),
         }),
         |ui| {
-            let size = |value: f64| json!({"size": value});
-            slider(
-                ui,
-                &queue,
-                SliderRow {
-                    label: "Size",
-                    value: percent(brush.size / MAX_BRUSH_SIZE),
-                    range: wide(SIZE_PERCENT),
-                    step: 1.0,
-                    decimals: 1,
-                    unit: Some(UnitKind::Percent),
-                    enabled: true,
-                    why_off: None,
-                    pen: Some(brush.size_pressure),
-                    send: &size,
-                },
-            );
-            let min_size = |value: f64| json!({"minSize": value});
-            slider(
-                ui,
-                &queue,
-                SliderRow {
-                    label: "Minimum Size (%)",
-                    value: percent(brush.min_size),
-                    range: wide(FRACTION_PERCENT),
-                    step: 1.0,
-                    decimals: 0,
-                    unit: Some(UnitKind::Percent),
-                    enabled: brush.size_pressure,
-                    why_off: Some("Applies only while pen pressure on Size is on"),
-                    pen: None,
-                    send: &min_size,
-                },
-            );
-            percent_slider(ui, &queue, "Spacing", "spacing", brush.spacing, SPACING_PERCENT);
+            // The group's fields keep the pen button's room after their values, so the tracks end at one place
+            FieldGroup::new(t("Size")).show(ui, |ui, _| {
+                let size = |value: f64| json!({"size": value});
+                slider(
+                    ui,
+                    &queue,
+                    SliderRow {
+                        label: "Size",
+                        value: percent(brush.size / MAX_BRUSH_SIZE),
+                        range: wide(SIZE_PERCENT),
+                        step: 1.0,
+                        decimals: 1,
+                        unit: Some(UnitKind::Percent),
+                        enabled: true,
+                        why_off: None,
+                        pen: Some(brush.size_pressure),
+                        send: &size,
+                    },
+                );
+                let min_size = |value: f64| json!({"minSize": value});
+                slider(
+                    ui,
+                    &queue,
+                    SliderRow {
+                        label: "Minimum Size (%)",
+                        value: percent(brush.min_size),
+                        range: wide(FRACTION_PERCENT),
+                        step: 1.0,
+                        decimals: 0,
+                        unit: Some(UnitKind::Percent),
+                        enabled: brush.size_pressure,
+                        why_off: Some("Applies only while pen pressure on Size is on"),
+                        pen: None,
+                        send: &min_size,
+                    },
+                );
+                percent_slider(ui, &queue, "Spacing", "spacing", brush.spacing, SPACING_PERCENT);
+            });
         },
     );
 

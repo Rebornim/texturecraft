@@ -4,6 +4,7 @@
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
 use craft::ui::choice::ChoiceLook;
+use craft::ui::contract::InspectorLabelColumn;
 use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::form::StackedSliderLook;
 use craft::ui::runtime::env::with_env;
@@ -40,6 +41,17 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
         ui,
         |overrides| {
             overrides.values.set(NumberLook::PlainFlush).set(StackedSliderLook::Close).set(ChoiceLook::Well).set(DisclosureLook::Chevron);
+        },
+        body,
+    )
+}
+
+/// `body` with a label column at least `least` points wide: its sliders start together and stay short for a fine drag
+pub(crate) fn label_column<R>(ui: &mut Ui, least: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(InspectorLabelColumn::at_least(least));
         },
         body,
     )

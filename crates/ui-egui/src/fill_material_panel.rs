@@ -226,6 +226,8 @@ pub(crate) fn source_line(app: &TextureCraftApp, source: &Source) -> String {
 
 /// One source's card (a channel's, a mask fill's grayscale or a filter's image input): its slot (the card opens the source picker, takes a texture dropped from the shelf), then the source's own settings; `in_card`: only its slot and Scale and Contrast, inside the card open now
 pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Source, base: &Value, slot_of: SourceSlot, reader: LayerId, in_card: bool) {
+    use craft::ui::contract::Sizing;
+
     let set = |extra: Value| with(base, with(&slot_of.fields(), extra));
     let line = source_line(app, source);
     let mask_anchor = matches!((slot_of, source), (SourceSlot::Grayscale, Source::Anchor { anchor, .. }) if crate::dock::anchor_in_mask(app, *anchor));
@@ -234,6 +236,7 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
         Source::Procedural { pattern, .. } => Some(differs_from_defaults(pattern)),
         _ => None,
     };
+    let full_width = matches!(slot_of, SourceSlot::Channel(_)) && !in_card;
     let current = source_choice(&app.session, source);
     let uniform_value = match source {
         Source::Uniform(value) => *value,
@@ -249,9 +252,12 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
 
     // PLAN: `DropAction::new` needs an accept test that is `Send + Sync + 'static`; as.A14 gives `slot_takes` a plain `impl Fn(&ShelfDrag) -> bool`, so its return type takes those bounds
     let thumbs = &app.thumbs;
-    let shown = DropAction::new(slot_takes(AssetZone::ImageSlot)).show(ui, |ui, _| {
+    let drop_action = DropAction::new(slot_takes(AssetZone::ImageSlot));
+    let drop_action = if full_width { drop_action.sizing(Sizing::FillWidth) } else { drop_action };
+    let shown = drop_action.show(ui, |ui, _| {
         resource_picker::show(ui, slot_of.name(), Bind::given(Some(current.clone())), &tabs, thumbs, |picker| {
             let picker = picker.field(PickerField::Card).reveal_current(current != SourceChoice::Uniform);
+            let picker = if full_width { picker.face_sizing(Sizing::FillWidth) } else { picker };
             let picker = if mask_anchor { picker.display_name(line.clone()) } else { picker.display_name(slot_of.name()).detail(line.clone()) };
             let picker = if uniform { picker } else { picker.clear_part(tr("Clear")) };
             match reset {

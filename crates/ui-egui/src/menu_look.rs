@@ -34,7 +34,6 @@ pub(crate) fn set_root(root: &mut RootEnv) {
     root.values.set(MenuHeadingLook::Overline);
     root.values.set(PickListHeading::ItalicCaption);
     root.values.set(PopupRows::Large);
-    root.values.set(DropdownArrow::Triangle);
 }
 
 /// `body` with fine chevrons on its dropdowns and menu buttons, and menus and lists at a panel's row height

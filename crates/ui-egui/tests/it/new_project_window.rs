@@ -146,6 +146,26 @@ fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
 }
 
 #[test]
+fn mesh_select_stays_inside_a_narrow_new_project_dialog_with_a_long_filename() {
+    let session = texturecraft_engine::Session::new_project("Open", texturecraft_engine::geom::primitives::cube(1.0), "builtin:cube", None, 128).unwrap();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 1200.0))
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    h.state_mut().ui.prefs.language = "en".into();
+    h.run_steps(2);
+    new_project(&mut h);
+    set(&mut h, "file", json!(format!("C:/{}mesh.obj", "a".repeat(240))));
+
+    let select = h.get_by_role_and_label(Role::Button, "Select...");
+    let dialog = h.get_by_role_and_label(Role::Dialog, "New Project");
+    assert!(
+        dialog.rect().contains_rect(select.rect()),
+        "Select... has a visible mouse hit target within the New Project dialog, including with a long filename"
+    );
+}
+
+#[test]
 fn replacing_the_project_through_the_command_discards_a_pending_pbr_import() {
     let dir = TempDir::new("new-project-pending-pbr");
     let mut h = harness();

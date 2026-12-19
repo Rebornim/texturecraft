@@ -10,7 +10,7 @@ use craft::behavior::IconId;
 use craft::behavior::keyed;
 use craft::ui::buttons::{Button, IconButton};
 use craft::ui::choice::Checkbox;
-use craft::ui::contract::{Bind, Entry, LabelScheme, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec};
+use craft::ui::contract::{Bind, Entry, LabelScheme, LeastWidth, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec};
 use craft::ui::dialog::DialogTitleAlign;
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, FieldRefusal, HeldAnswer, HeldOk, HoldsOk, StackDialog, dialog_id};
 use craft::ui::display::{Elide, Shade, Text};
@@ -294,7 +294,7 @@ fn basic_settings(
                     Some(path) => Text::new(file_name(path)).elide(Elide::Path).tooltip(path.clone()),
                     None => Text::new(tr("No file selected")).italic().shade(Shade::Muted),
                 };
-                shown_file.sizing(Sizing::FillWidth).show(ui);
+                shown_file.sizing(Sizing::RoleWidthAtMost(LeastWidth::Dialog)).show(ui);
                 pick_mesh |= Button::new(tr("Select...")).show(ui).clicked();
             });
         });

@@ -144,7 +144,9 @@ macro_rules! scene {
 
 scene!(file, h, 1760.0, 1100.0, {
     press(&mut h, &["File"], 0);
-    hover(&mut h, &["Open", "Open..."], 0);
+    // By place: the old build has another control named Open
+    to(&mut h, egui::pos2(147.0, 74.0));
+    to(&mut h, egui::pos2(148.0, 75.0));
 });
 scene!(edit, h, 1760.0, 1100.0, {
     press(&mut h, &["Edit"], 0);

@@ -5,8 +5,11 @@ use craft::ui::dialog::{
     CloseAnswer, CloseScope, Dialog, DialogId, DialogResult, DialogStack, HeldOk, HoldsOk as _, HostedUnsavedChangesDialog, PromptChoice, StackDialog,
     StandardPrompt, UnsavedChangesDialog, dialog_id,
 };
-use craft::ui::display::Text;
-use craft::ui::sections::{DialogRole, FooterButton};
+use craft::ui::display::{Shade, Text};
+use craft::ui::layout::RowAlign;
+use craft::ui::layout_components::Row;
+use craft::ui::runtime::env::Env;
+use craft::ui::style::{TypeRole, rgba_color};
 #[cfg(not(target_arch = "wasm32"))]
 use serde_json::json;
 
@@ -105,25 +108,35 @@ impl StackDialog for TextureCraftAbout {
 
     fn show(&mut self, ui: &mut egui::Ui, _: &DialogStack) -> Option<DialogResult<()>> {
         let title = if self.name == "TextureCraft" { tr("About TextureCraft").to_owned() } else { trf("About {app}", &[("app", &self.name)]) };
-        let output = Dialog::new(title).close_on_enter(true).buttons([FooterButton::new(tr("Close"), DialogRole::Cancel)]).show(ui, |ui, _| {
-            Text::new(self.name.clone()).show(ui);
-            Text::new(trf("Version {version}", &[("version", &self.version)])).show(ui);
-            Text::new(tr("3D texture painting: layers, masks, smart materials, mesh map baking and export.")).show(ui);
-            Text::new(tr("Free and open source (MIT OR Apache-2.0), written in Rust.")).show(ui);
+        let output = Dialog::new(title).close_on_enter(true).show(ui, |ui, _| {
+            about_text(ui, || Text::new(self.name.clone()).role(TypeRole::Heading));
+            about_text(ui, || Text::new(trf("Version {version}", &[("version", &self.version)])));
+            about_text(ui, || Text::new(tr("3D texture painting: layers, masks, smart materials, mesh map baking and export.")));
+            about_text(ui, || Text::new(tr("Free and open source (MIT OR Apache-2.0), written in Rust.")));
             about_link(ui, tr("Join the ArtCraft community on Discord"), "https://discord.gg/artcraft");
             about_link(ui, "getartcraft.com/apps/texturecraft", "https://getartcraft.com/apps/texturecraft");
-            Text::new(tr("Made by the ArtCraft team and community.")).show(ui);
+            about_text(ui, || Text::new(tr("Made by the ArtCraft team and community.")).shade(Shade::Muted));
         });
         output.closed.map(|_| DialogResult::Cancel)
     }
 }
 
+fn about_text(ui: &mut egui::Ui, text: impl Fn() -> Text) {
+    Row::new().fill_width().align(RowAlign::Center).show(ui, |ui, _| {
+        text().show(ui);
+    });
+}
+
 /// Sizes a link without registering a raw egui interaction in the dialog's measurement pass.
 fn about_link(ui: &mut egui::Ui, label: &'static str, url: &'static str) {
     if ui.is_sizing_pass() {
-        Text::new(label).show(ui);
+        about_text(ui, || Text::new(label));
     } else {
-        ui.add(egui::Hyperlink::from_label_and_url(label, url).open_in_new_tab(true));
+        let accent = rgba_color(Env::of(ui).tokens.color.accent.text);
+        ui.vertical_centered(|ui| {
+            ui.visuals_mut().hyperlink_color = accent;
+            ui.add(egui::Hyperlink::from_label_and_url(label, url).open_in_new_tab(true));
+        });
     }
 }
 
@@ -783,6 +796,10 @@ mod tests {
         assert!(h.query_all_by_label("Models").count() == 0, "the single-page dialog has no models tab");
         assert!(h.get_all_by_label(&version).count() > 0, "the version is prefixed exactly once");
         assert!(h.query_all_by_label_contains("Version Version ").count() == 0, "the framework must not add a second prefix");
+
+        let version = h.get_by_label(&version).rect();
+        let discord = h.get_by_role_and_label(egui::Role::Link, "Join the ArtCraft community on Discord").rect();
+        assert!((version.center().x - discord.center().x).abs() < 2.0, "the version and links share the centered column");
     }
 
     #[test]

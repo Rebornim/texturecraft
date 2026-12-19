@@ -255,7 +255,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode) {
             Entry::new(RowMenu::ResetName, tr("Reset Name to Original")).icon(IconSpec::svg(IconId::new("undo"))).enabled(row.renamed),
             Entry::new(RowMenu::EditDescription, tr("Edit Description")).icon(IconSpec::svg(IconId::new("note"))),
         ];
-        match Menu::context(tr("Texture set"), &out.response).pick(ui, &entries).picked {
+        match crate::menu_look::small_menus(ui, |ui| Menu::context(tr("Texture set"), &out.response).pick(ui, &entries).picked) {
             Some(RowMenu::ToggleVisible) => {
                 app.run("textureSet.visible", json!({"ts": ts}));
             }
@@ -358,7 +358,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
                 .popup(PopupKind::Menu)
                 .popup_mark(PopupMark::Beside)
                 .show(ui);
-            if let Some(mode) = Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).pick(ui, &descriptions).picked {
+            if let Some(mode) = crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).pick(ui, &descriptions).picked) {
                 picked_mode = Some(mode);
             }
         }
@@ -368,7 +368,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
                 .popup(PopupKind::Menu)
                 .popup_mark(PopupMark::Beside)
                 .show(ui);
-            if let Some(check) = Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).pick(ui, &bake_checks).picked {
+            if let Some(check) = crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).pick(ui, &bake_checks).picked) {
                 picked_check = Some(check);
             }
         }
@@ -379,7 +379,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
             .popup(PopupKind::Menu)
             .popup_mark(PopupMark::Beside)
             .show(ui);
-        if let Some(mode) = Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).pick(ui, &visibility).picked {
+        if let Some(mode) = crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).pick(ui, &visibility).picked) {
             shown_mode = Some(mode);
         }
 

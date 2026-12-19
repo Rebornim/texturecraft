@@ -427,6 +427,7 @@ fn escape_closes_the_drop_question_without_assigning() {
     h.run_steps(4);
     let question = "Which part of Metallic?";
     assert!(h.query_all_by_label(question).next().is_some(), "the drop asks which part to read");
+    assert!(super::menu_look::painted(&h, question).is_some(), "in a sentence as written, not in a title's capitals");
 
     press(&mut h, Key::Escape);
 

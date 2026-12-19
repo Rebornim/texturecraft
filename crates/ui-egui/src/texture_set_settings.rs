@@ -6,7 +6,7 @@ use craft::behavior::{EditEvent, IconId, Mixed, keyed};
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{
-    Bind, Entry, FieldLayout, MemoProps, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, TooltipSpec, Trigger,
+    Bind, Entry, FieldLayout, MemoProps, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec, Trigger,
 };
 use craft::ui::display::Text;
 use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
@@ -173,7 +173,7 @@ fn size_pair(ui: &mut Ui, ts: usize, set: &TextureSet, sizes: &[Entry<u32>]) -> 
 /// Add or remove channels, a row per channel (name, format and its menu, remove), then how they mix
 fn channels(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) -> Vec<Edit> {
     let mut edits = Vec::new();
-    if Button::new(tr("Add or remove channels")).icon(IconId::new("list_plus")).show(ui).clicks > 0 {
+    if Button::new(tr("Add or remove channels")).icon(IconId::new("list_plus")).sizing(Sizing::FillWidth).show(ui).clicks > 0 {
         edits.push(Edit::Channels);
     }
     edits.extend(channel_list(ui, ts, set));
@@ -301,7 +301,7 @@ fn channel_list(ui: &mut Ui, ts: usize, set: &TextureSet) -> Vec<Edit> {
 /// baked map, and a shelf image dropped on the slot becomes the map
 fn mesh_maps(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) -> Vec<Edit> {
     let mut edits = Vec::new();
-    if Button::new(tr("Bake Mesh Maps")).icon(IconId::new("atom")).show(ui).clicks > 0 {
+    if Button::new(tr("Bake Mesh Maps")).icon(IconId::new("atom")).sizing(Sizing::FillWidth).show(ui).clicks > 0 {
         edits.push(Edit::Invoke("ui.mode.bake"));
     }
     let tabs = [PickerTab {
@@ -496,6 +496,20 @@ mod tests {
 
         let set = &harness.state().session.doc.project.texture_sets[0];
         assert!(set.tile_resolution(tiles[1]) > set.tile_resolution(tiles[0]), "only the picked tile grew");
+    }
+
+    #[test]
+    fn the_channels_and_bake_actions_fill_their_sections() {
+        let harness = harness("material_ball");
+        for (section, label) in [("CHANNELS", "Add or remove channels"), ("MESH MAPS", "Bake Mesh Maps")] {
+            let section = harness.get_by_role_and_label(egui::Role::Group, section);
+            let body = section.rect();
+            let button = section.get_by_role_and_label(egui::Role::Button, label).rect();
+            assert!(
+                (button.left() - body.left()).abs() <= 2.0 && (button.right() - body.right()).abs() <= 2.0,
+                "{label} fills its section: button {button:?}, section {body:?}"
+            );
+        }
     }
 
     #[test]

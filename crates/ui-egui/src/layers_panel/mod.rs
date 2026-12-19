@@ -195,7 +195,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             if let Some(row) = view.rename_row() {
                 panel = panel.start_rename(row);
             }
-            let out = panel.show(ui);
+            let dress = |overrides: &mut craft::ui::runtime::env::Overrides| {
+                overrides.values.set(craft::ui::list::RowDress::Soft);
+            };
+            let out = with_env(ui, dress, |ui| panel.show(ui));
             Some((out, edits.into_inner()))
         });
 

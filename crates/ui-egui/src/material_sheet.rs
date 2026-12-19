@@ -60,18 +60,23 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
     if reset {
         app.run("tool.material", json!({"channel": channel.id(), "value": default}));
     }
-    channel_value(app, ui, channel);
+    channel_value_with_picker(app, ui, channel, ColorPopoverKind::Window);
+}
+
+/// A polygon fill channel's value, with a picker anchored to the colour bar
+pub(crate) fn channel_value(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
+    channel_value_with_picker(app, ui, channel, ColorPopoverKind::Hanging);
 }
 
 /// The control of one channel's value: a colour bar for a colour, a gray ramp with an invert button for a scalar; a normal paints flat and has none
-pub(crate) fn channel_value(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
+fn channel_value_with_picker(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel, picker_kind: ColorPopoverKind) {
     let slot = SourceSlot::Channel(channel);
     let kind = channel.kind();
     let default = channel.default_value();
     let value = app.session.tool.values.get(&channel).copied().unwrap_or(default);
     match kind {
         ChannelKind::Color => {
-            if let Some(changed) = crate::color_bar::color_bar(app, ui, slot.name(), None, value, ColorPopoverKind::Window) {
+            if let Some(changed) = crate::color_bar::color_bar(app, ui, slot.name(), None, value, picker_kind) {
                 app.run("tool.material", json!({"channel": channel.id(), "color": changed.color, "merge": changed.merge}));
             }
         }

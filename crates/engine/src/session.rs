@@ -608,6 +608,8 @@ pub struct Session {
     pub bvh: Arc<Bvh>,
     /// Original mesh file (saved inside the project); None for built-in meshes.
     pub mesh_source: Option<(String, Arc<Vec<u8>>)>,
+    /// The length one unit of the mesh file has in `mesh`: its importer may have converted it to metres
+    pub(crate) mesh_unit_length: f32,
     pub caches: Vec<SetCache>,
     pub(crate) undo: VecDeque<(String, Document)>,
     pub(crate) redo: Vec<(String, Document)>,
@@ -756,6 +758,7 @@ impl Session {
             mesh,
             bvh: Arc::new(bvh),
             mesh_source: mesh_source.map(|(extension, bytes)| (extension, Arc::new(bytes))),
+            mesh_unit_length: 1.0,
             caches,
             undo: VecDeque::new(),
             redo: Vec::new(),

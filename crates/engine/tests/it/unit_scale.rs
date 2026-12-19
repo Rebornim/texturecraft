@@ -120,6 +120,56 @@ fn the_unit_scale_survives_saving_and_reimporting() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An FBX triangle that says one of its units is `unit_cm` centimetres
+fn fbx_triangle(unit_cm: f64) -> String {
+    format!(
+        r#"FBXHeaderExtension: {{ FBXVersion: 7400 }}
+GlobalSettings: {{ Properties70: {{ P: "UnitScaleFactor", "double", "Number", "",{unit_cm} }} }}
+Objects: {{
+ Geometry: 1, "Geometry::G", "Mesh" {{
+  Vertices: 0,0,0,4,0,0,0,4,0
+  PolygonVertexIndex: 0,1,-3
+ }}
+ Model: 2, "Model::M", "Mesh" {{ }}
+}}
+Connections: {{
+ C: "OO",1,2
+ C: "OO",2,0
+}}
+"#
+    )
+}
+
+#[test]
+fn a_custom_scale_is_the_size_of_one_unit_of_the_file() {
+    let dir = temp_dir("file-unit");
+    let in_cm = dir.join("cm.fbx").display().to_string();
+    let in_inches = dir.join("inches.fbx").display().to_string();
+    std::fs::write(&in_cm, fbx_triangle(1.0)).unwrap();
+    std::fs::write(&in_inches, fbx_triangle(INCH_CM)).unwrap();
+    let mut session = cube_session();
+
+    execute(&mut session, "file.new", &json!({"mesh": in_cm, "resolution": 128})).unwrap();
+    let (_, own_scale) = unit_scale(&mut session);
+
+    // A mesh unit is a metre, which is 100 units of a centimetre file
+    execute(&mut session, "project.settings", &json!({"unitScaleCm": INCH_CM})).unwrap();
+    assert_near(unit_scale(&mut session).1, INCH_CM * 100.0);
+
+    let mut reopened = Session::from_project_bytes(&session.to_project_bytes().unwrap()).unwrap();
+    assert_near(unit_scale(&mut reopened).1, INCH_CM * 100.0);
+
+    // The scale the new file states anyway measures its mesh as the file does
+    execute(&mut reopened, "file.changeMesh", &json!({"path": in_inches})).unwrap();
+    let (cm, cm_per_mesh_unit) = unit_scale(&mut reopened);
+    assert_near(cm.unwrap(), INCH_CM);
+    assert_near(cm_per_mesh_unit, own_scale);
+
+    execute(&mut reopened, "file.reimportMesh", &json!({})).unwrap();
+    assert_near(unit_scale(&mut reopened).1, own_scale);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_project_file_without_a_usable_unit_scale_opens_with_the_default() {
     let mut session = cube_session();

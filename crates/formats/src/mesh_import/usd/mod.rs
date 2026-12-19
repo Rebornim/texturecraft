@@ -125,6 +125,8 @@ struct Stage<'a> {
     cameras: Vec<RawCamera>,
     /// Up axis and units: stage space to meters, Y up.
     global: Mat4,
+    /// Meters in one unit of the stage
+    meters_per_unit: f32,
     visits: usize,
 }
 
@@ -138,6 +140,7 @@ fn compose(layer: &Layer, mut assets: Option<&mut Package<'_>>) -> Result<RawMes
     }
     stage.visit(&[0], stage.global, None, 0)?;
     let mut raw = stage.sink.finish();
+    raw.unit_length = Some(stage.meters_per_unit);
     raw.cameras = std::mem::take(&mut stage.cameras);
     let mut names: Vec<String> = raw.groups.iter().map(|(m, _, _)| m.clone()).collect();
     names.sort();
@@ -155,13 +158,14 @@ fn leaf(path: &str) -> &str {
 
 impl<'a> Stage<'a> {
     fn new(layer: &'a Layer) -> Stage<'a> {
-        let mpu = layer.meters_per_unit.filter(|m| m.is_finite() && *m > 0.0).unwrap_or(0.01) as f32;
+        let meters_per_unit = layer.meters_per_unit.filter(|m| m.is_finite() && *m > 0.0).unwrap_or(0.01) as f32;
         let up = match layer.up_axis.as_deref() {
             Some("Z" | "z") => Mat4::from_cols(Vec4::X, -Vec4::Z, Vec4::Y, Vec4::W),
             _ => Mat4::IDENTITY,
         };
         let by_path = layer.prims.iter().enumerate().map(|(i, p)| (p.path.as_str(), i)).collect();
-        Stage { layer, by_path, sink: PolygonSink::default(), cameras: Vec::new(), global: up * Mat4::from_scale(Vec3::splat(mpu)), visits: 0 }
+        let global = up * Mat4::from_scale(Vec3::splat(meters_per_unit));
+        Stage { layer, by_path, sink: PolygonSink::default(), cameras: Vec::new(), global, meters_per_unit, visits: 0 }
     }
 
     fn spec(&self, i: usize) -> Option<&'a PrimSpec> {

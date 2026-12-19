@@ -11,6 +11,7 @@ mod dae;
 mod external;
 mod fbx;
 mod gltf;
+mod imported_geometry;
 mod mesh_uv_source;
 mod obj;
 mod ply;
@@ -33,6 +34,7 @@ use crate::{FormatError, Result};
 pub use external::{MeshFile, MeshReference, self_contained_mesh, self_contained_mesh_bounded, self_contained_mesh_confined};
 #[cfg(not(target_arch = "wasm32"))]
 pub use external::{read_mesh_file, read_mesh_reference, read_mesh_reference_within};
+pub use imported_geometry::ImportedGeometry;
 pub use mesh_uv_source::MeshUvSource;
 
 /// Vertices one mesh can number: its indices are u32
@@ -52,6 +54,8 @@ pub struct ImportedMesh {
     pub report: MeshReport,
     /// Cameras of the file (glTF, FBX, COLLADA, USD), as orbit cameras around the mesh.
     pub cameras: Vec<texturecraft_core::Camera>,
+    /// See [`ImportedGeometry::unit_length`]
+    pub unit_length: f32,
 }
 
 /// Most entries of a zip package (usdz, an FBX with its textures).
@@ -151,6 +155,8 @@ pub(crate) struct RawMesh {
     pub base_colors: Vec<RawBaseColor>,
     /// Vertex pairs (smaller first) that [`RawMesh::polygon`] added to split polygons.
     pub diagonals: HashSet<(u32, u32)>,
+    /// The length one unit of the file has in `positions`, when reading converted it
+    pub unit_length: Option<f32>,
 }
 
 /// A material's base color as a file gives it: the linear factor and the encoded texture.
@@ -161,6 +167,11 @@ pub(crate) struct RawBaseColor {
 }
 
 impl RawMesh {
+    /// The length one unit of the file has in `positions`
+    pub fn unit_length(&self) -> f32 {
+        self.unit_length.unwrap_or(1.0)
+    }
+
     /// Triangle list of `material` in `part`, created on first use.
     pub fn group(&mut self, material: &str, part: &str) -> &mut Vec<u32> {
         let i = match self.group_index.get(material).and_then(|parts| parts.get(part)).copied() {
@@ -315,9 +326,12 @@ pub fn import_mesh_bytes_with_layout(file_name: &str, bytes: &[u8], corner_uvs: 
 
 /// Read validated geometry for project open and mesh replacement, which keep the project's cameras
 /// and do not need the import dialog's UV coverage report.
-pub fn import_mesh_geometry(file_name: &str, bytes: &[u8], uv_source: MeshUvSource<'_>) -> Result<Mesh> {
-    let (mesh, _, _) = complete_mesh(read(file_name, bytes)?, uv_source)?;
-    Ok(mesh)
+pub fn import_mesh_geometry(file_name: &str, bytes: &[u8], uv_source: MeshUvSource<'_>) -> Result<ImportedGeometry> {
+    let raw = read(file_name, bytes)?;
+    let unit_length = raw.unit_length();
+    let (mesh, _, _) = complete_mesh(raw, uv_source)?;
+
+    Ok(ImportedGeometry { mesh, unit_length })
 }
 
 /// The UV of every triangle corner, in index order: a layout that [`import_mesh_bytes_with_layout`]
@@ -528,12 +542,13 @@ pub(crate) fn finish(raw: RawMesh, rebuild_uvs: bool) -> Result<ImportedMesh> {
 
 fn finish_with_layout(mut raw: RawMesh, uv_source: MeshUvSource<'_>) -> Result<ImportedMesh> {
     let raw_cameras = std::mem::take(&mut raw.cameras);
+    let unit_length = raw.unit_length();
     let (mesh, warnings, uvs_generated) = complete_mesh(raw, uv_source)?;
 
     let report = report(&mesh, uvs_generated, warnings);
     let cameras = orbit_cameras(&raw_cameras, &mesh);
 
-    Ok(ImportedMesh { mesh, report, cameras })
+    Ok(ImportedMesh { mesh, report, cameras, unit_length })
 }
 
 fn complete_mesh(raw: RawMesh, uv_source: MeshUvSource<'_>) -> Result<(Mesh, Vec<String>, bool)> {

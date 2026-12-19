@@ -908,3 +908,75 @@ fn glb_export_round_trips_with_textures() {
         assert!(matches!(img.source(), ::gltf::image::Source::View { mime_type: "image/png", .. }));
     }
 }
+
+#[test]
+fn the_unit_length_is_what_one_unit_of_the_file_became() {
+    const EDGE: f32 = 4.0;
+    let fbx = |settings: &str| {
+        format!(
+            r#"FBXHeaderExtension: {{ FBXVersion: 7400 }}
+GlobalSettings: {{ Properties70: {{ {settings} }} }}
+Objects: {{
+ Geometry: 1, "Geometry::G", "Mesh" {{
+  Vertices: 0,0,0,{EDGE},0,0,0,{EDGE},0
+  PolygonVertexIndex: 0,1,-3
+ }}
+ Model: 2, "Model::M", "Mesh" {{ }}
+}}
+Connections: {{
+ C: "OO",1,2
+ C: "OO",2,0
+}}
+"#
+        )
+    };
+    let fbx_unit = |scale: &str| fbx(&format!(r#"P: "UnitScaleFactor", "double", "Number", "",{scale}"#));
+    let dae = |unit: &str| {
+        format!(
+            r##"<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1"><asset>{unit}</asset>
+<library_geometries><geometry id="g"><mesh><source id="p"><float_array id="a" count="9">0 0 0 {EDGE} 0 0 0 {EDGE} 0</float_array>
+<technique_common><accessor source="#a" count="3" stride="3"/></technique_common></source>
+<vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+<triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles></mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="s"><node><instance_geometry url="#g"/></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#s"/></scene></COLLADA>"##
+        )
+    };
+    let usda = |unit: &str| {
+        format!(
+            r#"#usda 1.0
+(
+    {unit}
+)
+def Mesh "M"
+{{
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+    point3f[] points = [(0, 0, 0), ({EDGE}, 0, 0), (0, {EDGE}, 0)]
+}}
+"#
+        )
+    };
+    let files = [
+        ("inches.fbx", fbx_unit("2.54")),
+        ("silent.fbx", fbx("")),
+        ("invalid.fbx", fbx_unit("-3")),
+        ("inches.dae", dae(r#"<unit meter="0.0254"/>"#)),
+        ("silent.dae", dae("")),
+        ("invalid.dae", dae(r#"<unit meter="0"/>"#)),
+        ("inches.usda", usda("metersPerUnit = 0.0254")),
+        ("silent.usda", usda("")),
+        ("invalid.usda", usda("metersPerUnit = -1")),
+        ("plain.obj", format!("v 0 0 0\nv {EDGE} 0 0\nv 0 {EDGE} 0\nf 1 2 3\n")),
+    ];
+
+    for (name, text) in files {
+        let imported = import_mesh_bytes(name, text.as_bytes()).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let (low, high) = imported.mesh.bounds();
+        let measured = (high - low).max_element() / EDGE;
+        assert!((imported.unit_length / measured - 1.0).abs() < 1e-4, "{name}: {} is not {measured}", imported.unit_length);
+
+        let geometry = import_mesh_geometry(name, text.as_bytes(), MeshUvSource::FromFile).unwrap();
+        assert_eq!(geometry.unit_length, imported.unit_length, "{name}: opening a project reads the same unit");
+    }
+}

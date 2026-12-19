@@ -23,7 +23,9 @@ Submitting the current name leaves history unchanged. The project file keeps its
 1,000,000, or `null` for the mesh file's own scale. It is one undo step, and none when nothing
 changes. `file.new` takes the same `unitScaleCm`; after `project.new` or `mesh.import`, set it with
 `project.settings`. `project.inspect` reports `unitScale: {cm, cmPerMeshUnit}`: the custom scale or
-`null`, and the centimetres in one unit of the loaded mesh. The scale only changes sizes shown in
+`null`, and the centimetres in one unit of the loaded mesh. The two differ for FBX, COLLADA and USD
+files, which are read in metres: in an FBX made in centimetres, `unitScaleCm: 2.54` gives a
+`cmPerMeshUnit` of 254. The scale only changes sizes shown in
 centimetres: the mesh, bakes, cameras and exports keep their coordinates.
 
 `effect.histogram {effect, channel?, bins?}` counts the values an effect reads (a levels

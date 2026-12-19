@@ -66,8 +66,9 @@ impl Session {
         self.doc.project.unit_scale_cm.filter(|cm| UNIT_SCALE_CM_RANGE.contains(cm))
     }
 
-    /// Centimetres in one unit of the session's mesh
+    /// Centimetres in one unit of the session's mesh. A custom scale is that of the mesh file's unit, which reading may have converted to metres
     pub fn cm_per_mesh_unit(&self) -> f32 {
-        self.unit_scale_cm().unwrap_or(DEFAULT_CM_PER_MESH_UNIT)
+        let custom = self.unit_scale_cm().map(|cm| cm / self.mesh_unit_length);
+        custom.filter(|cm| cm.is_finite() && *cm > 0.0).unwrap_or(DEFAULT_CM_PER_MESH_UNIT)
     }
 }

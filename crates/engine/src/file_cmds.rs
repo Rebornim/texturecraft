@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use texturecraft_core::{NormalFormat, PROJECT_EXT};
 use texturecraft_core::{Project, TextureSet};
 use texturecraft_formats::PlannedFile;
-use texturecraft_formats::mesh_import::{MeshUvSource, import_mesh_geometry};
+use texturecraft_formats::mesh_import::{ImportedGeometry, MeshUvSource, import_mesh_geometry};
 use texturecraft_formats::{ExportInput, ExportOptions, ExportedFile, FileFormat, MapOverride, MapPreview, Padding, ProjectFile};
 use texturecraft_geom::glam::Vec2;
 use texturecraft_geom::{Mesh, UvGBuffer, primitives};
@@ -155,7 +155,7 @@ fn leaf_of(name: &str) -> String {
 /// Read the project's stored mesh `bytes` (extension `ext`) under the name it was imported
 /// with, so its unnamed parts keep their names (and the geometry masks that use them). A saved
 /// UV layout replaces the file's UVs and the automatic unwrap.
-fn read_stored_mesh(project: &Project, ext: &str, bytes: &[u8], saved_layout: Option<&[Vec2]>) -> Result<Mesh> {
+fn read_stored_mesh(project: &Project, ext: &str, bytes: &[u8], saved_layout: Option<&[Vec2]>) -> Result<ImportedGeometry> {
     let stem = std::path::Path::new(&project.mesh_file).file_stem().and_then(|stem| stem.to_str()).filter(|stem| !stem.is_empty()).unwrap_or("mesh");
     let file_name = format!("{stem}.{ext}");
 
@@ -277,6 +277,7 @@ impl Session {
         session.doc.project.mesh_file = leaf_of(file_name);
         session.doc.project.mesh_rebuild_uvs = rebuild_uvs;
         session.doc.project.cameras = imported.cameras;
+        session.mesh_unit_length = imported.unit_length;
 
         session.log.warnings("Importer", imported.report.warnings);
         session.log.info(
@@ -308,14 +309,18 @@ impl Session {
         let start = Instant::now();
         project_file.validate_mesh_uvs().map_err(fe)?;
 
-        let mesh = match (&project_file.mesh, project_file.project.mesh.strip_prefix("builtin:")) {
-            (_, Some(id)) => primitives::builtin(id).ok_or_else(|| EngineError::Other(format!("unknown built-in mesh `{id}`")))?,
+        let geometry = match (&project_file.mesh, project_file.project.mesh.strip_prefix("builtin:")) {
+            (_, Some(id)) => {
+                let mesh = primitives::builtin(id).ok_or_else(|| EngineError::Other(format!("unknown built-in mesh `{id}`")))?;
+                ImportedGeometry { mesh, unit_length: 1.0 }
+            }
             (Some((ext, bytes)), None) => read_stored_mesh(&project_file.project, ext, bytes, project_file.mesh_uvs.as_deref())?,
             (None, None) => return Err(EngineError::Other("the project has no mesh".into())),
         };
 
         // Mesh construction consumed the layout data, so release it before building session caches
         drop(project_file.mesh_uvs);
+        let ImportedGeometry { mesh, unit_length } = geometry;
         check_materials(&project_file.project, &mesh)?;
         let resources = project_file.resources.into_iter().map(|(name, bytes)| (name, Arc::new(bytes))).collect();
         let mesh_time = Instant::now();
@@ -334,6 +339,7 @@ impl Session {
             mesh,
             project_file.mesh,
         )?;
+        session.mesh_unit_length = unit_length;
 
         let cache_time = Instant::now();
         let (stroke_replays, ignored_replays) = project_file
@@ -911,21 +917,22 @@ impl Session {
     }
 
     fn replace_mesh(&mut self, file: Option<texturecraft_formats::MeshFile>, preserve_strokes: bool, rebuild_uvs: bool) -> Result<Value> {
-        let (mesh, replacement_source, warnings, mesh_file) = match file {
+        let (geometry, replacement_source, warnings, mesh_file) = match file {
             Some(file) => {
-                let mesh = import_mesh_geometry(&file.name, &file.bytes, MeshUvSource::from_rebuild_setting(rebuild_uvs)).map_err(fe)?;
-                (mesh, Some((ext_of(&file.name), file.bytes)), file.warnings, leaf_of(&file.name))
+                let geometry = import_mesh_geometry(&file.name, &file.bytes, MeshUvSource::from_rebuild_setting(rebuild_uvs)).map_err(fe)?;
+                (geometry, Some((ext_of(&file.name), file.bytes)), file.warnings, leaf_of(&file.name))
             }
             None => match &self.mesh_source {
                 Some((ext, bytes)) => {
                     let layout = self.saved_uv_source().map(|source| texturecraft_formats::mesh_import::corner_uvs(source));
-                    let mesh = read_stored_mesh(&self.doc.project, ext, bytes, layout.as_deref())?;
-                    (mesh, None, Vec::new(), self.doc.project.mesh_file.clone())
+                    let geometry = read_stored_mesh(&self.doc.project, ext, bytes, layout.as_deref())?;
+                    (geometry, None, Vec::new(), self.doc.project.mesh_file.clone())
                 }
                 None => return Err(bad("file.reimportMesh", "built-in meshes can't be reimported; give `path`")),
             },
         };
 
+        let ImportedGeometry { mesh, unit_length } = geometry;
         check_materials(&self.doc.project, &mesh)?;
         let mut doc = self.doc.clone();
         let extension = replacement_source.as_ref().map(|(extension, _)| extension).or_else(|| self.mesh_source.as_ref().map(|(extension, _)| extension));
@@ -936,6 +943,7 @@ impl Session {
         }
 
         let mut next = Session::new_for_project(doc, mesh, replacement_source, self.project_id)?;
+        next.mesh_unit_length = unit_length;
         next.log.warnings("Importer", warnings);
         next.path = self.path.clone();
         next.sync_images();

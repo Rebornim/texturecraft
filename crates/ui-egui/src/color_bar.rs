@@ -112,7 +112,7 @@ pub(crate) fn color_bar(
                 let bar = well.show(ui);
                 let waiting = armed == Some(ScreenPick::key(bar.response.id));
                 let pick = tr("Pick color");
-                let dropper = IconButton::new(IconId::new("eyedropper")).label(pick).tooltip(pick).selected(waiting).show(ui);
+                let dropper = IconButton::new(IconId::new(crate::app_icons::PIPETTE)).label(pick).tooltip(pick).selected(waiting).show(ui);
                 (bar, waiting, dropper.clicked())
             })
             .inner;

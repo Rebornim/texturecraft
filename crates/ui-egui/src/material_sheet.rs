@@ -13,6 +13,7 @@ use craft::ui::form::{Field, FieldDecimals, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::ThumbAspect;
 use craft::ui::runtime::env::Label;
+use craft::ui::style::TypeRole;
 use craft::ui::value_drag::TrackFace;
 use egui::{CornerRadius, Shape, Ui};
 use serde_json::json;
@@ -37,6 +38,16 @@ pub(crate) fn material_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 }
 
+/// A card's ground: the page colour with round corners, a little wider than the rows around it
+fn card_frame(ui: &Ui) -> egui::Frame {
+    let ground = craft::ui::runtime::env::Env::of(ui).tokens.color.surface.page;
+    egui::Frame::new()
+        .fill(egui::Color32::from(craft::theme::Srgba::from(ground)))
+        .corner_radius(6)
+        .inner_margin(egui::Margin { left: 6, right: 6, top: 8, bottom: 8 })
+        .outer_margin(egui::Margin { left: -6, right: -6, top: 0, bottom: 0 })
+}
+
 /// One channel's card: its swatch, name and source, the reset to the channel's default, then its colour bar or gray ramp (a normal paints flat and has none)
 fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
     let slot = SourceSlot::Channel(channel);
@@ -45,15 +56,15 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
     let line = if channel.kind() == ChannelKind::NormalMap { tr("Flat") } else { tr("Uniform") };
 
     let mut reset = false;
-    egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color).show(ui, |ui| {
+    card_frame(ui).show(ui, |ui| {
         Row::new().fill_width().show(ui, |ui, _| {
             Picture::painter("", ThumbAspect::new(1, 1), |cx, rect| {
                 cx.data_shapes(vec![Shape::rect_filled(rect, CornerRadius::ZERO, shown_color(value))]);
             })
             .show(ui);
             Stack::new().fill_width().show(ui, |ui, _| {
-                Text::new(slot.name()).show(ui);
-                Text::new(line).shade(Shade::Muted).show(ui);
+                Text::new(slot.name()).role(TypeRole::BodyStrong).show(ui);
+                Text::new(line).role(TypeRole::Caption).shade(Shade::Muted).show(ui);
             });
             let button = IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(tr("Restore defaults")).tooltip(crate::reset_tip::on_band(tr("Restore defaults"))).enabled(value != default).show(ui);
             reset |= clicked(&button);
@@ -106,7 +117,7 @@ pub(crate) fn gray_ramp(ui: &mut Ui, label: impl Into<Label>, value: f32, range:
     let edited = Cell::new(None);
     Field::new(label.clone())
         .trailing(|ui, _| {
-            let invert = IconButton::new(IconId::new("contrast")).label(tr("Invert")).show(ui);
+            let invert = IconButton::new(IconId::new(crate::app_icons::INVERT)).label(tr("Invert")).show(ui);
             if clicked(&invert) {
                 edited.set(Some((low + high - value, false)));
             }

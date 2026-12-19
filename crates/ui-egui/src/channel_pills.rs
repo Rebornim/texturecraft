@@ -2,14 +2,20 @@
 //! soloing it
 
 use craft::theme::Variant;
-use craft::ui::buttons::{ActiveLook, ToggleButton};
+use craft::ui::buttons::ToggleButton;
 use craft::ui::contract::{Bind, FieldLayout, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
 use craft::ui::form::Field;
 use craft::ui::runtime::env::Label;
+use craft::ui::style::TypeRole;
 use egui::Ui;
 use texturecraft_engine::core::Channel;
 
 use crate::i18n::n_;
+
+/// Height of a pill in the tool's strip, the gap between two, and the size of its text against the body's
+const PILL_HEIGHT: f32 = 22.0;
+const PILL_GAP: f32 = 4.0;
+const PILL_TEXT_SCALE: f32 = 11.0 / 12.0;
 
 /// The pill a click activated this pass
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,22 +71,38 @@ pub(crate) fn channel_pills_with_faces(
     };
     let shown = field.show(ui, |ui, _| {
         let mut picked = None;
-        ui.horizontal_wrapped(|ui| {
-            for (index, name) in names.iter().enumerate() {
-                let state = on.get(index).copied().unwrap_or(false);
-                let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).sizing(Sizing::Content);
-                if let Some(painted_name) = painted_names.and_then(|names| names.get(index)) {
-                    pill = pill.painted(painted_name.clone()).active_look(ActiveLook::Solid);
-                }
-                if let Some(hint) = &hint {
-                    pill = pill.tooltip(hint.clone());
-                }
-                let pill = pill.show(ui);
-                if pill.clicks > 0 {
-                    picked = Some(PillPick { index, solo: pill.mods.alt });
-                }
+        let mut pill_at = |ui: &mut Ui, index: usize, name: &Label, sizing: Sizing| {
+            let state = on.get(index).copied().unwrap_or(false);
+            let mut pill = ToggleButton::new(name.clone(), Bind::given(state)).variant(Variant::GHOST).sizing(sizing);
+            if let Some(painted_name) = painted_names.and_then(|names| names.get(index)) {
+                let role = if state { TypeRole::BodyStrong } else { TypeRole::Body };
+                pill = pill.painted(painted_name.clone()).role(role).text_scale(PILL_TEXT_SCALE);
             }
-        });
+            if let Some(hint) = &hint {
+                pill = pill.tooltip(hint.clone());
+            }
+            let pill = pill.show(ui);
+            if pill.clicks > 0 {
+                picked = Some(PillPick { index, solo: pill.mods.alt });
+            }
+        };
+        if painted_names.is_some() && !names.is_empty() {
+            // Short faces share the panel's width evenly on one line
+            let count = names.len() as f32;
+            let (strip, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), PILL_HEIGHT), egui::Sense::hover());
+            let width = (strip.width() - (count - 1.0) * PILL_GAP) / count;
+            for (index, name) in names.iter().enumerate() {
+                let left = strip.left() + index as f32 * (width + PILL_GAP);
+                let room = egui::Rect::from_min_size(egui::pos2(left, strip.top()), egui::vec2(width, PILL_HEIGHT));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(room).id_salt(("channel_pill", index)), |ui| pill_at(ui, index, name, Sizing::FillWidth));
+            }
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                for (index, name) in names.iter().enumerate() {
+                    pill_at(ui, index, name, Sizing::Content);
+                }
+            });
+        }
         picked
     });
     shown.inner.flatten()

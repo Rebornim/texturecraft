@@ -13,6 +13,15 @@ pub(crate) const LOG: &str = "texturecraft_log";
 /// The History panel's icon: Phosphor `clock-counter-clockwise` (the catalog's `clock` has no back arrow).
 pub(crate) const HISTORY: &str = "texturecraft_history";
 
+/// The Brush presets button's icon: Phosphor `list`.
+pub(crate) const ROWS: &str = "texturecraft_rows";
+
+/// The eyedropper beside a colour bar, TextureCraft's own drawing.
+pub(crate) const PIPETTE: &str = "texturecraft_pipette";
+
+/// The invert button of a gray ramp, TextureCraft's own drawing.
+pub(crate) const INVERT: &str = "texturecraft_invert";
+
 /// The app's icon set; registered before the first pass so every `IconSpec` of these names draws.
 pub(crate) static ICONS: AppIcons = AppIcons::new(
     "texturecraft",
@@ -21,5 +30,8 @@ pub(crate) static ICONS: AppIcons = AppIcons::new(
         (EXPORT, include_bytes!("../assets/icons/export.svg")),
         (LOG, include_bytes!("../assets/icons/log.svg")),
         (HISTORY, include_bytes!("../assets/icons/history.svg")),
+        (ROWS, include_bytes!("../assets/icons/rows.svg")),
+        (PIPETTE, include_bytes!("../assets/icons/pipette.svg")),
+        (INVERT, include_bytes!("../assets/icons/invert.svg")),
     ],
 );

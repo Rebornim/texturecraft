@@ -213,3 +213,67 @@ fn after_mixed() {
     mixed("built-mixed");
 }
 
+
+/// The project testers open: a red fill under a linked brick material whose maps are already made
+#[test]
+#[ignore = "picture"]
+fn sample_project() {
+    let png = |pixel: &dyn Fn(f32, f32) -> [u8; 3]| {
+        let picture = image::RgbImage::from_fn(1024, 1024, |x, y| image::Rgb(pixel(x as f32 / 1024.0, y as f32 / 1024.0)));
+        let mut bytes = Vec::new();
+        picture.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+        bytes
+    };
+    let mortar = |u: f32, v: f32| {
+        let row = (v * 16.0).floor();
+        let along = (u * 8.0 + if row % 2.0 == 0.0 { 0.0 } else { 0.5 }).fract();
+        (v * 16.0).fract() < 0.1 || along < 0.05
+    };
+    let worn = |u: f32, v: f32| ((u * 19.0).sin() * (v * 23.0).cos() + (u * 41.0 + v * 37.0).sin() * 0.4) > 0.35;
+    let mut session = texturecraft_engine::sample_session(1024, 256).unwrap();
+    let run = |session: &mut texturecraft_engine::Session, id: &str, value: serde_json::Value| texturecraft_engine::execute(session, id, &value).unwrap();
+    let mut import = |name: &str, bytes: Vec<u8>| session.import_resource_bytes(name, bytes).unwrap();
+    let color = import("brick_color.png", png(&|u, v| if mortar(u, v) { [176, 168, 156] } else { [168, 78, 52] }));
+    let rough = import("brick_rough.png", png(&|u, v| if mortar(u, v) { [230; 3] } else { [140; 3] }));
+    let normal = import("brick_normal.png", png(&|u, v| if mortar(u, v) { [110, 150, 235] } else { [128, 128, 255] }));
+    let height = import("brick_height.png", png(&|u, v| if mortar(u, v) { [60; 3] } else { [200; 3] }));
+    let metal = import("brick_metal.png", png(&|_, _| [0; 3]));
+    let wear = import("brick_wear.png", png(&|u, v| if worn(u, v) { [0; 3] } else { [255; 3] }));
+    run(&mut session, "layer.add.fill", json!({"color": [0.05, 0.2, 0.8]}));
+    let layer = run(&mut session, "layer.add.fill", json!({}))["layer"].as_u64().unwrap();
+    for (channel, name) in [("baseColor", &color), ("roughness", &rough), ("metallic", &metal), ("normal", &normal), ("height", &height)] {
+        run(&mut session, "layer.fill.set", json!({"layer": layer, "channel": channel, "image": name, "enabled": true}));
+    }
+    let outputs = [("baseColor", &color), ("roughness", &rough), ("metallic", &metal), ("normal", &normal), ("height", &height), ("wearMask", &wear)];
+    let link = MaterialLink {
+        name: "Old brick wall".into(),
+        package: String::new(),
+        graph: "main".into(),
+        params: Vec::new(),
+        presets: Vec::new(),
+        inputs: Vec::new(),
+        size: 1024,
+        resolution: None,
+        mapping: Default::default(),
+        color_spaces: Default::default(),
+        transparency: None,
+        outputs: outputs.iter().map(|(output, image)| ((*output).to_owned(), (*image).clone())).collect(),
+    };
+    if let Some(LayerKind::Fill(fill)) = session.doc.project.layers.get_mut(&LayerId(layer)).map(|layer| &mut layer.kind) {
+        fill.link = Some(Box::new(link));
+    }
+    let directory = std::env::var("TC_UI_SNAPSHOTS").unwrap();
+    let path = std::path::Path::new(&directory).join("brick-test.tcraft");
+    run(&mut session, "file.saveAs", json!({"path": path}));
+
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1600.0, 1000.0))
+        .wgpu()
+        .with_context_setup(texturecraft_ui_egui::framework::install_headless)
+        .build_eframe(|cc| TextureCraftApp::new(cc, session));
+    harness.state_mut().ui.prefs.language = "en".into();
+    harness.run_steps(SETTLE);
+    save(&mut harness, "sample-solid");
+    harness.state_mut().run("material.link.transparency", json!({"output": "wearMask"})).unwrap();
+    save(&mut harness, "sample-cut");
+}

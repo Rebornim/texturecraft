@@ -3,6 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 use craft::theme::{AppSizes, SizeValue};
+use craft::ui::buttons::ActiveLook;
 use craft::ui::contract::overlay::PopupExit;
 use craft::ui::list::{ChosenOption, CommandHighlight};
 use craft::ui::menu::{MenuHeadingLook, MenuRows, MenuTitleLook};
@@ -16,9 +17,7 @@ const MENU_ROW_HEIGHT: f32 = 28.0;
 /// Size of a menu's text and its line's height, in points: a step over the panels' text
 const MENU_TEXT: (f32, f32) = (13.0, 17.0);
 
-/// Gives every menu its look: the grey hover tint on the open title and the row under the pointer, larger text in rows
-/// [`MENU_ROW_HEIGHT`] high, headings in small capitals. Open lists title their groups in italics and tint the current
-/// row, and a menu or list is gone as soon as it closes.
+/// Gives every menu and open list its look, the same in every panel and window
 pub(crate) fn set_root(root: &mut RootEnv) {
     root.sizes = sizes();
     root.values.set(CommandHighlight::Hover);
@@ -52,6 +51,17 @@ pub(crate) fn written_headings<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) 
         &mut ui.new_child(UiBuilder::new()),
         |overrides| {
             overrides.values.set(MenuHeadingLook::Caption);
+        },
+        body,
+    )
+}
+
+/// `body` with the icon button of an open menu sunken instead of filled with the accent
+pub(crate) fn menu_button<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(ActiveLook::Sunken);
         },
         body,
     )

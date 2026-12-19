@@ -148,6 +148,7 @@ impl TextureCraftApp {
         root.values.set(craft::ui::value_drag::KnobLook::Ring);
         root.values.set(craft::ui::controls::disclosure::DisclosureLook::Chevron);
         root.values.set(craft::ui::notices::PassingToast::Compact);
+        root.values.set(craft::ui::contract::tooltip::TipLook::Card);
         root.values.set(craft::ui::list::ThumbAir::new(12));
         root.values.set(craft::ui::list::TreeIndent::new(8.0));
         // Show or Hide Panels on another key leaves Tab to focus traversal and the shortcuts

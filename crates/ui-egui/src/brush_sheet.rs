@@ -197,7 +197,7 @@ fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bo
         .strength(HeaderStrength::Sheet)
         .initially_open(open)
         .controls(|ui, _| {
-            if IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(t("Restore defaults")).enabled(changed).show(ui).clicked() {
+            if IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(t("Restore defaults")).tooltip(crate::reset_tip::on_band(&t("Restore defaults"))).enabled(changed).show(ui).clicked() {
                 queue.push(reset.clone());
             }
         })

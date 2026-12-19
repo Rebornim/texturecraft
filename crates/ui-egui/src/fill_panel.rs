@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 use craft::behavior::{IconId, Mixed};
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::Switch;
-use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing};
+use craft::ui::contract::{Bind, Entry, FieldLayout, GlyphLabel, LabelKind, Props as _, Show as _, ShowContainer as _, SideLabel, Sizing, TooltipSpec};
 use craft::ui::display::Picture;
 use craft::ui::form::Field;
 use craft::ui::layout_components::{Row, Stack};
@@ -157,7 +157,7 @@ pub(crate) fn placement_sections(app: &mut TextureCraftApp, ui: &mut Ui, fill: &
         Section::fixed(key)
             .strength(HeaderStrength::Capitals)
             .controls(|ui, _| {
-                if reset_button(ui, tr("Reset Fill"), changed) {
+                if reset_button(ui, tr("Reset Fill"), crate::reset_tip::on_title(tr("Restore defaults")), changed) {
                     reset = true;
                 }
             })
@@ -174,8 +174,8 @@ pub(crate) fn placement_sections(app: &mut TextureCraftApp, ui: &mut Ui, fill: &
 }
 
 /// An icon button named `label` that resets a section, inert while the section is at its defaults; whether it was pressed
-fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
-    IconButton::new(RESET).label(label).tooltip(label).enabled(changed).show(ui).clicked()
+fn reset_button(ui: &mut Ui, label: &'static str, tip: TooltipSpec, changed: bool) -> bool {
+    IconButton::new(RESET).label(label).tooltip(tip).enabled(changed).show(ui).clicked()
 }
 
 /// Runs `layer.fill.projection` on the fill `base` names with `fields`
@@ -280,7 +280,7 @@ fn edge_rows(ui: &mut Ui, fill: &Fill, base: &Value, kind: ProjectionKind) -> Ve
     let shown = Section::new(tr("Filtering and edges"))
         .strength(HeaderStrength::Sheet)
         .controls(|ui, _| {
-            if reset_button(ui, tr("Reset Filtering and edges"), edges_changed) {
+            if reset_button(ui, tr("Reset Filtering and edges"), crate::reset_tip::on_band(tr("Restore defaults")), edges_changed) {
                 reset = true;
             }
         })

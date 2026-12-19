@@ -47,7 +47,7 @@ pub(crate) fn generator_properties(app: &mut TextureCraftApp, ui: &mut Ui, layer
     Section::new(tr("Parameters"))
         .controls(|ui, _| {
             // PLAN: assumed catalog icon id "undo", the id properties-w16's header reset uses
-            if IconButton::new(IconId::new("undo")).label(tr("Restore defaults")).enabled(changed).show(ui).clicks > 0 {
+            if IconButton::new(IconId::new("undo")).label(tr("Restore defaults")).tooltip(crate::reset_tip::on_band(tr("Restore defaults"))).enabled(changed).show(ui).clicks > 0 {
                 reset = true;
             }
         })

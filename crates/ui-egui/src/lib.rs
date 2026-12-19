@@ -172,6 +172,7 @@ mod resource_picker;
 mod resource_picker_item;
 #[cfg(not(target_arch = "wasm32"))]
 mod resources_updater;
+mod reset_tip;
 mod round_gizmo;
 mod running_bake;
 #[cfg(not(target_arch = "wasm32"))]

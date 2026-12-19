@@ -74,6 +74,7 @@ mod mask_paint_grayscale;
 mod mask_value_swap;
 mod menu_states;
 mod modal_dialogs;
+mod n1_shots;
 mod n2_shots;
 mod named_layouts;
 mod nav_buttons;

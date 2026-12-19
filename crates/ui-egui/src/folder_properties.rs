@@ -41,7 +41,7 @@ pub(crate) fn folder_properties(app: &mut TextureCraftApp, ui: &mut egui::Ui, fo
         .id_salt(("folder_properties", folder.0))
         .controls(|ui, _| {
             // PLAN: assumed catalog icon id "undo"
-            if IconButton::new(IconId::new("undo")).label(tr("Contents: Reset to defaults")).enabled(changed).show(ui).clicks > 0 {
+            if IconButton::new(IconId::new("undo")).label(tr("Contents: Reset to defaults")).tooltip(crate::reset_tip::on_title(tr("Restore defaults"))).enabled(changed).show(ui).clicks > 0 {
                 reset.set(true);
             }
         })

@@ -4,7 +4,7 @@
 use egui::accesskit::Role;
 use egui::{Event, Modifiers, OutputCommand};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::docking::Panel;
 
@@ -43,6 +43,17 @@ fn key_click(h: &mut Harness<'_, TextureCraftApp>, text: &str, modifiers: Modifi
     h.run_steps(3);
 }
 
+fn open_log_menu_below_tabs(h: &mut Harness<'_, TextureCraftApp>) {
+    let tab = h.get_by_label("ASSETS").rect();
+    let empty = egui::pos2(tab.left() + 40.0, tab.bottom() + 150.0);
+    h.hover_at(empty);
+    h.step();
+    h.event(Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE });
+    h.step();
+    h.event(Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+}
+
 #[test]
 fn lines_read_source_and_message_without_a_time_stamp() {
     let h = app();
@@ -62,14 +73,22 @@ fn log_channels_share_the_available_width() {
 }
 
 #[test]
-fn assets_keeps_its_filter_and_explains_an_empty_channel() {
+fn empty_assets_keeps_the_warning_filter_and_the_blank_space_menu() {
     let mut h = app();
     h.state_mut().session.log.retain(|entry| !entry.is_asset());
     h.get_by_role_and_label(egui::Role::RadioButton, "ASSETS").click();
     h.run_steps(3);
 
-    assert!(h.query_by_label("Warnings").is_some(), "the unavailable warning filter remains visible");
-    assert!(h.query_by_label("No asset log messages").is_some());
+    let warnings = h.get_by_role_and_label(Role::Button, "Warnings");
+    assert!(warnings.accesskit_node().is_disabled(), "the warning filter remains visible and unavailable");
+    for label in ["No asset log messages", "No events.", "No general log messages"] {
+        assert!(h.query_by_label(label).is_none(), "empty Assets should not show {label:?}");
+    }
+
+    open_log_menu_below_tabs(&mut h);
+    for label in ["Copy", "Clear all", "Clear selected"] {
+        assert!(h.query_by_role_and_label(Role::MenuItem, label).is_some(), "the blank Assets area keeps {label}");
+    }
 }
 
 #[test]
@@ -164,14 +183,7 @@ fn the_general_menu_has_copy_and_clear_on_a_line_and_on_empty_space() {
     assert!(log.iter().all(|entry| entry.is_asset()));
 
     // The empty space under the lines opens the same menu
-    let tab = h.get_by_label("ASSETS").rect();
-    let empty = egui::pos2(tab.left() + 40.0, tab.bottom() + 150.0);
-    h.hover_at(empty);
-    h.step();
-    h.event(Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE });
-    h.step();
-    h.event(Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE });
-    h.run_steps(3);
+    open_log_menu_below_tabs(&mut h);
     assert!(
         h.query_by_role_and_label(Role::MenuItem, "Copy").is_some() && h.query_by_role_and_label(Role::MenuItem, "Clear").is_some(),
         "the empty space has the line menu"

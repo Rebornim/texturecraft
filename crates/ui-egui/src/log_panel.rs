@@ -154,11 +154,9 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui) {
             ui.spacing_mut().scroll = old_scroll_style;
             ui.set_min_width(content_width.max(ui.available_width()));
             if events.is_empty() {
-                let message = match shown {
-                    LogChannel::General => tr("No general log messages"),
-                    LogChannel::Assets => tr("No asset log messages"),
-                };
-                Text::new(message.to_owned()).show(ui);
+                if shown == LogChannel::General {
+                    Text::new(tr("No general log messages").to_owned()).show(ui);
+                }
                 None
             } else {
                 Some(

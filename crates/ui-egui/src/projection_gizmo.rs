@@ -289,7 +289,8 @@ fn show_handles<G: Gizmo>(app: &mut TextureCraftApp, ui: &mut Ui, canvas: egui::
         || crate::viewport::takes_before_gizmo(app, held, mods)
         || app.properties_popup.open
         || app.layer_pick_list.is_some()
-        || app.decal_drop.is_some();
+        || app.decal_drop.is_some()
+        || app.stack_drop.is_some();
     let output = GizmoHandles::new(gizmo, app.session.mesh_id).withheld(withheld).id(handles_id()).show_at(ui, space.view.rect);
     let (Some(gesture), Some(start), Some(opened)) = (output.gesture, output.start, output.opened) else { return };
 

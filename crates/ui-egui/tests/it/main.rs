@@ -141,6 +141,7 @@ mod filter_simple;
 mod filter_stylize;
 mod filter_support;
 mod filter_transform;
+mod stack_drop;
 mod stencil;
 mod symmetry;
 mod symmetry_2d;

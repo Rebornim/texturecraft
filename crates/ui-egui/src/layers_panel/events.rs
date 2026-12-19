@@ -32,8 +32,13 @@ pub(super) fn apply(app: &mut TextureCraftApp, ctx: &Context, events: Vec<Layers
             LayersEvent::Delete(rows) => remove_effects(app, &rows),
             LayersEvent::HostDrop { payload, target, position, .. } => {
                 if let Some(drag) = payload.get::<ShelfDrag>() {
-                    // Only a folder takes a material inside; on another row's middle it goes directly below the row
+                    // Only a folder takes a new layer inside; on another row's middle it goes directly below the row
                     let position = if position == LayerPosition::Into && !app.layers_view.model.is_folder(&target) { LayerPosition::After } else { position };
+                    if matches!(drag.asset, Asset::Texture(_) | Asset::Alpha(_)) {
+                        crate::stack_drop::ask(app, ctx, drag, target.0, position);
+                        continue;
+                    }
+
                     for (command, params) in crate::shelf_drop::onto_layer(&drag.asset, target.0, position) {
                         app.run(command, params);
                     }
@@ -57,14 +62,14 @@ pub(super) fn toggle_solo(app: &mut TextureCraftApp, layer: LayerId, ignore_mask
     }
 }
 
-/// Whether a shelf asset may drop `position` of the row of `layer`: a material anywhere (on the
-/// middle of a row that is not a folder it lands below the row), a smart mask on any row, a filter
+/// Whether a shelf asset may drop `position` of the row of `layer`: a material, a texture or an alpha anywhere (on
+/// the middle of a row that is not a folder it lands below the row), a smart mask on any row, a filter
 /// on a layer that is not a folder.
 pub(super) fn accepts_shelf(model: &LayersModel, drag: &ShelfDrag, layer: &LayerKey, _position: LayerPosition) -> bool {
     let folder = model.is_folder(layer);
     match &drag.asset {
         asset if asset.is_material() => true,
-        Asset::SmartMask(_) | Asset::SavedMask(_) => true,
+        Asset::SmartMask(_) | Asset::SavedMask(_) | Asset::Texture(_) | Asset::Alpha(_) => true,
         Asset::Filter(_) => !folder,
         _ => false,
     }

@@ -131,22 +131,26 @@ pub(crate) fn set_under_drag(app: &TextureCraftApp, ui: &Ui, rect: Rect) -> Opti
     set_at(app, rect, pointer)
 }
 
+/// The parameters `params` of a command that adds a layer, with its place `position` of the row of `layer`
+pub(crate) fn beside(mut params: Value, layer: LayerId, position: LayerPosition) -> Value {
+    match position {
+        LayerPosition::Before => params["above"] = json!(layer.0),
+        LayerPosition::Into => {
+            params["above"] = json!(layer.0);
+            params["inside"] = json!(true);
+        }
+        // `After`, and any place the panel adds later: directly below the row
+        _ => params["below"] = json!(layer.0),
+    }
+
+    params
+}
+
 /// The commands a shelf asset dropped `position` of the row of `layer` runs, in order: a material goes inside a folder
 /// dropped on its middle, above the row on its top edge, else directly below the row; a smart mask replaces the row's
-/// mask; a filter selects the layer and adds itself to its content. Nothing for an alpha or a texture.
+/// mask; a filter selects the layer and adds itself to its content. None for an alpha or a texture: `stack_drop` asks first.
 pub(crate) fn onto_layer(asset: &Asset, layer: LayerId, position: LayerPosition) -> Vec<(&'static str, Value)> {
-    let place = |mut params: Value| {
-        match position {
-            LayerPosition::Before => params["above"] = json!(layer.0),
-            LayerPosition::Into => {
-                params["above"] = json!(layer.0);
-                params["inside"] = json!(true);
-            }
-            // `After`, and any place the panel adds later: directly below the row
-            _ => params["below"] = json!(layer.0),
-        }
-        params
-    };
+    let place = |params: Value| beside(params, layer, position);
 
     match asset {
         Asset::Material(material) => vec![("material.apply", place(json!({"material": material})))],

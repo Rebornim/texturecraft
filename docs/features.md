@@ -121,6 +121,9 @@ Everything TextureCraft does today, by area. What's still missing is in [`ROADMA
   the brush's material: the next stroke paints its pattern (colour, metallic, roughness, height),
   fixed to the surface and sized with the brush. A click on a smart material, which is several
   layers, only highlights it; drag it to add its layers.
+  A smart mask dropped on the model masks a new fill layer on top of that texture set. A texture or
+  an alpha dropped on the layer stack asks whether it fills a channel or masks a new fill layer, and
+  the layer lands where you dropped it.
 - **Import resources:** *File › Import resources...* opens a window: *Add resources* (images and
   materials), an optional name prefix and a role for each image. Environment images light the scene,
   and alpha images become the brush alpha. Filter by role or remove selected rows before importing.

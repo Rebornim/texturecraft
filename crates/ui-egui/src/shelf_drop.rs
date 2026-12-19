@@ -23,7 +23,7 @@ pub(crate) enum AssetZone {
     ImageSlot,
     /// The 2D view: alphas and materials.
     View2d,
-    /// The 3D view: alphas, materials (on the texture set they drop on) and textures (decals on that set).
+    /// The 3D view: alphas, materials and smart masks (new layers on the texture set they drop on) and textures (decals on that set).
     View3d,
 }
 
@@ -43,8 +43,8 @@ pub(crate) fn takes(zone: AssetZone, asset: &Asset) -> bool {
     match asset {
         Asset::Alpha(_) => true,
         Asset::Material(_) | Asset::Library(_) => zone != AssetZone::Brush,
-        Asset::Texture(_) => zone == AssetZone::View3d,
-        Asset::SmartMask(_) | Asset::SavedMask(_) | Asset::Filter(_) => false,
+        Asset::Texture(_) | Asset::SmartMask(_) | Asset::SavedMask(_) => zone == AssetZone::View3d,
+        Asset::Filter(_) => false,
     }
 }
 

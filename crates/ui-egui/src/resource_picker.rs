@@ -11,10 +11,10 @@ use craft::theme::variant::Tone;
 use craft::ui::contract::{Bind, BodyCx, CollectionEvent, MemoKey, MemoProps, ShowCollection as _};
 use craft::ui::patterns::presets::{PresetFns, PresetPicker, PresetPickerOutput, PresetRow, PresetSource, ThumbInfo};
 use craft::ui::primitives::{ContentPainterCx, WellFill};
-use craft::ui::runtime::env::{Env, Label};
+use craft::ui::runtime::env::{Env, Label, with_env};
 use craft::ui::runtime::memory::with_session;
 use craft::ui::tabs::{Tab as TabItem, TabKind, TabStrip};
-use craft::ui::tile_grid::{BadgeKind, BadgeSlot, CaptionPlace, TileBadge};
+use craft::ui::tile_grid::{BadgeKind, BadgeSlot, CaptionPlace, TileBadge, TilePick};
 use egui::{CornerRadius, Rect, Ui};
 
 use crate::i18n::tr;
@@ -26,6 +26,8 @@ use crate::tile_picture::TilePicture;
 const COLUMNS: u16 = 4;
 /// Rows of tiles the popover shows before it scrolls
 const MAX_ROWS: u16 = 4;
+/// Size of a tile's picture as a factor of the grid's large thumbnail: 52 points
+const PICTURE_ZOOM: f64 = 52.0 / 48.0;
 
 /// What names a row of the picker: a header or caption row by its place among the group rows of the tab, an item by
 /// the caller's id. The framework keys groups and items by one type.
@@ -63,7 +65,9 @@ struct ResourcePickerMemory<K> {
 
 impl<K> Default for ResourcePickerMemory<K> {
     fn default() -> Self {
-        Self { tab: None, open: false, state: Default::default() }
+        let mut state = craft::ui::patterns::presets::PresetState::default();
+        state.zoom = PICTURE_ZOOM;
+        Self { tab: None, open: false, state }
     }
 }
 
@@ -257,7 +261,7 @@ pub(crate) fn show<K: Value + Eq + Hash + MemoProps + Send + Sync + 'static>(
         .caption_place(CaptionPlace::BelowWrapped)
         .toolbar(true)
         .search(true);
-    let out = configure(picker).show(ui).map_keys(|key| match key {
+    let out = with_env(ui, |overrides| overrides.values.set(TilePick::Tile), |ui| configure(picker).show(ui)).map_keys(|key| match key {
         RowKey::Item(id) => Some(id),
         RowKey::Group(_) => None,
     });

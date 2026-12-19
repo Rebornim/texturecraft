@@ -101,6 +101,24 @@ fn hover(h: &mut H, names: &[&str], nth: usize) {
     }
 }
 
+/// The old layer rows give the blend menu no name: it stands right above the row's opacity field
+fn old_blend_menu(h: &mut H) {
+    let mut fields: Vec<Rect> = h
+        .query_all(egui_kittest::kittest::By::new().predicate(|node| node.label().is_some_and(|label| label.starts_with("Opacity of"))))
+        .map(|node| node.rect())
+        .collect();
+    fields.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    println!("opacity fields {fields:?}");
+    let Some(field) = fields.first() else { return };
+    let at = field.center() - egui::vec2(0.0, 18.0);
+    to(h, at);
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+    }
+    settle(h, 10);
+}
+
 /// Pointer out of the way, over the model
 fn away(h: &mut H) {
     to(h, egui::pos2(900.0, 1300.0));
@@ -155,7 +173,11 @@ scene!(shader_list, h, 1760.0, 1100.0, {
     press(&mut h, &["Main shader"], 0);
 });
 scene!(blend, h, 1760.0, 1100.0, {
-    press(&mut h, &["Norm", "Normal"], 0);
+    if all(&h, "Norm").is_empty() && all(&h, "Normal").is_empty() {
+        old_blend_menu(&mut h);
+    } else {
+        press(&mut h, &["Norm", "Normal"], 0);
+    }
     away(&mut h);
 });
 scene!(camera, h, 1760.0, 1100.0, {

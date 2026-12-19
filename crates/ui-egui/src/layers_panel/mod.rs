@@ -174,7 +174,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 // A double click anywhere on a row's name renames it; TextureCraft rows have no activation there
                 .rename_on(RenameOn::Column)
                 .label_colors(&TAG_LABELS)
-                .trailing_fit(TrailingFit::DropsFirst)
+                .trailing_fit(TrailingFit::Kept)
                 .document(app.session.project_id)
                 .thumbnails(&app.layer_thumbs, &pictures)
                 .takes_drop::<ShelfDrag>(move |drag, layer, position| events::accepts_shelf(model, drag, layer, position))

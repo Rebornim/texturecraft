@@ -5,8 +5,8 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use craft::behavior::{ColumnKey, ColumnWidth, DisplayOrder, EditEvent, IconId, ItemSource, Selection, SelectionChange};
 use craft::behavior::overlay::Align;
+use craft::behavior::{ColumnKey, ColumnWidth, DisplayOrder, EditEvent, IconId, ItemSource, Selection, SelectionChange};
 use craft::ui::bars::{Bar, BarKind};
 use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
 use craft::ui::contract::{
@@ -357,9 +357,9 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
             let button =
                 IconButton::new(IconSpec::svg(IconId::new("list"))).label(tr("Texture set list settings")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
             let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
-            if let Some(mode) =
-                crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).align(Align::End).pick(ui, &descriptions).picked)
-            {
+            if let Some(mode) = crate::menu_look::small_menus(ui, |ui| {
+                Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).align(Align::End).pick(ui, &descriptions).picked
+            }) {
                 picked_mode = Some(mode);
             }
         }

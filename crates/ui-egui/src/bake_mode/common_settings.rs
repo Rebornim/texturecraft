@@ -62,7 +62,9 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
         sub_header(ui, tr("Output Settings"), |ui| {
             output_size(ui, edits, &mut settings.common);
             let antialiasing = BakeAntialiasing::ALL.map(|option| (option, antialiasing_label(option)));
-            edits.choice(ui, "common.antialiasing", tr("Antialiasing"), &mut settings.common.antialiasing, &antialiasing);
+            Field::new(tr("Antialiasing")).layout(FieldLayout::Above).show(ui, |ui, _| {
+                edits.choice(ui, "common.antialiasing", tr("Antialiasing"), &mut settings.common.antialiasing, &antialiasing);
+            });
             edits.integer(ui, "common.dilation", tr("Dilation Width"), &mut settings.common.dilation, 0..=MAX_DILATION_WIDTH);
             edits.check(ui, "common.apply_diffusion", tr("Apply Diffusion"), &mut settings.common.apply_diffusion);
         });
@@ -73,16 +75,24 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
             // Keep high-poly controls visible when their input is missing
             edits.greyed(has_high, Some(tr("These settings apply once a high poly mesh is loaded.")), |edits| {
                 edits.check(ui, "high_poly.ignore_backface", tr("Ignore Backface"), &mut settings.high_poly.ignore_backface);
-                edits.choice(
-                    ui,
-                    "high_poly.match_mode",
-                    tr("Match"),
-                    &mut settings.high_poly.match_mode,
-                    &[(MeshMatchMode::Always, tr("Always")), (MeshMatchMode::ByMeshName, tr("By Mesh Name"))],
-                );
-                edits.text(ui, "high_poly.low_suffix", tr("Low Poly Mesh Suffix"), &mut settings.high_poly.low_suffix);
-                edits.text(ui, "high_poly.high_suffix", tr("High Poly Mesh Suffix"), &mut settings.high_poly.high_suffix);
-                edits.text(ui, "high_poly.ignore_backface_suffix", tr("Ignore Backface Suffix"), &mut settings.high_poly.ignore_backface_suffix);
+                Field::new(tr("Match")).layout(FieldLayout::Above).show(ui, |ui, _| {
+                    edits.choice(
+                        ui,
+                        "high_poly.match_mode",
+                        tr("Match"),
+                        &mut settings.high_poly.match_mode,
+                        &[(MeshMatchMode::Always, tr("Always")), (MeshMatchMode::ByMeshName, tr("By Mesh Name"))],
+                    );
+                });
+                Field::new(tr("Low Poly Mesh Suffix")).layout(FieldLayout::Above).show(ui, |ui, _| {
+                    edits.text(ui, "high_poly.low_suffix", tr("Low Poly Mesh Suffix"), &mut settings.high_poly.low_suffix);
+                });
+                Field::new(tr("High Poly Mesh Suffix")).layout(FieldLayout::Above).show(ui, |ui, _| {
+                    edits.text(ui, "high_poly.high_suffix", tr("High Poly Mesh Suffix"), &mut settings.high_poly.high_suffix);
+                });
+                Field::new(tr("Ignore Backface Suffix")).layout(FieldLayout::Above).show(ui, |ui, _| {
+                    edits.text(ui, "high_poly.ignore_backface_suffix", tr("Ignore Backface Suffix"), &mut settings.high_poly.ignore_backface_suffix);
+                });
             });
         });
     });

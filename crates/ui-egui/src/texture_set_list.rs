@@ -353,33 +353,33 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
     let bar = Bar::new(tr("Texture set tools"), BarKind::Tool).trailing(|ui, _| match mode {
         // The descriptions choice is the list's own look, so it stays in the UI, at the bar's far end
         SetListMode::Painting => {
-            let button = IconButton::new(IconSpec::svg(IconId::new("list")))
-                .label(tr("Texture set list settings"))
-                .popup(PopupKind::Menu)
-                .popup_mark(PopupMark::Beside)
-                .show(ui);
-            if let Some(mode) = crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).pick(ui, &descriptions).picked) {
+            let button =
+                IconButton::new(IconSpec::svg(IconId::new("list"))).label(tr("Texture set list settings")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
+            let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
+            if let Some(mode) =
+                crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Descriptions")).opened_by(&button.response, Trigger::Press).pick(ui, &descriptions).picked)
+            {
                 picked_mode = Some(mode);
             }
         }
         SetListMode::Baking => {
-            let button = IconButton::new(IconSpec::svg(IconId::new("list")))
-                .label(tr("Texture sets to bake"))
-                .popup(PopupKind::Menu)
-                .popup_mark(PopupMark::Beside)
-                .show(ui);
-            if let Some(check) = crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).pick(ui, &bake_checks).picked) {
+            let button =
+                IconButton::new(IconSpec::svg(IconId::new("list"))).label(tr("Texture sets to bake")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
+            let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
+            if let Some(check) =
+                crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).pick(ui, &bake_checks).picked)
+            {
                 picked_check = Some(check);
             }
         }
     });
     bar.show(ui, |ui, _| {
-        let button = IconButton::new(IconSpec::svg(IconId::new("eye")))
-            .label(tr("Show or hide texture sets"))
-            .popup(PopupKind::Menu)
-            .popup_mark(PopupMark::Beside)
-            .show(ui);
-        if let Some(mode) = crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).pick(ui, &visibility).picked) {
+        let button =
+            IconButton::new(IconSpec::svg(IconId::new("eye"))).label(tr("Show or hide texture sets")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
+        let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
+        if let Some(mode) =
+            crate::menu_look::small_menus(ui, |ui| Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).pick(ui, &visibility).picked)
+        {
             shown_mode = Some(mode);
         }
 
@@ -488,12 +488,12 @@ fn rows_list(
                         item = item.toggle(ToggleCell::check(INCLUDE, ToggleState::of(row.include), tr("Include {row} in bake")));
                     } else {
                         let name = trf("Shader of {name}", &[("name", &row.name)]);
-                        item = item.optional_field(Select::new(name, Bind::given(0_u8), &shader).look(SelectLook::Quiet), |_| {});
+                        item = item.optional_field(Select::new(name, Bind::given(0_u8), &shader).look(SelectLook::PlainText), |_| {});
                     }
                     let size_name = trf("Size of {name}", &[("name", &row.name)]);
                     // Each size shows as wide as its face, as production's size menus did, so a row's longest entry
                     // ("Remove resolution override") never pushes the field over the row's checks
-                    item = item.trailing_field(Select::new(size_name, Bind::given(row.width), sizes).look(SelectLook::Quiet), move |shown| {
+                    item = item.trailing_field(Select::new(size_name, Bind::given(row.width), sizes).look(SelectLook::PlainText), move |shown| {
                         if let Some(width) = shown.events.committed() {
                             actions.borrow_mut().push(Action::Resize(ts, *width));
                         }
@@ -539,7 +539,7 @@ fn rows_list(
                     } else {
                         Select::new(name, Bind::given(FOLLOWS_SET), sizes).placeholder(size_text(mode, row.width, row.width))
                     }
-                    .look(SelectLook::Quiet);
+                    .look(SelectLook::PlainText);
                     item.trailing_field(select, move |shown| {
                         if let Some(size) = shown.events.committed().filter(|size| **size != FOLLOWS_SET) {
                             actions.borrow_mut().push(Action::TileResolution(ts, udim, *size));

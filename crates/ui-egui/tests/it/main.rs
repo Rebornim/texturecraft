@@ -307,3 +307,4 @@ fn click_widget(harness: &mut Harness<'_, TextureCraftApp>, role: egui::Role, la
     let at = harness.get_by_role_and_label(role, label).rect().center();
     click_at(harness, at);
 }
+mod built_pictures;

@@ -155,7 +155,6 @@ impl TextureCraftApp {
         root.values.set(craft::ui::notices::PassingToast::Compact);
         root.values.set(craft::ui::list::ThumbAir::new(12));
         root.values.set(craft::ui::list::TreeIndent::new(14.0));
-        root.values.set(craft::ui::list::RowDress::Soft);
         root.values.set(craft::ui::buttons::ActiveLook::Tint);
         root.values.set(craft::ui::text::InlineInk::Normal);
         // Show or Hide Panels on another key leaves Tab to focus traversal and the shortcuts

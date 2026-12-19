@@ -39,11 +39,12 @@ fn save(h: &mut H, name: &str) {
 /// Every control whose name or value is `name`, top to bottom then left to right
 fn all(h: &H, name: &str) -> Vec<Rect> {
     let mut found: Vec<Rect> = h
-        .query_all(egui_kittest::kittest::By::new().predicate(|node| !matches!(node.role(), Role::Label | Role::Window)))
+        .query_all(egui_kittest::kittest::By::new().predicate(|node| node.role() != Role::Window))
         .filter(|node| {
             let node = node.accesskit_node();
             node.label().as_deref() == Some(name) || node.value().as_deref() == Some(name)
         })
+        .filter(|node| node.accesskit_node().bounding_box().is_some())
         .map(|node| node.rect())
         .filter(|rect| rect.is_positive())
         .collect();
@@ -61,7 +62,7 @@ fn find(h: &H, names: &[&str], nth: usize) -> Option<Rect> {
     }
     let mut seen = Vec::new();
     for node in h.query_all(egui_kittest::kittest::By::new().predicate(|node| !matches!(node.role(), Role::Label))) {
-        let rect = node.rect();
+        let rect = node.accesskit_node().bounding_box();
         let node = node.accesskit_node();
         if node.label().is_some() || node.value().is_some() {
             seen.push(format!("{:?} {:?}={:?} {:?}", node.role(), node.label(), node.value(), rect));
@@ -149,7 +150,7 @@ scene!(shader_list, h, 1760.0, 1100.0, {
     press(&mut h, &["Main shader"], 0);
 });
 scene!(blend, h, 1760.0, 1100.0, {
-    press(&mut h, &["Norm", "Normal", "Pass", "Passthrough"], 0);
+    press(&mut h, &["Norm", "Normal"], 0);
     away(&mut h);
 });
 scene!(camera, h, 1760.0, 1100.0, {
@@ -192,7 +193,7 @@ fn alpha(h: &mut H) {
     h.state_mut().ui.dock.focus(Panel::Properties);
     settle(h, 4);
     press(h, &["Alpha", "ALPHA"], 0);
-    press(h, &["Alpha", "Round", "Brush alpha"], 1);
+    press(h, &["Alpha source", "Round"], 0);
     settle(h, 20);
 }
 scene!(alpha_open, h, 1600.0, 1000.0, {

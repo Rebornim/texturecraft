@@ -221,7 +221,9 @@ pub(super) fn template_select(app: &TextureCraftApp, ui: &mut Ui, label: impl In
     let entries = template_entries(app, leave_out);
     let shown = super::template_label(&app.session, current).to_owned();
     // The list opens tall enough for every template, as it always did
-    let out = Select::new(label, Bind::given(current.to_owned()), &entries).unlisted_label(shown).lists_every_option().show(ui);
+    let out = crate::menu_look::panel_rows(ui, |ui| {
+        Select::new(label, Bind::given(current.to_owned()), &entries).unlisted_label(shown).lists_every_option().show(ui)
+    });
     out.events.committed().filter(|picked| picked.as_str() != current).cloned()
 }
 

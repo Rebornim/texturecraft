@@ -37,12 +37,34 @@ pub(crate) fn set_root(root: &mut RootEnv) {
     root.values.set(DropdownArrow::Triangle);
 }
 
-/// `body` with fine chevrons on its dropdowns and menu buttons, and a button whose menu is open filled in grey
+/// `body` with fine chevrons on its dropdowns and menu buttons, and menus and lists at a panel's row height
 pub(crate) fn chevrons<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(DropdownArrow::Chevron).set(ActiveLook::Control);
+            overrides.values.set(DropdownArrow::Chevron).set(PopupRows::Regular);
+        },
+        body,
+    )
+}
+
+/// The button a menu hangs from: dark, not accent, while its menu is open
+pub(crate) fn menu_button<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(ActiveLook::Sunken);
+        },
+        body,
+    )
+}
+
+/// `body` with its open lists at a panel's row height
+pub(crate) fn panel_rows<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(PopupRows::Regular);
         },
         body,
     )

@@ -816,7 +816,7 @@ fn panel_content(app: &mut TextureCraftApp, ui: &mut Ui, panel: Panel, jumped: &
             };
             crate::texture_set_list::show(app, ui, mode);
         }
-        Panel::Layers => crate::layers_panel::show(app, ui),
+        Panel::Layers => crate::menu_look::chevrons(ui, |ui| crate::layers_panel::show(app, ui)),
         Panel::TextureSetSettings => crate::texture_set_settings::show(app, ui),
         Panel::Properties => crate::properties_panel::properties(app, ui, PastEnd::Always),
         Panel::Tools => crate::toolbar::tool_shelf(app, ui),

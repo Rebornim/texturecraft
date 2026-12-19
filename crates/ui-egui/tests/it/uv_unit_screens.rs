@@ -57,8 +57,8 @@ fn click(harness: &mut App, role: Role, label: &str) {
 
 /// Moves the pointer off the rows it clicked
 fn rest_pointer(harness: &mut App) {
-    let title = harness.get_by_label("Geometry mask").rect();
-    harness.hover_at(title.left_center() + vec2(230.0, 2.0));
+    let row = harness.get_by_label("Limit by").rect();
+    harness.hover_at(row.left_center() + vec2(240.0, -20.0));
 }
 
 fn geometry_app(name: &str) -> App {

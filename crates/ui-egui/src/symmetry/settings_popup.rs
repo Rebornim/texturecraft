@@ -1,11 +1,11 @@
 //! The symmetry settings popover: independent mirror and radial copies, their position and display
 
-use craft::color_ui::ui::ColorPopoverKind;
 use craft::ui::buttons::{Button, ToggleButton};
 use craft::ui::choice::{Checkbox, Radio, RadioGroup};
 use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::{Picture, PictureSize, Text};
 use craft::ui::form::{FieldDecimals, SliderField};
+use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbPoints, ThumbSize};
 use craft::ui::primitives::{ContentPainterCx, PaintShape, StrokeWidth};
@@ -26,7 +26,7 @@ const MANIPULATOR_SIZES: std::ops::RangeInclusive<f64> = 0.1..=1.0;
 const RADIAL_PREVIEW_SIZE: u16 = 96;
 
 /// A compact color control beside its visible label
-const SYMMETRY_COLOR_WIDTH: u16 = 80;
+const SYMMETRY_COLOR_WIDTH: u16 = 48;
 
 /// Decimals of the axis position fields and of the Manipulator size field
 const OFFSET_DECIMALS: usize = 2;
@@ -137,10 +137,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     Section::new(tr("Display")).show(ui, |ui, _| {
         let color = app.ui.symmetry.color;
-        Row::new().show(ui, |ui, _| {
+        Row::new().fill_width().align(RowAlign::SpaceBetween).show(ui, |ui, _| {
             Text::new(tr("Symmetry color display")).show(ui);
             Stack::new().width(LeastWidth::Points(SYMMETRY_COLOR_WIDTH)).show(ui, |ui, _| {
-                if let Some(edit) = crate::color_bar::color_bar(app, ui, tr("Symmetry color display"), None, color, ColorPopoverKind::Hanging) {
+                if let Some(edit) = crate::color_bar::color_swatch(app, ui, tr("Symmetry color display"), None, color) {
                     app.ui.symmetry.color = edit.color;
                 }
             });

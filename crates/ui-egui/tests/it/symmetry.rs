@@ -171,8 +171,13 @@ fn radial_axis_edits_preserve_combined_symmetry() {
 
 #[test]
 fn the_symmetry_popup_keeps_its_visible_labels_and_large_radial_preview() {
+    use egui::accesskit::Role;
+
     let mut harness = app_harness();
     harness.state_mut().run("tool.brush", json!({"symmetryX": true, "symmetryRadial": 6})).unwrap();
+    harness.run_steps(2);
+    let adjacent_pickers = |harness: &Harness<'_, TextureCraftApp>| harness.query_all_by_role_and_label(Role::Button, "Pick color").count();
+    let before = adjacent_pickers(&harness);
     settings_button(&harness).click();
     harness.run_steps(2);
 
@@ -183,9 +188,14 @@ fn the_symmetry_popup_keeps_its_visible_labels_and_large_radial_preview() {
     let label = harness.get_by_role_and_label(egui::accesskit::Role::Label, "Symmetry color display");
     assert!(label.rect().is_positive(), "the color name is visible beside its swatch");
     let swatch = harness.get_by_role_and_label(egui::accesskit::Role::ColorWell, "Symmetry color display");
-    assert!(swatch.rect().width() <= 80.0, "the color swatch is a compact control, not a full-width bar: {:?}", swatch.rect());
+    assert!(swatch.rect().width() <= 48.0, "the color swatch keeps its compact 48-point size: {:?}", swatch.rect());
+    assert_eq!(adjacent_pickers(&harness), before, "the compact swatch has no adjacent screen-pick button");
     let preview = harness.get_by_label("Radial copies");
     assert!(preview.rect().width() >= 90.0, "the radial preview retains its 96-point target size: {:?}", preview.rect());
+
+    swatch.click();
+    harness.run_steps(3);
+    assert!(harness.query_by_role_and_label(Role::Button, "Sample color from the screen").is_some(), "the opened picker retains its screen-pick button");
 }
 
 #[test]

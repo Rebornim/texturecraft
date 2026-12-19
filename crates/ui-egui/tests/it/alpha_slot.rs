@@ -96,6 +96,22 @@ fn the_slot_picks_a_shape_and_its_clear_goes_back_to_round() {
 }
 
 #[test]
+fn the_picker_fits_three_rows_of_tiles() {
+    let mut harness = app_with_brush(BrushSettings::default());
+    harness.set_size(crate::PROPERTIES_WINDOW);
+    harness.run_steps(SCROLL_FRAMES);
+    click(&mut harness, Role::ComboBox, SLOT);
+
+    let list = harness.get_by_role_and_label(Role::ListBox, SLOT).rect();
+    let mut tops: Vec<f32> =
+        harness.query_all_by_role(Role::ListItem).map(|tile| tile.rect()).filter(|tile| list.contains(tile.center())).map(|tile| tile.top()).collect();
+    tops.sort_by(f32::total_cmp);
+    tops.dedup();
+    let row = tops.windows(2).map(|pair| pair[1] - pair[0]).min_by(f32::total_cmp).expect("two rows of tiles");
+    assert!(list.height() > 3.0 * row, "the list {list:?} fits three rows of {row}");
+}
+
+#[test]
 fn the_picker_offers_the_library_alphas() {
     // Any library alpha
     let alpha = &alphas::library()[0];

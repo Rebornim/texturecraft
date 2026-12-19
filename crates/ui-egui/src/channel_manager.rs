@@ -4,7 +4,7 @@ use craft::behavior::IconId;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _, TooltipSpec};
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, FieldRefusal, StackDialog, dialog_id};
-use craft::ui::display::{Icon, Shade, Text};
+use craft::ui::display::{Divider, Icon, Shade, Text};
 use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::patterns::form_dialogs::FormDialog;
@@ -160,7 +160,10 @@ fn columns(ui: &mut Ui, ticked: &mut [bool]) {
     Row::new().fill_width().show(ui, |ui, _| {
         for groups in COLUMNS {
             Stack::new().fill_width().show(ui, |ui, _| {
-                for group in groups {
+                for (index, group) in groups.iter().enumerate() {
+                    if index > 0 {
+                        let _ = Divider::horizontal().show(ui);
+                    }
                     Text::new(tr(group.label()).to_uppercase()).show(ui);
                     let channels = group.channels();
                     if *group != ChannelGroup::User {

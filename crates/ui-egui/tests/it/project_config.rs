@@ -739,7 +739,7 @@ fn physical_size_starts_open_and_cancel_precedes_ok() {
     let mut h = app_on_a_quad(&dir);
     open_window(&mut h);
 
-    assert!(h.query_by_label("Custom unit scale").is_some(), "the initially open section shows its contents");
+    assert!(in_window(&h, Role::RadioButton, "Custom unit scale").rect().is_positive(), "the initially open section shows its contents");
     let cancel = in_window(&h, Role::Button, "Cancel");
     let ok = in_window(&h, Role::Button, "OK");
     assert!(cancel.rect().left() < ok.rect().left(), "Cancel precedes the primary action");

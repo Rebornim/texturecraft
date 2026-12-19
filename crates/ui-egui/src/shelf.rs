@@ -76,7 +76,7 @@ impl Asset {
 
     /// Assets a 3D view drop puts on the texture set under the pointer
     pub fn goes_onto_set(&self) -> bool {
-        self.is_material() || matches!(self, Asset::Texture(_))
+        self.is_material() || matches!(self, Asset::Texture(_) | Asset::SmartMask(_) | Asset::SavedMask(_))
     }
 }
 
@@ -118,7 +118,7 @@ pub fn apply(app: &mut TextureCraftApp, asset: &Asset) {
 }
 
 /// Apply `asset` the way a drop on a view does: a material becomes a new fill layer (a smart
-/// material a folder) at the top of the stack; everything else as a click
+/// material a folder) at the top of the stack, a smart mask masks a new fill layer there; everything else as a click
 pub(crate) fn apply_dropped(app: &mut TextureCraftApp, asset: &Asset) {
     match asset {
         Asset::Material(id) => {
@@ -126,6 +126,12 @@ pub(crate) fn apply_dropped(app: &mut TextureCraftApp, asset: &Asset) {
         }
         Asset::Library(path) => {
             app.run("material.load", json!({"path": path, "top": true}));
+        }
+        Asset::SmartMask(name) => {
+            app.run("layer.add.smartMask", json!({"name": name, "top": true}));
+        }
+        Asset::SavedMask(path) => {
+            app.run("layer.add.smartMask", json!({"path": path, "top": true}));
         }
         _ => apply(app, asset),
     }

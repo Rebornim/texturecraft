@@ -4,7 +4,7 @@ use egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use texturecraft_engine::Tool;
-use texturecraft_engine::core::Channel;
+use texturecraft_engine::core::{Channel, LayerKind};
 use texturecraft_engine::geom::glam::Vec2;
 use texturecraft_engine::materials::MATERIALS;
 use texturecraft_engine::paint::alphas;
@@ -306,4 +306,28 @@ fn a_material_dropped_on_a_layer_row_goes_directly_below_that_row() {
     let mut expected = before.clone();
     expected.insert(before.len() - 1, "Copper".into());
     assert_eq!(ball_stack_names(&harness), expected, "below the dropped-on row, which stays on top");
+}
+
+#[test]
+fn a_smart_mask_on_the_model_adds_a_layer_to_that_set() {
+    let mut harness = sample_app();
+    let before = stack_sizes(&harness);
+    let history = harness.state().session.history_labels().len();
+
+    let background = point_over(&harness, None);
+    drop_asset(&mut harness, Asset::SmartMask("edge_wear"), background);
+    assert_eq!((stack_sizes(&harness), harness.state().session.history_labels().len()), (before.clone(), history), "the background takes nothing");
+
+    let base = point_over(&harness, Some(1));
+    drop_asset(&mut harness, Asset::SmartMask("edge_wear"), base);
+
+    let session = &harness.state().session;
+    assert_eq!(session.ts(), 1, "the set under the pointer is selected");
+    assert_eq!(stack_sizes(&harness), [before[0], before[1] + 1]);
+    assert_eq!(session.history_labels().len(), history + 1, "one undo step");
+
+    let top = *session.doc.project.texture_sets[1].stack.last().unwrap();
+    let layer = session.doc.project.layer(top).unwrap();
+    assert_eq!(session.selected_layer(), Some(top));
+    assert!(matches!(layer.kind, LayerKind::Fill(_)) && layer.mask.as_ref().is_some_and(|mask| !mask.effects.is_empty()));
 }

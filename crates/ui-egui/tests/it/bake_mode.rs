@@ -519,7 +519,7 @@ fn common_settings_keep_the_reference_labels_for_baking_controls() {
 }
 
 #[test]
-fn mesh_map_names_are_full_in_the_baking_controls() {
+fn mesh_map_accessible_names_and_checkboxes_survive_without_a_duplicate_header() {
     let mut harness = harness(Some(BakedMap::Normal));
     harness.state_mut().ui.dock.focus(Panel::MeshMapBakers);
     harness.run_steps(3);
@@ -527,6 +527,10 @@ fn mesh_map_names_are_full_in_the_baking_controls() {
     for name in ["Normal", "World Space Normal", "ID", "Ambient Occlusion", "Curvature", "Position", "Thickness", "Height", "Bent Normals", "Opacity"] {
         harness.get_by_role_and_label(Role::ListItem, name);
     }
+    assert!(harness.query_by_label("Include").is_none(), "Check All replaces the separate Include header");
+    harness.get_by_role_and_label(Role::CheckBox, "Check All");
+    include_map(&mut harness, "World Space Normal");
+    assert_eq!(enabled_maps(&harness), vec![BakedMap::Normal, BakedMap::WorldNormal]);
 }
 
 #[test]

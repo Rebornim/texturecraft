@@ -308,6 +308,10 @@ fn basic_settings(
 /// ADVANCED SETTINGS (open at first); true when Add was pressed. `template_format` is the normal map format the
 /// chosen template gives.
 fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: NormalFormat, normal_entries: &[Entry<NormalFormat>]) -> bool {
+    crate::control_look::ticks(ui, |ui| advanced_fields(ui, project, template_format, normal_entries))
+}
+
+fn advanced_fields(ui: &mut Ui, project: &mut NewProject, template_format: NormalFormat, normal_entries: &[Entry<NormalFormat>]) -> bool {
     let mut add_maps = false;
     Section::new(tr("Advanced settings").to_uppercase()).initially_open(true).show(ui, |ui, _| {
         Field::new(tr("Normal map format"))

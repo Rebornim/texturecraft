@@ -54,7 +54,7 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
             Text::new(slot.name()).show(ui);
             Text::new(line).shade(Shade::Muted).show(ui);
         });
-        let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults")).enabled(value != default).show(ui);
+        let button = IconButton::new(IconId::new(crate::app_icons::HISTORY)).label(tr("Restore defaults")).enabled(value != default).show(ui);
         reset |= clicked(&button);
     });
     if reset {

@@ -71,6 +71,10 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     let app = RefCell::new(app);
     // The section a tab click revealed this pass: the body's `JumpTabs::section` calls reveal it
     let jumped = Cell::new(None);
+    let bleeds = |overrides: &mut craft::ui::runtime::env::Overrides| {
+        overrides.values.set(craft::ui::contract::SidePaint::Bleeds);
+    };
+    craft::ui::runtime::env::with_env(ui, bleeds, |ui| {
     let _ = Panel::new(title)
         .labels(LabelScheme::Inspector)
         // Both hosts salt by the same selection: their own scopes keep their scroll states apart. The project's id
@@ -95,8 +99,18 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 debug_assert!(false, "the strip and the body of the Properties panel never run together");
                 return;
             };
-            properties_contents(&mut app, ui, jumped.get());
+            // Values read as plain text after their sliders, as the panel's rows always did
+            crate::control_look::plain_values(ui, |ui| {
+                craft::ui::runtime::env::with_env(
+                    ui,
+                    |overrides| {
+                        overrides.values.set(craft::ui::contract::InspectorLabelColumn::at_least(if page == Some(TabbedPage::Tool) { 104.0 } else { 86.0 }));
+                    },
+                    |ui| properties_contents(&mut app, ui, jumped.get()),
+                );
+            });
         });
+    });
 }
 
 /// The layer and target the panel shows, or `None` for the polygon fill tool's own settings: the panel's id salt, so

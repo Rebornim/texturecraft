@@ -139,7 +139,7 @@ impl Notices {
 
 impl TextureCraftApp {
     /// A notice that hides after the center's timeout; `error` shows it as a failure.
-    pub(crate) fn toast(&mut self, text: impl Into<String>, error: bool) {
+    pub fn toast(&mut self, text: impl Into<String>, error: bool) {
         self.notices.post(text.into(), error, false, None);
     }
 

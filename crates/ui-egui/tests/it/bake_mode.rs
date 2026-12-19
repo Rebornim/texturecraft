@@ -505,6 +505,17 @@ fn common_settings_keep_the_reference_labels_for_baking_controls() {
     {
         assert!(harness.query_all_by_label(label).next().is_some(), "{label} is shown");
     }
+
+    let before = harness.state().session.doc.project.clone();
+    harness.get_by_role_and_label(Role::Heading, "Common Settings").click();
+    harness.run_steps(3);
+    assert!(harness.query_all_by_label("Antialiasing").next().is_none(), "folding hides the settings");
+    harness.get_by_role_and_label(Role::Button, "Reset Common Settings");
+
+    harness.get_by_role_and_label(Role::Heading, "Common Settings").click();
+    harness.run_steps(3);
+    assert!(harness.query_all_by_label("Antialiasing").next().is_some(), "the settings can reopen");
+    assert_eq!(harness.state().session.doc.project, before);
 }
 
 #[test]

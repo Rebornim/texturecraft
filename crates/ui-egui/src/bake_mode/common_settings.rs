@@ -58,7 +58,7 @@ pub(super) fn model(settings: &BakeSettings) -> Value {
 pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, settings: &mut BakeSettings) -> Option<Value> {
     let mut reset = Map::new();
     let has_high = !app.session.doc.bake_meshes.high.is_empty();
-    let common_reset = section(ui, tr("Common Settings"), tr("Reset Common Settings"), &[], |ui| {
+    let common_reset = section(ui, tr("Common Settings"), tr("Reset Common Settings"), &[], true, |ui| {
         sub_header(ui, tr("Output Settings"), |ui| {
             output_size(ui, edits, &mut settings.common);
             let antialiasing = BakeAntialiasing::ALL.map(|option| (option, antialiasing_label(option)));
@@ -109,7 +109,7 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
     }
 
     let cage_menu = reset_menu(tr("Reset Cage Parameters"), tr("Clear All Cage Paint Strokes"));
-    let cage_reset = section(ui, tr("Cage"), tr("Reset Cage"), &cage_menu, |ui| {
+    let cage_reset = section(ui, tr("Cage"), tr("Reset Cage"), &cage_menu, false, |ui| {
         // The cage steers rays toward a separate high poly, so it has nothing to do without one
         let cage_applies = has_high && !settings.high_poly.use_low_as_high;
         let reason = if has_high {
@@ -166,7 +166,7 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
     // Explain why the disabled control is unavailable
     let skew_applies = has_high && settings.skew_applies();
     let skew_menu = reset_menu(tr("Reset Skew Correction Parameters"), tr("Clear All Skew Paint Strokes"));
-    let skew_reset = section(ui, tr("Skew Correction"), tr("Reset Skew Correction"), &skew_menu, |ui| {
+    let skew_reset = section(ui, tr("Skew Correction"), tr("Reset Skew Correction"), &skew_menu, false, |ui| {
         edits.greyed(skew_applies, Some(skew_unavailable_reason(settings, has_high)), |edits| {
             paint_button(app, ui, edits, BakePaintTarget::Skew);
             edits.check(ui, "skew.edge_protection", tr("Edge Protection"), &mut settings.skew.edge_protection);
@@ -199,9 +199,17 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, edits: &mut Edits, se
 
 /// A section whose header holds a reset button: a plain one without `menu`, else one that opens `menu`.
 /// Returns the item the user picked (or `RESET_PARAMETERS` for the plain button)
-fn section(ui: &mut Ui, title: &'static str, reset_label: &'static str, menu: &[Entry<usize>], mut body: impl FnMut(&mut Ui)) -> Option<usize> {
+fn section(
+    ui: &mut Ui,
+    title: &'static str,
+    reset_label: &'static str,
+    menu: &[Entry<usize>],
+    collapsible: bool,
+    mut body: impl FnMut(&mut Ui),
+) -> Option<usize> {
     let picked = Cell::new(None);
-    Section::fixed(title)
+    let section = if collapsible { Section::new(title) } else { Section::fixed(title) };
+    section
         .strength(HeaderStrength::Section)
         .controls(|ui, _| {
             let button = IconButton::new(IconId::new(RESET_ICON)).label(reset_label).show(ui);

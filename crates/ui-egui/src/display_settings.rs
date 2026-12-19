@@ -11,8 +11,8 @@ use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::pickers::Select;
 use craft::ui::runtime::env::UnitKind;
-use craft::ui::sections::{JumpSection, JumpTabs, Section};
-use craft::ui::text::TextField;
+use craft::ui::sections::{HeaderStrength, JumpSection, JumpTabs, Section};
+use craft::ui::text::{TextField, UnitPlacement};
 use egui::Ui;
 use serde_json::{Value, json};
 use texturecraft_engine::ViewMode;
@@ -21,6 +21,7 @@ use texturecraft_engine::core::ToneMapping;
 use texturecraft_engine::core::project::{DisplaySettings, EnvAlignment, ShadowMode};
 
 use crate::TextureCraftApp;
+use crate::app_icons::RESTORE_DEFAULTS;
 use crate::i18n::tr;
 use crate::project_form::NOT_AVAILABLE;
 
@@ -76,7 +77,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&Part>
 /// One section of the page under its caption and as a jump target of the tab strip; the framework sizes it while it is out of view
 fn page_section(ui: &mut Ui, key: Part, title: &'static str, jumped: Option<&Part>, mut rows: impl FnMut(&mut Ui)) {
     let _ = JumpTabs::section(ui, &key, jumped, None, |ui| {
-        let _ = Section::fixed(tr(title)).quiet_header().show(ui, |ui, _| rows(ui));
+        let _ = Section::fixed(tr(title)).strength(HeaderStrength::CapitalsRow).show(ui, |ui, _| rows(ui));
     });
 }
 
@@ -106,8 +107,10 @@ fn slider(ui: &mut Ui, label: &'static str, shown: f32, range: RangeInclusive<f6
 /// A percent row over a fraction (0..1) shown as 0..100: the edited fraction
 fn percent(ui: &mut Ui, label: &'static str, fraction: f32, enabled: bool) -> Option<f32> {
     let mut value = f64::from(fraction) * 100.0;
+    // The bare number ("35"), as the panel's percent rows always read
     let out = SliderField::new(tr(label), Bind::bound(&mut value), 0.0..=100.0)
         .unit_kind(UnitKind::Percent)
+        .unit_placement(UnitPlacement::After)
         .typed_decimals(0)
         .field_decimals(FieldDecimals::Fixed(0))
         .enabled(enabled)
@@ -135,7 +138,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
     let enabled = !matches!(app.session.view, ViewMode::MeshMap(_));
     let mut import_hdr = false;
     let _ = Stack::new().enabled(enabled).show(ui, |ui, _| {
-        let _ = Section::fixed(tr("Environment")).show(ui, |ui, _| {
+        let _ = Section::fixed(tr("Environment")).strength(HeaderStrength::Plain).show(ui, |ui, _| {
             let mut picked = display.clone();
             import_hdr = crate::environment_picker::show(app, ui, &mut picked);
             if picked.environment != display.environment {
@@ -166,7 +169,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
         });
 
         // The check box inside is named "Cast shadows" too, so the group takes a name of its own
-        let _ = Section::fixed(tr("Cast shadows")).description(tr("Cast shadows settings")).show(ui, |ui, _| {
+        let _ = Section::fixed(tr("Cast shadows")).strength(HeaderStrength::Plain).description(tr("Cast shadows settings")).show(ui, |ui, _| {
             if let Some(on) = checkbox(ui, "Cast shadows", display.shadows, true, Some("Key light (shadow-casting light, direct only)")) {
                 set(app, json!({"shadows": on}));
             }
@@ -219,7 +222,7 @@ fn camera(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
     cameras(app, ui);
 
-    let _ = Section::fixed(tr("Depth of field")).show(ui, |ui, _| {
+    let _ = Section::fixed(tr("Depth of field")).strength(HeaderStrength::Plain).show(ui, |ui, _| {
         if let Some(on) = checkbox(ui, "Depth of field (viewport and Rendering mode)", display.dof.enabled, true, None) {
             set(app, json!({"dof": {"enabled": on}}));
         }
@@ -291,9 +294,10 @@ fn post_effects(app: &mut TextureCraftApp, ui: &mut Ui) {
     let changed = fields(&display) != fields(&defaults);
     let mut reset = false;
     let _ = Section::new(tr("Post effects"))
+        .strength(HeaderStrength::Plain)
         .initially_open(false)
         .controls(|ui, _| {
-            reset = IconButton::new(IconId::new("reset")).label(tr("Post effects: Reset to defaults")).enabled(changed).show(ui).clicked();
+            reset = IconButton::new(RESTORE_DEFAULTS).label(tr("Post effects: Reset to defaults")).enabled(changed).show(ui).clicked();
         })
         .show(ui, |ui, _| {
             if let Some(on) = checkbox(ui, "Post effects (viewport and Rendering mode)", display.post_effects, true, None) {
@@ -335,7 +339,7 @@ fn render_settings(app: &mut TextureCraftApp, ui: &mut Ui) {
 
 /// The mesh wireframe and the single-channel views
 fn visualization(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let _ = Section::fixed(tr("Mesh wireframe")).show(ui, |ui, _| {
+    let _ = Section::fixed(tr("Mesh wireframe")).strength(HeaderStrength::Plain).show(ui, |ui, _| {
         // One switch for the mesh edges in the 3D view and the UV edges in the 2D view
         if let Some(on) = checkbox(ui, "Show mesh wireframe", app.ui.mesh_wireframe, true, None) {
             app.ui.mesh_wireframe = on;

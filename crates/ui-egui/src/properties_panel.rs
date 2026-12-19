@@ -23,6 +23,10 @@ use crate::TextureCraftApp;
 use crate::i18n::{n_, tr};
 use crate::tabbed_page::TabbedPage;
 
+/// The least width of the label column, in points, as the panel's columns always had, and the wider one of a tool's page
+const LABEL_COLUMN: f32 = 90.0;
+const TOOL_LABEL_COLUMN: f32 = 104.0;
+
 /// The Properties tab title: what the panel edits
 pub(crate) fn properties_title(app: &TextureCraftApp) -> String {
     if !app.session.project_open {
@@ -95,7 +99,11 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 debug_assert!(false, "the strip and the body of the Properties panel never run together");
                 return;
             };
-            properties_contents(&mut app, ui, jumped.get());
+            // Values read as plain text after their sliders, as the panel's rows always did
+            crate::control_look::plain_values(ui, |ui| {
+                let least = if page == Some(TabbedPage::Tool) { TOOL_LABEL_COLUMN } else { LABEL_COLUMN };
+                crate::control_look::label_column(ui, least, |ui| properties_contents(&mut app, ui, jumped.get()));
+            });
         });
 }
 

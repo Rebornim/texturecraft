@@ -20,6 +20,7 @@ use texturecraft_engine::Tool;
 use texturecraft_engine::core::{Channel, ChannelKind};
 
 use crate::TextureCraftApp;
+use crate::app_icons::RESTORE_DEFAULTS;
 use crate::edit_merge::merged;
 use crate::fill_material_panel::shown_color;
 use crate::i18n::tr;
@@ -56,7 +57,7 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
             Text::new(line).shade(Shade::Muted).show(ui);
         });
         let changed = value != default;
-        let button = IconButton::new(IconId::new("reset")).label(tr("Restore defaults")).tooltip(reset_tip::on_band(changed)).enabled(changed).show(ui);
+        let button = IconButton::new(RESTORE_DEFAULTS).label(tr("Restore defaults")).tooltip(reset_tip::on_band(changed)).enabled(changed).show(ui);
         reset |= clicked(&button);
     });
     if reset {

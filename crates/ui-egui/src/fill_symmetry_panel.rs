@@ -11,7 +11,7 @@ use craft::ui::list::ThumbAspect;
 use craft::ui::pickers::Select;
 use craft::ui::primitives::Revision;
 use craft::ui::runtime::env::UnitKind;
-use craft::ui::sections::{GateLook, JumpTabs, Section};
+use craft::ui::sections::{GateLook, HeaderStrength, JumpTabs, Section};
 use craft::ui::style::DataChannel;
 use craft::ui::value_drag::SliderFill;
 use egui::Ui;
@@ -60,6 +60,8 @@ pub(crate) fn symmetry_section(
 
         JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
             Section::fixed(key)
+                .strength(HeaderStrength::Capitals)
+                .ruled_header()
                 .controls(move |ui, _| {
                     Text::new(reason).show(ui);
                 })
@@ -73,7 +75,7 @@ pub(crate) fn symmetry_section(
 
     // The rows ask for their edits; they run once the section has shown, from the body's last run of the pass
     let shown = JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
-        Section::new(key).gate(Bind::given(symmetry.on)).gate_look(GateLook::Switch).show(ui, |ui, _| {
+        Section::new(key).strength(HeaderStrength::Capitals).ruled_header().gate(Bind::given(symmetry.on)).gate_look(GateLook::Switch).show(ui, |ui, _| {
             let mut edits: Vec<Value> = Vec::new();
             if !symmetry.on {
                 return edits;

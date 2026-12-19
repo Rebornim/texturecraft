@@ -89,6 +89,27 @@ fn the_settings_reference_lists_all_effective_bindings() {
 }
 
 #[test]
+fn the_settings_reference_keeps_an_accessible_compact_unassigned_cell() {
+    let mut h = harness();
+    h.state_mut().ui.keymap.insert("edit.undo".into(), String::new());
+    open_settings(&mut h);
+    h.get_by_role_and_label(Role::ListItem, "Shortcuts").click();
+    h.run_steps(4);
+
+    let (action, key) = h
+        .query_all_by_label("Undo")
+        .find_map(|node| {
+            let action = node.rect();
+            h.query_all_by_label("Unassigned")
+                .map(|node| node.rect())
+                .find(|key| key.y_range().intersects(action.y_range()) && key.left() > action.right())
+                .map(|key| (action, key))
+        })
+        .expect("the empty Undo shortcut is still exposed as Unassigned");
+    assert!(key.width() < action.width(), "the unassigned cell displays a compact placeholder: {key:?}");
+}
+
+#[test]
 fn help_shortcuts_opens_the_in_page_reference() {
     let mut h = harness();
     let ctx = h.ctx.clone();

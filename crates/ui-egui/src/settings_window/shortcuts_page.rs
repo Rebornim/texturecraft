@@ -9,7 +9,7 @@ use craft::keymap::Platform;
 use craft::keymap::{CommandDef, Trigger};
 use craft::menu::shortcuts::{Area, ClickCells, ConflictMode, DialogState, FixedRow, Options, Outcome, ShortcutsDialog};
 use craft::ui::buttons::Button;
-use craft::ui::contract::Show as _;
+use craft::ui::contract::{Props as _, Show as _};
 
 use egui::Ui;
 
@@ -30,11 +30,13 @@ pub(crate) fn show(ui: &mut Ui, draft: &mut SettingsDraft) -> bool {
 
 /// The reference list stays on the Settings page; editing remains in the framework dialog.
 fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
-    use craft::ui::display::Text;
+    use craft::ui::display::{Shade, Text};
+    use craft::ui::primitives::Span;
     use craft::ui::style::TypeRole;
 
     let platform = craft::keymap::egui::platform(ui.ctx());
     let resolved = keymap::resolved(stored, platform);
+    let unassigned = tr("Unassigned");
     let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for binding in keymap::bindings() {
         let group = tr(binding.group).to_owned();
@@ -79,7 +81,11 @@ fn show_list(ui: &mut Ui, stored: &keymap::Keymap) {
                 ui.end_row();
                 for (label, shortcut) in entries {
                     Text::new(label).show(ui);
-                    Text::new(shortcut).show(ui);
+                    if shortcut == unassigned {
+                        Text::styled(vec![Span::new("—")]).label(unassigned).shade(Shade::Muted).show(ui).on_hover_text(unassigned);
+                    } else {
+                        Text::new(shortcut).show(ui);
+                    }
                     ui.end_row();
                 }
             }

@@ -641,6 +641,9 @@ pub struct Project {
     /// (built-in meshes, web imports, projects saved before it was kept).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mesh_path: String,
+    /// Centimetres in one unit of the mesh file, when the project sets its own scale; `None` keeps the file's
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_scale_cm: Option<f32>,
     pub normal_format: NormalFormat,
     pub texture_sets: Vec<TextureSet>,
     pub layers: BTreeMap<LayerId, Layer>,
@@ -667,6 +670,7 @@ impl Project {
             mesh_file: String::new(),
             mesh_rebuild_uvs: false,
             mesh_path: String::new(),
+            unit_scale_cm: None,
             normal_format: NormalFormat::OpenGl,
             texture_sets: Vec::new(),
             layers: BTreeMap::new(),

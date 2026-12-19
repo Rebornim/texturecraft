@@ -19,6 +19,13 @@ templates and returns `{name}` with the trimmed value. The name must contain 1â€
 characters after trimming and contain no control characters. Renaming is undoable.
 Submitting the current name leaves history unchanged. The project file keeps its own name.
 
+`project.settings {unitScaleCm}` sets how many centimetres one unit of the mesh is, from 0.001 to
+1,000,000, or `null` for the mesh file's own scale. It is one undo step, and none when nothing
+changes. `file.new` takes the same `unitScaleCm`; after `project.new` or `mesh.import`, set it with
+`project.settings`. `project.inspect` reports `unitScale: {cm, cmPerMeshUnit}`: the custom scale or
+`null`, and the centimetres in one unit of the loaded mesh. The scale only changes sizes shown in
+centimetres: the mesh, bakes, cameras and exports keep their coordinates.
+
 `effect.histogram {effect, channel?, bins?}` counts the values an effect reads (a levels
 effect's input), so an agent can pick its input range from the data. `effect.move {effect,
 index}` reorders an effect within its stack (0 = bottom) and `effect.duplicate {effect}` copies

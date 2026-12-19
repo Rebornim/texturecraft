@@ -144,6 +144,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(crate::uv_tile_cmds::specs());
         v.extend(crate::template_cmds::specs());
         v.extend(crate::project_cmds::specs());
+        v.extend(crate::unit_scale::specs());
         v.extend(crate::autosave_cmds::specs());
         v.extend(crate::bake::specs());
         v.extend(crate::bake_preview::specs());

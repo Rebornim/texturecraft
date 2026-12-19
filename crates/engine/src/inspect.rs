@@ -309,6 +309,7 @@ pub fn session(session: &Session) -> Value {
         "projectOpen": session.project_open,
         "project": session.doc.project.name,
         "mesh": { "source": session.doc.project.mesh, "triangles": session.mesh.triangle_count(), "vertices": session.mesh.vertex_count(), "materials": session.mesh.materials },
+        "unitScale": crate::unit_scale::unit_scale_json(session),
         "path": session.path,
         "modified": session.modified,
         "textureSets": texture_sets(session),

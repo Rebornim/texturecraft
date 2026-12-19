@@ -9,4 +9,5 @@ pub(super) struct MeshProjectSettings {
     pub(super) rebuild_uvs: bool,
     pub(super) keep_cameras: bool,
     pub(super) template: Option<ProjectTemplate>,
+    pub(super) unit_scale_cm: Option<f32>,
 }

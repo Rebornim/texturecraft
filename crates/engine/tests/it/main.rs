@@ -93,6 +93,7 @@ mod tool_settings;
 mod tools;
 mod udim;
 mod undo_mask_then_stroke;
+mod unit_scale;
 mod usd_asset;
 mod user_smart_mask;
 mod uv_strokes;

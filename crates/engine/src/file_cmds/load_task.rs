@@ -46,6 +46,7 @@ impl Session {
                     rebuild_uvs: boolp(params, "rebuildUvs").unwrap_or(false),
                     keep_cameras: boolp(params, "importCameras") != Some(false),
                     template,
+                    unit_scale_cm: crate::unit_scale::unit_scale_param(cmd, params)?.flatten(),
                 }))
             }
             _ => return Err(bad(cmd, "is not a command that loads a project")),
@@ -83,6 +84,7 @@ impl LoadTask {
                 )?;
 
                 next.doc.project.mesh_path = absolute(&settings.path);
+                next.doc.project.unit_scale_cm = settings.unit_scale_cm;
                 next.log.warnings("Importer", mesh_file.warnings);
                 if !settings.keep_cameras {
                     next.doc.project.cameras.clear();

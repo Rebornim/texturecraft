@@ -645,9 +645,9 @@ mod tests {
         }
 
         // Neutral outlined buttons have no fill at rest, so hover each action without changing focus or activating it
-        let tokens = Env::of_root(&harness.ctx).tokens;
-        let neutral = rgba_color(tokens.color.state.hover);
-        let primary = rgba_color(Variant::PRIMARY.resolve(tokens.tokens()).fill.hover);
+        let env = Env::of_root(&harness.ctx);
+        let tokens = env.tokens.tokens().as_ref();
+        let [neutral, primary] = [Variant::SECONDARY, Variant::PRIMARY].map(|variant| rgba_color(variant.resolve(tokens).fill.hover));
         assert_ne!(neutral, primary, "the test theme distinguishes neutral and primary hover fills");
         for label in ["Cancel", "Apply"] {
             harness.hover_at(harness.get_by_role_and_label(egui::Role::Button, label).rect().center());

@@ -85,7 +85,7 @@ impl StackDialog for ChannelsDialog {
             .ok_label(tr("Apply"))
             .button_places(1, 0)
             .closable(true)
-            .shaped(|dialog| dialog.overlay(|overlay| overlay.size(egui::vec2(970.0, 620.0)).min_width(craft::behavior::overlay::MinWidth::Points(970))))
+            .shaped(|dialog| dialog.overlay(|overlay| overlay.size(egui::vec2(970.0, 620.0)).min_width(craft::behavior::overlay::MinWidth::Points(970.0))))
             // The checks show their state by the tick alone, as the dialog's always did
             .footer_extra(move |ui| crate::control_look::ticks(ui, |ui| footer(ui, all_sets)))
             .show(ui, |ui, _, ticked| {

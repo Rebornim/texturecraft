@@ -7,6 +7,8 @@ use texturecraft_engine::Tool;
 use texturecraft_engine::core::Channel;
 use texturecraft_engine::geom::glam::Vec2;
 use texturecraft_engine::materials::MATERIALS;
+use texturecraft_engine::paint::alphas;
+use texturecraft_engine::smart_masks;
 use texturecraft_ui_egui::TextureCraftApp;
 use texturecraft_ui_egui::shelf::Asset;
 use texturecraft_ui_egui::state::ViewLayout;
@@ -20,13 +22,15 @@ const MENU_REACH: f32 = 60.0;
 /// The types' positions in the shelf's type row (its table is crate-private)
 const MATERIALS_TYPE: usize = 0;
 const SMART_MATERIALS_TYPE: usize = 1;
+const SMART_MASKS_TYPE: usize = 2;
+const ALPHAS_TYPE: usize = 5;
 const TEXTURES_TYPE: usize = 6;
 
 /// How far the pointer moves from the tile before it counts as a drag
 const DRAG_START: f32 = 24.0;
 
 /// The sample project (Ball = set 0, Base = set 1) with the Ball selected, at 1600 x 960
-fn sample_app() -> Harness<'static, TextureCraftApp> {
+pub(crate) fn sample_app() -> Harness<'static, TextureCraftApp> {
     let session = texturecraft_engine::sample_session(256, 64).unwrap();
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1600.0, 960.0))
@@ -63,7 +67,9 @@ pub(crate) fn drop_asset(harness: &mut Harness<'_, TextureCraftApp>, asset: Asse
             (if material.smart { SMART_MATERIALS_TYPE } else { MATERIALS_TYPE }, material.label.to_string())
         }
         Asset::Texture(name) => (TEXTURES_TYPE, name.clone()),
-        _ => panic!("the helper knows the tiles of materials and images only"),
+        Asset::Alpha(id) => (ALPHAS_TYPE, alphas::find(id).expect("a library alpha").label.to_string()),
+        Asset::SmartMask(id) => (SMART_MASKS_TYPE, smart_masks::find(id).expect("a built-in smart mask").label.to_string()),
+        _ => panic!("the helper knows the tiles of built-in assets and images only"),
     };
     // Only this tile shows, so it is in view whatever the grid holds
     harness.state_mut().ui.shelf_tab = tab;
@@ -116,7 +122,7 @@ fn a_material_dropped_on_the_background_changes_nothing() {
 }
 
 /// Import a small white image and return its resource name
-fn import_white_image(harness: &mut Harness<'_, TextureCraftApp>) -> String {
+pub(crate) fn import_white_image(harness: &mut Harness<'_, TextureCraftApp>) -> String {
     let mut png = Vec::new();
     image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 255, 255, 255])).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
     let name = harness.state_mut().session.import_resource_bytes("logo.png", png).unwrap();
@@ -156,12 +162,12 @@ fn an_image_dropped_on_another_set_asks_for_a_channel_then_goes_to_that_set() {
 
 /// Whether the drop menu is open at `position` (its Mask item near there; the item spans the menu's width, so its
 /// edge, not its centre, is what sits by the drop point)
-fn menu_open(harness: &Harness<'_, TextureCraftApp>, position: Pos2) -> bool {
+pub(crate) fn menu_open(harness: &Harness<'_, TextureCraftApp>, position: Pos2) -> bool {
     harness.query_all_by_label("Mask").any(|node| node.rect().distance_to_pos(position) < MENU_REACH)
 }
 
 /// Press and release the primary button at `position`
-fn click(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2) {
+pub(crate) fn click(harness: &mut Harness<'_, TextureCraftApp>, position: Pos2) {
     harness.hover_at(position);
     harness.run_steps(1);
     harness.event(Event::PointerButton { pos: position, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
@@ -262,7 +268,7 @@ fn changing_the_camera_cancels_a_drop_with_stale_view_coordinates() {
 }
 
 /// The names of the Ball's top-level layers, bottom to top
-fn ball_stack_names(harness: &Harness<'_, TextureCraftApp>) -> Vec<String> {
+pub(crate) fn ball_stack_names(harness: &Harness<'_, TextureCraftApp>) -> Vec<String> {
     let project = &harness.state().session.doc.project;
     project.texture_sets[0].stack.iter().map(|id| project.layer(*id).unwrap().name.clone()).collect()
 }

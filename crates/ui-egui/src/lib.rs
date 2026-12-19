@@ -202,6 +202,7 @@ mod smart_mask_menu;
 mod soft_box;
 mod source_choice;
 mod source_slot;
+mod stack_drop;
 pub mod state;
 mod stencil_choice;
 mod stencil_sheet;
@@ -517,6 +518,8 @@ pub struct TextureCraftApp {
     pub(crate) viewport_tool: viewport::ViewportToolState,
     /// A material or smart material dragged from the shelf over the 3D view, placed as a decal on release.
     pub(crate) decal_drop: Option<decal_drop::DecalDrop>,
+    /// An image or alpha dropped on the layer stack, added once its menu is picked
+    pub(crate) stack_drop: Option<stack_drop::StackDrop>,
     /// The space the 3D canvas was last shown in (written by the 3D view each pass, beside `viewport_rect`).
     pub(crate) scene_space: Option<craft::ui::canvas::CanvasSpace>,
     /// The 3D view canvas's id, for the gizmo host's press checks (L-146 #48).
@@ -772,6 +775,7 @@ impl TextureCraftApp {
             picking_focus_distance: false,
             viewport_tool: Default::default(),
             decal_drop: None,
+            stack_drop: None,
             scene_space: None,
             scene_canvas: None,
             uv_canvas: None,
@@ -1911,6 +1915,7 @@ impl eframe::App for TextureCraftApp {
 
         let ctx = ui.ctx().clone();
         self.histograms.shown = false;
+        stack_drop::begin_pass(self);
         let ui_start_ms = now_ms();
 
         // Baking and rendering need a project (a saved layout may start in one of them)

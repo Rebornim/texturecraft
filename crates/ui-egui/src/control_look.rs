@@ -26,7 +26,7 @@ pub(crate) fn ticks<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(ChoiceLook::Button);
+            overrides.values.set(ChoiceLook::Outline);
         },
         body,
     )

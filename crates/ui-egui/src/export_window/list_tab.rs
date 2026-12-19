@@ -17,6 +17,7 @@ use craft::ui::docking::SplitFramesCx as _;
 use craft::ui::docking::tree::FrameRules;
 use craft::ui::layout_components::Stack;
 use craft::ui::list::{EventLevel, EventList, EventListLayout, EventLog, EventLogState, EventWords, List, ListRow, LogEvent, RowInk};
+use craft::ui::primitives::Span;
 use craft::ui::runtime::env::Env;
 use egui::Ui;
 use texturecraft_engine::formats::FileFormat;
@@ -276,10 +277,15 @@ fn console(ui: &mut Ui, log: &EventLog<'_>) {
         let words = icx.words::<EventWords>();
         let words = words.as_ref();
         let message = event.message_with_count(words, icx.format());
-        let name = words.console_row_name.fill(&[("level", event.level.word(words)), ("message", &message)]);
-        // Export messages often contain long paths. Put them in the row's wrapped text so a narrow console
-        // preserves the whole message instead of eliding its tail.
-        event.console_row(words, icx.format()).label("").lines(message).accessible_name(name).role(TypeRole::Body)
+        let spans = match &event.strong {
+            Some(run) if message == event.message => {
+                vec![Span::new(message[..run.start].to_owned()), Span::new(message[run.clone()].to_owned()).strong(), Span::new(message[run.end..].to_owned())]
+            }
+            _ => vec![Span::new(message)],
+        };
+        // Wrap the primary label rather than adding a second copy under it. The row keeps the accessible name.
+        let text = Text::styled(spans).tone(event.level.tone()).label("");
+        event.console_row(words, icx.format()).role(TypeRole::Body).label_field(text, |_| {})
     });
 }
 

@@ -189,12 +189,27 @@ fn the_empty_export_console_explains_that_no_activity_has_started() {
 fn long_export_console_messages_wrap_and_remain_fully_named() {
     let (mut h, dir) = harness("wrapped-console");
     let message = format!("Saved texture {}end", "segment ".repeat(120));
+    let set = "Wrapped console probe";
+    let heading = format!("Texture set {set}");
     h.state_mut().ui.export.tab = 2;
-    h.state_mut().ui.export.console.push(ConsoleLine::Step(message.clone()));
+    h.state_mut().ui.export.console.extend([ConsoleLine::Step(message.clone()), ConsoleLine::Set(set.into())]);
     h.run_steps(4);
 
     let row = h.query_all_by_label_contains(&message).next().expect("the wrapped console line is accessible");
-    assert!(row.rect().height() > 18.0, "the long message occupies wrapped lines, got {:?}", row.rect());
+    let heading_row = h.query_all_by_label_contains(&heading).next().expect("the set name is accessible");
+    assert!(row.rect().height() > heading_row.rect().height(), "only the long message needs multiple lines");
+    assert_eq!(h.query_all_by_label_contains(&heading).count(), 1, "only the row announces the set name");
+
+    fn paints(shape: &egui::Shape, message: &str) -> usize {
+        match shape {
+            egui::Shape::Text(text) => usize::from(text.galley.text() == message),
+            egui::Shape::Vec(shapes) => shapes.iter().map(|shape| paints(shape, message)).sum(),
+            egui::Shape::PaintChunk(shapes) => shapes.iter().map(|clipped| paints(&clipped.shape, message)).sum(),
+            _ => 0,
+        }
+    }
+
+    assert_eq!(h.output().shapes.iter().map(|clipped| paints(&clipped.shape, &heading)).sum::<usize>(), 1, "the set name paints once");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

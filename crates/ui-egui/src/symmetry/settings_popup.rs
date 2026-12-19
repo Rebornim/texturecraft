@@ -48,7 +48,13 @@ fn axis_button_face(tokens: &Tokens) -> VariantLook {
 /// The popover's content. Brush settings go through the brush command on an edit only; display preferences are
 /// written on their own edits
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
-    with_env(ui, |overrides| overrides.values.set(NumberLook::Plain), |ui| show_controls(app, ui));
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(NumberLook::Plain);
+        },
+        |ui| show_controls(app, ui),
+    );
 }
 
 fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {

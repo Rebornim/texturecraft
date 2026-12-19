@@ -14,6 +14,7 @@ use texturecraft_engine::core::{Channel, ChannelBlend, Effect, EffectKind, Layer
 use super::events::toggle_solo;
 use super::tree::LayerKey;
 use crate::TextureCraftApp;
+use crate::app_icons;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::i18n::trf;
 use crate::i18n::{n_, tr};
@@ -139,18 +140,18 @@ pub(crate) fn effect_items(app: &TextureCraftApp, layer: Option<&Layer>, content
         enabled,
     };
     let mut items = vec![
-        item("sparkles", n_("Generator"), n_("Add generator"), "effect.add.generator", json!({}), mask_only),
-        item("brush", n_("Paint"), n_("Add paint"), "effect.add.paint", json!({"target": target}), anywhere),
-        item("paint_bucket", n_("Fill"), n_("Add fill"), "effect.add.fill", json!({"target": target}), anywhere),
-        item("chart_bar", n_("Levels"), n_("Add levels"), "effect.add.levels", json!({"target": target}), anywhere),
-        item("scales", n_("Compare mask"), n_("Add compare mask"), "effect.add.compare", json!({}), mask_only),
-        item("funnel", n_("Filter"), n_("Add filter"), "effect.add.filter", json!({"target": target, "filter": NEW_FILTER}), anywhere),
-        item("rect_dashed", n_("Color selection"), n_("Add color selection"), "effect.add.colorSelection", json!({}), mask_only),
+        item(app_icons::GENERATOR, n_("Generator"), n_("Add generator"), "effect.add.generator", json!({}), mask_only),
+        item(app_icons::PAINT, n_("Paint"), n_("Add paint"), "effect.add.paint", json!({"target": target}), anywhere),
+        item(app_icons::FILL, n_("Fill"), n_("Add fill"), "effect.add.fill", json!({"target": target}), anywhere),
+        item(app_icons::LEVELS, n_("Levels"), n_("Add levels"), "effect.add.levels", json!({"target": target}), anywhere),
+        item(app_icons::COMPARE, n_("Compare mask"), n_("Add compare mask"), "effect.add.compare", json!({}), mask_only),
+        item(app_icons::FILTER, n_("Filter"), n_("Add filter"), "effect.add.filter", json!({"target": target, "filter": NEW_FILTER}), anywhere),
+        item(app_icons::COLOR_SELECTION, n_("Color selection"), n_("Add color selection"), "effect.add.colorSelection", json!({}), mask_only),
     ];
 
     // An anchor point records layer content, so the mask thumbnail menu leaves it out
     if !force_mask {
-        items.push(item("anchor", n_("Anchor point"), n_("Add anchor point"), "effect.add.anchor", json!({"target": target}), anywhere));
+        items.push(item(app_icons::ANCHOR, n_("Anchor point"), n_("Add anchor point"), "effect.add.anchor", json!({"target": target}), anywhere));
     }
     items
 }
@@ -162,9 +163,9 @@ pub(crate) fn mask_items(layer: Option<&Layer>) -> Vec<AddItem> {
     vec![
         item(AddIcon::Swatch(DataSwatch::White), n_("White"), n_("Add white mask"), "mask.add.white"),
         item(AddIcon::Swatch(DataSwatch::Black), n_("Black"), n_("Add black mask"), "mask.add.black"),
-        item(AddIcon::Glyph(IconId::new("image")), n_("Bitmap"), n_("Add bitmap mask"), BITMAP_MASK),
-        item(AddIcon::Glyph(IconId::new("rect_dashed")), n_("Color selection"), n_("Add mask with color selection"), "mask.add.colorSelection"),
-        item(AddIcon::Glyph(IconId::new("scales")), n_("Height combination"), n_("Add mask with height combination"), "mask.add.heightCombination"),
+        item(AddIcon::Glyph(IconId::new(app_icons::BITMAP)), n_("Bitmap"), n_("Add bitmap mask"), BITMAP_MASK),
+        item(AddIcon::Glyph(IconId::new(app_icons::COLOR_SELECTION)), n_("Color selection"), n_("Add mask with color selection"), "mask.add.colorSelection"),
+        item(AddIcon::Glyph(IconId::new(app_icons::COMPARE)), n_("Height combination"), n_("Add mask with height combination"), "mask.add.heightCombination"),
     ]
 }
 

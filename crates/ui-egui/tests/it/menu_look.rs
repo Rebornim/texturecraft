@@ -137,17 +137,16 @@ fn the_view_modes_group_titles_read_in_italics() {
 }
 
 #[test]
-fn the_row_under_the_pointer_and_the_open_title_keep_the_accent_out() {
+fn the_row_under_the_pointer_keeps_the_accent_out_and_the_open_title_stays_plain() {
     let copper = file_menu_on_save(Accent::Copper);
     let blue = file_menu_on_save(Accent::Blue);
+    let shown = fills(&copper, menu_item(&copper, "Save"));
 
-    for label in ["Save", "File"] {
-        let shown = fills(&copper, menu_item(&copper, label));
-
-        assert!(!shown.is_empty(), "{label} is highlighted");
-        assert_eq!(shown, fills(&blue, menu_item(&blue, label)), "{label}'s highlight is the same in every accent");
+    assert!(!shown.is_empty(), "the row under the pointer is highlighted");
+    assert_eq!(shown, fills(&blue, menu_item(&blue, "Save")), "its highlight is the same in every accent");
+    for label in ["Save As", "File"] {
+        assert!(fills(&copper, menu_item(&copper, label)).is_empty(), "{label} is not highlighted");
     }
-    assert!(fills(&copper, menu_item(&copper, "Save As")).is_empty(), "only the row under the pointer is highlighted");
 }
 
 #[test]

@@ -135,9 +135,12 @@ fn pick_from_menu(harness: &mut Harness<'_, TextureCraftApp>, tile: &str, row: &
 #[test]
 fn asset_menu_keeps_description_values_in_separate_columns_and_offers_close() {
     let mut harness = shelf(MATERIALS_TYPE);
+    harness.state_mut().ui.prefs.language = "en".into();
     right_click(&mut harness, "Asphalt");
 
-    assert!(harness.query_by_role_and_label(egui::Role::Label, "Asphalt").is_some(), "the menu's value is its own text cell");
+    let name = harness.get_by_role_and_label(egui::Role::Label, "Asphalt").rect();
+    let usage = harness.get_by_role_and_label(egui::Role::Label, "material").rect();
+    assert!((name.left() - usage.left()).abs() <= 1.0, "the Name and Usages values share the same column start");
     assert!(harness.query_by_label("Name Asphalt").is_none(), "the name and value do not run together");
     assert!(harness.query_by_label("Close").is_some(), "the menu has an explicit close row");
 }

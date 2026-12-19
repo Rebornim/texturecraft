@@ -335,8 +335,8 @@ fn render_settings(app: &mut TextureCraftApp, ui: &mut Ui) {
     let tip = "Size of the textures the viewport shows: lower uses less GPU memory with large texture sets. Painting and export keep full resolution.";
     let out = Field::new(tr("Texture resolution"))
         .show(ui, |ui, _| Segmented::new(tr("Texture resolution"), Bind::given(app.ui.prefs.viewport_texture), &resolutions).tooltip(tr(tip)).show(ui));
-    if let Some(picked) = out.inner.events.committed() {
-        app.ui.prefs.viewport_texture = *picked;
+    if let Some(picked) = out.inner.and_then(|response| response.events.committed().copied()) {
+        app.ui.prefs.viewport_texture = picked;
     }
 }
 

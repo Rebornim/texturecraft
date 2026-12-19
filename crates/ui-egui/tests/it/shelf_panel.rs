@@ -71,9 +71,63 @@ fn unavailable_project_images_do_not_make_textures_match() {
     assert!(harness.query_by_label("unavailable-preview.png").is_none());
 }
 
+fn assert_asset_icons_are_painted(harness: &Harness<'_, TextureCraftApp>) {
+    let labels = ["Smart materials", "Smart masks", "Alphas", "Import resources..."];
+    let buttons = labels.map(|label| button(harness, label).rect());
+    let output = harness.output();
+    // Craft's catalog icons snap to whole pixels before painting
+    let center_tolerance_points = 1.0 / output.pixels_per_point;
+    let mut paint: Vec<_> = output.shapes.iter().map(|shape| (&shape.shape, shape.clip_rect, shape.transform_after_tessellation)).collect();
+    let mut drawn = [None; 4];
+
+    while let Some((shape, clip, transform)) = paint.pop() {
+        match shape {
+            egui::Shape::Vec(children) => paint.extend(children.iter().map(|shape| (shape, clip, transform))),
+            egui::Shape::PaintChunk(children) => paint.extend(
+                children.iter().map(|child| (&child.shape, clip.intersect(transform * child.clip_rect), transform * child.transform_after_tessellation)),
+            ),
+            // The icon atlas draws an inked quad. The segment face, edge and text do not use this texture.
+            egui::Shape::Mesh(mesh)
+                if mesh.texture_id != egui::TextureId::default()
+                    && mesh.vertices.len() == 4
+                    && mesh.indices.len() == 6
+                    && mesh.vertices.iter().any(|vertex| vertex.color.a() > 0) =>
+            {
+                let bounds = transform * shape.visual_bounding_rect();
+                if !bounds.is_positive() || !clip.contains_rect(bounds) {
+                    continue;
+                }
+
+                for (button, icon) in buttons.iter().zip(&mut drawn) {
+                    let center_offset = (bounds.center() - button.center()).abs().max_elem();
+                    if button.contains_rect(bounds)
+                        && bounds.width() < button.width()
+                        && bounds.height() < button.height()
+                        && center_offset <= center_tolerance_points
+                    {
+                        let mut uv = egui::Rect::NOTHING;
+                        for vertex in &mesh.vertices {
+                            uv.extend_with(vertex.uv);
+                        }
+                        *icon = Some((mesh.texture_id, uv));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for (index, label) in labels.into_iter().enumerate() {
+        let icon = drawn[index].unwrap_or_else(|| panic!("the {label} control must paint a visible icon"));
+        assert!(!drawn[..index].contains(&Some(icon)), "the {label} icon must not reuse another control's atlas region");
+    }
+}
+
 #[test]
 fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
+    assert_asset_icons_are_painted(&shelf(REFERENCE_WINDOW));
     let mut harness = shelf(egui::vec2(1000.0, 700.0));
+    assert_asset_icons_are_painted(&harness);
     let panel = harness.get_by_role_and_label(egui::Role::TabPanel, "Assets").rect();
 
     for kind in ["Materials", "Smart materials", "Smart masks", "Filters", "Brushes", "Alphas", "Textures", "Environments"] {

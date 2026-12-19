@@ -258,7 +258,11 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
         resource_picker::show(ui, slot_of.name(), Bind::given(Some(current.clone())), &tabs, thumbs, |picker| {
             let picker = picker.field(PickerField::Card).reveal_current(current != SourceChoice::Uniform);
             let picker = if full_width { picker.face_sizing(Sizing::FillWidth) } else { picker };
-            let picker = if mask_anchor { picker.display_name(line.clone()) } else { picker.display_name(slot_of.name()).detail(line.clone()) };
+            let picker = if mask_anchor {
+                picker.display_name(line.clone()).placeholder(line.clone())
+            } else {
+                picker.display_name(slot_of.name()).placeholder(slot_of.name()).detail(line.clone())
+            };
             let picker = if uniform { picker } else { picker.clear_part(tr("Clear")) };
             match reset {
                 Some(changed) => picker.reset_part(changed),

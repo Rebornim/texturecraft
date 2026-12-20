@@ -181,15 +181,15 @@ fn size_pair(ui: &mut Ui, ts: usize, set: &TextureSet, sizes: &[Entry<u32>]) -> 
         .flatten()
 }
 
-/// Keep the whole caption beside a useful slider and its numeric input in a narrow Settings column.
+/// Keep the whole caption beside the slider and numeric input when the three controls fit.
 fn height_strength_edit(ui: &mut Ui, ts: usize, strength: f32) -> Vec<EditEvent<f64>> {
     use craft::behavior::Proposal;
     use craft::ui::runtime::env::Env;
     use craft::ui::style::TypeRole;
     use egui::{Sense, pos2, vec2};
 
-    const COMPACT_ROW_MINIMUM: f32 = 156.0;
-    const CAPTION_SHARE: f32 = 0.36;
+    // Leave enough room for the numeric field and a usable track after the caption.
+    const COMPACT_CONTROL_MINIMUM: f32 = 120.0;
 
     let label = tr("Height to normal strength");
     let slider = || {
@@ -204,21 +204,19 @@ fn height_strength_edit(ui: &mut Ui, ts: usize, strength: f32) -> Vec<EditEvent<
     let control_ideal = slider().measure_in(ui, Proposal::Ideal);
     let width = ui.available_width();
     let gap = ui.spacing().item_spacing.x;
-    if width < COMPACT_ROW_MINIMUM || width >= caption_ideal.x + gap + control_ideal.x {
+    let control_width = width - caption_ideal.x - gap;
+    if !(COMPACT_CONTROL_MINIMUM..control_ideal.x).contains(&control_width) {
         return Field::new(label).layout(FieldLayout::Beside).show(ui, |ui, _| slider().show(ui).edit.events.into_iter().collect()).inner.unwrap_or_default();
     }
 
-    // The stock Field stacks when the slider's ideal track cannot fit. Allocate the real wrapped caption
-    // and give the existing control the remaining space, without splitting its edit and undo state.
-    let caption_width = caption_ideal.x.min(width * CAPTION_SHARE);
-    let caption_height = caption.measure_in(ui, Proposal::Width(caption_width)).y;
-    let height = caption_height.max(control_ideal.y);
+    // The stock Field stacks when the slider's ideal track cannot fit. Compress only the track,
+    // preserving the caption, numeric input and the control's edit and undo state.
+    let height = caption_ideal.y.max(control_ideal.y);
     let (row, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let rtl = Env::of(ui).direction.is_rtl();
-    let control_width = width - caption_width - gap;
-    let caption_left = if rtl { row.right() - caption_width } else { row.left() };
-    let control_left = if rtl { row.left() } else { row.left() + caption_width + gap };
-    let caption_rect = Rect::from_min_size(pos2(caption_left, row.center().y - caption_height / 2.0), vec2(caption_width, caption_height));
+    let caption_left = if rtl { row.right() - caption_ideal.x } else { row.left() };
+    let control_left = if rtl { row.left() } else { row.left() + caption_ideal.x + gap };
+    let caption_rect = Rect::from_min_size(pos2(caption_left, row.center().y - caption_ideal.y / 2.0), caption_ideal);
     let control_rect = Rect::from_min_size(pos2(control_left, row.center().y - control_ideal.y / 2.0), vec2(control_width, control_ideal.y));
     caption.show_at(ui, caption_rect);
     slider().show_at(ui, control_rect).edit.events.into_iter().collect()
@@ -439,6 +437,7 @@ pub(crate) fn resolutions() -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use craft::theme::Variant;
+    use craft::ui::runtime::env::Env;
     use craft::ui::style::rgba_color;
     use egui::{Color32, epaint::ClippedShape, vec2};
     use egui_kittest::Harness;

@@ -15,7 +15,7 @@ use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::{Overrides, with_env};
 use craft::ui::sections::{JumpSection, JumpTabs, Panel};
-use craft::ui::style::{ScrollBarPlace, ScrollBarRest};
+use craft::ui::style::ScrollBarRest;
 use egui::Ui;
 use serde_json::json;
 use texturecraft_engine::core::{Channel, EffectKind, Layer, LayerId, LayerKind, Project, Projection, Sampling, Source};
@@ -86,9 +86,9 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     let app = RefCell::new(app);
     // The section a tab click revealed this pass: the body's `JumpTabs::section` calls reveal it
     let jumped = Cell::new(None);
-    // The bar always shows, at the panel's edge past the rows
+    // The bar always shows, in the room the rows leave it
     let bar = |overrides: &mut Overrides| {
-        overrides.values.set(ScrollBarRest::Solid).set(ScrollBarPlace::Edge);
+        overrides.values.set(ScrollBarRest::Solid);
     };
     let panel = Panel::new(title)
         .labels(LabelScheme::Inspector)

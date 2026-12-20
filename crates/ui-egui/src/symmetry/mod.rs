@@ -12,8 +12,9 @@ pub(crate) mod view_overlay;
 use craft::behavior::IconId;
 use craft::behavior::overlay::MinWidth;
 use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
-use craft::ui::contract::{Bind, LeastWidth, PopupKind, Props as _, Show as _, ShowContainer as _, Sizing};
+use craft::ui::contract::{Bind, LeastWidth, POPOVER_PAD, PopupKind, Props as _, Show as _, ShowContainer as _, pad_of};
 use craft::ui::popover::Popover;
+use craft::ui::runtime::env::Env;
 use craft::ui::runtime::overlay::CloseReason;
 use egui::Ui;
 use texturecraft_engine::Tool;
@@ -108,10 +109,12 @@ pub(crate) fn toolbar_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
     // Pick point waits ends the pick and keeps the popover, as the colour bar does with its eyedropper; the next closes it
     let mut open = app.symmetry_settings_open;
     let picking = app.picking_symmetry_plane;
+    let padding = pad_of(&Env::of(ui).tokens, POPOVER_PAD);
+    let content_width = (f32::from(SETTINGS_POPUP_WIDTH) - 2.0 * padding).max(0.0).round() as u16;
     let shown = Popover::new(tr("Symmetry settings"), Bind::bound(&mut open))
         .opened_by(&settings.response)
-        // The overlay bounds the available width, and the body fills it in both modes.
-        .sizing(Sizing::FillWidth)
+        // A content-fit popover measures its own width inside the overlay frame.
+        .least_width(LeastWidth::Points(content_width))
         .overlay(|overlay| overlay.min_width(MinWidth::Points(f32::from(SETTINGS_POPUP_WIDTH))).most_width(LeastWidth::Points(SETTINGS_POPUP_WIDTH)))
         .show(ui, |ui, _| settings_popup::show(app, ui));
     if picking && shown.closed == Some(CloseReason::Escape) {

@@ -291,6 +291,9 @@ fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     harness.get_by_label("Radial symmetry").click();
     harness.run_steps(2);
 
+    let mirror_again = settings_dialog_rect(&harness);
+    assert!((mirror_again.width() - mirror_dialog.width()).abs() <= 1.0, "closing radial settings keeps the visible Mirror width: {mirror_again:?}");
+
     let settings = brush(&mut harness);
     assert_eq!(settings["symmetry"], json!([false, true, false]), "disabling radial symmetry keeps the mirror");
     assert_eq!(settings["radialSymmetry"], json!({"copies": 0, "axis": "y"}));

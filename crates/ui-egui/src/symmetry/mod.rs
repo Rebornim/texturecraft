@@ -12,7 +12,7 @@ pub(crate) mod view_overlay;
 use craft::behavior::IconId;
 use craft::behavior::overlay::MinWidth;
 use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
-use craft::ui::contract::{Bind, LeastWidth, PopupKind, Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, LeastWidth, PopupKind, Props as _, Show as _, ShowContainer as _, Sizing};
 use craft::ui::popover::Popover;
 use craft::ui::runtime::overlay::CloseReason;
 use egui::Ui;
@@ -110,6 +110,8 @@ pub(crate) fn toolbar_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
     let picking = app.picking_symmetry_plane;
     let shown = Popover::new(tr("Symmetry settings"), Bind::bound(&mut open))
         .opened_by(&settings.response)
+        // The overlay bounds the available width, and the body fills it in both modes.
+        .sizing(Sizing::FillWidth)
         .overlay(|overlay| overlay.min_width(MinWidth::Points(f32::from(SETTINGS_POPUP_WIDTH))).most_width(LeastWidth::Points(SETTINGS_POPUP_WIDTH)))
         .show(ui, |ui, _| settings_popup::show(app, ui));
     if picking && shown.closed == Some(CloseReason::Escape) {

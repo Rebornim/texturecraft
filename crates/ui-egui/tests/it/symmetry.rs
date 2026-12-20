@@ -83,6 +83,10 @@ fn settings_popup_rect(harness: &Harness<'_, TextureCraftApp>) -> egui::Rect {
     *rect
 }
 
+fn settings_dialog_rect(harness: &Harness<'_, TextureCraftApp>) -> egui::Rect {
+    harness.get_by_role_and_label(egui::accesskit::Role::Dialog, "Symmetry settings").rect()
+}
+
 /// Type a complete value in the number field beside a uniquely labelled slider
 fn set_number(harness: &mut Harness<'_, TextureCraftApp>, label: &str, value: &str) {
     let length = number_field(harness, label).value().unwrap().len();
@@ -230,6 +234,7 @@ fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     settings_button(&harness).click();
     harness.run_steps(2);
     let mirror = settings_popup_rect(&harness);
+    let mirror_dialog = settings_dialog_rect(&harness);
     let history = harness.state().session.history_labels();
 
     for axis in ["X", "Z"] {
@@ -239,8 +244,11 @@ fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     harness.get_by_label("Radial symmetry").click();
     harness.run_steps(2);
     let radial = settings_popup_rect(&harness);
+    let radial_dialog = settings_dialog_rect(&harness);
     assert!((mirror.width() - 340.0).abs() <= 2.0, "mirror mode keeps the reference popup width: {mirror:?}");
     assert!((radial.width() - mirror.width()).abs() <= 1.0, "radial controls do not grow the popup: {mirror:?} to {radial:?}");
+    assert!((mirror_dialog.width() - mirror.width()).abs() <= 2.0, "the visible Mirror dialog fills its frame: {mirror_dialog:?} in {mirror:?}");
+    assert!((radial_dialog.width() - radial.width()).abs() <= 2.0, "the visible Radial dialog fills its frame: {radial_dialog:?} in {radial:?}");
     let preview = harness.get_by_label("Radial copies").rect();
     assert!(preview.width() >= 90.0 && radial.contains_rect(preview), "the radial preview stays full size inside {radial:?}: {preview:?}");
 

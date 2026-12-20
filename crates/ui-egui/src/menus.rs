@@ -599,7 +599,13 @@ pub(crate) fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui, _cx: &mut B
     if app.native_menu.is_some() {
         return;
     }
-    let _ = with_env(ui, |overrides| overrides.values.set(CommandHighlight::Hover), |ui| MenuBarUi::new(&app.menu_bar).icons(false).show(ui));
+    let _ = with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(CommandHighlight::Hover);
+        },
+        |ui| MenuBarUi::new(&app.menu_bar).icons(false).show(ui),
+    );
 }
 
 /// Runs the app's catalog commands the runtime fired this frame: menu rows, keys in any of the app's windows, the palette.

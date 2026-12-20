@@ -183,43 +183,52 @@ fn size_pair(ui: &mut Ui, ts: usize, set: &TextureSet, sizes: &[Entry<u32>]) -> 
 
 /// Keep the whole caption beside the slider and numeric input when the three controls fit.
 fn height_strength_edit(ui: &mut Ui, ts: usize, strength: f32) -> Vec<EditEvent<f64>> {
-    use craft::behavior::Proposal;
+    use craft::behavior::{Flow, Proposal};
     use craft::ui::runtime::env::Env;
     use craft::ui::style::TypeRole;
-    use egui::{Sense, pos2, vec2};
-
-    // Leave enough room for the numeric field and a usable track after the caption.
-    const COMPACT_CONTROL_MINIMUM: f32 = 120.0;
+    use craft::ui::value_drag::Slider;
+    use egui::{Sense, vec2};
 
     let label = tr("Height to normal strength");
-    let slider = || {
-        let range = f64::from(*HEIGHT_STRENGTH_RANGE.start())..=f64::from(*HEIGHT_STRENGTH_RANGE.end());
-        SliderField::new(label, Bind::given(f64::from(strength)), range)
+    let value = f64::from(strength);
+    let range = f64::from(*HEIGHT_STRENGTH_RANGE.start())..=f64::from(*HEIGHT_STRENGTH_RANGE.end());
+    let make_slider = || {
+        SliderField::new(label, Bind::given(value), range.clone())
             .layout(SliderFieldLayout::Inline)
             .field_decimals(FieldDecimals::Fixed(2))
             .edit_target(("tss_height_strength", ts))
     };
+    let mut slider = make_slider();
+
     let mut caption = Text::new(label).role(TypeRole::Label);
-    let caption_ideal = caption.measure_in(ui, Proposal::Ideal);
-    let control_ideal = slider().measure_in(ui, Proposal::Ideal);
+    let caption_size = caption.measure_in(ui, Proposal::Ideal);
+    let control_size = slider.measure_in(ui, Proposal::Ideal);
+    let track_size = Slider::new(Bind::given(value), range.clone()).measure_in(ui, Proposal::Ideal);
     let width = ui.available_width();
     let gap = ui.spacing().item_spacing.x;
-    let control_width = width - caption_ideal.x - gap;
-    if !(COMPACT_CONTROL_MINIMUM..control_ideal.x).contains(&control_width) {
-        return Field::new(label).layout(FieldLayout::Beside).show(ui, |ui, _| slider().show(ui).edit.events.into_iter().collect()).inner.unwrap_or_default();
+    let control_width = width - caption_size.x - gap;
+
+    // The pinned SliderField measures its ideal track even when asked for its minimum.
+    // Keep its measured number field and gap, and allow its track to shrink to a usable size.
+    let minimum_track = track_size.y.max(32.0);
+    let minimum_control = control_size.x - track_size.x + minimum_track;
+    if !(minimum_control..control_size.x).contains(&control_width) {
+        return Field::new(label)
+            .layout(FieldLayout::Beside)
+            .show(ui, |ui, _| make_slider().show(ui).edit.events.into_iter().collect())
+            .inner
+            .unwrap_or_default();
     }
 
-    // The stock Field stacks when the slider's ideal track cannot fit. Compress only the track,
-    // preserving the caption, numeric input and the control's edit and undo state.
-    let height = caption_ideal.y.max(control_ideal.y);
+    let height = caption_size.y.max(control_size.y);
     let (row, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    let rtl = Env::of(ui).direction.is_rtl();
-    let caption_left = if rtl { row.right() - caption_ideal.x } else { row.left() };
-    let control_left = if rtl { row.left() } else { row.left() + caption_ideal.x + gap };
-    let caption_rect = Rect::from_min_size(pos2(caption_left, row.center().y - caption_ideal.y / 2.0), caption_ideal);
-    let control_rect = Rect::from_min_size(pos2(control_left, row.center().y - control_ideal.y / 2.0), vec2(control_width, control_ideal.y));
+    let direction = Env::of(ui).direction;
+    let (caption_column, rest) = Flow::new(row, direction.is_rtl()).take_start(caption_size.x);
+    let (_, controls) = rest.take_start(gap);
+    let caption_rect = Rect::from_center_size(caption_column.center(), caption_size);
+    let control_rect = Rect::from_center_size(controls.rect().center(), vec2(control_width, control_size.y));
     caption.show_at(ui, caption_rect);
-    slider().show_at(ui, control_rect).edit.events.into_iter().collect()
+    slider.show_at(ui, control_rect).edit.events.into_iter().collect()
 }
 
 /// Add or remove channels, a row per channel (name, format and its menu, remove), then how they mix
@@ -545,32 +554,63 @@ mod tests {
     }
 
     #[test]
+    fn height_strength_uses_one_row_when_it_fits_in_either_direction() {
+        use craft::ui::runtime::env::{Direction, with_env};
+
+        let name = "Height to normal strength";
+        for (width, beside) in [(180.0, false), (288.0, true), (460.0, true)] {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let mut harness = Harness::builder().with_size(vec2(width, 160.0)).with_context_setup(crate::framework::install_headless).build_ui(move |ui| {
+                    with_env(
+                        ui,
+                        |scope| scope.direction = Some(direction),
+                        |ui| {
+                            height_strength_edit(ui, 0, 1.0);
+                        },
+                    );
+                });
+                harness.run_steps(4);
+                let caption = harness.get_by_role_and_label(egui::Role::Label, name).rect();
+                let track = harness.get_by_role_and_label(egui::Role::Slider, name).rect();
+                let value = harness.get_by_role_and_label(egui::Role::SpinButton, name).rect();
+
+                assert!(track.width() >= 32.0, "{width} {direction:?}: {track:?}");
+                assert!(!track.intersects(value), "{width} {direction:?}: {track:?}, {value:?}");
+                assert_eq!(track.center().y, value.center().y);
+                if beside {
+                    let controls = track.union(value);
+                    assert!(
+                        if direction.is_rtl() { controls.right() <= caption.left() } else { caption.right() <= controls.left() },
+                        "{width} {direction:?}: caption {caption:?}, controls {controls:?}"
+                    );
+                    assert!((caption.center().y - track.center().y).abs() <= 1.0);
+                } else {
+                    assert!(caption.bottom() <= track.top(), "{width} {direction:?}: caption {caption:?}, track {track:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn settings_paint_the_reviewed_captions_without_colons() {
         let mut harness = harness("material_ball");
         harness.state_mut().ui.prefs.language = "en".into();
         harness.run_steps(4);
 
-        let mut pending: Vec<_> = harness.output().shapes.iter().map(|clipped| (clipped.clip_rect, &clipped.shape)).collect();
-        let mut painted = Vec::new();
-        while let Some((clip, shape)) = pending.pop() {
-            match shape {
-                egui::Shape::Vec(children) => pending.extend(children.iter().map(|shape| (clip, shape))),
-                egui::Shape::Text(text) => {
-                    let bounds = text.visual_bounding_rect();
-                    if bounds.is_positive() && clip.contains_rect(bounds) {
-                        painted.push((text.galley.text(), bounds));
-                    }
-                }
-                _ => {}
-            }
-        }
+        let painted: Vec<_> = painted_shapes(&harness.output().shapes)
+            .filter_map(|(clip, transform, shape)| {
+                let egui::Shape::Text(text) = shape else { return None };
+                let bounds = transform * text.visual_bounding_rect();
+                (bounds.is_positive() && clip.contains_rect(bounds)).then_some((text.galley.text(), bounds))
+            })
+            .collect();
 
         for label in ["Name", "Normal mixing", "Height to normal strength"] {
             let nearby: Vec<_> = harness
                 .query_all_by_role_and_label(egui::Role::Label, label)
                 .flat_map(|node| {
                     let caption = node.rect().expand(2.0);
-                    painted.iter().filter_map(move |(text, bounds)| caption.contains(bounds.center()).then_some(*text))
+                    painted.iter().filter_map(move |(text, bounds)| caption.contains_rect(*bounds).then_some(*text))
                 })
                 .collect();
             assert!(nearby.contains(&label), "expected visible caption {label:?} without a colon; found {nearby:?}");
@@ -616,35 +656,39 @@ mod tests {
         }
     }
 
+    fn painted_shapes(shapes: &[ClippedShape]) -> impl Iterator<Item = (Rect, egui::emath::TSTransform, &egui::Shape)> {
+        let mut pending: Vec<_> = shapes.iter().map(|clipped| (clipped.clip_rect, clipped.transform_after_tessellation, &clipped.shape)).collect();
+        std::iter::from_fn(move || {
+            while let Some((clip, transform, shape)) = pending.pop() {
+                match shape {
+                    egui::Shape::Vec(children) => pending.extend(children.iter().map(|shape| (clip, transform, shape))),
+                    egui::Shape::PaintChunk(children) => pending.extend(
+                        children
+                            .iter()
+                            .map(|child| (clip.intersect(transform * child.clip_rect), transform * child.transform_after_tessellation, &child.shape)),
+                    ),
+                    _ => return Some((clip, transform, shape)),
+                }
+            }
+            None
+        })
+    }
+
     fn painted_button_fill(shapes: &[ClippedShape], button: Rect, pixels_per_point: f32) -> Option<Color32> {
-        // The surface painter rounds the face to physical pixels; the accessibility bounds are unrounded
+        // The surface painter rounds the face to physical pixels; the accessibility bounds are unrounded.
         let pixel = 1.0 / pixels_per_point;
         let interior = button.shrink(pixel);
-        let mut pending: Vec<_> = shapes.iter().map(|clipped| (clipped.clip_rect, clipped.transform_after_tessellation, &clipped.shape)).collect();
-        while let Some((clip, transform, shape)) = pending.pop() {
-            if !clip.contains_rect(interior) {
-                continue;
-            }
-
-            match shape {
-                egui::Shape::Vec(children) => pending.extend(children.iter().map(|shape| (clip, transform, shape))),
-                egui::Shape::PaintChunk(children) => {
-                    pending.extend(children.iter().map(|child| {
-                        let clip = clip.intersect(transform * child.clip_rect);
-                        let transform = transform * child.transform_after_tessellation;
-                        (clip, transform, &child.shape)
-                    }));
-                }
-                egui::Shape::Rect(face) if face.fill.a() > 0 && face.blur_width == 0.0 => {
-                    let bounds = transform * face.rect;
-                    if (bounds.min - button.min).length() <= pixel && (bounds.max - button.max).length() <= pixel && bounds.contains_rect(interior) {
-                        return Some(face.fill);
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
+        painted_shapes(shapes).find_map(|(clip, transform, shape)| {
+            let egui::Shape::Rect(face) = shape else { return None };
+            let bounds = transform * face.rect;
+            (face.fill.a() > 0
+                && face.blur_width == 0.0
+                && clip.contains_rect(interior)
+                && (bounds.min - button.min).length() <= pixel
+                && (bounds.max - button.max).length() <= pixel
+                && bounds.contains_rect(interior))
+            .then_some(face.fill)
+        })
     }
 
     #[test]

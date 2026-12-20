@@ -44,7 +44,7 @@ fn effect_of<'a>(app: &'a TextureCraftApp, key: &LayerRowKey<LayerKey>) -> Optio
 
 /// A blend pair whose open list shows every mode, over its own field where the window has no room beside it
 fn pair(modes: &[Entry<String>], mode: BlendMode, opacity: f32) -> BlendPair {
-    BlendPair::new(modes.to_vec(), &format!("{mode:?}"), f64::from(opacity) * 100.0).lists_every_option().list_over_field().menu_rows().list_width(LIST_WIDTH)
+    BlendPair::new(modes.to_vec(), &format!("{mode:?}"), f64::from(opacity) * 100.0).lists_every_option().list_over_field().menu_rows().snug_rows().list_width(LIST_WIDTH)
 }
 
 /// The blend pair of a row: stacked on a layer row from the displayed channel's blend (off where the layer has none),

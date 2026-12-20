@@ -15,7 +15,7 @@ use craft::ui::display::Text;
 use craft::ui::docking::SplitArea;
 use craft::ui::docking::SplitFramesCx as _;
 use craft::ui::docking::tree::FrameRules;
-use craft::ui::layout_components::{Row, Stack};
+use craft::ui::layout_components::Stack;
 use craft::ui::list::{EventLevel, EventList, EventListLayout, EventLog, EventLogState, EventWords, List, ListRow, LogEvent, RowInk};
 use craft::ui::runtime::env::Env;
 use egui::Ui;
@@ -194,7 +194,7 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                                     use craft::ui::contract::Pad;
                                     use craft::ui::style::SurfaceKind;
 
-                                    Row::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
+                                    Stack::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
                                         let _ = Text::new(tr("Console")).role(TypeRole::Title).show(ui);
                                     });
                                 })

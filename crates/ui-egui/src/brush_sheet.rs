@@ -70,11 +70,13 @@ impl Queue {
 }
 
 /// The side of the pen pressure button after Size's value, in points: small enough to leave the track its length
-const PEN_BUTTON: f32 = 18.0;
+const PEN_BUTTON_SIDE: f32 = 18.0;
 
-/// The height of the stamp and the Angle slider beside it, in points, and the rows inside it: the caption and the track
-const ANGLE_ROWS: f32 = 38.0;
+/// The height of the stamp and the Angle slider beside it, in points
+const ANGLE_BLOCK_HEIGHT: f32 = 38.0;
+/// Where the Angle caption stands in the block, in points
 const ANGLE_CAPTION: Rangef = Rangef { min: 2.0, max: 16.0 };
+/// Where the Angle track stands in the block, in points: its foot reaches into the gap above Follow Path, as it did
 const ANGLE_TRACK: Rangef = Rangef { min: 17.0, max: 41.0 };
 
 /// How far past the label column the caption and the track start, in points: where the other rows' tracks do
@@ -93,10 +95,8 @@ const CAPTION_OPACITY: f32 = 0.8;
 
 /// How much nearer the jitter strip stands to what is above and below it than a row does, in points
 const STRIP_PULL: f32 = 2.0;
-
-/// The strip's frame line and its corner radius, in points
-const FRAME_LINE: f32 = 1.0;
-const STRIP_ROUNDING: f32 = 2.0;
+/// How far the strip is drawn over its place in the layout, in points
+const STRIP_LIFT: f32 = 0.5;
 
 /// The translation of `text`, owned so a label can hold it
 fn t(text: &str) -> String {
@@ -148,7 +148,7 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
     if let Some(on) = pen {
         let pen_edit = &pen_edit;
         field = field.trailing(move |ui, _| {
-            let (_, square) = ui.allocate_space(egui::Vec2::splat(PEN_BUTTON));
+            let (_, square) = ui.allocate_space(egui::Vec2::splat(PEN_BUTTON_SIDE));
             let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().show_at(ui, square);
             pen_edit.set(toggled.value().copied());
         });
@@ -200,7 +200,7 @@ fn percent_slider(ui: &mut Ui, queue: &Queue, label: &'static str, key: &'static
     );
 }
 
-/// One Band section: `reset` goes out as a `tool.brush` command when its "Restore defaults" button, enabled only while `changed`, is pressed
+/// One folding section: `reset` goes out as a `tool.brush` command when its "Restore defaults" button, enabled only while `changed`, is pressed
 fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bool, reset: Value, mut body: impl FnMut(&mut Ui)) {
     Section::new(t(title))
         .strength(HeaderStrength::Sheet)
@@ -364,7 +364,7 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
 
 /// The stamp with the dial of `angle` over it, beside the Angle slider; returns the angle an edit asks for
 fn angle_rows(ui: &mut Ui, thumbs: &Thumbs, stamp: BrushPicture, angle: f32) -> Option<f64> {
-    let (_, block) = ui.allocate_space(vec2(ui.available_width(), ANGLE_ROWS));
+    let (_, block) = ui.allocate_space(vec2(ui.available_width(), ANGLE_BLOCK_HEIGHT));
     let flow = Flow::new(block, Env::of(ui).direction.is_rtl());
     let part = |x: Rangef, y: Rangef| flow.to_physical(Rect::from_x_y_ranges(x, y).translate(block.min.to_vec2()));
 
@@ -398,19 +398,21 @@ fn angle_rows(ui: &mut Ui, thumbs: &Thumbs, stamp: BrushPicture, angle: f32) -> 
 fn jitter_strip(ui: &mut Ui, thumbs: &Thumbs, dabs: BrushPicture) {
     // Nearer the band and the sliders than a row stands
     ui.add_space(-STRIP_PULL);
+    let tokens = Env::of(ui).tokens;
+    let frame_line = tokens.stroke.thin;
     let width = ui.available_width();
-    let height = (width - 2.0 * FRAME_LINE) / dabs.aspect() + 2.0 * FRAME_LINE;
+    let height = (width - 2.0 * frame_line) / dabs.aspect() + 2.0 * frame_line;
     let (_, strip) = ui.allocate_space(vec2(width, height));
     ui.add_space(-STRIP_PULL);
+    let strip = strip.translate(vec2(0.0, -STRIP_LIFT));
 
-    let colors = Env::of(ui).tokens.color;
-    let (well, edge) = (rgba_color(colors.surface.sunken), rgba_color(colors.line.control_edge));
-    ui.painter().rect(strip, STRIP_ROUNDING, well, Stroke::new(FRAME_LINE, edge), StrokeKind::Inside);
+    let (well, edge) = (rgba_color(tokens.color.surface.sunken), rgba_color(tokens.color.line.control_edge));
+    ui.painter().rect(strip, tokens.shape.radius.sm, well, Stroke::new(frame_line, edge), StrokeKind::Inside);
     let _ = thumbs
         .picture(t("Jitter preview"), AppThumbKey::brush(dabs, BRUSH_SHEET))
         .checker(false)
         .extent(PictureSize::Fill)
-        .show_at(ui, strip.shrink(FRAME_LINE));
+        .show_at(ui, strip.shrink(frame_line));
 }
 
 /// Keep the dial between the track and the degree field. Zero points up and the fade increases clockwise.

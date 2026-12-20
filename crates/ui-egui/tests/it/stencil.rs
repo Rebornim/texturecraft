@@ -49,7 +49,7 @@ fn number_field<'a>(harness: &'a Harness<'_, TextureCraftApp>, label: &str) -> e
     let slider = harness.get_by_role_and_label(Role::Slider, label).rect();
     eprintln!("SLIDER {label} {slider:?}");
     for n in harness.get_all(by().predicate(|node| matches!(node.role(), Role::TextInput | Role::SpinButton))) {
-        eprintln!("FIELD {:?} {:?} {:?}", n.role(), n.value(), n.rect());
+        eprintln!("FIELD {:?} {:?}", n.value(), n.rect());
     }
     harness
         .get_all(by().predicate(|node| matches!(node.role(), Role::TextInput | Role::SpinButton)))

@@ -378,7 +378,7 @@ pub fn mesh_map_settings_panel(app: &mut TextureCraftApp, ui: &mut Ui) {
             if let Some(crumb) = Menu::new(tr("Switch Texture Set")).opened_by(&set_button.response, Trigger::Press).pick(ui, &menus[0]).picked {
                 picked.set(Some(crumb));
             }
-            Text::new(names.get(active).map(String::as_str).unwrap_or_default()).show(ui);
+            Text::new(names.get(active).cloned().unwrap_or_default()).show(ui);
 
             let map_button = IconButton::new(IconId::new("chevron_right")).label(tr("Switch Mesh Map")).show(ui);
             if let Some(crumb) = Menu::new(tr("Switch Mesh Map")).opened_by(&map_button.response, Trigger::Press).pick(ui, &menus[1]).picked {

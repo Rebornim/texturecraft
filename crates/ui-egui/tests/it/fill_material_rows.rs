@@ -36,6 +36,31 @@ fn app_with_fill(settings: serde_json::Value) -> (Harness<'static, TextureCraftA
 }
 
 #[test]
+fn a_uniform_channel_paints_its_current_color_in_the_closed_card() {
+    let (mut harness, layer) = app_with_fill(json!({}));
+    harness.state_mut().run("layer.fill.set", json!({"layer": layer.0, "channel": "baseColor", "color": [1.0, 0.0, 1.0]})).unwrap();
+    harness.run_steps(SETTLE_FRAMES);
+    let card = harness.get_by_role_and_label(Role::ComboBox, "Base color").rect();
+    let mut shapes: Vec<_> = harness.output().shapes.iter().map(|item| (&item.shape, item.clip_rect, item.transform_after_tessellation)).collect();
+    while let Some((shape, clip, transform)) = shapes.pop() {
+        match shape {
+            egui::Shape::Vec(children) => shapes.extend(children.iter().map(|shape| (shape, clip, transform))),
+            egui::Shape::PaintChunk(children) => shapes.extend(
+                children.iter().map(|child| (&child.shape, clip.intersect(transform * child.clip_rect), transform * child.transform_after_tessellation)),
+            ),
+            egui::Shape::Rect(square) if square.fill == egui::Color32::from_rgb(255, 0, 255) => {
+                let bounds = transform * square.rect;
+                if card.contains_rect(bounds) && clip.contains_rect(bounds) && bounds.width() >= 24.0 {
+                    return;
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("the closed Base color card must paint the selected magenta swatch");
+}
+
+#[test]
 fn a_channel_card_fills_the_material_section_width_and_opens_its_picker_at_that_edge() {
     let (mut harness, _) = app_with_fill(json!({}));
     let section = harness.get_by_role_and_label(Role::Group, "Material").rect();

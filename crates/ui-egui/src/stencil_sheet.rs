@@ -14,7 +14,7 @@ use craft::ui::list::{ThumbAspect, ThumbSize};
 use craft::ui::patterns::presets::PickerField;
 use craft::ui::pickers::Select;
 use craft::ui::primitives::textures::Priority;
-use craft::ui::primitives::{ContentPainterCx, FacePaint};
+use craft::ui::primitives::{ContentPainterCx, FacePaint, WellFill};
 use craft::ui::sections::DropAction;
 use craft::ui::value_drag::AngleDial;
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Stroke, StrokeKind, TextureId, Ui, pos2, vec2};
@@ -110,6 +110,7 @@ fn stencil_slot(app: &mut TextureCraftApp, ui: &mut Ui) {
             let picker = picker
                 .field(PickerField::Card)
                 .face_sizing(Sizing::FillWidth)
+                .face_thumb_size(ThumbSize::Medium)
                 .placeholder(tr("None"))
                 .detail(detail)
                 .tooltip(tr("S + left-drag rotates (with Shift in 15° steps), S + right-drag scales, S + middle-drag moves the stencil"));
@@ -118,7 +119,7 @@ fn stencil_slot(app: &mut TextureCraftApp, ui: &mut Ui) {
             } else {
                 picker.face_thumb(FacePaint::new(0, |cx, rect| {
                     let well = cx.with_draw(|draw| draw.role(|colors| colors.surface.sunken).egui());
-                    cx.painter.rect_filled(rect, CornerRadius::ZERO, well);
+                    cx.with_draw(|draw| draw.swatch_well(rect, CornerRadius::ZERO, WellFill::Color(craft::theme::Srgba::from(well))));
                 }))
             }
         });
@@ -304,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_stencil_slot_shows_none_and_its_pick_hint() {
+    fn an_empty_stencil_slot_shows_a_square_none_and_its_pick_hint() {
         let ctx = egui::Context::default();
         let geometry = texturecraft_engine::geom::primitives::material_ball();
         let session = texturecraft_engine::Session::new_project("Stencil slot label", geometry, "builtin:material_ball", None, 128).unwrap();
@@ -316,6 +317,23 @@ mod tests {
 
         assert!(text.iter().any(|shown| shown == tr("None")), "an empty stencil is named None");
         assert!(text.iter().any(|shown| shown == tr("Pick an image to paint through")), "the detail explains what the empty slot accepts");
+        let mut shapes: Vec<_> = output.shapes.iter().map(|item| (&item.shape, item.clip_rect, item.transform_after_tessellation)).collect();
+        while let Some((shape, clip, transform)) = shapes.pop() {
+            match shape {
+                egui::Shape::Vec(children) => shapes.extend(children.iter().map(|child| (child, clip, transform))),
+                egui::Shape::PaintChunk(children) => shapes.extend(
+                    children.iter().map(|child| (&child.shape, clip.intersect(transform * child.clip_rect), transform * child.transform_after_tessellation)),
+                ),
+                egui::Shape::Rect(square) => {
+                    let bounds = transform * square.rect;
+                    if clip.contains_rect(bounds) && bounds.width() >= 24.0 && (bounds.width() - bounds.height()).abs() < 0.5 {
+                        return;
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("the empty stencil card must paint its placeholder square");
     }
 
     #[test]

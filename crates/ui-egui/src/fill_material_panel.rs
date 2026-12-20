@@ -257,7 +257,7 @@ pub(crate) fn source_card(app: &mut TextureCraftApp, ui: &mut Ui, source: &Sourc
     let shown = drop_action.show(ui, |ui, _| {
         resource_picker::show(ui, slot_of.name(), Bind::given(Some(current.clone())), &tabs, thumbs, |picker| {
             let picker = picker.field(PickerField::Card).reveal_current(current != SourceChoice::Uniform);
-            let picker = if full_width { picker.face_sizing(Sizing::FillWidth) } else { picker };
+            let picker = if full_width { picker.face_sizing(Sizing::FillWidth).face_thumb_size(craft::ui::list::ThumbSize::Medium) } else { picker };
             let picker = if mask_anchor {
                 picker.display_name(line.clone()).placeholder(line.clone())
             } else {

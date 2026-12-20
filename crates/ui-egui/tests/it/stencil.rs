@@ -47,6 +47,10 @@ fn tool_app(tool: Tool) -> (Harness<'static, TextureCraftApp>, String) {
 /// field puts it on the caption's line above the slider, the inline one on the slider's line)
 fn number_field<'a>(harness: &'a Harness<'_, TextureCraftApp>, label: &str) -> egui_kittest::Node<'a> {
     let slider = harness.get_by_role_and_label(Role::Slider, label).rect();
+    eprintln!("SLIDER {label} {slider:?}");
+    for n in harness.get_all(by().predicate(|node| matches!(node.role(), Role::TextInput | Role::SpinButton))) {
+        eprintln!("FIELD {:?} {:?}", n.value(), n.rect());
+    }
     harness
         .get_all(by().predicate(|node| matches!(node.role(), Role::TextInput | Role::SpinButton)))
         .filter(|node| node.rect().x_range().intersects(slider.x_range()) && node.rect().min.y <= slider.max.y)

@@ -150,12 +150,15 @@ pub const MATERIALS: &[SmartMaterial] = &[
     sm("plastic_grimy", "Plastic Grimy", PLASTIC, [0.75, 0.74, 0.7], 0.0, 0.45),
 ];
 
-fn norm(x: &str) -> String {
-    x.to_ascii_lowercase().replace([' ', '_', '-'], "")
+/// The characters of `x` that count when names are compared: no case, spaces, underscores or hyphens
+fn norm(x: &str) -> impl Iterator<Item = char> + '_ {
+    x.chars().filter(|c| !matches!(c, ' ' | '_' | '-')).map(|c| c.to_ascii_lowercase())
 }
 
+/// The material with this id or label
 pub fn find(id: &str) -> Option<&'static SmartMaterial> {
-    MATERIALS.iter().find(|m| norm(m.id) == norm(id) || norm(m.label) == norm(id))
+    // Compared without copies: the Assets panel asks for every material tile on each pass
+    MATERIALS.iter().find(|m| norm(m.id).eq(norm(id)) || norm(m.label).eq(norm(id)))
 }
 
 fn u(v: f32) -> Source {
@@ -899,8 +902,8 @@ mod tests {
     fn ids_and_labels_are_unique_and_values_physical() {
         let (mut ids, mut labels) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
         for m in MATERIALS {
-            assert!(ids.insert(norm(m.id)), "duplicate id {}", m.id);
-            assert!(labels.insert(norm(m.label)), "duplicate label {}", m.label);
+            assert!(ids.insert(norm(m.id).collect::<String>()), "duplicate id {}", m.id);
+            assert!(labels.insert(norm(m.label).collect::<String>()), "duplicate label {}", m.label);
             assert_eq!(find(m.label).map(|f| f.id), Some(m.id));
             if !m.smart {
                 // Metals: measured F0 is at least ~0.45 in some channel; dielectrics: 0.01..0.9.

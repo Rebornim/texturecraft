@@ -771,13 +771,16 @@ mod tests {
     const REPLIES: [&str; 3] = ["Save", "Don't Save", "Cancel"];
 
     fn harness() -> Harness<'static, TextureCraftApp> {
-        harness_at_size(vec2(1600.0, 960.0))
+        harness_at_size(vec2(1600.0, 960.0), |_| {})
     }
 
-    fn harness_at_size(size: egui::Vec2) -> Harness<'static, TextureCraftApp> {
+    fn harness_at_size(size: egui::Vec2, arrange: impl FnOnce(&mut TextureCraftApp)) -> Harness<'static, TextureCraftApp> {
         let session = texturecraft_engine::sample_session(256, 64).unwrap();
-        let mut h =
-            Harness::builder().with_size(size).with_context_setup(crate::framework::install_headless).build_eframe(|cc| TextureCraftApp::new(cc, session));
+        let mut h = Harness::builder().with_size(size).with_context_setup(crate::framework::install_headless).build_eframe(|cc| {
+            let mut app = TextureCraftApp::new(cc, session);
+            arrange(&mut app);
+            app
+        });
 
         // Match English labels independently of the system locale
         h.state_mut().ui.prefs.language = "en".into();
@@ -807,7 +810,7 @@ mod tests {
     #[test]
     fn about_centers_its_title_and_keeps_the_credit_visible_in_a_narrow_window() {
         let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut h = harness_at_size(vec2(380.0, 600.0));
+        let mut h = harness_at_size(vec2(380.0, 600.0), |app| crate::docking::toggle_panel(app, crate::docking::Panel::Assets));
         let ctx = h.ctx.clone();
         open_about(h.state_mut(), &ctx);
         h.run_steps(3);

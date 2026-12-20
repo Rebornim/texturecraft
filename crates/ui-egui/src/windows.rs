@@ -780,6 +780,44 @@ mod tests {
     }
 
     #[test]
+    fn settings_and_export_titles_paint_at_their_dialog_centers() {
+        let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (title, settings) in [("Settings", true), ("Export textures", false)] {
+            let mut h = harness();
+            h.state_mut().ui.windows.settings = settings;
+            h.state_mut().ui.windows.export = !settings;
+            h.run_steps(4);
+
+            let dialog = h.get_by_role_and_label(egui::Role::Dialog, title).rect();
+            let mut paint: Vec<_> = h.output().shapes.iter().map(|shape| (&shape.shape, shape.clip_rect, shape.transform_after_tessellation)).collect();
+            let mut heading: Option<egui::Rect> = None;
+            while let Some((shape, clip, transform)) = paint.pop() {
+                match shape {
+                    egui::Shape::Vec(children) => paint.extend(children.iter().map(|child| (child, clip, transform))),
+                    egui::Shape::PaintChunk(children) => paint.extend(
+                        children
+                            .iter()
+                            .map(|child| (&child.shape, clip.intersect(transform * child.clip_rect), transform * child.transform_after_tessellation)),
+                    ),
+                    egui::Shape::Text(text) if text.galley.text() == title => {
+                        let bounds = transform * shape.visual_bounding_rect();
+                        if bounds.is_positive()
+                            && clip.expand(1.0).contains_rect(bounds)
+                            && dialog.expand(1.0).contains_rect(bounds)
+                            && heading.is_none_or(|previous| bounds.top() < previous.top())
+                        {
+                            heading = Some(bounds);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let heading = heading.unwrap_or_else(|| panic!("{title} paints inside the dialog"));
+            assert!((heading.center().x - dialog.center().x).abs() < 2.0, "{title} is centered over the dialog");
+        }
+    }
+
+    #[test]
     fn a_canceled_save_dialog_does_not_answer_the_prompt() {
         let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut h = harness();

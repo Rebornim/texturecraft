@@ -96,7 +96,7 @@ pub(crate) fn body(app: &TextureCraftApp, ui: &mut Ui, key: &ShelfKey, ran: &Ref
         .max_by(|(_, left), (_, right)| left.total_cmp(right))
         .map_or("", |(label, _)| label);
     for (label, value) in shown {
-        Row::new().fill_width().least_height(LeastHeight::Points(INFO_ROW_HEIGHT)).gap(Gap::Item).align(RowAlign::Start).show(ui, |ui, _| {
+        Row::new().fill_width().least_height(LeastHeight::Points(INFO_ROW_HEIGHT)).gap(Gap::Section).align(RowAlign::Start).show(ui, |ui, _| {
             let _ = Text::new(*label).sample(label_sample).show(ui);
             let elide = if *label == tr("Path") { Elide::Path } else { Elide::End };
             let _ = Text::new(value.clone()).elide(elide).sizing(Sizing::RoleWidthAtMost(LeastWidth::Points(MAX_INFO_VALUE_WIDTH))).show(ui);

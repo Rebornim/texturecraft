@@ -29,6 +29,7 @@ use egui::Ui;
 use serde_json::json;
 
 use crate::TextureCraftApp;
+use crate::app_icons;
 use crate::bake_mode::BakeSetSelection;
 use crate::i18n::{tr, trf};
 use crate::shader_settings::INSTANCE_NAME;
@@ -251,7 +252,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode) {
     {
         let visibility = if row.visible { tr("Hide Texture Set") } else { tr("Show Texture Set") };
         let entries = [
-            Entry::new(RowMenu::ToggleVisible, visibility).icon(IconSpec::svg(IconId::new(if row.visible { "eye_off" } else { "eye" }))),
+            Entry::new(RowMenu::ToggleVisible, visibility).icon(IconSpec::svg(IconId::new(if row.visible { app_icons::HIDE } else { app_icons::SHOW }))),
             Entry::new(RowMenu::EditName, tr("Edit Name")).icon(IconSpec::svg(IconId::new("pencil"))),
             Entry::new(RowMenu::ResetName, tr("Reset Name to Original")).icon(IconSpec::svg(IconId::new("undo"))).enabled(row.renamed),
             Entry::new(RowMenu::EditDescription, tr("Edit Description")).icon(IconSpec::svg(IconId::new("note"))),
@@ -322,9 +323,9 @@ fn forget_gone(view: &mut TextureSetView, rows: &[SetRow], active: usize) {
 fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[SetRow], active: usize) {
     let visibility = [
         Entry::heading(tr("Visibility")),
-        Entry::new("showAll", tr("Show All")).icon(IconSpec::svg(IconId::new("eye"))),
-        Entry::new("hideAll", tr("Hide All")).icon(IconSpec::svg(IconId::new("eye_off"))),
-        Entry::new("invert", tr("Invert Show/Hide")).icon(IconSpec::svg(IconId::new(crate::app_icons::INVERT))),
+        Entry::new("showAll", tr("Show All")).icon(IconSpec::svg(IconId::new(app_icons::SHOW))),
+        Entry::new("hideAll", tr("Hide All")).icon(IconSpec::svg(IconId::new(app_icons::HIDE))),
+        Entry::new("invert", tr("Invert Show/Hide")).icon(IconSpec::svg(IconId::new(app_icons::INVERT))),
     ];
     let current = app.ui.texture_sets.descriptions;
     let mut descriptions = vec![Entry::heading(tr("Descriptions"))];
@@ -342,7 +343,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
         Entry::heading(tr("Bake")),
         Entry::new("check", tr("Check All Texture Sets")).icon(IconSpec::svg(IconId::new("check"))).enabled(checked < rows.len()),
         Entry::new("uncheck", tr("Uncheck All Texture Sets")).icon(IconSpec::svg(IconId::new("square"))).enabled(checked > 0),
-        Entry::new("invert", tr("Invert Checked Texture Sets")).icon(IconSpec::svg(IconId::new(crate::app_icons::INVERT))).enabled(!rows.is_empty()),
+        Entry::new("invert", tr("Invert Checked Texture Sets")).icon(IconSpec::svg(IconId::new(app_icons::INVERT))).enabled(!rows.is_empty()),
     ];
     let solo = rows.len() > 1 && rows.iter().enumerate().all(|(index, row)| row.visible == (index == active));
     let can_solo = rows.len() > 1;
@@ -354,7 +355,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
     let bar = Bar::new(tr("Texture set tools"), BarKind::Tool).trailing(|ui, _| match mode {
         // The descriptions choice is the list's own look, so it stays in the UI, at the bar's far end
         SetListMode::Painting => {
-            let button = IconButton::new(IconSpec::svg(IconId::new(crate::app_icons::LIST_SETTINGS)))
+            let button = IconButton::new(IconSpec::svg(IconId::new(app_icons::LIST_SETTINGS)))
                 .label(tr("Texture set list settings"))
                 .popup(PopupKind::Menu)
                 .popup_mark(PopupMark::Beside);
@@ -371,7 +372,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
             }
         }
         SetListMode::Baking => {
-            let button = IconButton::new(IconSpec::svg(IconId::new(crate::app_icons::LIST_SETTINGS)))
+            let button = IconButton::new(IconSpec::svg(IconId::new(app_icons::LIST_SETTINGS)))
                 .label(tr("Texture sets to bake"))
                 .popup(PopupKind::Menu)
                 .popup_mark(PopupMark::Beside);
@@ -384,8 +385,10 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
         }
     });
     bar.show(ui, |ui, _| {
-        let button =
-            IconButton::new(IconSpec::svg(IconId::new("eye"))).label(tr("Show or hide texture sets")).popup(PopupKind::Menu).popup_mark(PopupMark::Beside);
+        let button = IconButton::new(IconSpec::svg(IconId::new(app_icons::SHOW)))
+            .label(tr("Show or hide texture sets"))
+            .popup(PopupKind::Menu)
+            .popup_mark(PopupMark::Beside);
         let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
         if let Some(mode) = crate::menu_look::small_menus(ui, |ui| {
             Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).tab_of(&button.response).pick(ui, &visibility).picked
@@ -395,7 +398,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
 
         // PLAN: production's glyph is number-circle-one, which the icon set lacks; the icon owner adds it and this takes its id
         let solo_button = ToggleButton::new(tr("Show only the selected texture set"), Bind::given(solo))
-            .icon(IconSpec::svg(IconId::new(crate::app_icons::SOLO)))
+            .icon(IconSpec::svg(IconId::new(app_icons::SOLO)))
             .tooltip(TooltipSpec::new(tr("Show only the selected texture set")).disabled_text(tr("Only one texture set")))
             .icon_only()
             .enabled(can_solo)

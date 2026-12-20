@@ -4,7 +4,7 @@
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
 use craft::theme::{Srgba, TextSize};
-use craft::ui::buttons::{ActiveLook, IconButton};
+use craft::ui::buttons::{ActiveLook, IconButton, IconButtonShape};
 use craft::ui::choice::ChoiceLook;
 use craft::ui::contract::{CaptionInk, InspectorLabelColumn, Props as _, Show as _, ShowContainer as _};
 use craft::ui::controls::disclosure::DisclosureLook;
@@ -143,13 +143,13 @@ pub(crate) fn folding_group(ui: &mut Ui, section: Section<'_>, mut rows: impl Fn
     });
 }
 
-/// The button that puts a section back to its defaults, named `label`, dim until something is `changed`; true on a press
+/// The button `label` that puts a section back to its defaults, dim until something is `changed`; true on a press
 pub(crate) fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
     ui.scope(|ui| {
         if !changed {
             ui.multiply_opacity(IDLE_RESET);
         }
-        IconButton::new(RESTORE_DEFAULTS).label(label).tooltip(label).glyphs(GlyphRole::Tool).enabled(changed).show(ui).clicked()
+        IconButton::new(RESTORE_DEFAULTS).label(label).tooltip(label).shape(IconButtonShape::Bare).glyphs(GlyphRole::Tool).enabled(changed).show(ui).clicked()
     })
     .inner
 }

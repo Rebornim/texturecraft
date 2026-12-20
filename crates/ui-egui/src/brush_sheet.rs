@@ -92,7 +92,7 @@ const SWITCH_LIFT: f32 = 2.0;
 const CAPTION_OPACITY: f32 = 0.8;
 
 /// How much nearer the jitter strip stands to what is above and below it than a row does, in points
-const STRIP_PULL: [f32; 2] = [2.5, 1.5];
+const STRIP_PULL: f32 = 2.0;
 
 /// The strip's frame line and its corner radius, in points
 const FRAME_LINE: f32 = 1.0;
@@ -398,12 +398,11 @@ fn angle_rows(ui: &mut Ui, thumbs: &Thumbs, stamp: BrushPicture, angle: f32) -> 
 /// The strip of jittered dabs in its framed well, across the rows
 fn jitter_strip(ui: &mut Ui, thumbs: &Thumbs, dabs: BrushPicture) {
     // Nearer the band and the sliders than a row stands
-    let [above, below] = STRIP_PULL;
-    ui.add_space(-above);
+    ui.add_space(-STRIP_PULL);
     let width = ui.available_width();
     let height = (width - 2.0 * FRAME_LINE) / dabs.aspect() + 2.0 * FRAME_LINE;
     let (_, strip) = ui.allocate_space(vec2(width, height));
-    ui.add_space(-below);
+    ui.add_space(-STRIP_PULL);
 
     let colors = Env::of(ui).tokens.color;
     let (well, edge) = (rgba_color(colors.surface.sunken), rgba_color(colors.line.control_edge));

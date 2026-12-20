@@ -1,7 +1,7 @@
 //! Display Settings, Shader Settings, the symmetry popover and the Channels dialog keep the quiet look they had before the
 //! move onto the shared components: page titles in capitals, groups that fold by a chevron, and small check boxes
 
-use egui::{Color32, Rect, Role, Shape};
+use egui::{Color32, Pos2, Rect, Role, Shape, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use texturecraft_ui_egui::TextureCraftApp;
@@ -14,6 +14,11 @@ const WINDOW_SIZE: egui::Vec2 = egui::vec2(1760.0, 1400.0);
 
 /// Frames for a dialog to open and lay itself out
 const DIALOG_FRAMES: usize = 5;
+
+/// A point this far inside a strip or a margin of the Layers panel is well clear of its edges
+const STRIP_DEPTH: f32 = 1.5;
+/// This many layers of the sample stand clear of the Layers panel's lower edge
+const ROWS_IN_VIEW: usize = 3;
 
 /// How far a check box's face may be from a square
 const SQUARE_SLACK: f32 = 0.5;
@@ -89,6 +94,28 @@ fn folds_by_a_chevron(harness: &Harness<'_, TextureCraftApp>, title: &str) -> bo
         })
         .collect();
     !arrows.is_empty() && arrows.into_iter().all(|line| line)
+}
+
+/// The colour of the ground painted at `at`
+fn ground(harness: &Harness<'_, TextureCraftApp>, at: Pos2) -> Option<Color32> {
+    painted(harness).iter().rev().find_map(|shape| match shape {
+        Shape::Rect(rect) if rect.fill.is_opaque() && rect.rect.contains(at) => Some(rect.fill),
+        _ => None,
+    })
+}
+
+/// The strips under the layers' rows show the panel, and so does the margin beside them
+#[test]
+fn the_layers_panel_has_one_ground_round_its_rows() {
+    let harness = app();
+    let rows: Vec<Rect> = harness.get_all_by_role(Role::TreeItem).take(ROWS_IN_VIEW).map(|row| row.rect()).collect();
+    let at = |x: f32, y: f32| ground(&harness, pos2(x, y)).expect("a ground");
+    let margin = rows.iter().map(|row| at(row.left() - STRIP_DEPTH, row.center().y));
+    let strips = rows.iter().map(|row| at(row.center().x, row.bottom() - STRIP_DEPTH));
+    let panel = at(rows[0].left() - STRIP_DEPTH, rows[0].center().y);
+
+    assert!(margin.chain(strips).all(|shown| shown == panel), "one ground round the rows");
+    assert!(rows.iter().any(|row| at(row.center().x, row.top() + STRIP_DEPTH) != panel), "which tells the rows apart");
 }
 
 #[test]

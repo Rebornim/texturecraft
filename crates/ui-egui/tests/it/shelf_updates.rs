@@ -1,7 +1,7 @@
 //! The Assets panel's refresh popover: automatic updates of the panel and of the project's images
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use serde_json::json;
 use texturecraft_engine::brush_preset_cmds::UserBrush;
 use texturecraft_ui_egui::TextureCraftApp;

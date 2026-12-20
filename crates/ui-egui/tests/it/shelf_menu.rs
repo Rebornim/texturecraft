@@ -140,7 +140,10 @@ fn asset_menu_keeps_description_values_in_separate_columns_and_offers_close() {
 
     let name = harness.get_by_role_and_label(egui::Role::Label, "Asphalt").rect();
     let usage = harness.get_by_role_and_label(egui::Role::Label, "material").rect();
+    let category = harness.get_by_role_and_label(egui::Role::Label, "Category").rect();
     assert!((name.left() - usage.left()).abs() <= 1.0, "the Name and Usages values share the same column start");
+    assert!(name.left() - category.right() >= 8.0, "the longest label leaves space before the shared value column");
+    assert!(usage.center().y - name.center().y >= 23.0, "information lines keep the reference row spacing");
     assert!(harness.query_by_label("Name Asphalt").is_none(), "the name and value do not run together");
     assert!(harness.query_by_label("Close").is_some(), "the menu has an explicit close row");
 }

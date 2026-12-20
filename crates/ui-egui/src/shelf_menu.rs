@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 
 use craft::behavior::Proposal;
-use craft::ui::contract::{Bind, Gap, LeastWidth, Props as _, Show, ShowContainer as _, Sizing};
+use craft::ui::contract::{Bind, Gap, LeastHeight, LeastWidth, Props as _, Show, ShowContainer as _, Sizing};
 use craft::ui::display::{Divider, Elide, Text};
 use craft::ui::layout::RowAlign;
 use craft::ui::layout_components::Row;
@@ -19,6 +19,9 @@ use crate::shelf_entry::{LIBRARIES, ShelfEntry, ShelfKey};
 
 /// The category's place in an asset's path: after the library and the type's folder
 const CATEGORY_PART: usize = 2;
+
+/// Minimum height of a read-only information row, matching the reference menu.
+const INFO_ROW_HEIGHT: f32 = 24.0;
 
 /// Maximum width of an asset information value, in points.
 const MAX_INFO_VALUE_WIDTH: u16 = 220;
@@ -93,7 +96,7 @@ pub(crate) fn body(app: &TextureCraftApp, ui: &mut Ui, key: &ShelfKey, ran: &Ref
         .max_by(|(_, left), (_, right)| left.total_cmp(right))
         .map_or("", |(label, _)| label);
     for (label, value) in shown {
-        Row::new().fill_width().gap(Gap::Tight).align(RowAlign::Start).show(ui, |ui, _| {
+        Row::new().fill_width().least_height(LeastHeight::Points(INFO_ROW_HEIGHT)).gap(Gap::Inline).align(RowAlign::Start).show(ui, |ui, _| {
             let _ = Text::new(*label).sample(label_sample).show(ui);
             let elide = if *label == tr("Path") { Elide::Path } else { Elide::End };
             let _ = Text::new(value.clone()).elide(elide).sizing(Sizing::RoleWidthAtMost(LeastWidth::Points(MAX_INFO_VALUE_WIDTH))).show(ui);

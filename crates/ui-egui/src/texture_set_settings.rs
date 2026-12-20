@@ -214,7 +214,7 @@ fn height_strength_edit(ui: &mut Ui, ts: usize, strength: f32) -> Vec<EditEvent<
     let caption_height = caption.measure_in(ui, Proposal::Width(caption_width)).y;
     let height = caption_height.max(control_ideal.y);
     let (row, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    let rtl = Env::of(ui).direction().is_rtl();
+    let rtl = Env::of(ui).direction.is_rtl();
     let control_width = width - caption_width - gap;
     let caption_left = if rtl { row.right() - caption_width } else { row.left() };
     let control_left = if rtl { row.left() } else { row.left() + caption_width + gap };

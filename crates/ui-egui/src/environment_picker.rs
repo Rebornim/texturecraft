@@ -1,7 +1,7 @@
 //! Display Settings' Environment Map: a slot that names the environment, takes an image dropped from the Assets panel, and opens a searchable grid of environment thumbnails
 
 use craft::ui::buttons::Button;
-use craft::ui::contract::{Bind, MemoKey, MemoProps, Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, MemoKey, MemoProps, Props as _, Show as _, ShowContainer as _, Sizing};
 use craft::ui::form::Field;
 use craft::ui::patterns::presets::{PickerField, PresetFns, PresetPicker, PresetRow, PresetSource, ThumbInfo};
 use craft::ui::primitives::ContentPainterCx;
@@ -94,10 +94,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui, display: &mut Display
     let loaded: std::collections::HashSet<String> = app.session.images.keys().cloned().collect();
     let takes = slot_takes(AssetZone::ImageSlot);
     let accepts = move |drag: &ShelfDrag| takes(drag) && matches!(&drag.asset, Asset::Texture(name) if loaded.contains(name));
-    let slot = DropAction::<ShelfDrag>::new(accepts).show(ui, |ui, _| {
+    let slot = DropAction::<ShelfDrag>::new(accepts).sizing(Sizing::FillWidth).show(ui, |ui, _| {
         let _ = Field::new(tr("Environment Map")).show(ui, |ui, _| {
             let out = PresetPicker::new(tr("Environment Map"), Bind::given(Some(held.clone())), &source, Bind::kept())
                 .field(PickerField::Name)
+                .face_sizing(Sizing::FillWidth)
                 .search(true)
                 .placeholder(shown.clone())
                 .tooltip(shown.clone())

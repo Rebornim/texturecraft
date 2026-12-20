@@ -6,12 +6,14 @@ use craft::behavior::{IconId, Proposal};
 use craft::theme::Srgba;
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::{Checkbox, Segmented, Swatch};
-use craft::ui::contract::{Bind, BodyCx, Entry, Pad, Props as _, Show as _, ShowContainer as _, TooltipSpec, pad_of};
+use craft::ui::contract::{
+    Bind, BodyCx, Entry, InspectorLabelColumn, LabelScheme, Pad, Props as _, Show as _, ShowContainer as _, Sizing, TooltipSpec, pad_of,
+};
 use craft::ui::display::Text;
 use craft::ui::form::{Field, FieldDecimals, SliderField};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::pickers::Select;
-use craft::ui::runtime::env::{Env, UnitKind};
+use craft::ui::runtime::env::{Env, UnitKind, with_env};
 use craft::ui::sections::{JumpSection, JumpTabs, Section};
 use craft::ui::style::TypeRole;
 use craft::ui::text::TextField;
@@ -76,12 +78,26 @@ pub(crate) fn strip(app: &mut TextureCraftApp, ui: &mut Ui, cx: &BodyCx<'_>) -> 
 /// strip's tab click asked for in this pass
 pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&Part>) {
     let mut import_hdr = false;
-    page_section(ui, Part::Environment, "Environment settings", jumped, |ui| import_hdr |= environment(app, ui));
-    page_section(ui, Part::Camera, "Camera settings", jumped, |ui| camera(app, ui));
-    // The Post effects section is its own caption: it folds and carries the reset
-    let _ = JumpTabs::section(ui, &Part::PostEffects, jumped, None, |ui| post_effects(app, ui));
-    page_section(ui, Part::Render, "Render settings", jumped, |ui| render_settings(app, ui));
-    page_section(ui, Part::Visualization, "Visualization settings", jumped, |ui| visualization(app, ui));
+    // Keep the control column aligned when its labels are measured in separate sections.
+    let label_width = ["Environment Map", "Environment Alignment", "Computation mode", "Preset", "Tone mapping", "Wireframe color"]
+        .into_iter()
+        .map(|label| Text::new(tr(label)).role(TypeRole::Label).measure_in(ui, Proposal::Ideal).x)
+        .fold(0.0, f32::max);
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(LabelScheme::Inspector);
+            overrides.values.set(InspectorLabelColumn::at_least(label_width));
+        },
+        |ui| {
+            page_section(ui, Part::Environment, "Environment settings", jumped, |ui| import_hdr |= environment(app, ui));
+            page_section(ui, Part::Camera, "Camera settings", jumped, |ui| camera(app, ui));
+            // The Post effects section is its own caption: it folds and carries the reset.
+            let _ = JumpTabs::section(ui, &Part::PostEffects, jumped, None, |ui| post_effects(app, ui));
+            page_section(ui, Part::Render, "Render settings", jumped, |ui| render_settings(app, ui));
+            page_section(ui, Part::Visualization, "Visualization settings", jumped, |ui| visualization(app, ui));
+        },
+    );
 
     if import_hdr {
         let ctx = ui.ctx().clone();
@@ -143,7 +159,7 @@ fn checkbox(ui: &mut Ui, label: &'static str, on: bool, enabled: bool, tip: Opti
 /// A choice row over `entries`: the picked value
 fn choice<T: craft::behavior::Value + 'static>(ui: &mut Ui, label: &'static str, current: T, entries: &[Entry<T>], enabled: bool) -> Option<T> {
     let mut picked = None;
-    let _ = Field::new(tr(label)).show(ui, |ui, _| {
+    let _ = Field::new(tr(label)).sizing(Sizing::FillWidth).show(ui, |ui, _| {
         picked = Select::new(tr(label), Bind::given(current.clone()), entries).enabled(enabled).show(ui).events.committed().cloned();
     });
     picked
@@ -210,7 +226,7 @@ fn camera(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mut presets = vec![Entry::new(None, tr(DEFAULT_CAMERA).to_owned())];
     presets.extend(app.session.doc.project.cameras.iter().enumerate().map(|(index, camera)| Entry::new(Some(index), camera.name.clone())));
     let (mut picked, mut restore) = (None, false);
-    let _ = Row::new().show(ui, |ui, _| {
+    let _ = Row::new().fill_width().show(ui, |ui, _| {
         picked = choice(ui, "Preset", current, &presets, true);
         // Back to the preset's own view, after orbiting away from it
         restore |= Button::new(tr("Restore")).tooltip(tr("Return to the preset's view")).show(ui).clicked();

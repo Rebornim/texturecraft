@@ -66,12 +66,18 @@ fn display_dropdowns_and_wireframe_swatch_keep_their_visible_labels() {
     }
     assert!(!has_visible_label(&harness, "Environment map color space"), "the Auto selector has no separate visible caption");
     assert!(harness.query_by_role_and_label(Role::ComboBox, "Environment map color space").is_some());
+    let map = harness.get_by_role_and_label(Role::ComboBox, "Environment Map").rect();
+    let alignment = harness.get_by_role_and_label(Role::ComboBox, "Environment Alignment").rect();
+    assert!((map.left() - alignment.left()).abs() <= 2.0, "environment controls start in the same column");
 
     harness.get_by_role_and_label(Role::Tab, "Camera settings").click();
     harness.run_steps(20);
     for label in ["Preset", "Tone mapping"] {
         assert!(has_visible_label(&harness, label), "{label} is shown beside its control");
     }
+    let preset = harness.get_by_role_and_label(Role::ComboBox, "Preset").rect();
+    let tone = harness.get_by_role_and_label(Role::ComboBox, "Tone mapping").rect();
+    assert!((preset.left() - tone.left()).abs() <= 2.0, "camera controls start in the same column");
 
     harness.get_by_role_and_label(Role::Tab, "Visualization settings").click();
     harness.run_steps(20);

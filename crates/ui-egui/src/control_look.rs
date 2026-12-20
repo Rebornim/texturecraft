@@ -3,21 +3,31 @@
 //! its track, and a check box or radio button shows its state by its tick alone. The shared components keep their
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
-use craft::theme::TextSize;
+use craft::theme::{Srgba, TextSize};
 use craft::ui::buttons::{ActiveLook, IconButton};
 use craft::ui::choice::ChoiceLook;
-use craft::ui::contract::{CaptionInk, InspectorLabelColumn, Props as _, Show as _};
+use craft::ui::contract::{CaptionInk, InspectorLabelColumn, Props as _, Show as _, ShowContainer as _};
 use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::form::{SliderValueRoom, StackedSliderLook};
-use craft::ui::runtime::env::with_env;
+use craft::ui::runtime::env::{Env, with_env};
+use craft::ui::sections::{HeaderStrength, Section};
 use craft::ui::style::GlyphRole;
 use craft::ui::text::{InlineInk, NumberLook};
-use egui::Ui;
+use egui::{Color32, Stroke, Ui, UiBuilder};
 
 use crate::app_icons::RESTORE_DEFAULTS;
 
 /// How strong a reset button shows while there is nothing to reset, beside any other disabled button
 const IDLE_RESET: f32 = 0.43;
+
+/// How far the rows of a settings group stand in from its heading, in points
+const GROUP_INSET: f32 = 12.0;
+/// How far the rows of a settings group that folds stand in from its chevron, past the guide line
+const FOLDING_INSET: f32 = 17.0;
+/// Where the guide line beside the rows of a group that folds stands, from its chevron's edge
+const GUIDE_AT: f32 = 8.0;
+/// Room between the heading of a group that folds and its first row
+const FOLDING_GAP: f32 = 2.5;
 
 /// `body` with every number field and slider value as plain text at the end of its row, with no box until it takes
 /// the focus, its unit set against the number ("45°")
@@ -37,6 +47,17 @@ pub(crate) fn ticks<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
         ui,
         |overrides| {
             overrides.values.set(ChoiceLook::Outline);
+        },
+        body,
+    )
+}
+
+/// `body` with check boxes that keep an edge at rest, for a box to find among the plain ones of a [`plain_panel`]
+pub(crate) fn edged_ticks<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(ChoiceLook::ButtonEdged);
         },
         body,
     )
@@ -92,6 +113,34 @@ pub(crate) fn quiet_accent<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
         },
         body,
     )
+}
+
+/// `body` set in `start` points from the reading start and `end` points from the other edge
+pub(crate) fn set_in<R>(ui: &mut Ui, start: f32, end: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    let mut room = ui.available_rect_before_wrap();
+    let (left, right) = if Env::of(ui).direction.is_rtl() { (end, start) } else { (start, end) };
+    room.min.x += left;
+    room.max.x = (room.max.x - right).max(room.min.x);
+    ui.scope_builder(UiBuilder::new().max_rect(room), body).inner
+}
+
+/// A group of settings under the plain heading of `section`, its `rows` set in under it
+pub(crate) fn settings_group(ui: &mut Ui, section: Section<'_>, mut rows: impl FnMut(&mut Ui)) {
+    let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
+        set_in(ui, GROUP_INSET, 0.0, &mut rows);
+    });
+}
+
+/// A [`settings_group`] that folds by the chevron of its heading, with a guide line down the side of its `rows`
+pub(crate) fn folding_group(ui: &mut Ui, section: Section<'_>, mut rows: impl FnMut(&mut Ui)) {
+    let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
+        ui.add_space(FOLDING_GAP);
+        let (room, env) = (ui.available_rect_before_wrap(), Env::of(ui));
+        let x = if env.direction.is_rtl() { room.right() - GUIDE_AT } else { room.left() + GUIDE_AT };
+        let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));
+        set_in(ui, FOLDING_INSET, 0.0, &mut rows);
+        ui.painter().vline(x, room.top()..=ui.min_rect().bottom(), line);
+    });
 }
 
 /// The button that puts a section back to its defaults, named `label`, dim until something is `changed`; true on a press

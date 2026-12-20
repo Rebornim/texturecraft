@@ -192,9 +192,10 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                             Stack::new()
                                 .header(|ui, _| {
                                     use craft::ui::contract::Pad;
+                                    use craft::ui::style::SurfaceKind;
 
-                                    Row::new().pad(Pad::Roomy).show(ui, |ui, _| {
-                                        let _ = Text::new(tr("Console")).role(TypeRole::BodyStrong).show(ui);
+                                    Row::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
+                                        let _ = Text::new(tr("Console")).role(TypeRole::Title).show(ui);
                                     });
                                 })
                                 .show_at(ui, rect, |ui, _| console(ui, &log));

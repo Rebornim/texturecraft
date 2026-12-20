@@ -39,6 +39,9 @@ pub(crate) const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 /// The axes' data colours: X red, Y green, Z blue, as the viewport's gizmos draw them
 pub(crate) const AXIS_HUES: [DataChannel; 3] = [DataChannel::Red, DataChannel::Green, DataChannel::Blue];
 
+/// How strong the section's title and its reason show where the projection takes no symmetry; still 4.5:1 on the panel
+const UNAVAILABLE: f32 = 0.66;
+
 /// The Symmetry section under the Fill section: its switch on the caption, then Type, Axis, the radial copies beside their picture, Flip copy and Axis position
 pub(crate) fn symmetry_section(
     app: &mut TextureCraftApp,
@@ -59,13 +62,16 @@ pub(crate) fn symmetry_section(
         };
 
         JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
-            Section::fixed(key)
-                .strength(HeaderStrength::Capitals)
-                .ruled_header()
-                .controls(move |ui, _| {
-                    Text::new(reason).show(ui);
-                })
-                .show(ui, |_, _| ());
+            ui.scope(|ui| {
+                ui.multiply_opacity(UNAVAILABLE);
+                Section::fixed(key)
+                    .strength(HeaderStrength::Capitals)
+                    .ruled_header()
+                    .controls(move |ui, _| {
+                        Text::new(reason).show(ui);
+                    })
+                    .show(ui, |_, _| ());
+            });
         });
         return;
     }

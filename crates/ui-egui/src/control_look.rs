@@ -31,8 +31,6 @@ const GUIDE_AT: f32 = 8.0;
 const FOLDING_GAP: f32 = 3.0;
 /// Room over the heading of a group that folds, past the gap between any two rows
 const FOLDING_ROOM: f32 = 1.0;
-/// How far a slider's knob reaches past its row at either end, where the edge of the rows would cut it
-const KNOB_REACH: f32 = 1.0;
 /// How much closer to its heading a page's or group's first row stands than one row to the next
 const HEADING_LIFT: f32 = 1.5;
 /// The air beside the glyph of a reset button in its own square
@@ -137,13 +135,16 @@ pub(crate) fn set_in<R>(ui: &mut Ui, start: f32, end: f32, body: impl FnOnce(&mu
 /// `rows` under the heading of their page or group, a little closer to it than to each other
 pub(crate) fn under_heading(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) {
     ui.add_space(-HEADING_LIFT);
-    whole_knobs(ui);
     rows(ui);
 }
 
-/// Lets the knobs of the sliders in `ui` show whole at the ends of their tracks
-fn whole_knobs(ui: &mut Ui) {
-    ui.set_clip_rect(ui.clip_rect().expand2(vec2(KNOB_REACH, 0.0)));
+/// A hairline across `ui` between two sections
+pub(crate) fn section_rule(ui: &mut Ui) {
+    let env = Env::of(ui);
+    let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));
+    let room = ui.available_rect_before_wrap();
+    ui.painter().hline(room.x_range(), room.top() + line.width / 2.0, line);
+    ui.add_space(line.width);
 }
 
 /// A group of settings under the plain heading of `section`, its `rows` set in under it
@@ -160,7 +161,6 @@ pub(crate) fn folding_group(ui: &mut Ui, section: Section<'_>, mut rows: impl Fn
     ui.add_space(FOLDING_ROOM);
     let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
         ui.add_space(FOLDING_GAP);
-        whole_knobs(ui);
         let (room, env) = (ui.available_rect_before_wrap(), Env::of(ui));
         let x = if env.direction.is_rtl() { room.right() - GUIDE_AT } else { room.left() + GUIDE_AT };
         let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));

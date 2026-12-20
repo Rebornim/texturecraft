@@ -21,7 +21,7 @@ use texturecraft_engine::core::ToneMapping;
 use texturecraft_engine::core::project::{DisplaySettings, EnvAlignment, ShadowMode};
 
 use crate::TextureCraftApp;
-use crate::control_look::{folding_group, settings_group, under_heading};
+use crate::control_look::{folding_group, section_rule, settings_group, under_heading};
 use crate::i18n::tr;
 use crate::project_form::NOT_AVAILABLE;
 
@@ -75,18 +75,20 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&Part>
 }
 
 /// Room between the last row of a section and the rule over the next one's caption, in points
-const SECTION_GAP: f32 = 15.5;
+const SECTION_GAP: f32 = 11.0;
+/// Room between that rule and the caption's row, in points
+const CAPTION_GAP: f32 = 2.0;
 
 /// One section of the page under its caption and as a jump target of the tab strip; the framework sizes it while it is out of view
 fn page_section(ui: &mut Ui, key: Part, title: &'static str, jumped: Option<&Part>, mut rows: impl FnMut(&mut Ui)) {
     let _ = JumpTabs::section(ui, &key, jumped, None, |ui| {
-        let mut section = Section::fixed(tr(title)).strength(HeaderStrength::CapitalsRow);
         // The tab strip ends over the first section
         if key != Part::Environment {
             ui.add_space(SECTION_GAP);
-            section = section.ruled_header();
+            section_rule(ui);
+            ui.add_space(CAPTION_GAP);
         }
-        let _ = section.show(ui, |ui, _| under_heading(ui, &mut rows));
+        let _ = Section::fixed(tr(title)).strength(HeaderStrength::CapitalsRow).show(ui, |ui, _| under_heading(ui, &mut rows));
     });
 }
 

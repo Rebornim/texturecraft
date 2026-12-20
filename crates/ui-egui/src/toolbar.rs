@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 
 use craft::behavior::IconId;
+use craft::theme::Variant;
 use craft::ui::bars::{Bar, BarKind, StatusMessage, StatusProgress};
 use craft::ui::buttons::{ActiveLook, IconButton, PopupMark, ToggleButton};
 use craft::ui::choice::Segmented;
@@ -102,6 +103,7 @@ fn mode_buttons(ui: &mut Ui, tips: &[String; 3], names: &[&str; 3], mode: Mode) 
             .icon_only()
             .label(tip.clone())
             .tooltip(TooltipSpec::new(name.to_owned()))
+            .variant(Variant::GHOST)
             .active_look(ActiveLook::Accent)
             .id_salt(command)
             .show(ui);

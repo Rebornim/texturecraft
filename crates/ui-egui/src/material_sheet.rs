@@ -20,6 +20,7 @@ use texturecraft_engine::Tool;
 use texturecraft_engine::core::{Channel, ChannelKind};
 
 use crate::TextureCraftApp;
+use crate::app_icons::RESTORE_DEFAULTS;
 use crate::edit_merge::merged;
 use crate::fill_material_panel::shown_color;
 use crate::i18n::tr;
@@ -63,7 +64,7 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
         let changed = value != default;
         // A smaller press area than a band's reset, in a cell that keeps the room around it
         let (_, cell) = ui.allocate_space(egui::Vec2::splat(RESET_CELL));
-        let button = IconButton::new(IconId::new("reset"))
+        let button = IconButton::new(RESTORE_DEFAULTS)
             .label(tr("Restore defaults"))
             .tooltip(reset_tip::on_band(changed))
             .enabled(changed)

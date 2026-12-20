@@ -3,10 +3,31 @@
 //! its track, and a check box or radio button shows its state by its tick alone. The shared components keep their
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
+use craft::theme::{Srgba, TextSize};
+use craft::ui::buttons::{ActiveLook, IconButton};
 use craft::ui::choice::ChoiceLook;
-use craft::ui::runtime::env::with_env;
-use craft::ui::text::NumberLook;
-use egui::Ui;
+use craft::ui::contract::{CaptionInk, InspectorLabelColumn, Props as _, Show as _, ShowContainer as _, TooltipSpec};
+use craft::ui::controls::disclosure::DisclosureLook;
+use craft::ui::form::{SliderValueRoom, StackedSliderLook};
+use craft::ui::runtime::env::{Env, with_env};
+use craft::ui::sections::{HeaderStrength, Section};
+use craft::ui::style::GlyphRole;
+use craft::ui::text::{InlineInk, NumberLook};
+use egui::{Color32, Stroke, Ui, UiBuilder};
+
+use crate::app_icons::RESTORE_DEFAULTS;
+
+/// How strong a reset button shows while there is nothing to reset, beside any other disabled button
+const IDLE_RESET: f32 = 0.43;
+
+/// How far the rows of a settings group stand in from its heading, in points
+const GROUP_INSET: f32 = 12.0;
+/// How far the rows of a settings group that folds stand in from its chevron, past the guide line
+const FOLDING_INSET: f32 = 17.0;
+/// Where the guide line beside the rows of a group that folds stands, from its chevron's edge
+const GUIDE_AT: f32 = 8.0;
+/// Room between the heading of a group that folds and its first row
+const FOLDING_GAP: f32 = 2.5;
 
 /// `body` with every number field and slider value as plain text at the end of its row, with no box until it takes
 /// the focus, its unit set against the number ("45°")
@@ -14,19 +35,18 @@ pub(crate) fn plain_values<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain);
+            overrides.values.set(NumberLook::PlainStrong).set(DisclosureLook::Chevron).set(ActiveLook::Tint).set(InlineInk::Normal).set(CaptionInk::Normal);
         },
         body,
     )
 }
 
-/// `body` with its check boxes and radio buttons drawn as ticks in a plain well, with no accent fill. A switch in
-/// `body` would lose its accent too, so a scope with switches stays out of it
+/// `body` with small outlined check boxes that never fill with the accent; a switch in it would lose its accent too
 pub(crate) fn ticks<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(ChoiceLook::Well);
+            overrides.values.set(ChoiceLook::Outline);
         },
         body,
     )
@@ -37,8 +57,88 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::Plain).set(ChoiceLook::Well);
+            overrides.text_size = Some(TextSize::Medium);
+            overrides
+                .values
+                .set(NumberLook::PlainFlush)
+                .set(StackedSliderLook::Close)
+                .set(ChoiceLook::Button)
+                .set(DisclosureLook::Chevron)
+                .set(ActiveLook::Tint)
+                .set(CaptionInk::Normal);
         },
         body,
     )
+}
+
+/// `body` with a label column at least `least` points wide: its sliders start together and stay short for a fine drag
+pub(crate) fn label_column<R>(ui: &mut Ui, least: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(InspectorLabelColumn::at_least(least));
+        },
+        body,
+    )
+}
+
+/// `body` with `room` points kept at the end of every slider's row for its value, so the tracks end together
+pub(crate) fn value_room<R>(ui: &mut Ui, room: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(SliderValueRoom::points(room));
+        },
+        body,
+    )
+}
+
+/// `body` with the accent kept to a tint under its switched-on buttons, and the numbers on its rows in the rows' ink
+pub(crate) fn quiet_accent<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(ActiveLook::Tint).set(InlineInk::Normal);
+        },
+        body,
+    )
+}
+
+/// `body` set in `start` points from the reading start and `end` points from the other edge
+pub(crate) fn set_in<R>(ui: &mut Ui, start: f32, end: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    let mut room = ui.available_rect_before_wrap();
+    let (left, right) = if Env::of(ui).direction.is_rtl() { (end, start) } else { (start, end) };
+    room.min.x += left;
+    room.max.x = (room.max.x - right).max(room.min.x);
+    ui.scope_builder(UiBuilder::new().max_rect(room), body).inner
+}
+
+/// A group of settings under the plain heading of `section`, its `rows` set in under it
+pub(crate) fn settings_group(ui: &mut Ui, section: Section<'_>, mut rows: impl FnMut(&mut Ui)) {
+    let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
+        set_in(ui, GROUP_INSET, 0.0, &mut rows);
+    });
+}
+
+/// A [`settings_group`] that folds by the chevron of its heading, with a guide line down the side of its `rows`
+pub(crate) fn folding_group(ui: &mut Ui, section: Section<'_>, mut rows: impl FnMut(&mut Ui)) {
+    let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
+        ui.add_space(FOLDING_GAP);
+        let (room, env) = (ui.available_rect_before_wrap(), Env::of(ui));
+        let x = if env.direction.is_rtl() { room.right() - GUIDE_AT } else { room.left() + GUIDE_AT };
+        let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));
+        set_in(ui, FOLDING_INSET, 0.0, &mut rows);
+        ui.painter().vline(x, room.top()..=ui.min_rect().bottom(), line);
+    });
+}
+
+/// The button that puts a section back to its defaults, named `label`, dim until something is `changed`; true on a press
+pub(crate) fn reset_button(ui: &mut Ui, label: &'static str, tip: TooltipSpec, changed: bool) -> bool {
+    ui.scope(|ui| {
+        if !changed {
+            ui.multiply_opacity(IDLE_RESET);
+        }
+        IconButton::new(RESTORE_DEFAULTS).label(label).tooltip(tip).glyphs(GlyphRole::Tool).enabled(changed).show(ui).clicked()
+    })
+    .inner
 }

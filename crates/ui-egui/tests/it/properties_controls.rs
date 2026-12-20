@@ -99,3 +99,60 @@ fn an_angle_reads_with_its_sign_and_a_percent_as_the_number() {
     let flow = value_text(&harness, "Flow");
     assert!(!flow.is_empty() && !flow.contains('%'), "Flow reads as the bare number: {flow:?}");
 }
+
+/// How far inside a value's end edge a click still lands on the header above it
+const EDGE_INSET: f32 = 6.0;
+
+/// A band's chevron stands at its end edge, after the reset, and folds the band as its title does
+#[test]
+fn a_band_ends_with_its_reset_and_then_its_chevron() {
+    let mut harness = app();
+    show_band(&mut harness, "Opacity");
+    let band = rightmost(&harness, egui::Role::Button, "Opacity").expect("the Opacity band").rect();
+    let end = rightmost(&harness, egui::Role::SpinButton, "Flow").expect("the Flow value").rect().right();
+    let reset = harness
+        .query_all_by_role(egui::Role::Button)
+        .find(|node| node.accesskit_node().label().as_deref() == Some("Restore defaults") && node.rect().y_range().contains(band.center().y))
+        .expect("the band's reset")
+        .rect();
+    let chevron = egui::pos2(end - EDGE_INSET, band.center().y);
+    assert!(reset.right() <= chevron.x, "the reset {reset:?} stands before the chevron at {chevron:?}");
+
+    crate::click_at(&mut harness, chevron);
+    harness.run_steps(SETTLE_FRAMES);
+    // The top bar has a Flow of its own, left of the panel
+    let shown = rightmost(&harness, egui::Role::SpinButton, "Flow").is_some_and(|value| value.rect().left() >= band.left());
+    assert!(!shown, "the chevron folds the band");
+}
+
+/// The titles of the page's groups are headings that stay open; only the bands under them fold
+#[test]
+fn a_group_title_does_not_fold() {
+    let harness = app();
+    let panel = rightmost(&harness, egui::Role::Button, "Size").expect("the Size band").rect().left();
+    let folds = harness
+        .query_all_by_role(egui::Role::Button)
+        .any(|node| node.accesskit_node().label().as_deref() == Some("Brush") && node.rect().left() >= panel - EDGE_INSET);
+    assert!(!folds, "the Brush title is no button");
+}
+
+/// Every slider of a band stands beside its label, on a track short enough for a fine drag
+#[test]
+fn the_tracks_of_a_band_start_together_and_stay_short() {
+    let mut harness = app();
+    for (band, labels) in [("Size", ["Size", "Minimum Size (%)", "Spacing"].as_slice()), ("Opacity", &["Flow", "Stroke opacity"])] {
+        show_band(&mut harness, band);
+        let start = rightmost(&harness, egui::Role::Button, band).expect("the band").rect().left();
+        let mut tracks = Vec::new();
+        for label in labels {
+            let track = rightmost(&harness, egui::Role::Slider, label).unwrap_or_else(|| panic!("no {label} slider")).rect();
+            let value = rightmost(&harness, egui::Role::SpinButton, label).unwrap_or_else(|| panic!("no {label} value")).rect();
+            assert!(track.width() < (value.right() - start) / 2.0, "{label}: the track {track:?} takes less than half of the row up to {value:?}");
+            tracks.push((label, track));
+        }
+        let (_, first) = tracks[0];
+        for (label, track) in &tracks {
+            assert!((track.left() - first.left()).abs() < 1.0 && (track.right() - first.right()).abs() < 1.0, "{label}: {track:?} lines up with {first:?}");
+        }
+    }
+}

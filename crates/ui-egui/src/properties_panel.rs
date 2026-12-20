@@ -9,11 +9,13 @@ use std::cell::{Cell, RefCell};
 
 use craft::behavior::IconId;
 use craft::theme::variant::Tone;
-use craft::ui::contract::{LabelScheme, PastEnd, Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{BandReach, LabelScheme, PastEnd, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::{Shade, Text};
 use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::primitives::IconSpec;
+use craft::ui::runtime::env::{Overrides, with_env};
 use craft::ui::sections::{JumpSection, JumpTabs, Panel};
+use craft::ui::style::ScrollBarRest;
 use egui::Ui;
 use serde_json::json;
 use texturecraft_engine::core::{Channel, EffectKind, Layer, LayerId, LayerKind, Project, Projection, Sampling, Source};
@@ -22,6 +24,19 @@ use texturecraft_engine::{StackTarget, Tool};
 use crate::TextureCraftApp;
 use crate::i18n::{n_, tr};
 use crate::tabbed_page::TabbedPage;
+
+/// The least width of the label column, in points, as the panel's columns always had, and the wider one of a tool's page
+const LABEL_COLUMN: f32 = 90.0;
+pub(crate) const TOOL_LABEL_COLUMN: f32 = 102.0;
+
+/// The room a tool's page keeps at the end of its sliders' rows for their values, in points: the widest, "100.0", and air
+const TOOL_VALUE_ROOM: f32 = 40.5;
+
+/// The margin beside the rows, in points, up to the panel's edge and up to the room of the scroll bar
+const ROW_MARGIN: f32 = 12.0;
+/// How much of it stands inside the panel's own padding at the start, and at the end, where the scroll bar's room joins it
+const START_INSET: f32 = 4.0;
+const END_INSET: f32 = 8.0;
 
 /// The Properties tab title: what the panel edits
 pub(crate) fn properties_title(app: &TextureCraftApp) -> String {
@@ -71,7 +86,11 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     let app = RefCell::new(app);
     // The section a tab click revealed this pass: the body's `JumpTabs::section` calls reveal it
     let jumped = Cell::new(None);
-    let _ = Panel::new(title)
+    // The bar always shows, in the room the rows leave it
+    let bar = |overrides: &mut Overrides| {
+        overrides.values.set(ScrollBarRest::Solid);
+    };
+    let panel = Panel::new(title)
         .labels(LabelScheme::Inspector)
         // Both hosts salt by the same selection: their own scopes keep their scroll states apart. The project's id
         // joins it, as layer ids restart in each project: a new project's layer starts at the top, not at the place
@@ -89,15 +108,30 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 };
                 crate::tool_page::brush_preview_band(&app, ui);
             }
-        })
-        .show(ui, |ui, _| {
+        });
+    with_env(ui, bar, |ui| {
+        panel.show(ui, |ui, _| {
             let Ok(mut app) = app.try_borrow_mut() else {
                 debug_assert!(false, "the strip and the body of the Properties panel never run together");
                 return;
             };
             // Values read as plain text after their sliders, as the panel's rows always did
-            crate::control_look::plain_values(ui, |ui| properties_contents(&mut app, ui, jumped.get()));
+            crate::control_look::plain_values(ui, |ui| {
+                let tool = page == Some(TabbedPage::Tool);
+                let least = if tool { TOOL_LABEL_COLUMN } else { LABEL_COLUMN };
+                let mut rows = |ui: &mut Ui| crate::control_look::label_column(ui, least, |ui| properties_contents(&mut app, ui, jumped.get()));
+                at_margins(ui, |ui| if tool { crate::control_look::value_room(ui, TOOL_VALUE_ROOM, rows) } else { rows(ui) });
+            });
         });
+    });
+}
+
+/// `rows` at their margins, with their sections' bands reaching over them
+fn at_margins(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) {
+    let reach = |overrides: &mut Overrides| {
+        overrides.values.set(BandReach::points(ROW_MARGIN));
+    };
+    crate::control_look::set_in(ui, START_INSET, END_INSET, |ui| with_env(ui, reach, rows));
 }
 
 /// The layer and target the panel shows, or `None` for the polygon fill tool's own settings: the panel's id salt, so

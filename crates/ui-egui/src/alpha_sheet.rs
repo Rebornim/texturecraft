@@ -3,8 +3,8 @@
 use std::ops::RangeInclusive;
 
 use craft::behavior::cursor::IconId;
-use craft::ui::buttons::{Button, IconButton};
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _, clicked};
+use craft::ui::buttons::Button;
+use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::PictureSize;
 use craft::ui::form::{FieldDecimals, SliderField};
 use craft::ui::layout_components::{Row, Stack};
@@ -180,11 +180,9 @@ fn parameters_band(app: &mut TextureCraftApp, ui: &mut Ui) {
     let mut reset = false;
     let mut edits = Map::new();
     Section::new(tr("Parameters").to_owned())
-        .strength(HeaderStrength::Band)
+        .strength(HeaderStrength::Sheet)
         .controls(|ui, _| {
-            let button =
-                IconButton::new(IconId::new("reset")).label(tr("Restore defaults").to_owned()).tooltip(reset_tip::on_band(changed)).enabled(changed).show(ui);
-            reset = clicked(&button);
+            reset = crate::control_look::reset_button(ui, tr("Restore defaults"), reset_tip::on_band(changed), changed);
         })
         .show(ui, |ui, _| parameter_rows(ui, app, &mut edits));
 
@@ -264,7 +262,7 @@ fn parameter_rows(ui: &mut Ui, app: &TextureCraftApp, edits: &mut Map<String, Va
 
 /// Text drawn in a font, as the brush alpha or a decal (`resource.text`); closed at first, and the installed fonts are read when it first opens
 fn text_band(app: &mut TextureCraftApp, ui: &mut Ui) {
-    Section::new(tr("Text").to_owned()).strength(HeaderStrength::Band).initially_open(false).show(ui, |ui, _| text_rows(app, ui));
+    Section::new(tr("Text").to_owned()).strength(HeaderStrength::Sheet).initially_open(false).show(ui, |ui, _| text_rows(app, ui));
 }
 
 /// The text box, its font and style, and the two buttons that make an alpha or a decal of it

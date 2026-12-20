@@ -2,16 +2,18 @@
 
 use std::ops::RangeInclusive;
 
-use craft::behavior::IconId;
+use craft::behavior::{IconId, Proposal};
 use craft::theme::Srgba;
 use craft::ui::buttons::{Button, IconButton, ToggleButton};
 use craft::ui::choice::{Checkbox, Segmented, Swatch};
-use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, Show as _, ShowContainer as _, TooltipSpec};
+use craft::ui::contract::{Bind, BodyCx, Entry, Pad, Props as _, Show as _, ShowContainer as _, TooltipSpec, pad_of};
+use craft::ui::display::Text;
 use craft::ui::form::{Field, FieldDecimals, SliderField};
 use craft::ui::layout_components::{Row, Stack};
 use craft::ui::pickers::Select;
-use craft::ui::runtime::env::UnitKind;
+use craft::ui::runtime::env::{Env, UnitKind};
 use craft::ui::sections::{JumpSection, JumpTabs, Section};
+use craft::ui::style::TypeRole;
 use craft::ui::text::TextField;
 use egui::Ui;
 use serde_json::{Value, json};
@@ -48,6 +50,20 @@ fn sections() -> [JumpSection<Part>; 5] {
 
 /// What the greyed wireframe color shows: the 3D wireframe's gray; the color is not settable yet
 const WIREFRAME_COLOR_SHOWN: Srgba = Srgba { r: 89.0 / 255.0, g: 89.0 / 255.0, b: 89.0 / 255.0, a: 1.0 };
+
+const TAA_CAPTION: &str = "Temporal anti-aliasing (refines the 3D view while it is still)";
+
+/// Room for the complete checkbox caption, the panel and section insets, and the dock's scroll track.
+pub(crate) fn preferred_flyout_width(ui: &mut Ui) -> f32 {
+    let env = Env::of(ui);
+    let inset = pad_of(&env.tokens, Pad::Regular);
+    let label_gap = env.tokens.space.gap.inline;
+    let scroll_room = env.tokens.size.hit.target;
+    let dock_width = env.tokens.size.dock.column;
+    let caption = Text::new(tr(TAA_CAPTION)).role(TypeRole::Body).measure_in(ui, Proposal::Ideal).x;
+    let marker = Checkbox::new(Bind::given(false)).measure_in(ui, Proposal::Ideal).x;
+    (caption + marker + label_gap + 4.0 * inset + scroll_room).ceil().max(dock_width)
+}
 
 /// The Display Settings panel's strip, pinned above its body: the view mode and the section tabs. `cx` is the dock
 /// group's context, whose scroll is the body's; the result is the section a tab click asked for, which the body reveals.
@@ -148,9 +164,7 @@ fn environment(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
 
             let _ = Checkbox::new(Bind::given(false)).label(tr("Override environment map color space")).enabled(false).tooltip(unavailable()).show(ui);
             let auto = [Entry::new(0_u8, tr("Auto").to_owned())];
-            let _ = Field::new(tr("Environment map color space")).show(ui, |ui, _| {
-                Select::new(tr("Environment map color space"), Bind::given(0_u8), &auto).enabled(false).tooltip(unavailable()).show(ui);
-            });
+            Select::new(tr("Environment map color space"), Bind::given(0_u8), &auto).enabled(false).tooltip(unavailable()).show(ui);
 
             if let Some(opacity) = percent(ui, "Environment Opacity", display.env_opacity, true) {
                 set(app, json!({"opacity": opacity}));
@@ -328,7 +342,7 @@ fn post_effects(app: &mut TextureCraftApp, ui: &mut Ui) {
 /// Temporal anti-aliasing and the viewport texture resolution (an app setting, not the project's)
 fn render_settings(app: &mut TextureCraftApp, ui: &mut Ui) {
     let taa = app.session.doc.project.display.taa;
-    if let Some(on) = checkbox(ui, "Temporal anti-aliasing (refines the 3D view while it is still)", taa, true, None) {
+    if let Some(on) = checkbox(ui, TAA_CAPTION, taa, true, None) {
         set(app, json!({"taa": on}));
     }
     let resolutions = [Entry::new(0_u8, tr("Full").to_owned()), Entry::new(1_u8, tr("Half").to_owned()), Entry::new(2_u8, tr("Quarter").to_owned())];

@@ -38,6 +38,14 @@ fn has_visible_label(harness: &Harness<'_, TextureCraftApp>, text: &str) -> bool
     harness.query_all_by_role(Role::Label).any(|node| node.accesskit_node().label().as_deref() == Some(text))
 }
 
+fn paints_single_line(shape: &egui::Shape, clip: egui::Rect, caption: &str) -> bool {
+    match shape {
+        egui::Shape::Text(text) => text.galley.text() == caption && text.galley.rows.len() == 1 && clip.contains_rect(text.visual_bounding_rect()),
+        egui::Shape::Vec(shapes) => shapes.iter().any(|shape| paints_single_line(shape, clip, caption)),
+        _ => false,
+    }
+}
+
 #[test]
 fn display_dropdowns_and_wireframe_swatch_keep_their_visible_labels() {
     let session = texturecraft_engine::sample_session(TEXTURE_RESOLUTION, BAKE_RESOLUTION).unwrap();
@@ -56,6 +64,8 @@ fn display_dropdowns_and_wireframe_swatch_keep_their_visible_labels() {
     for label in ["Environment Map", "Environment Alignment", "Computation mode"] {
         assert!(has_visible_label(&harness, label), "{label} is shown beside its control");
     }
+    assert!(!has_visible_label(&harness, "Environment map color space"), "the Auto selector has no separate visible caption");
+    assert!(harness.query_by_role_and_label(Role::ComboBox, "Environment map color space").is_some());
 
     harness.get_by_role_and_label(Role::Tab, "Camera settings").click();
     harness.run_steps(20);
@@ -69,7 +79,12 @@ fn display_dropdowns_and_wireframe_swatch_keep_their_visible_labels() {
 
     harness.get_by_role_and_label(Role::Tab, "Render settings").click();
     harness.run_steps(20);
-    let taa = harness.get_by_role_and_label(Role::CheckBox, "Temporal anti-aliasing (refines the 3D view while it is still)");
+    const TAA_CAPTION: &str = "Temporal anti-aliasing (refines the 3D view while it is still)";
+    assert!(
+        harness.output().shapes.iter().any(|clipped| paints_single_line(&clipped.shape, clipped.clip_rect, TAA_CAPTION)),
+        "the whole temporal anti-aliasing caption paints on one line in the default Display Settings flyout",
+    );
+    let taa = harness.get_by_role_and_label(Role::CheckBox, TAA_CAPTION);
     let before = harness.state().session.doc.project.display.taa;
     taa.click();
     harness.run_steps(3);

@@ -59,6 +59,18 @@ pub(crate) fn small_rows<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     )
 }
 
+/// `body` with each dropdown and its open list as one light-edged box, the chosen row darker, as the Settings tab of Export textures draws them
+pub(crate) fn joined_lists<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(PopupLook::Joined);
+            overrides.values.set(ChosenOption::Sunken);
+        },
+        body,
+    )
+}
+
 /// `body` with the headings of the menus it opens as written, for a heading that is a sentence rather than a title
 pub(crate) fn written_headings<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(

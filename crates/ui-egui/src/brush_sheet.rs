@@ -98,11 +98,6 @@ const STRIP_PULL: f32 = 2.0;
 /// How far the strip is drawn over its place in the layout, in points
 const STRIP_LIFT: f32 = 0.5;
 
-/// The translation of `text`, owned so a label can hold it
-fn t(text: &str) -> String {
-    tr(text).to_owned()
-}
-
 /// A brush fraction as the percent the sliders show and `tool.brush` takes
 fn percent(fraction: f32) -> f64 {
     f64::from(fraction * PERCENT)
@@ -141,21 +136,21 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
     let SliderRow { label, value, range, step, decimals, unit, enabled, why_off, pen, send } = row;
     // The trailing group runs with the body, so the last run's report stands
     let pen_edit = Cell::new(None::<bool>);
-    let mut field = Field::new(t(label)).enabled(enabled);
+    let mut field = Field::new(tr(label)).enabled(enabled);
     if !enabled && let Some(reason) = why_off {
-        field = field.disabled_reason(t(reason));
+        field = field.disabled_reason(tr(reason));
     }
     if let Some(on) = pen {
         let pen_edit = &pen_edit;
         field = field.trailing(move |ui, _| {
             let (_, square) = ui.allocate_space(egui::Vec2::splat(PEN_BUTTON_SIDE));
-            let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().show_at(ui, square);
+            let toggled = ToggleButton::new(tr("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().show_at(ui, square);
             pen_edit.set(toggled.value().copied());
         });
     }
     let shown = field
         .show(ui, |ui, _| {
-            let mut slider = SliderField::new(t(label), Bind::given(value), range.clone())
+            let mut slider = SliderField::new(tr(label), Bind::given(value), range.clone())
                 .layout(SliderFieldLayout::Inline)
                 .step(step)
                 .typed_decimals(decimals)
@@ -202,7 +197,7 @@ fn percent_slider(ui: &mut Ui, queue: &Queue, label: &'static str, key: &'static
 
 /// One folding section: `reset` goes out as a `tool.brush` command when its "Restore defaults" button, enabled only while `changed`, is pressed
 fn band(ui: &mut Ui, queue: &Queue, title: &'static str, open: bool, changed: bool, reset: Value, mut body: impl FnMut(&mut Ui)) {
-    Section::new(t(title))
+    Section::new(tr(title))
         .strength(HeaderStrength::Sheet)
         .initially_open(open)
         .controls(|ui, _| {
@@ -235,7 +230,7 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
         }),
         |ui| {
             // The group's fields keep the pen button's room after their values, so the tracks end at one place
-            FieldGroup::new(t("Size")).show(ui, |ui, _| {
+            FieldGroup::new(tr("Size")).show(ui, |ui, _| {
                 let size = |value: f64| json!({"size": value});
                 slider(
                     ui,
@@ -347,9 +342,9 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
 
     let overlap = STAMP_BLENDINGS.iter().position(|(mode, _)| *mode == brush.stamp_blending).map_or(0, |at| at as u8);
     band(ui, &queue, "Stamp Overlap", false, brush.stamp_blending != defaults.stamp_blending, json!({"stampBlending": defaults.stamp_blending}), |ui| {
-        let entries: Vec<Entry<u8>> = STAMP_BLENDINGS.iter().enumerate().map(|(at, entry)| Entry::new(at as u8, t(entry.1))).collect();
-        let picked = Field::new(t("Coverage Rule"))
-            .show(ui, |ui, _| Select::new(t("Coverage Rule"), Bind::given(overlap), &entries).show(ui).value().copied())
+        let entries: Vec<Entry<u8>> = STAMP_BLENDINGS.iter().enumerate().map(|(at, entry)| Entry::new(at as u8, tr(entry.1))).collect();
+        let picked = Field::new(tr("Coverage Rule"))
+            .show(ui, |ui, _| Select::new(tr("Coverage Rule"), Bind::given(overlap), &entries).show(ui).value().copied())
             .inner
             .flatten();
         if let Some(mode) = picked.and_then(|at| STAMP_BLENDINGS.get(usize::from(at))) {
@@ -369,7 +364,7 @@ fn angle_rows(ui: &mut Ui, thumbs: &Thumbs, stamp: BrushPicture, angle: f32) -> 
     let part = |x: Rangef, y: Rangef| flow.to_physical(Rect::from_x_y_ranges(x, y).translate(block.min.to_vec2()));
 
     let _ = thumbs
-        .picture(t("Stamp preview"), AppThumbKey::brush(stamp, BRUSH_SHEET))
+        .picture(tr("Stamp preview"), AppThumbKey::brush(stamp, BRUSH_SHEET))
         .over(move |cx, rect| {
             picture_frame(cx, rect);
             dial_ring(cx, rect, angle);
@@ -381,9 +376,9 @@ fn angle_rows(ui: &mut Ui, thumbs: &Thumbs, stamp: BrushPicture, angle: f32) -> 
     let after = |start: f32| Rangef::new(crate::properties_panel::TOOL_LABEL_COLUMN + start, block.width());
     ui.scope(|ui| {
         ui.multiply_opacity(CAPTION_OPACITY);
-        Text::new(t("Angle")).role(TypeRole::Caption).shade(Shade::Faint).show_at(ui, part(after(CAPTION_START), ANGLE_CAPTION));
+        Text::new(tr("Angle")).role(TypeRole::Caption).shade(Shade::Faint).show_at(ui, part(after(CAPTION_START), ANGLE_CAPTION));
     });
-    let turned = SliderField::new(t("Angle"), Bind::given(f64::from(angle)), wide(ANGLE))
+    let turned = SliderField::new(tr("Angle"), Bind::given(f64::from(angle)), wide(ANGLE))
         .layout(SliderFieldLayout::Inline)
         .step(1.0)
         .typed_decimals(0)
@@ -409,23 +404,23 @@ fn jitter_strip(ui: &mut Ui, thumbs: &Thumbs, dabs: BrushPicture) {
     let (well, edge) = (rgba_color(tokens.color.surface.sunken), rgba_color(tokens.color.line.control_edge));
     ui.painter().rect(strip, tokens.shape.radius.sm, well, Stroke::new(frame_line, edge), StrokeKind::Inside);
     let _ = thumbs
-        .picture(t("Jitter preview"), AppThumbKey::brush(dabs, BRUSH_SHEET))
+        .picture(tr("Jitter preview"), AppThumbKey::brush(dabs, BRUSH_SHEET))
         .checker(false)
         .extent(PictureSize::Fill)
         .show_at(ui, strip.shrink(frame_line));
 }
 
-/// Keep the dial between the track and the degree field. Zero points up and the fade increases clockwise.
+/// The fade row `label`: its dial stands between the track and the degree field, zero up and the fade growing clockwise
 fn fade_row(ui: &mut Ui, label: &'static str, value: f32, enabled: bool) -> Option<f64> {
-    let mut field = Field::new(t(label)).enabled(enabled);
+    let mut field = Field::new(tr(label)).enabled(enabled);
     if !enabled {
-        field = field.disabled_reason(t("Fades only while Backface culling is on"));
+        field = field.disabled_reason(tr("Fades only while Backface culling is on"));
     }
     let value = f64::from(value);
     let mut edit = None;
     field.show(ui, |ui, _| {
         Row::new().fill_width().gap(Gap::Tight).show(ui, |ui, _| {
-            let track = Slider::new(Bind::given(value), wide(ANGLE_FADE)).label(t(label)).step(1.0).short(true).sizing(Sizing::FillWidth).show(ui);
+            let track = Slider::new(Bind::given(value), wide(ANGLE_FADE)).label(tr(label)).step(1.0).short(true).sizing(Sizing::FillWidth).show(ui);
             let dial = with_env(
                 ui,
                 |overrides| {
@@ -439,7 +434,7 @@ fn fade_row(ui: &mut Ui, label: &'static str, value: f32, enabled: bool) -> Opti
                         .show(ui)
                 },
             );
-            let number = NumberField::new(t(label), Bind::given(Some(value)))
+            let number = NumberField::new(tr(label), Bind::given(Some(value)))
                 .range(wide(ANGLE_FADE))
                 .step(1.0)
                 .whole_only(true)
@@ -455,10 +450,10 @@ fn fade_row(ui: &mut Ui, label: &'static str, value: f32, enabled: bool) -> Opti
 
 /// Alignment, Backface culling with its Angle fade under it, Size Space and Stamp depth
 fn projection_rows(ui: &mut Ui, queue: &Queue, brush: &BrushSettings) {
-    let entries: Vec<Entry<u8>> = ALIGNMENTS.iter().enumerate().map(|(at, entry)| Entry::new(at as u8, t(entry.2))).collect();
-    let picked = Field::new(t("Alignment"))
+    let entries: Vec<Entry<u8>> = ALIGNMENTS.iter().enumerate().map(|(at, entry)| Entry::new(at as u8, tr(entry.2))).collect();
+    let picked = Field::new(tr("Alignment"))
         .show(ui, |ui, _| {
-            Select::new(t("Alignment"), Bind::given(alignment_index(brush.alignment)), &entries)
+            Select::new(tr("Alignment"), Bind::given(alignment_index(brush.alignment)), &entries)
                 .picture(|value: &u8, cx, rect| alignment_picture(cx, rect, ALIGNMENTS[usize::from(*value).min(ALIGNMENTS.len() - 1)].0))
                 .show(ui)
                 .value()
@@ -471,11 +466,11 @@ fn projection_rows(ui: &mut Ui, queue: &Queue, brush: &BrushSettings) {
     }
 
     let culled = brush.backface_culling;
-    // Keep the preview outside the field so only the switch inherits the field's label.
+    // Keep the preview outside the field so only the switch inherits the field's label
     let mut toggled = None;
     Row::new().gap(Gap::Tight).show(ui, |ui, _| {
-        Picture::painter(t("Backface culling"), ThumbAspect::SQUARE, move |cx, rect| backface_picture(cx, rect, culled)).show(ui);
-        Field::new(t("Backface culling")).sizing(Sizing::Content).show(ui, |ui, _| {
+        Picture::painter(tr("Backface culling"), ThumbAspect::SQUARE, move |cx, rect| backface_picture(cx, rect, culled)).show(ui);
+        Field::new(tr("Backface culling")).sizing(Sizing::Content).show(ui, |ui, _| {
             toggled = Switch::new(Bind::given(culled)).size(ControlSize::Sm).show(ui).value().copied();
         });
     });
@@ -492,9 +487,9 @@ fn projection_rows(ui: &mut Ui, queue: &Queue, brush: &BrushSettings) {
         queue.push(json!({"angleFade": [from, value]}));
     }
 
-    let spaces = [Entry::new(0u8, t("Object")), Entry::new(1, t("Viewport"))];
-    let space = Field::new(t("Size Space"))
-        .show(ui, |ui, _| Segmented::new(t("Size Space"), Bind::given(u8::from(brush.screen_space)), &spaces).show(ui).value().copied())
+    let spaces = [Entry::new(0u8, tr("Object")), Entry::new(1, tr("Viewport"))];
+    let space = Field::new(tr("Size Space"))
+        .show(ui, |ui, _| Segmented::new(tr("Size Space"), Bind::given(u8::from(brush.screen_space)), &spaces).show(ui).value().copied())
         .inner
         .flatten();
     if let Some(space) = space {
@@ -580,7 +575,7 @@ struct PopoverWork {
 
 /// The "Brush presets" button of the Brush page header and its popover: the built-in and saved brushes, and the saving of the current one
 pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
-    let button = IconButton::new(IconId::new("list")).label(t("Brush presets")).tooltip(t("Brush presets")).popup_mark(PopupMark::Menu).show(ui);
+    let button = IconButton::new(IconId::new("list")).label(tr("Brush presets")).tooltip(tr("Brush presets")).popup_mark(PopupMark::Menu).show(ui);
 
     // Only an open popover needs names, and its sizing and drawing passes can share them
     let source = LazyCell::new(|| {
@@ -588,7 +583,7 @@ pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
         PresetSource::new(names, PresetFns::new(preset_rows).can_rename(is_user).can_delete(is_user))
     });
 
-    let popover = Popover::new(t("Brush presets"), Bind::kept())
+    let popover = Popover::new(tr("Brush presets"), Bind::kept())
         .overlay(|overlay| overlay.place(Place::anchored(Anchor::Response, Side::Below, Align::End)).opened_by(&button.response, Trigger::Press));
     let mut shown = popover.show(ui, |ui, cx| {
         let replace = RefCell::new(Vec::<String>::new());
@@ -599,22 +594,22 @@ pub(crate) fn presets_button(app: &mut TextureCraftApp, ui: &mut Ui) {
         let events = Stack::new()
             .width(LeastWidth::Popover)
             .show(ui, |ui, _| {
-                PresetBrowser::new(t("Brush presets"), Bind::<PresetState<PresetKey>>::kept(), LazyCell::force(&source))
+                PresetBrowser::new(tr("Brush presets"), Bind::<PresetState<PresetKey>>::kept(), LazyCell::force(&source))
                     .view_lock(PresetView::List)
                     .list_style(PresetListStyle::Names)
                     .max_rows(PRESET_ROWS)
                     .row_body(|ui, key| {
                         if let PresetKey::User(name) = key
-                            && MenuItem::new(t("Replace with the current brush")).show(ui).ran
+                            && MenuItem::new(tr("Replace with the current brush")).show(ui).ran
                         {
                             replace.borrow_mut().push(name.clone());
                         }
                     })
                     .after(|ui| {
                         Row::new().show(ui, |ui, _| {
-                            TextField::new(t("Brush name"), Bind::bound(&mut typed.0)).placeholder(t("Brush name")).width_chars(PRESET_NAME_CHARS).show(ui);
+                            TextField::new(tr("Brush name"), Bind::bound(&mut typed.0)).placeholder(tr("Brush name")).width_chars(PRESET_NAME_CHARS).show(ui);
                             let named = !typed.0.trim().is_empty();
-                            if Button::new(t("Save current brush")).enabled(named).show(ui).clicked() {
+                            if Button::new(tr("Save current brush")).enabled(named).show(ui).clicked() {
                                 save = Some(typed.0.clone());
                             }
                         });

@@ -21,7 +21,7 @@ use texturecraft_engine::core::ToneMapping;
 use texturecraft_engine::core::project::{DisplaySettings, EnvAlignment, ShadowMode};
 
 use crate::TextureCraftApp;
-use crate::control_look::{folding_group, settings_group};
+use crate::control_look::{folding_group, settings_group, under_heading};
 use crate::i18n::tr;
 use crate::project_form::NOT_AVAILABLE;
 
@@ -75,7 +75,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&Part>
 }
 
 /// Room between the last row of a section and the rule over the next one's caption, in points
-const SECTION_GAP: f32 = 17.0;
+const SECTION_GAP: f32 = 18.5;
 
 /// One section of the page under its caption and as a jump target of the tab strip; the framework sizes it while it is out of view
 fn page_section(ui: &mut Ui, key: Part, title: &'static str, jumped: Option<&Part>, mut rows: impl FnMut(&mut Ui)) {
@@ -86,7 +86,7 @@ fn page_section(ui: &mut Ui, key: Part, title: &'static str, jumped: Option<&Par
             ui.add_space(SECTION_GAP);
             section = section.ruled_header();
         }
-        let _ = section.show(ui, |ui, _| rows(ui));
+        let _ = section.show(ui, |ui, _| under_heading(ui, &mut rows));
     });
 }
 

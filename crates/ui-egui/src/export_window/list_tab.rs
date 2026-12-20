@@ -190,7 +190,16 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                         // A folded console is not shown, so its lines leave the accessibility tree with it
                         Pane::Console if hidden => {}
                         Pane::Console => {
-                            Stack::new().show_at(ui, rect, |ui, _| console(ui, &log));
+                            Stack::new()
+                                .header(|ui, _| {
+                                    use craft::ui::contract::Pad;
+                                    use craft::ui::style::SurfaceKind;
+
+                                    Stack::new().fill_width().surface(SurfaceKind::Raised).pad(Pad::Roomy).show(ui, |ui, _| {
+                                        let _ = Text::new(tr("Console")).role(TypeRole::Title).show(ui);
+                                    });
+                                })
+                                .show_at(ui, rect, |ui, _| console(ui, &log));
                         }
                     }
                 }

@@ -98,11 +98,13 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     // A new or reopened project, or a view that has shown no stack yet, starts with its effect stacks closed
+    // The project's id is compared as well, since a new project's layer ids may match the last one's
     if app.layers_view.shown_stack.is_none_or(|(project, _)| project != app.session.project_id) {
         app.ui.layer_stack = None;
     }
     app.ui.layer_stack = tree::follow_selection(&app.session, app.ui.layer_stack);
     // Closing or switching the effect stack commits the typed name of a hidden rename, as a click elsewhere does (L-152a)
+    // A new or reopened project drops the rename with its rows instead
     let shown = (app.session.project_id, app.ui.layer_stack);
     if app.layers_view.shown_stack.is_some_and(|(project, stack)| project == shown.0 && stack != shown.1) {
         app.layers_view.commit_rename = true;

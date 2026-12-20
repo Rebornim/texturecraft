@@ -91,6 +91,7 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
     };
     let panel = Panel::new(title)
         .labels(LabelScheme::Inspector)
+        // The dock and the popup share this salt; their own scopes keep their scroll states apart
         // Salted by project too, as layer ids restart in each project: a new project's layer starts scrolled to the top
         .id_salt((project, selection))
         .past_end(past_end)

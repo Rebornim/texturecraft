@@ -45,7 +45,7 @@ const ALPHA_SIZE_PERCENT_RANGE: RangeInclusive<f64> = 5.0..=100.0;
 const ALPHA_ROTATION_RANGE: RangeInclusive<f64> = -360.0..=360.0;
 
 /// Height of the alpha picker's popup inside its edges, in points: the search field and four rows of named tiles
-const ALPHA_PICKER_HEIGHT: f32 = 368.0;
+const ALPHA_PICKER_HEIGHT: f32 = 373.0;
 
 /// Grid rows the alpha picker may take inside that height, more than fit, so the height alone decides
 const ALPHA_PICKER_ROWS: u16 = 12;

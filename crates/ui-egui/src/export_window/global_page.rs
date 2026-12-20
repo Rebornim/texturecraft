@@ -111,7 +111,7 @@ fn output_directory(app: &mut TextureCraftApp, ui: &mut Ui) -> bool {
             // The path is shown, never typed; Browse or a click on it opens the picker
             let out = craft::ui::patterns::form_dialogs::PathRow::new(tr("Output directory"), Bind::given(app.ui.export.dir.clone()))
                 .entry(craft::ui::patterns::form_dialogs::PathEntry::Picked)
-                .browse_look(craft::ui::patterns::form_dialogs::BrowseLook::Text)
+                .browse_look(craft::ui::patterns::form_dialogs::BrowseLook::Icon)
                 .button(tr("Browse output directory"))
                 .show(ui);
             browse = out.browse;

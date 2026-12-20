@@ -13,7 +13,7 @@ use craft::ui::patterns::presets::{PresetFns, PresetPicker, PresetPickerOutput, 
 use craft::ui::primitives::{ContentPainterCx, Priority, WellFill};
 use craft::ui::runtime::env::{Env, Label, with_env};
 use craft::ui::runtime::memory::with_session;
-use craft::ui::style::PopupLook;
+use craft::ui::style::{PopupLook, ScrollBarRest};
 use craft::ui::tabs::{Tab as TabItem, TabKind, TabStrip};
 use craft::ui::tile_grid::{BadgeKind, BadgeSlot, CaptionPlace, TileBadge, TilePick};
 use egui::{CornerRadius, Rect, Ui};
@@ -32,7 +32,7 @@ const PICTURE_ZOOM: f64 = 52.0 / 48.0;
 /// The corners of a tile's picture
 const PICTURE_CORNERS: CornerRadius = CornerRadius::same(3);
 /// The least width of the popup, in points: that of the Properties panel's slots
-const POPUP_WIDTH: f32 = 287.0;
+const POPUP_WIDTH: f32 = 288.0;
 
 /// What names a row of the picker: a header or caption row by its place among the group rows of the tab, an item by
 /// the caller's id. The framework keys groups and items by one type.
@@ -279,6 +279,7 @@ pub(crate) fn show<K: Value + Eq + Hash + MemoProps + Send + Sync + 'static>(
         |overrides| {
             overrides.values.set(TilePick::Tile);
             overrides.values.set(PopupLook::Picker);
+            overrides.values.set(ScrollBarRest::Pointed);
         },
         |ui| configure(picker).show(ui),
     )

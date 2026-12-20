@@ -15,6 +15,9 @@ use crate::TextureCraftApp;
 use crate::edit_merge::merged;
 use crate::i18n::tr;
 
+/// Least width of the open mode list, in points: room beside the longest names
+const LIST_WIDTH: f32 = 204.0;
+
 /// The modes the select offers, in menu order with the engine's separators, keyed by the mode's variant name and
 /// labelled in the interface language; the closed select shows the mode's short name, so the pair fits beside a row's
 /// name. Built each pass, so a language change shows at once.
@@ -41,7 +44,7 @@ fn effect_of<'a>(app: &'a TextureCraftApp, key: &LayerRowKey<LayerKey>) -> Optio
 
 /// A blend pair whose open list shows every mode, over its own field where the window has no room beside it
 fn pair(modes: &[Entry<String>], mode: BlendMode, opacity: f32) -> BlendPair {
-    BlendPair::new(modes.to_vec(), &format!("{mode:?}"), f64::from(opacity) * 100.0).lists_every_option().list_over_field().menu_rows()
+    BlendPair::new(modes.to_vec(), &format!("{mode:?}"), f64::from(opacity) * 100.0).lists_every_option().list_over_field().menu_rows().list_width(LIST_WIDTH)
 }
 
 /// The blend pair of a row: stacked on a layer row from the displayed channel's blend (off where the layer has none),

@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 
 use craft::keymap::CommandRef;
 use craft::theme::TypeRole;
-use craft::ui::buttons::IconButton;
+use craft::ui::buttons::{ActiveLook, IconButton, TextToggleLook};
 use craft::ui::choice::Segmented;
 use craft::ui::contract::{
     Bind, Entry, Gap, Pad, PadEdges, Props as _, Show as _, ShowCollection as _, ShowContainer as _, Sizing, TooltipSpec, WordSetCx as _,
@@ -85,7 +85,13 @@ fn remove_entries(app: &mut TextureCraftApp, mut remove: impl FnMut(u64, &LogEnt
 /// The General and Assets tabs share the panel's available width.
 fn channel_tabs(app: &mut TextureCraftApp, ui: &mut Ui) {
     let entries = LogChannel::ALL.map(|channel| Entry::new(channel, tr(channel.name()).to_owned()));
-    let shown = Segmented::new(tr("Log channel"), Bind::given(app.ui.log_channel), &entries).sizing(Sizing::FillWidth).show(ui);
+    let shown = with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(TextToggleLook::new(ActiveLook::Control));
+        },
+        |ui| Segmented::new(tr("Log channel"), Bind::given(app.ui.log_channel), &entries).sizing(Sizing::FillWidth).show(ui),
+    );
     if let Some(channel) = shown.events.committed().copied() {
         app.ui.log_channel = channel;
         app.ui.log_selection = Default::default();

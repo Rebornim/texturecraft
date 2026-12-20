@@ -12,7 +12,7 @@ pub(crate) mod view_overlay;
 use craft::behavior::IconId;
 use craft::behavior::overlay::MinWidth;
 use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
-use craft::ui::contract::{Bind, PopupKind, Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Bind, LeastWidth, PopupKind, Props as _, Show as _, ShowContainer as _};
 use craft::ui::popover::Popover;
 use craft::ui::runtime::overlay::CloseReason;
 use egui::Ui;
@@ -31,8 +31,8 @@ const ICON: &str = "flip_horizontal";
 /// Settings have a distinct gear icon from the Symmetry toggle.
 const SETTINGS_ICON: &str = "settings";
 
-/// Minimum width of the symmetry settings popup, in points.
-const SETTINGS_POPUP_WIDTH: f32 = 340.0;
+/// Reference width of the symmetry settings popup, in points.
+const SETTINGS_POPUP_WIDTH: u16 = 340;
 
 /// Radial copies a brush gets when radial symmetry is enabled
 const DEFAULT_RADIAL_COUNT: u8 = 6;
@@ -110,7 +110,7 @@ pub(crate) fn toolbar_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
     let picking = app.picking_symmetry_plane;
     let shown = Popover::new(tr("Symmetry settings"), Bind::bound(&mut open))
         .opened_by(&settings.response)
-        .overlay(|overlay| overlay.min_width(MinWidth::Points(SETTINGS_POPUP_WIDTH)))
+        .overlay(|overlay| overlay.min_width(MinWidth::Points(f32::from(SETTINGS_POPUP_WIDTH))).most_width(LeastWidth::Points(SETTINGS_POPUP_WIDTH)))
         .show(ui, |ui, _| settings_popup::show(app, ui));
     if picking && shown.closed == Some(CloseReason::Escape) {
         app.picking_symmetry_plane = false;

@@ -220,6 +220,8 @@ fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     harness.state_mut().run("tool.brush", json!({"symmetryOn": false})).unwrap();
     settings_button(&harness).click();
     harness.run_steps(2);
+    let popup = |h: &Harness<'_, TextureCraftApp>| h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Symmetry settings").rect();
+    let mirror_width = popup(&harness).width();
     let history = harness.state().session.history_labels();
 
     for axis in ["X", "Z"] {
@@ -228,6 +230,11 @@ fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     }
     harness.get_by_label("Radial symmetry").click();
     harness.run_steps(2);
+    let radial = popup(&harness);
+    assert!((mirror_width - 340.0).abs() <= 2.0, "mirror mode keeps the reference popup width");
+    assert!((radial.width() - mirror_width).abs() <= 1.0, "radial controls do not grow the popup");
+    let preview = harness.get_by_label("Radial copies").rect();
+    assert!(preview.width() >= 90.0 && radial.contains_rect(preview), "the radial preview keeps its size inside the popup");
 
     let settings = brush(&mut harness);
     assert_eq!(settings["symmetry"], json!([true, false, true]));

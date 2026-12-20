@@ -1,5 +1,6 @@
 //! The symmetry settings popover: independent mirror and radial copies, their position and display
 
+use craft::behavior::ColumnWidth;
 use craft::theme::{CustomVariant, Emphasis, RadiusStep, Tokens, Variant, VariantLook, variant::Tone};
 use craft::ui::buttons::button::ButtonStyleKey;
 use craft::ui::buttons::toggle_button::ToggleButtonStyleKey;
@@ -8,8 +9,8 @@ use craft::ui::choice::{Checkbox, Radio, RadioGroup};
 use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::{Picture, PictureSize, Text};
 use craft::ui::form::{FieldDecimals, SliderField};
-use craft::ui::layout::RowAlign;
-use craft::ui::layout_components::{Row, Stack};
+use craft::ui::layout::{CellAlign, RowAlign};
+use craft::ui::layout_components::{Grid, Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbPoints, ThumbSize};
 use craft::ui::primitives::{ContentPainterCx, PaintShape, StrokeWidth};
 use craft::ui::runtime::env::with_env;
@@ -29,6 +30,9 @@ const MANIPULATOR_SIZES: std::ops::RangeInclusive<f64> = 0.1..=1.0;
 
 /// The radial preview's size in the older settings surface
 const RADIAL_PREVIEW_SIZE: u16 = 96;
+
+/// The preview keeps its square, and the fields use the remaining popup width.
+const RADIAL_COLUMNS: &[ColumnWidth] = &[ColumnWidth::fill(1.0), ColumnWidth::Content];
 
 /// A compact color control beside its visible label
 const SYMMETRY_COLOR_WIDTH: u16 = 48;
@@ -100,8 +104,8 @@ fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
                 }
             });
 
-            Row::new().show(ui, |ui, _| {
-                Stack::new().show(ui, |ui, _| {
+            Grid::new(RADIAL_COLUMNS).fill_width().cells(CellAlign::Top).show(ui, |ui, _| {
+                Stack::new().fill_width().show(ui, |ui, _| {
                     let count = SliderField::new(tr("Count"), Bind::given(f64::from(edited.radial)), 2.0..=f64::from(MAX_RADIAL_COPIES))
                         .step(1.0)
                         .field_decimals(FieldDecimals::Fixed(0))

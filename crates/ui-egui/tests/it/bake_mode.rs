@@ -477,9 +477,13 @@ fn clicking_a_row_shows_that_maps_settings_without_changing_what_bakes() {
     assert!(harness.query_by_label("Attenuation").is_none());
     let labels = ["Switch Texture Set", "Switch Mesh Map"];
     let buttons = labels.map(|label| harness.get_by_role_and_label(Role::Button, label).rect());
+    let app = harness.state();
+    let set_name = app.session.doc.project.texture_sets[app.session.ts()].name.as_str();
+    let crumb_text = [set_name, "Opacity"];
     // A missing catalog icon still leaves an accessible button. The chevron itself is a textured quad.
     let mut paint: Vec<_> = harness.output().shapes.iter().map(|s| (&s.shape, s.clip_rect, s.transform_after_tessellation)).collect();
-    let mut drawn = [false; 2];
+    let mut chevrons = [None; 2];
+    let mut captions = [None; 2];
     while let Some((shape, clip, transform)) = paint.pop() {
         match shape {
             egui::Shape::Vec(children) => paint.extend(children.iter().map(|shape| (shape, clip, transform))),
@@ -490,14 +494,34 @@ fn clicking_a_row_shows_that_maps_settings_without_changing_what_bakes() {
                 if mesh.texture_id != egui::TextureId::default() && mesh.vertices.len() == 4 && mesh.vertices.iter().any(|v| v.color.a() > 0) =>
             {
                 let bounds = transform * shape.visual_bounding_rect();
-                for (slot, button) in drawn.iter_mut().zip(buttons) {
-                    *slot |= bounds.is_positive() && clip.contains_rect(bounds) && button.contains_rect(bounds);
+                for (slot, button) in chevrons.iter_mut().zip(buttons) {
+                    if bounds.is_positive() && clip.contains_rect(bounds) && button.contains_rect(bounds) {
+                        *slot = Some(bounds);
+                    }
+                }
+            }
+            egui::Shape::Text(text) => {
+                let bounds = transform * shape.visual_bounding_rect();
+                for (index, caption) in captions.iter_mut().enumerate() {
+                    let button = buttons[index];
+                    if text.galley.text() == crumb_text[index]
+                        && bounds.is_positive()
+                        && clip.expand(1.0).contains_rect(bounds)
+                        && bounds.left() >= button.right() - 1.0
+                        && (bounds.center().y - button.center().y).abs() < button.height() * 0.5
+                    {
+                        *caption = Some(bounds);
+                    }
                 }
             }
             _ => {}
         }
     }
-    assert_eq!(drawn, [true; 2], "both breadcrumb buttons paint their visible chevrons");
+    for ((chevron, caption), label) in chevrons.into_iter().zip(captions).zip(labels) {
+        let chevron = chevron.unwrap_or_else(|| panic!("{label} paints its chevron"));
+        let caption = caption.unwrap_or_else(|| panic!("{label} paints its caption"));
+        assert!((chevron.center().y - caption.center().y).abs() < 3.0, "{label} centers the arrow beside its caption");
+    }
     harness.get_by_role_and_label(Role::Label, "Opacity");
     assert!(harness.query_all_by_label("Mesh Map Settings").next().is_some());
     assert_eq!(enabled_maps(&harness), before);

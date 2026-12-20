@@ -336,7 +336,7 @@ fn console(ui: &mut Ui, log: &EventLog<'_>) {
         Text::new(tr("No export activity yet").to_owned()).show(ui);
         return;
     }
-    let _ = EventList::new(tr("Console")).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
+    let _ = EventList::new(tr("Console")).size(craft::theme::ControlSize::Sm).layout(EventListLayout::Console).show_items(ui, log, &mut |_, icx| {
         let Some(event) = log.event(icx.at) else { return ListRow::spacer() };
         let words = icx.words::<EventWords>();
         let words = words.as_ref();

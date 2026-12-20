@@ -20,8 +20,8 @@ use craft::ui::contract::{ShowContainer as _, Tracked};
 use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::layout_components::Stack;
 use craft::ui::list::{RowDress, ThumbAir, ThumbPoints, ThumbSize, TreeIndent};
-use craft::ui::runtime::env::{Overrides, with_env};
-use craft::ui::style::ScrollBarRest;
+use craft::ui::runtime::env::{Env, Overrides, with_env};
+use craft::ui::style::{DataColor, ScrollBarRest};
 use craft::ui::text::NumberPrecision;
 use egui::Ui;
 use texturecraft_engine::thumbs::ThumbSnapshots;
@@ -65,6 +65,29 @@ const ROW_HEIGHT: u16 = 52;
 const PICTURE_AIR: u16 = 14;
 /// How far a row stands in from the row of its group, in points: a disclosure's width, so the pictures line up
 const GROUP_STEP: f32 = 14.75;
+
+/// How much of the accent the selected rows' fill takes, as the active layer's fill leaned toward the accent before #1068
+const SELECTED_ACCENT_SHARE: f32 = 0.3;
+
+/// TextureCraft's row marks from the theme's accent: the selected rows' fill leans toward it, an accent bar runs down
+/// their start edge, and a shown layer's eye sits on the soft accent, as the rows were drawn before #1068.
+struct RowMarks {
+    selected_tint: DataColor,
+    selected_edge: DataColor,
+    eye_fill: DataColor,
+}
+
+impl RowMarks {
+    fn of(ui: &Ui) -> Self {
+        let accent = &Env::of(ui).tokens.color.accent;
+        let color = |rgba: craft::theme::Rgba| egui::Color32::from(craft::theme::Srgba::from(rgba));
+        RowMarks {
+            selected_tint: DataColor::new(color(accent.border).gamma_multiply(SELECTED_ACCENT_SHARE)),
+            selected_edge: DataColor::new(color(accent.border)),
+            eye_fill: DataColor::new(color(accent.soft)),
+        }
+    }
+}
 
 impl LayersView {
     /// Resolves a new sub-row rename request to its effect, and forgets the target once there is no request.
@@ -144,9 +167,13 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             let modes = blend::modes();
             let mut settings = LayersSettings::default();
             settings.options.thumbnail_size = ThumbSize::Custom(ThumbPoints::new(ROW_HEIGHT));
+            let marks = RowMarks::of(ui);
             let mut panel = LayersPanel::new(&view.model)
                 .settings(&settings)
                 .quiet_mask_slot()
+                .selected_tint(marks.selected_tint)
+                .selected_edge(marks.selected_edge)
+                .eye_fill(marks.eye_fill)
                 .blend_rows(false)
                 .filter_bar(false)
                 .deletable(false)

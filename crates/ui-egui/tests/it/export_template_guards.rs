@@ -45,7 +45,9 @@ fn a_long_output_name_keeps_the_channel_suffix_visible() {
     let library = Library::new("long-output-name");
     let mut h = harness(&library);
     let file = format!("$mesh_$textureSet_{}_$channel", "MaterialName".repeat(14));
-    h.state_mut().ui.export.draft.as_mut().unwrap().maps[0].file.clone_from(&file);
+    let mut preset = h.state().session.export_preset("Alpha tpl").unwrap();
+    preset.maps[0].file.clone_from(&file);
+    h.state_mut().run("export.preset.save", json!({ "preset": preset })).unwrap();
     h.run_steps(3);
 
     let field = h.get_by_role_and_label(egui::Role::TextInput, "File name of output 1");

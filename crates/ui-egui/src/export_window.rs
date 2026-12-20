@@ -210,6 +210,19 @@ pub fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         return;
     }
 
+    use craft::ui::runtime::env::with_env;
+    use craft::ui::sections::DialogFooterLook;
+
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(DialogFooterLook::End);
+        },
+        |ui| show_export(app, ui),
+    );
+}
+
+fn show_export(app: &mut TextureCraftApp, ui: &mut Ui) {
     // Read before the body closure holds the app
     let mut open = true;
     let reset_clicked = Cell::new(false);

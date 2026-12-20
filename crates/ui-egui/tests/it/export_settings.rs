@@ -48,6 +48,26 @@ fn shown(h: &Harness<'_, TextureCraftApp>, label: &str) -> usize {
 }
 
 #[test]
+fn split_export_fields_use_the_control_column_and_the_footer_ends_with_export() {
+    let h = harness();
+    let size = list_named(&h, "Size").rect();
+    let fields = [
+        (list_named(&h, "File type").rect(), list_named(&h, "Bit depth").rect()),
+        (list_named(&h, "Padding").rect(), h.get_by_role_and_label(egui::Role::SpinButton, "Dilation (pixels)").rect()),
+    ];
+    for (primary, companion) in fields {
+        assert!((primary.left() - size.left()).abs() < 3.0, "the first control starts at the shared column");
+        assert!(primary.right() <= companion.left(), "the controls stay separate within the row");
+        assert!(primary.right() > size.center().x, "the primary dropdown uses most of the control column");
+        assert!(companion.right() <= size.right() + 3.0, "the companion fits within the column");
+    }
+
+    let [cancel, save, export] =
+        ["Cancel", "Save settings", "Export"].map(|label| h.get_all_by_role_and_label(egui::Role::Button, label).next_back().unwrap().rect());
+    assert!(cancel.right() <= save.left() && save.right() <= export.left(), "the primary action comes after Cancel and Save settings");
+}
+
+#[test]
 fn cancel_undoes_the_changes_and_the_window_reopens_on_settings() {
     let mut h = harness();
     let before = h.state().ui.export.clone();

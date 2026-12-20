@@ -5,17 +5,17 @@ use craft::theme::{CustomVariant, Emphasis, RadiusStep, Tokens, Variant, Variant
 use craft::ui::buttons::button::ButtonStyleKey;
 use craft::ui::buttons::toggle_button::ToggleButtonStyleKey;
 use craft::ui::buttons::{ActiveLook, Button, ToggleButton};
-use craft::ui::choice::{Checkbox, Radio, RadioGroup};
-use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _};
+use craft::ui::choice::{Checkbox, ChoiceLook, Radio, RadioGroup};
+use craft::ui::contract::{Bind, EditResponse, LeastWidth, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::{Picture, PictureSize, Text};
-use craft::ui::form::{FieldDecimals, SliderField};
+use craft::ui::form::{FieldDecimals, SliderField, SliderFieldOutput};
 use craft::ui::layout::{CellAlign, RowAlign};
 use craft::ui::layout_components::{Grid, Row, Stack};
 use craft::ui::list::{ThumbAspect, ThumbPoints, ThumbSize};
 use craft::ui::primitives::{ContentPainterCx, PaintShape, StrokeWidth};
 use craft::ui::runtime::env::with_env;
 use craft::ui::sections::Section;
-use craft::ui::style::{Corners, DataColor, SurfaceKind};
+use craft::ui::style::{Corners, DataColor, SurfaceKind, TrackFill};
 use craft::ui::text::NumberLook;
 use egui::{Color32, Rect, Ui, vec2};
 use texturecraft_engine::paint::{FULL_TURN_DEGREES, MAX_RADIAL_COPIES, Symmetry};
@@ -71,7 +71,8 @@ fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
         Row::new().show(ui, |ui, _| {
             for (axis, name) in AXIS_NAMES.into_iter().enumerate() {
                 let on = mirror(&mut edited, axis);
-                if let Some(&checked) = Checkbox::new(Bind::given(*on)).label(name).id_salt(axis).show(ui).value() {
+                let checkbox = Checkbox::new(Bind::given(*on)).label(name).id_salt(axis);
+                if let Some(&checked) = show_checkbox(ui, checkbox).value() {
                     *on = checked;
                     edits = true;
                 }
@@ -80,7 +81,8 @@ fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
     });
 
     // Radial copies are on from two: turning them on gives the default count, turning them off none
-    if let Some(&on) = Checkbox::new(Bind::given(edited.radial > 1)).label(tr("Radial symmetry")).show(ui).value() {
+    let checkbox = Checkbox::new(Bind::given(edited.radial > 1)).label(tr("Radial symmetry"));
+    if let Some(&on) = show_checkbox(ui, checkbox).value() {
         edited.radial = if on { DEFAULT_RADIAL_COUNT } else { 0 };
         edits = true;
     }
@@ -108,8 +110,8 @@ fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
                 Stack::new().fill_width().show(ui, |ui, _| {
                     let count = SliderField::new(tr("Count"), Bind::given(f64::from(edited.radial)), 2.0..=f64::from(MAX_RADIAL_COPIES))
                         .step(1.0)
-                        .field_decimals(FieldDecimals::Fixed(0))
-                        .show(ui);
+                        .field_decimals(FieldDecimals::Fixed(0));
+                    let count = show_slider(ui, count);
                     if let Some(&count) = count.value() {
                         edited.radial = count.round().clamp(2.0, f64::from(MAX_RADIAL_COPIES)) as u8;
                         edits = true;
@@ -117,8 +119,8 @@ fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
 
                     let span = SliderField::new(tr("Angle span"), Bind::given(f64::from(edited.angle_span)), 0.0..=f64::from(FULL_TURN_DEGREES))
                         .step(1.0)
-                        .field_decimals(FieldDecimals::Fixed(0))
-                        .show(ui);
+                        .field_decimals(FieldDecimals::Fixed(0));
+                    let span = show_slider(ui, span);
                     if let Some(&span) = span.value() {
                         edited.angle_span = span as f32;
                         edits = true;
@@ -140,8 +142,8 @@ fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
             let position = SliderField::new(name, Bind::given(f64::from(edited.offset[axis])), range)
                 .field_decimals(FieldDecimals::Fixed(OFFSET_DECIMALS))
                 .enabled(movable[axis])
-                .id_salt(axis)
-                .show(ui);
+                .id_salt(axis);
+            let position = show_slider(ui, position);
             if let Some(&position) = position.value() {
                 edited.offset[axis] = position as f32;
                 edits = true;
@@ -192,8 +194,8 @@ fn show_controls(app: &mut TextureCraftApp, ui: &mut Ui) {
 
         let size = SliderField::new(tr("Manipulator size"), Bind::given(f64::from(app.ui.symmetry.manipulator_size)), MANIPULATOR_SIZES)
             .field_decimals(FieldDecimals::Fixed(SIZE_DECIMALS))
-            .enabled(app.ui.symmetry.show_manipulator)
-            .show(ui);
+            .enabled(app.ui.symmetry.show_manipulator);
+        let size = show_slider(ui, size);
         if let Some(&size) = size.value() {
             app.ui.symmetry.manipulator_size = size as f32;
         }
@@ -216,7 +218,29 @@ fn mirror(symmetry: &mut Symmetry, axis: usize) -> &mut bool {
 
 /// A display check box labelled `label` that writes `value` on its edit, enabled while `enabled`
 fn check(ui: &mut Ui, label: &'static str, value: &mut bool, enabled: bool) {
-    Checkbox::new(Bind::bound(value)).label(label).enabled(enabled).show(ui);
+    show_checkbox(ui, Checkbox::new(Bind::bound(value)).label(label).enabled(enabled));
+}
+
+/// Accent the slider's filled track in this popup, including when the numeric field is edited.
+fn show_slider(ui: &mut Ui, slider: SliderField<'_>) -> SliderFieldOutput {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(TrackFill::Accent);
+        },
+        |ui| slider.show(ui),
+    )
+}
+
+/// Use a neutral checkbox well without changing the neighboring radial axis radios.
+fn show_checkbox(ui: &mut Ui, checkbox: Checkbox<'_>) -> EditResponse<bool> {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(ChoiceLook::Well);
+        },
+        |ui| checkbox.show(ui),
+    )
 }
 
 /// Where the radial copies go, on a dark well: the stroke in the well's ink on the right, its copies in `copy_color`

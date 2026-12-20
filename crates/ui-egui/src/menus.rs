@@ -7,7 +7,9 @@
 // in place of a direct `craft-menu` dependency; the owner of the manifest (hub-lib) adds it.
 use craft::menu::{ItemState, Menu, MenuBar, MenuBarUi, Node, apply_keymap, apply_state};
 use craft::ui::contract::BodyCx;
+use craft::ui::list::CommandHighlight;
 use craft::ui::runtime::commands::{self, ChromeCommand, CommandRef, CommandSet, CommandState, CommandStates, FirePhase, FireSource, Fired};
+use craft::ui::runtime::env::with_env;
 use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use serde_json::{Value, json};
 use texturecraft_engine::Tool;
@@ -597,7 +599,7 @@ pub(crate) fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui, _cx: &mut B
     if app.native_menu.is_some() {
         return;
     }
-    let _ = MenuBarUi::new(&app.menu_bar).icons(false).show(ui);
+    let _ = with_env(ui, |overrides| overrides.values.set(CommandHighlight::Hover), |ui| MenuBarUi::new(&app.menu_bar).icons(false).show(ui));
 }
 
 /// Runs the app's catalog commands the runtime fired this frame: menu rows, keys in any of the app's windows, the palette.

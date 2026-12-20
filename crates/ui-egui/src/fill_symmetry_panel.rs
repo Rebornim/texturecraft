@@ -12,7 +12,7 @@ use craft::ui::pickers::Select;
 use craft::ui::primitives::Revision;
 use craft::ui::runtime::env::UnitKind;
 use craft::ui::sections::{GateLook, HeaderStrength, JumpTabs, Section};
-use craft::ui::style::DataChannel;
+use craft::ui::style::{DataChannel, TypeRole};
 use craft::ui::value_drag::SliderFill;
 use egui::Ui;
 use serde_json::{Value, json};
@@ -68,7 +68,7 @@ pub(crate) fn symmetry_section(
                     .strength(HeaderStrength::Capitals)
                     .ruled_header()
                     .controls(move |ui, _| {
-                        Text::new(reason).show(ui);
+                        Text::new(reason).role(TypeRole::Caption).show(ui);
                     })
                     .show(ui, |_, _| ());
             });

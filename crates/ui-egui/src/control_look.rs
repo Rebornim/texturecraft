@@ -24,15 +24,15 @@ const IDLE_RESET: f32 = 0.43;
 /// How far the rows of a settings group stand in from its heading, in points
 const GROUP_INSET: f32 = 12.0;
 /// How far the rows of a settings group that folds stand in from its chevron, past the guide line
-const FOLDING_INSET: f32 = 19.0;
+const FOLDING_INSET: f32 = 17.0;
 /// Where the guide line beside the rows of a group that folds stands, from its chevron's edge
-const GUIDE_AT: f32 = 10.0;
+const GUIDE_AT: f32 = 8.0;
 /// Room between the heading of a group that folds and its first row
 const FOLDING_GAP: f32 = 3.0;
 /// Room over the heading of a group that folds, past the gap between any two rows
 const FOLDING_ROOM: f32 = 1.0;
-/// How far the chevron of a group that folds stands out from the rows around it, where its own square leaves air
-const CHEVRON_OUTSET: f32 = 2.0;
+/// How far a slider's knob reaches past its row at either end, where the edge of the rows would cut it
+const KNOB_REACH: f32 = 1.0;
 /// How much closer to its heading a page's or group's first row stands than one row to the next
 const HEADING_LIFT: f32 = 1.5;
 /// The air beside the glyph of a reset button in its own square
@@ -137,7 +137,13 @@ pub(crate) fn set_in<R>(ui: &mut Ui, start: f32, end: f32, body: impl FnOnce(&mu
 /// `rows` under the heading of their page or group, a little closer to it than to each other
 pub(crate) fn under_heading(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) {
     ui.add_space(-HEADING_LIFT);
+    whole_knobs(ui);
     rows(ui);
+}
+
+/// Lets the knobs of the sliders in `ui` show whole at the ends of their tracks
+fn whole_knobs(ui: &mut Ui) {
+    ui.set_clip_rect(ui.clip_rect().expand2(vec2(KNOB_REACH, 0.0)));
 }
 
 /// A group of settings under the plain heading of `section`, its `rows` set in under it
@@ -145,20 +151,21 @@ pub(crate) fn settings_group(ui: &mut Ui, section: Section<'_>, mut rows: impl F
     let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
         under_heading(ui, |ui| set_in(ui, GROUP_INSET, 0.0, &mut rows));
     });
+    // The group is as tall as if its rows had not moved up
+    ui.add_space(-HEADING_LIFT);
 }
 
 /// A [`settings_group`] that folds by the chevron of its heading, with a guide line down the side of its `rows`
 pub(crate) fn folding_group(ui: &mut Ui, section: Section<'_>, mut rows: impl FnMut(&mut Ui)) {
     ui.add_space(FOLDING_ROOM);
-    set_in(ui, -CHEVRON_OUTSET, 0.0, |ui| {
-        let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
-            ui.add_space(FOLDING_GAP);
-            let (room, env) = (ui.available_rect_before_wrap(), Env::of(ui));
-            let x = if env.direction.is_rtl() { room.right() - GUIDE_AT } else { room.left() + GUIDE_AT };
-            let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));
-            set_in(ui, FOLDING_INSET, 0.0, &mut rows);
-            ui.painter().vline(x, room.top()..=ui.min_rect().bottom(), line);
-        });
+    let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
+        ui.add_space(FOLDING_GAP);
+        whole_knobs(ui);
+        let (room, env) = (ui.available_rect_before_wrap(), Env::of(ui));
+        let x = if env.direction.is_rtl() { room.right() - GUIDE_AT } else { room.left() + GUIDE_AT };
+        let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));
+        set_in(ui, FOLDING_INSET, 0.0, &mut rows);
+        ui.painter().vline(x, room.top()..=ui.min_rect().bottom(), line);
     });
 }
 

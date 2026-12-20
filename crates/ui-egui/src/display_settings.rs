@@ -75,7 +75,7 @@ pub(crate) fn body(app: &mut TextureCraftApp, ui: &mut Ui, jumped: Option<&Part>
 }
 
 /// Room between the last row of a section and the rule over the next one's caption, in points
-const SECTION_GAP: f32 = 18.5;
+const SECTION_GAP: f32 = 15.5;
 
 /// One section of the page under its caption and as a jump target of the tab strip; the framework sizes it while it is out of view
 fn page_section(ui: &mut Ui, key: Part, title: &'static str, jumped: Option<&Part>, mut rows: impl FnMut(&mut Ui)) {

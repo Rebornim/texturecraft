@@ -27,7 +27,7 @@ use crate::tabbed_page::TabbedPage;
 
 /// The least width of the label column, in points, as the panel's columns always had, and the wider one of a tool's page
 const LABEL_COLUMN: f32 = 90.0;
-const TOOL_LABEL_COLUMN: f32 = 102.0;
+pub(crate) const TOOL_LABEL_COLUMN: f32 = 102.0;
 
 /// The room a tool's page keeps at the end of its sliders' rows for their values, in points: the widest, "100.0", and air
 const TOOL_VALUE_ROOM: f32 = 40.5;

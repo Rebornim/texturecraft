@@ -125,13 +125,22 @@ fn assert_asset_icons_are_painted(harness: &Harness<'_, TextureCraftApp>, labels
 #[test]
 fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
     let types = ["Materials", "Smart materials", "Smart masks", "Filters", "Brushes", "Alphas", "Textures", "Environments"];
-    let reference = shelf(REFERENCE_WINDOW);
+    let mut reference = shelf(REFERENCE_WINDOW);
+    reference.state_mut().ui.shelf_tab = EVERY_TYPE;
+    reference.run_steps(3);
     assert_asset_icons_are_painted(&reference, &["Smart materials", "Smart masks", "Alphas", "Import resources..."]);
     let view = button(&reference, "Thumbnail size").rect();
-    for kind in types {
-        let filter = button(&reference, kind).rect();
+    let panel = reference.get_by_role_and_label(egui::Role::TabPanel, "Assets").rect();
+    for (index, kind) in types.into_iter().enumerate() {
+        let toggle = reference.get_by_role_and_label(egui::Role::RadioButton, kind);
+        let filter = toggle.rect();
+        assert!(filter.is_positive() && panel.contains_rect(filter), "{kind} stays within the Assets panel");
         assert!(filter.right() <= view.left(), "the size control follows the {kind} filter");
         assert!(filter.top() < view.bottom() && view.top() < filter.bottom(), "{kind} shares the size control's row at the reference width");
+        assert!(!toggle.accesskit_node().is_disabled(), "the {kind} fixture has available assets");
+        toggle.click();
+        reference.run_steps(3);
+        assert_eq!(reference.state().ui.shelf_tab, index, "the visible {kind} filter selects its type");
     }
     assert!(reference.query_by_label("Fonts").is_none(), "only the supported types appear in the filter strip");
     let actions = ["Saved searches", "Filter by path", "Refresh", "Reset query", "New Assets panel", "Import resources..."];
@@ -140,7 +149,10 @@ fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
         let second = button(&reference, pair[1]).rect();
         assert!(first.right() <= second.left(), "{} appears before {} in the reference footer", pair[0], pair[1]);
     }
-    let panel = reference.get_by_role_and_label(egui::Role::TabPanel, "Assets").rect();
+    for action in actions {
+        let bounds = button(&reference, action).rect();
+        assert!(bounds.is_positive() && panel.contains_rect(bounds), "{action} stays within the reference Assets footer");
+    }
     assert!(button(&reference, "Filter by path").rect().left() < panel.center().x);
     assert!(button(&reference, "Refresh").rect().right() > panel.center().x);
 
@@ -155,16 +167,20 @@ fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
     assert!(filter_bounds.top() < size_bounds.bottom() && size_bounds.top() < filter_bounds.bottom(), "filter and size share one row");
     assert!(harness.query_by_role_and_label(egui::Role::RadioButton, "Smart masks").is_none(), "filters are in the picker at the narrow width");
 
-    picker.click();
+    harness.state_mut().ui.shelf_tab = EVERY_TYPE;
     harness.run_steps(3);
-    for kind in types {
+    for (index, kind) in types.into_iter().enumerate() {
+        harness.get_by_role_and_label(egui::Role::Button, "Filter by type").click();
+        harness.run_steps(3);
         let option = harness.get_by_role_and_label(egui::Role::MenuItemRadio, kind);
         assert!(!option.accesskit_node().is_disabled(), "the {kind} filter is reachable in the picker");
+        let bounds = option.rect();
+        assert!(bounds.is_positive() && harness.ctx.content_rect().contains_rect(bounds), "{kind} stays visible in the picker");
+        assert!(harness.query_by_role_and_label(egui::Role::MenuItemRadio, "Fonts").is_none(), "the picker lists only the supported types");
+        option.click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().ui.shelf_tab, index, "the narrow {kind} option selects its type");
     }
-    assert!(harness.query_by_role_and_label(egui::Role::MenuItemRadio, "Fonts").is_none(), "the picker lists only the supported types");
-    harness.get_by_role_and_label(egui::Role::MenuItemRadio, "Smart masks").click();
-    harness.run_steps(3);
-    assert_eq!(harness.state().ui.shelf_tab, SMART_MASKS_TYPE, "an enabled filter remains selectable");
 
     harness.get_by_role_and_label(egui::Role::Button, "Filter by type").click();
     harness.run_steps(3);

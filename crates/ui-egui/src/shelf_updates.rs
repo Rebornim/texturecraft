@@ -2,7 +2,7 @@
 
 use craft::ui::buttons::Button;
 use craft::ui::choice::Switch;
-use craft::ui::contract::{Bind, LeastWidth, Props as _, Show as _, ShowContainer as _, SideLabel};
+use craft::ui::contract::{Bind, FieldLayout, LeastWidth, Props as _, Show as _, ShowContainer as _, SideLabel};
 use craft::ui::form::Field;
 use craft::ui::popover::Popover;
 use craft::ui::runtime::frame;
@@ -178,6 +178,7 @@ pub(crate) fn popover(app: &mut TextureCraftApp, ui: &mut Ui, opener: &Response,
         });
         Section::fixed(tr("Advanced settings")).show(ui, |ui, _| {
             Field::new(tr(SKIP_MISMATCH))
+                .layout(FieldLayout::After)
                 .side(SideLabel::new().info(
                     tr("For assets with parameters: an update whose parameters were renamed or removed would change your texturing, so it is skipped. TextureCraft doesn't update assets with parameters from their files yet, so there is nothing to skip."),
                 ))

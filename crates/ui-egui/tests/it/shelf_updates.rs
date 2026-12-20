@@ -49,6 +49,13 @@ fn refresh_settings_open_in_a_compact_popover_without_inline_help_paragraphs() {
         assert!(bounds.is_positive() && frame.contains_rect(bounds), "{role:?} {label} stays inside Refresh: {bounds:?}");
     }
 
+    let mismatch = "Skip assets when their parameters mismatch";
+    let caption = popover.get_by_role_and_label(Role::Label, mismatch).rect();
+    let unavailable = popover.get_by_role_and_label(Role::Switch, mismatch);
+    let switch = unavailable.rect();
+    assert!(unavailable.accesskit_node().is_disabled());
+    assert!(switch.right() <= caption.left() && switch.top() < caption.bottom() && caption.top() < switch.bottom());
+
     for help in [
         "Reads your saved assets from disk again every few minutes, so new and changed ones show here.",
         "Every few minutes, reads again the images whose files changed since this project imported them. Each update is one undo step.",

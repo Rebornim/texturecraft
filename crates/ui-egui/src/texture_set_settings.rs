@@ -181,6 +181,49 @@ fn size_pair(ui: &mut Ui, ts: usize, set: &TextureSet, sizes: &[Entry<u32>]) -> 
         .flatten()
 }
 
+/// Keep the whole caption beside a useful slider and its numeric input in a narrow Settings column.
+fn height_strength_edit(ui: &mut Ui, ts: usize, strength: f32) -> Vec<EditEvent<f64>> {
+    use craft::behavior::Proposal;
+    use craft::ui::runtime::env::Env;
+    use craft::ui::style::TypeRole;
+    use egui::{Sense, pos2, vec2};
+
+    const COMPACT_ROW_MINIMUM: f32 = 156.0;
+    const CAPTION_SHARE: f32 = 0.36;
+
+    let label = tr("Height to normal strength");
+    let slider = || {
+        let range = f64::from(*HEIGHT_STRENGTH_RANGE.start())..=f64::from(*HEIGHT_STRENGTH_RANGE.end());
+        SliderField::new(label, Bind::given(f64::from(strength)), range)
+            .layout(SliderFieldLayout::Inline)
+            .field_decimals(FieldDecimals::Fixed(2))
+            .edit_target(("tss_height_strength", ts))
+    };
+    let mut caption = Text::new(label).role(TypeRole::Label);
+    let caption_ideal = caption.measure_in(ui, Proposal::Ideal);
+    let control_ideal = slider().measure_in(ui, Proposal::Ideal);
+    let width = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    if width < COMPACT_ROW_MINIMUM || width >= caption_ideal.x + gap + control_ideal.x {
+        return Field::new(label).layout(FieldLayout::Beside).show(ui, |ui, _| slider().show(ui).edit.events.into_iter().collect()).inner.unwrap_or_default();
+    }
+
+    // The stock Field stacks when the slider's ideal track cannot fit. Allocate the real wrapped caption
+    // and give the existing control the remaining space, without splitting its edit and undo state.
+    let caption_width = caption_ideal.x.min(width * CAPTION_SHARE);
+    let caption_height = caption.measure_in(ui, Proposal::Width(caption_width)).y;
+    let height = caption_height.max(control_ideal.y);
+    let (row, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let rtl = Env::of(ui).direction().is_rtl();
+    let control_width = width - caption_width - gap;
+    let caption_left = if rtl { row.right() - caption_width } else { row.left() };
+    let control_left = if rtl { row.left() } else { row.left() + caption_width + gap };
+    let caption_rect = Rect::from_min_size(pos2(caption_left, row.center().y - caption_height / 2.0), vec2(caption_width, caption_height));
+    let control_rect = Rect::from_min_size(pos2(control_left, row.center().y - control_ideal.y / 2.0), vec2(control_width, control_ideal.y));
+    caption.show_at(ui, caption_rect);
+    slider().show_at(ui, control_rect).edit.events.into_iter().collect()
+}
+
 /// Add or remove channels, a row per channel (name, format and its menu, remove), then how they mix
 fn channels(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) -> Vec<Edit> {
     let mut edits = Vec::new();
@@ -200,19 +243,7 @@ fn channels(ui: &mut Ui, app: &TextureCraftApp, ts: usize, set: &TextureSet) -> 
     }
 
     // A drag is one gesture: its first change opens the undo step and the rest merge into it
-    let range = f64::from(*HEIGHT_STRENGTH_RANGE.start())..=f64::from(*HEIGHT_STRENGTH_RANGE.end());
-    let strength = Field::new(tr("Height to normal strength"))
-        .layout(FieldLayout::Beside)
-        .show(ui, |ui, _| {
-            let dragged = SliderField::new(tr("Height to normal strength"), Bind::given(f64::from(set.height_strength)), range.clone())
-                .layout(SliderFieldLayout::Inline)
-                .field_decimals(FieldDecimals::Fixed(2))
-                .edit_target(("tss_height_strength", ts))
-                .show(ui);
-            dragged.edit.events.into_iter().collect::<Vec<EditEvent<f64>>>()
-        })
-        .inner
-        .unwrap_or_default();
+    let strength = height_strength_edit(ui, ts, set.height_strength);
     for (strength, merge) in merged(ui.ctx(), &strength) {
         edits.push(Edit::Run("textureSet.settings", json!({"ts": ts, "heightStrength": strength as f32, "merge": merge})));
     }
@@ -408,7 +439,6 @@ pub(crate) fn resolutions() -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use craft::theme::Variant;
-    use craft::ui::runtime::env::Env;
     use craft::ui::style::rgba_color;
     use egui::{Color32, epaint::ClippedShape, vec2};
     use egui_kittest::Harness;
@@ -496,6 +526,12 @@ mod tests {
             assert!(caption.right() < control.left(), "{label} caption sits before its control: {caption:?}, {control:?}");
             assert!((caption.center().y - control.center().y).abs() <= 1.0, "{label} shares a row with its control: {caption:?}, {control:?}");
         }
+
+        let track = harness.get_by_role_and_label(egui::Role::Slider, "Height to normal strength").rect();
+        let value = harness.get_by_role_and_label(egui::Role::SpinButton, "Height to normal strength").rect();
+        assert!(track.width() >= 32.0, "Height keeps usable pointer travel: {track:?}");
+        assert!(track.right() <= value.left(), "Height has separate slider and numeric controls: {track:?}, {value:?}");
+        assert!((track.center().y - value.center().y).abs() <= 1.0, "Height's number stays on the slider row: {track:?}, {value:?}");
 
         let normal_caption = harness.get_by_role_and_label(egui::Role::Label, "Normal mixing").rect();
         let normal_control = harness.get_by_role_and_label(egui::Role::ComboBox, "Normal mixing").rect();

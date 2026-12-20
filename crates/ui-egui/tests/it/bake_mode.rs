@@ -588,10 +588,25 @@ fn mesh_map_accessible_names_and_checkboxes_survive_without_a_duplicate_header()
 
 #[test]
 fn high_poly_scene_keeps_its_boxed_list_and_named_remove_action() {
+    fn paints_folder_tail(shape: &egui::Shape, clip: egui::Rect, transform: egui::emath::TSTransform) -> bool {
+        match shape {
+            egui::Shape::Vec(children) => children.iter().any(|child| paints_folder_tail(child, clip, transform)),
+            egui::Shape::PaintChunk(children) => children
+                .iter()
+                .any(|child| paints_folder_tail(&child.shape, clip.intersect(transform * child.clip_rect), transform * child.transform_after_tessellation)),
+            egui::Shape::Text(text) => {
+                let shown = text.galley.text();
+                shown.contains('…') && shown.ends_with("/review-files") && clip.expand(1.0).contains_rect(transform * shape.visual_bounding_rect())
+            }
+            _ => false,
+        }
+    }
+
+    const FOLDER: &str = r"C:\Long texture review folder\Artwork and comparison materials\Detailed models for the baking review\review-files";
     let mut harness = harness(None);
     harness.state_mut().ui.dock.focus(Panel::CommonSettings);
     harness.state_mut().session.add_high_poly_bytes("High.obj", b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".to_vec()).unwrap();
-    harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"C:\Models\Characters".into());
+    harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(FOLDER.into());
     harness.run_steps(3);
 
     // Reveal the panel section first, then scroll the list to materialize its virtualized row.
@@ -603,7 +618,15 @@ fn high_poly_scene_keeps_its_boxed_list_and_named_remove_action() {
         .query_all_by_label_contains("High.obj")
         .find(|node| node.accesskit_node().role() == Role::ListItem)
         .expect("the high-poly file row keeps its name in the accessible label");
-    assert!(file.accesskit_node().description().is_some_and(|description| description.contains("C:/Models/Characters")));
+    let normalized = FOLDER.replace('\\', "/");
+    assert!(
+        file.accesskit_node().description().is_some_and(|description| description.contains(&normalized)),
+        "assistive technology gets the whole normalized folder"
+    );
+    assert!(
+        harness.output().shapes.iter().any(|shape| paints_folder_tail(&shape.shape, shape.clip_rect, shape.transform_after_tessellation)),
+        "the file row cuts the long folder path while keeping the final folder visible"
+    );
     harness.state_mut().session.doc.bake_meshes.high[0].folder = Some(r"/home/me/models\old".into());
     harness.run_steps(3);
     let file = harness

@@ -8,10 +8,12 @@ use craft::behavior::{DisplayOrder, IconId, ItemSource};
 use craft::theme::variant::Variant;
 use craft::ui::buttons::IconButton;
 use craft::ui::contract::{CollectionEvent, FieldLayout, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing};
+use craft::ui::display::{Elide, Shade, Text};
 use craft::ui::form::Field;
 use craft::ui::list::{List, ListRow, RowEvent, RowInk, TrailingFace, TrailingPart};
 use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::env::Label;
+use craft::ui::style::TypeRole;
 use egui::Ui;
 
 /// A row's remove part
@@ -95,7 +97,7 @@ impl ItemSource<String> for Rows<'_, '_> {}
 
 /// The list `label` over `rows`, at least `min_rows` rows tall and as tall as its rows, with `add` beside it
 /// (disabled while `add.enabled` is false or the ui is disabled). Each row shows a cube, the file's name
-/// and its folder, both end-elided with the full path as the row's tooltip, and a remove part named `remove_label`
+/// and its folder, cut to preserve the final folder with the full path as the row's tooltip, and a remove part named `remove_label`
 /// with the file's name; a loading row is dimmed and has none. The add and the remove asked for this pass
 pub(crate) fn file_list(
     ui: &mut Ui,
@@ -152,13 +154,14 @@ pub(crate) fn file_list(
 /// The list row of `row`: its remove part is named `remove_label` and the file's name, so each row's part has its own
 /// name
 fn file_row(row: &FileRow<'_>, remove_label: &Label) -> ListRow<'static> {
-    let full = match row.folder {
-        Some(folder) => format!("{}\n{}", row.name, display_folder(folder)),
-        None => row.name.to_owned(),
-    };
-    let mut item = ListRow::new(row.name.to_owned()).icon(IconSpec::svg(IconId::new("cube"))).tooltip(full);
+    let mut item = ListRow::new(row.name.to_owned()).icon(IconSpec::svg(IconId::new("cube")));
     if let Some(folder) = row.folder {
-        item = item.detail(display_folder(folder));
+        let folder = display_folder(folder);
+        let path = Text::new(folder.clone()).role(TypeRole::Caption).shade(Shade::Faint).elide(Elide::Path).sizing(Sizing::FillWidth);
+        item =
+            item.accessible_name(format!("{} {folder}", row.name)).description(folder.clone()).tooltip(format!("{}\n{folder}", row.name)).below(path, |_| ());
+    } else {
+        item = item.tooltip(row.name.to_owned());
     }
     if row.loading {
         return item.ink(RowInk::Dimmed);

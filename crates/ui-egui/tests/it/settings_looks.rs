@@ -1,7 +1,7 @@
 //! Display Settings, Shader Settings, the symmetry popover and the Channels dialog keep the quiet look they had before the
 //! move onto the shared components: page titles in capitals, groups that fold by a chevron, and small check boxes
 
-use egui::{Color32, Rect, Role, Shape};
+use egui::{Color32, Pos2, Rect, Role, Shape, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use texturecraft_ui_egui::TextureCraftApp;
@@ -14,6 +14,9 @@ const WINDOW_SIZE: egui::Vec2 = egui::vec2(1760.0, 1400.0);
 
 /// Frames for a dialog to open and lay itself out
 const DIALOG_FRAMES: usize = 5;
+
+/// A point this far inside a strip or a margin of the Layers panel is well clear of its edges
+const STRIP_DEPTH: f32 = 1.5;
 
 /// How far a check box's face may be from a square
 const SQUARE_SLACK: f32 = 0.5;
@@ -89,6 +92,25 @@ fn folds_by_a_chevron(harness: &Harness<'_, TextureCraftApp>, title: &str) -> bo
         })
         .collect();
     !arrows.is_empty() && arrows.into_iter().all(|line| line)
+}
+
+/// The colour of the ground painted at `at`
+fn ground(harness: &Harness<'_, TextureCraftApp>, at: Pos2) -> Option<Color32> {
+    painted(harness).iter().rev().find_map(|shape| match shape {
+        Shape::Rect(rect) if rect.fill.is_opaque() && rect.rect.contains(at) => Some(rect.fill),
+        _ => None,
+    })
+}
+
+/// The strip under a layer's row shows the panel, and so does the margin beside the row
+#[test]
+fn the_layers_panel_has_one_ground_round_its_rows() {
+    let harness = app();
+    let row = harness.get_all_by_role(Role::TreeItem).next().expect("a layer's row").rect();
+    let strip = ground(&harness, pos2(row.center().x, row.bottom() - STRIP_DEPTH)).expect("a ground under the row");
+    let margin = ground(&harness, pos2(row.left() - STRIP_DEPTH, row.center().y)).expect("a ground beside the row");
+    assert_eq!(margin, strip);
+    assert_ne!(strip, ground(&harness, pos2(row.center().x, row.top() + STRIP_DEPTH)).expect("the row's own ground"));
 }
 
 #[test]

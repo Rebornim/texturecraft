@@ -17,9 +17,12 @@ use craft::layers::ui::panel::{EyeAlt, Groups, LayersFooter, LayersPanel, Rename
 use craft::layers::ui::rows::LayerPropertyEdit;
 use craft::layers::ui::tree::{LayerRowKey, SubRowGroup};
 use craft::ui::contract::{ShowContainer as _, Tracked};
+use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::layout_components::Stack;
-use craft::ui::list::{ThumbAir, ThumbPoints, ThumbSize};
+use craft::ui::list::{RowDress, ThumbAir, ThumbPoints, ThumbSize, TreeIndent};
 use craft::ui::runtime::env::{Overrides, with_env};
+use craft::ui::style::ScrollBarRest;
+use craft::ui::text::NumberPrecision;
 use egui::Ui;
 use texturecraft_engine::thumbs::ThumbSnapshots;
 use texturecraft_engine::{Session, StackTarget};
@@ -60,6 +63,8 @@ pub(crate) struct LayersView {
 const ROW_HEIGHT: u16 = 52;
 /// How much of that height stays free round the layer's picture
 const PICTURE_AIR: u16 = 14;
+/// How far a row stands in from the row of its group, in points: a disclosure's width, so the pictures line up
+const GROUP_STEP: f32 = 14.75;
 
 impl LayersView {
     /// Resolves a new sub-row rename request to its effect, and forgets the target once there is no request.
@@ -169,7 +174,14 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 panel = panel.start_rename(row);
             }
             let rows = |overrides: &mut Overrides| {
-                overrides.values.set(ThumbAir::new(PICTURE_AIR));
+                overrides
+                    .values
+                    .set(RowDress::Soft)
+                    .set(ThumbAir::new(PICTURE_AIR))
+                    .set(TreeIndent::new(GROUP_STEP))
+                    .set(DisclosureLook::Chevron)
+                    .set(ScrollBarRest::Hidden)
+                    .set(NumberPrecision::Measured);
             };
             let out = with_env(ui, rows, |ui| crate::control_look::quiet_accent(ui, |ui| panel.show(ui)));
             Some((out, edits.into_inner()))

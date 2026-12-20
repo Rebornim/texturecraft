@@ -25,7 +25,7 @@ use texturecraft_engine::core::{Backface, Channel, Fill, Filtering, LayerId, Pro
 use texturecraft_engine::layer_cmds::{MAX_PLACEMENT, MIN_SCALE};
 
 use crate::TextureCraftApp;
-use crate::control_look::reset_button;
+use crate::control_look::{end_reset_button, reset_button};
 use crate::dock::with;
 use crate::edit_merge::last_edit;
 use crate::fill_pictures::{
@@ -158,7 +158,7 @@ pub(crate) fn placement_sections(app: &mut TextureCraftApp, ui: &mut Ui, fill: &
         Section::fixed(key)
             .strength(HeaderStrength::Capitals)
             .controls(|ui, _| {
-                if reset_button(ui, tr("Reset Fill"), changed) {
+                if end_reset_button(ui, tr("Reset Fill"), changed) {
                     reset = true;
                 }
             })

@@ -14,8 +14,11 @@ pub(crate) const LOG: &str = "texturecraft_log";
 /// The History panel's icon: Phosphor `clock-counter-clockwise` (the catalog's `clock` has no back arrow).
 pub(crate) const HISTORY: &str = "texturecraft_history";
 
+/// [`HISTORY`]'s drawing with a little more air around it
+const RESTORE: &str = "texturecraft_restore";
+
 /// The icon of a button that puts a section or a row back to its defaults
-pub(crate) const RESTORE_DEFAULTS: IconId = IconId::new(HISTORY);
+pub(crate) const RESTORE_DEFAULTS: IconId = IconId::new(RESTORE);
 
 /// The app's icon set; registered before the first pass so every `IconSpec` of these names draws.
 pub(crate) static ICONS: AppIcons = AppIcons::new(
@@ -25,5 +28,6 @@ pub(crate) static ICONS: AppIcons = AppIcons::new(
         (EXPORT, include_bytes!("../assets/icons/export.svg")),
         (LOG, include_bytes!("../assets/icons/log.svg")),
         (HISTORY, include_bytes!("../assets/icons/history.svg")),
+        (RESTORE, include_bytes!("../assets/icons/restore.svg")),
     ],
 );

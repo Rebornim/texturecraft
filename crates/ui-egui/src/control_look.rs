@@ -13,7 +13,8 @@ use craft::ui::runtime::env::{Env, with_env};
 use craft::ui::sections::{HeaderStrength, Section};
 use craft::ui::style::GlyphRole;
 use craft::ui::text::{InlineInk, NumberLook};
-use egui::{Color32, Stroke, Ui, UiBuilder};
+use craft::ui::value_drag::KnobLook;
+use egui::{Color32, Stroke, Ui, UiBuilder, vec2};
 
 use crate::app_icons::RESTORE_DEFAULTS;
 
@@ -27,7 +28,15 @@ const FOLDING_INSET: f32 = 17.0;
 /// Where the guide line beside the rows of a group that folds stands, from its chevron's edge
 const GUIDE_AT: f32 = 8.0;
 /// Room between the heading of a group that folds and its first row
-const FOLDING_GAP: f32 = 2.5;
+const FOLDING_GAP: f32 = 3.0;
+/// Room over the heading of a group that folds, past the gap between any two rows
+const FOLDING_ROOM: f32 = 1.0;
+/// How far a slider's knob reaches past the rows at the end of its track, in points
+const KNOB_REACH: f32 = 1.0;
+/// How much closer to its heading a page's or group's first row stands than one row to the next
+const HEADING_LIFT: f32 = 1.5;
+/// The air beside the glyph of a reset button in its own square
+const RESET_AIR: f32 = 5.0;
 
 /// `body` with every number field and slider value as plain text at the end of its row, with no box until it takes
 /// the focus, its unit set against the number ("45°")
@@ -72,6 +81,7 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
             overrides
                 .values
                 .set(NumberLook::PlainFlush)
+                .set(KnobLook::SmallRing)
                 .set(StackedSliderLook::Close)
                 .set(ChoiceLook::Button)
                 .set(DisclosureLook::Chevron)
@@ -124,17 +134,42 @@ pub(crate) fn set_in<R>(ui: &mut Ui, start: f32, end: f32, body: impl FnOnce(&mu
     ui.scope_builder(UiBuilder::new().max_rect(room), body).inner
 }
 
+/// `rows` under the heading of their page or group, a little closer to it than to each other
+pub(crate) fn under_heading(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) {
+    ui.add_space(-HEADING_LIFT);
+    whole_knobs(ui);
+    rows(ui);
+}
+
+/// Lets the knobs of the sliders in `ui` show whole at the ends of their tracks
+fn whole_knobs(ui: &mut Ui) {
+    ui.set_clip_rect(ui.clip_rect().expand2(vec2(KNOB_REACH, 0.0)));
+}
+
+/// A hairline across `ui` between two sections
+pub(crate) fn section_rule(ui: &mut Ui) {
+    let env = Env::of(ui);
+    let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));
+    let room = ui.available_rect_before_wrap();
+    ui.painter().hline(room.x_range(), room.top() + line.width / 2.0, line);
+    ui.add_space(line.width);
+}
+
 /// A group of settings under the plain heading of `section`, its `rows` set in under it
 pub(crate) fn settings_group(ui: &mut Ui, section: Section<'_>, mut rows: impl FnMut(&mut Ui)) {
     let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
-        set_in(ui, GROUP_INSET, 0.0, &mut rows);
+        under_heading(ui, |ui| set_in(ui, GROUP_INSET, 0.0, &mut rows));
     });
+    // The group is as tall as if its rows had not moved up
+    ui.add_space(-HEADING_LIFT);
 }
 
 /// A [`settings_group`] that folds by the chevron of its heading, with a guide line down the side of its `rows`
 pub(crate) fn folding_group(ui: &mut Ui, section: Section<'_>, mut rows: impl FnMut(&mut Ui)) {
+    ui.add_space(FOLDING_ROOM);
     let _ = section.strength(HeaderStrength::Plain).show(ui, |ui, _| {
         ui.add_space(FOLDING_GAP);
+        whole_knobs(ui);
         let (room, env) = (ui.available_rect_before_wrap(), Env::of(ui));
         let x = if env.direction.is_rtl() { room.right() - GUIDE_AT } else { room.left() + GUIDE_AT };
         let line = Stroke::new(env.tokens.stroke.thin, Color32::from(Srgba::from(env.tokens.color.line.divider)));
@@ -153,4 +188,14 @@ pub(crate) fn reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> b
         IconButton::new(RESTORE_DEFAULTS).label(label).tooltip(label).shape(IconButtonShape::Bare).glyphs(GlyphRole::Tool).enabled(changed).show(ui).clicked()
     })
     .inner
+}
+
+/// A [`reset_button`] that ends its heading's row: its glyph, not the air of its square, stands at the row's end
+pub(crate) fn end_reset_button(ui: &mut Ui, label: &'static str, changed: bool) -> bool {
+    let shift = if Env::of(ui).direction.is_rtl() { -RESET_AIR } else { 0.0 };
+    let room = ui.available_rect_before_wrap().translate(vec2(shift, 0.0));
+    let mut past_end = ui.new_child(UiBuilder::new().max_rect(room));
+    let pressed = reset_button(&mut past_end, label, changed);
+    ui.allocate_space(past_end.min_rect().size() - vec2(RESET_AIR, 0.0));
+    pressed
 }

@@ -130,6 +130,32 @@ fn display_settings_titles_are_capitals_over_plain_groups_and_small_boxes() {
     assert_small(&harness, "Cast shadows", standard);
 }
 
+/// The ink the text `text` is painted in, where it is
+fn ink(harness: &Harness<'_, TextureCraftApp>, text: &str) -> Option<Color32> {
+    painted(harness).iter().find_map(|shape| match shape {
+        Shape::Text(shown) if shown.galley.text() == text => {
+            Some(shown.override_text_color.unwrap_or_else(|| match shown.galley.job.sections[0].format.color {
+                Color32::PLACEHOLDER => shown.fallback_color,
+                own => own,
+            }))
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn headings_and_layer_names_stand_out_from_the_text_beside_them() {
+    let mut harness = app();
+    crate::show_rail_panel(&mut harness, "ui.view.display", Panel::Display);
+
+    let row = ink(&harness, "Environment Rotation").expect("a row's label");
+    assert_ne!(ink(&harness, "Environment").expect("a group's heading"), row);
+    assert_ne!(ink(&harness, "ENVIRONMENT SETTINGS").expect("a page's heading"), row);
+
+    let layers = &harness.state().session.doc.project.layers;
+    assert_ne!(layers.values().find_map(|layer| ink(&harness, &layer.name)).expect("a layer's name"), row);
+}
+
 #[test]
 fn shader_settings_groups_fold_by_a_chevron_and_hold_small_boxes() {
     let mut harness = app();

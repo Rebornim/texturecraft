@@ -1,7 +1,7 @@
 //! The Assets panel's refresh popover: automatic updates of the panel and of the project's images
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::json;
 use texturecraft_engine::brush_preset_cmds::UserBrush;
 use texturecraft_ui_egui::TextureCraftApp;
@@ -20,6 +20,15 @@ fn refresh_popup() -> Harness<'static, TextureCraftApp> {
     harness.get_all_by_label("Refresh").next().unwrap().click();
     harness.run_steps(2);
     harness
+}
+
+#[test]
+fn refresh_settings_open_in_a_compact_popover_without_inline_help_paragraphs() {
+    let harness = refresh_popup();
+    let heading = harness.get_by_label("Automatic updates").rect();
+    let manual = harness.get_by_label("Update resources used in project").rect();
+    assert!(heading.union(manual).width() <= 300.0, "Refresh controls stay inside the compact popover");
+    assert!(harness.query_by_label("How often the automatic updates above run.").is_none(), "help stays behind its info control");
 }
 
 /// Moves the app's clock on by more than a minute in one frame, then lets the frames after it settle

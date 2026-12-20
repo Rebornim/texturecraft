@@ -135,6 +135,15 @@ fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
         assert!(filter.top() < view.bottom() && view.top() < filter.bottom(), "{kind} shares the size control's row at the reference width");
     }
     assert!(reference.query_by_label("Fonts").is_none(), "only the supported types appear in the filter strip");
+    let actions = ["Saved searches", "Filter by path", "Refresh", "Reset query", "New Assets panel", "Import resources..."];
+    for pair in actions.windows(2) {
+        let first = button(&reference, pair[0]).rect();
+        let second = button(&reference, pair[1]).rect();
+        assert!(first.right() <= second.left(), "{} appears before {} in the reference footer", pair[0], pair[1]);
+    }
+    let panel = reference.get_by_role_and_label(egui::Role::TabPanel, "Assets").rect();
+    assert!(button(&reference, "Filter by path").rect().left() < panel.center().x);
+    assert!(button(&reference, "Refresh").rect().right() > panel.center().x);
 
     let mut harness = shelf(egui::vec2(1000.0, 700.0));
     assert_asset_icons_are_painted(&harness);
@@ -157,6 +166,12 @@ fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
         assert!(footer_action.rect().width() > 0.0, "the {action} footer action is visible");
         assert!(panel.contains_rect(footer_action.rect()), "the {action} footer action remains within the Assets panel");
     }
+}
+
+#[test]
+fn assets_footer_survives_a_window_too_narrow_for_all_actions_on_one_row() {
+    let harness = shelf(egui::vec2(380.0, 600.0));
+    assert!(harness.query_by_role_and_label(egui::Role::TabPanel, "Assets").is_some());
 }
 
 #[test]

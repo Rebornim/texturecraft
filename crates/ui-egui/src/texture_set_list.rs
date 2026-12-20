@@ -10,7 +10,7 @@ use craft::behavior::{ColumnKey, ColumnWidth, DisplayOrder, EditEvent, IconId, I
 use craft::ui::bars::{Bar, BarKind};
 use craft::ui::buttons::{IconButton, PopupMark, ToggleButton};
 use craft::ui::contract::{
-    Bind, CollectionEvent, CollectionResponse, ColumnSpec, Entry, PopupKind, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _,
+    Bind, CollectionEvent, CollectionResponse, ColumnSpec, Entry, Gap, PopupKind, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _,
     ToggleColumn, TooltipSpec, Trigger, request_rename,
 };
 use craft::ui::display::{Elide, Shade, Text};
@@ -19,7 +19,8 @@ use craft::ui::menu::Menu;
 use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::pickers::{Select, SelectLook};
 use craft::ui::primitives::IconSpec;
-use craft::ui::runtime::env::Label;
+use craft::ui::runtime::env::{Env, Label};
+use craft::ui::style::{StyleColor, rgba_color};
 
 use craft::theme::variant::Tone;
 use craft::ui::contract::Politeness;
@@ -352,14 +353,14 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
     let mut picked_mode = None;
     let mut picked_check = None;
     let mut run_solo = false;
-    let bar = Bar::new(tr("Texture set tools"), BarKind::Tool).trailing(|ui, _| match mode {
+    let bar = Bar::new(tr("Texture set tools"), BarKind::Tool).gap(Gap::Stack).trailing(|ui, _| match mode {
         // The descriptions choice is the list's own look, so it stays in the UI, at the bar's far end
         SetListMode::Painting => {
             let button = IconButton::new(IconSpec::svg(IconId::new(app_icons::LIST_SETTINGS)))
                 .label(tr("Texture set list settings"))
                 .popup(PopupKind::Menu)
                 .popup_mark(PopupMark::Beside);
-            let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
+            let button = crate::menu_look::list_menu_button(ui, |ui| button.show(ui));
             if let Some(mode) = crate::menu_look::small_menus(ui, |ui| {
                 Menu::new(tr("Descriptions"))
                     .opened_by(&button.response, Trigger::Press)
@@ -376,7 +377,7 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
                 .label(tr("Texture sets to bake"))
                 .popup(PopupKind::Menu)
                 .popup_mark(PopupMark::Beside);
-            let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
+            let button = crate::menu_look::list_menu_button(ui, |ui| button.show(ui));
             if let Some(check) = crate::menu_look::small_menus(ui, |ui| {
                 Menu::new(tr("Bake")).opened_by(&button.response, Trigger::Press).tab_of(&button.response).align(Align::End).pick(ui, &bake_checks).picked
             }) {
@@ -389,16 +390,18 @@ fn toolbar(app: &mut TextureCraftApp, ui: &mut Ui, mode: SetListMode, rows: &[Se
             .label(tr("Show or hide texture sets"))
             .popup(PopupKind::Menu)
             .popup_mark(PopupMark::Beside);
-        let button = crate::menu_look::menu_button(ui, |ui| button.show(ui));
+        let button = crate::menu_look::list_menu_button(ui, |ui| button.show(ui));
         if let Some(mode) = crate::menu_look::small_menus(ui, |ui| {
             Menu::new(tr("Visibility")).opened_by(&button.response, Trigger::Press).tab_of(&button.response).pick(ui, &visibility).picked
         }) {
             shown_mode = Some(mode);
         }
 
-        // PLAN: production's glyph is number-circle-one, which the icon set lacks; the icon owner adds it and this takes its id
+        // Quiet until it is on, so the eye beside it leads
+        let solo_icon = IconSpec::svg(IconId::new(app_icons::SOLO));
+        let solo_icon = if can_solo && !solo { solo_icon.color(StyleColor(rgba_color(Env::of(ui).tokens.color.text.muted))) } else { solo_icon };
         let solo_button = ToggleButton::new(tr("Show only the selected texture set"), Bind::given(solo))
-            .icon(IconSpec::svg(IconId::new(app_icons::SOLO)))
+            .icon(solo_icon)
             .tooltip(TooltipSpec::new(tr("Show only the selected texture set")).disabled_text(tr("Only one texture set")))
             .icon_only()
             .enabled(can_solo)

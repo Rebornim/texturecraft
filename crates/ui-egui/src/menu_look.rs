@@ -72,10 +72,19 @@ pub(crate) fn written_headings<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) 
 
 /// `body` with the icon button of an open menu standing as a tab over it instead of filled with the accent
 pub(crate) fn menu_button<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    tab_button(ui, ActiveLook::Tab, body)
+}
+
+/// [`menu_button`] for the bar over a list, whose buttons have more room between the icon and its arrow
+pub(crate) fn list_menu_button<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    tab_button(ui, ActiveLook::WideTab, body)
+}
+
+fn tab_button<R>(ui: &mut Ui, look: ActiveLook, body: impl FnOnce(&mut Ui) -> R) -> R {
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(ActiveLook::Tab);
+            overrides.values.set(look);
         },
         body,
     )

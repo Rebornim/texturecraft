@@ -3,27 +3,27 @@
 use std::cell::{Cell, LazyCell, RefCell};
 use std::ops::RangeInclusive;
 
-use craft::behavior::IconId;
 use craft::behavior::overlay::{Align, Side};
-use craft::theme::ControlSize;
+use craft::behavior::{Flow, IconId};
+use craft::theme::{ControlSize, TypeRole};
 use craft::ui::buttons::{Button, IconButton, PopupMark, ToggleButton};
 use craft::ui::choice::{Segmented, Switch};
 use craft::ui::contract::overlay::{Anchor, Place};
 use craft::ui::contract::{Bind, Entry, Gap, LeastWidth, MemoProps, Props, Remember, Show, ShowContainer, Sizing, Trigger};
-use craft::ui::display::{Picture, PictureSize};
+use craft::ui::display::{Picture, PictureSize, Shade, Text};
 use craft::ui::form::{Field, FieldDecimals, FieldGroup, SliderField, SliderFieldLayout};
 use craft::ui::layout_components::{Row, Stack};
-use craft::ui::list::{ThumbAspect, ThumbSize};
+use craft::ui::list::ThumbAspect;
 use craft::ui::menu::MenuItem;
 use craft::ui::patterns::presets::{PresetBrowser, PresetEvent, PresetFns, PresetListStyle, PresetRow, PresetSource, PresetState, PresetView};
 use craft::ui::pickers::Select;
 use craft::ui::popover::Popover;
 use craft::ui::runtime::env::{Env, UnitKind, with_env};
 use craft::ui::sections::{HeaderStrength, Section};
-use craft::ui::style::SurfaceKind;
+use craft::ui::style::rgba_color;
 use craft::ui::text::{NumberField, TextField, UnitPlacement};
-use craft::ui::value_drag::{AngleDial, AngleOrientation, DialLook, DialSize, Slider};
-use egui::Ui;
+use craft::ui::value_drag::{AngleDial, AngleOrientation, DialLook, DialSize, Slider, SliderFill};
+use egui::{Rangef, Rect, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
 use texturecraft_engine::brush_ranges::{
     ANGLE, ANGLE_FADE, FRACTION_PERCENT, MAX_BRUSH_SIZE, PERCENT, POSITION_JITTER_PERCENT, SIZE_PERCENT, SPACING_PERCENT, STAMP_DEPTH,
@@ -32,11 +32,11 @@ use texturecraft_engine::paint::presets::PRESETS;
 use texturecraft_engine::paint::{Alignment, BrushSettings, StampBlending};
 
 use crate::TextureCraftApp;
-use crate::brush_pictures::{BrushPicture, alignment_picture, dial_ring};
+use crate::brush_pictures::{BrushPicture, alignment_picture, dial_ring, picture_frame};
 use crate::control_look::reset_button;
 use crate::fill_pictures::backface_picture;
 use crate::i18n::tr;
-use crate::thumbs::AppThumbKey;
+use crate::thumbs::{AppThumbKey, Thumbs};
 
 /// The place key of the brush sheet's pictures, apart from the same brush's pictures elsewhere
 const BRUSH_SHEET: &str = "brush-sheet";
@@ -71,6 +71,32 @@ impl Queue {
 
 /// The side of the pen pressure button after Size's value, in points: small enough to leave the track its length
 const PEN_BUTTON: f32 = 18.0;
+
+/// The height of the stamp and the Angle slider beside it, in points, and the rows inside it: the caption and the track
+const ANGLE_ROWS: f32 = 38.0;
+const ANGLE_CAPTION: Rangef = Rangef { min: 2.0, max: 16.0 };
+const ANGLE_TRACK: Rangef = Rangef { min: 17.0, max: 41.0 };
+
+/// How far past the label column the caption and the track start, in points: where the other rows' tracks do
+const CAPTION_START: f32 = 5.0;
+const TRACK_START: f32 = 4.0;
+
+/// The side of the stamp's picture and the air above it, in points
+const STAMP_SIDE: f32 = 30.0;
+const STAMP_TOP: f32 = 4.0;
+
+/// The air under the Follow Path row beyond a row's own, in points
+const SWITCH_LIFT: f32 = 2.0;
+
+/// How strong the caption over a track shows, below the labels beside the other tracks
+const CAPTION_OPACITY: f32 = 0.8;
+
+/// How much nearer the jitter strip stands to what is above and below it than a row does, in points
+const STRIP_PULL: f32 = 2.0;
+
+/// The strip's frame line and its corner radius, in points
+const FRAME_LINE: f32 = 1.0;
+const STRIP_ROUNDING: f32 = 2.0;
 
 /// The translation of `text`, owned so a label can hold it
 fn t(text: &str) -> String {
@@ -272,31 +298,15 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
         orientation_fields(&brush) != orientation_fields(&defaults),
         json!({"angle": defaults.angle, "followPath": defaults.follow_path}),
         |ui| {
-            // The stamp with the angle's dial ring over it, beside the Angle slider: its caption over the track and the
-            // value at the caption line's end, as the Orientation row always read
-            let angle = brush.angle;
-            Row::new().show(ui, |ui, _| {
-                thumbs
-                    .picture(t("Stamp preview"), AppThumbKey::brush(BrushPicture::stamp(&brush, image.as_ref(), text_tint(ui)), BRUSH_SHEET))
-                    .over(move |cx, rect| dial_ring(cx, rect, angle))
-                    .checker(false)
-                    .extent(PictureSize::Thumb(ThumbSize::Medium))
-                    .show(ui);
-                let turned = SliderField::new(t("Angle"), Bind::given(f64::from(angle)), wide(ANGLE))
-                    .layout(SliderFieldLayout::Stacked)
-                    .step(1.0)
-                    .typed_decimals(0)
-                    .field_decimals(FieldDecimals::Fixed(0))
-                    .unit_kind(UnitKind::Degrees)
-                    .show(ui);
-                if let Some(next) = turned.value() {
-                    queue.push(json!({"angle": *next}));
-                }
-            });
+            if let Some(next) = angle_rows(ui, thumbs, BrushPicture::stamp(&brush, image.as_ref(), text_tint(ui)), brush.angle) {
+                queue.push(json!({"angle": next}));
+            }
             // An on/off switch, as Follow Path always was
             if let Some(next) = crate::filter_rows::toggle_row(ui, tr("Follow Path"), brush.follow_path) {
                 queue.push(json!({"followPath": next}));
             }
+            // The switch stands nearer the angle than the next band; the section's own row gap follows this space
+            ui.add_space(SWITCH_LIFT - Env::of(ui).tokens.space.gap.row);
         },
     );
 
@@ -312,17 +322,7 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
             "jitterAngle": percent(defaults.jitter_angle), "jitterPosition": percent(defaults.jitter_position),
         }),
         |ui| {
-            // Render the strip at its own aspect, independently of the Orientation stamp
-            Stack::new().surface(SurfaceKind::Well).show(ui, |ui, _| {
-                let ink = craft::ui::style::rgba_color(Env::of(ui).tokens.color.text.normal);
-                let strip = BrushPicture::jitter(&brush, image.as_ref(), [ink.r(), ink.g(), ink.b()]);
-                thumbs
-                    .picture(t("Jitter preview"), AppThumbKey::brush(strip, BRUSH_SHEET))
-                    .checker(false)
-                    .extent(PictureSize::Fill)
-                    .over(crate::brush_pictures::jitter_border)
-                    .show(ui);
-            });
+            jitter_strip(ui, thumbs, BrushPicture::jitter(&brush, image.as_ref(), text_tint(ui)));
             percent_slider(ui, &queue, "Size Jitter", "jitterSize", brush.jitter_size, FRACTION_PERCENT);
             percent_slider(ui, &queue, "Flow Jitter", "jitterFlow", brush.jitter_flow, FRACTION_PERCENT);
             percent_slider(ui, &queue, "Angle Jitter", "jitterAngle", brush.jitter_angle, FRACTION_PERCENT);
@@ -360,6 +360,58 @@ pub(crate) fn brush_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     for command in queue.0.take() {
         app.run("tool.brush", command);
     }
+}
+
+/// The stamp with the dial of `angle` over it, beside the Angle slider: its caption over the track and the value after
+/// it. The angle an edit asks for
+fn angle_rows(ui: &mut Ui, thumbs: &Thumbs, stamp: BrushPicture, angle: f32) -> Option<f64> {
+    let (_, block) = ui.allocate_space(vec2(ui.available_width(), ANGLE_ROWS));
+    let flow = Flow::new(block, Env::of(ui).direction.is_rtl());
+    let part = |x: Rangef, y: Rangef| flow.to_physical(Rect::from_x_y_ranges(x, y).translate(block.min.to_vec2()));
+
+    let _ = thumbs
+        .picture(t("Stamp preview"), AppThumbKey::brush(stamp, BRUSH_SHEET))
+        .over(move |cx, rect| {
+            picture_frame(cx, rect);
+            dial_ring(cx, rect, angle);
+        })
+        .checker(false)
+        .extent(PictureSize::Fill)
+        .show_at(ui, part(Rangef::new(0.0, STAMP_SIDE), Rangef::new(STAMP_TOP, STAMP_TOP + STAMP_SIDE)));
+
+    let after = |start: f32| Rangef::new(crate::properties_panel::TOOL_LABEL_COLUMN + start, block.width());
+    ui.scope(|ui| {
+        ui.multiply_opacity(CAPTION_OPACITY);
+        Text::new(t("Angle")).role(TypeRole::Caption).shade(Shade::Faint).show_at(ui, part(after(CAPTION_START), ANGLE_CAPTION));
+    });
+    let turned = SliderField::new(t("Angle"), Bind::given(f64::from(angle)), wide(ANGLE))
+        .layout(SliderFieldLayout::Inline)
+        .step(1.0)
+        .typed_decimals(0)
+        .field_decimals(FieldDecimals::Fixed(0))
+        .unit_kind(UnitKind::Degrees)
+        .fill(SliderFill::From(0.0))
+        .show_at(ui, part(after(TRACK_START), ANGLE_TRACK));
+    turned.value().copied()
+}
+
+/// The strip of jittered dabs in its framed well, across the rows
+fn jitter_strip(ui: &mut Ui, thumbs: &Thumbs, dabs: BrushPicture) {
+    // Nearer the band and the sliders than a row stands
+    ui.add_space(-STRIP_PULL);
+    let width = ui.available_width();
+    let height = (width - 2.0 * FRAME_LINE) / dabs.aspect() + 2.0 * FRAME_LINE;
+    let (_, strip) = ui.allocate_space(vec2(width, height));
+    ui.add_space(-STRIP_PULL);
+
+    let colors = Env::of(ui).tokens.color;
+    let (well, edge) = (rgba_color(colors.surface.sunken), rgba_color(colors.line.control_edge));
+    ui.painter().rect(strip, STRIP_ROUNDING, well, Stroke::new(FRAME_LINE, edge), StrokeKind::Inside);
+    let _ = thumbs
+        .picture(t("Jitter preview"), AppThumbKey::brush(dabs, BRUSH_SHEET))
+        .checker(false)
+        .extent(PictureSize::Fill)
+        .show_at(ui, strip.shrink(FRAME_LINE));
 }
 
 /// Keep the dial between the track and the degree field. Zero points up and the fade increases clockwise.

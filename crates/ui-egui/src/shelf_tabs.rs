@@ -1,4 +1,4 @@
-//! The shelf's type filters wrap when narrow; a type without matches is greyed and clearing the selection shows every type
+//! The shelf's type filters fold into a picker when the icon row does not fit.
 
 use craft::behavior::ColumnWidth;
 use craft::behavior::cursor::IconId;
@@ -29,7 +29,7 @@ pub(crate) fn index_of(picked: Option<usize>) -> usize {
 
 /// The filters and their trailing view control.
 pub(crate) fn toolbar(ui: &mut Ui, tab: &mut usize, counts: &[usize], mut view_menu: impl FnMut(&mut Ui)) {
-    // Segmented stays on one line in a horizontal row; the column lets it wrap without taking the menu's space
+    // The filter strip measures the space left after the thumbnail-size control.
     Grid::new(TOOLBAR_COLUMNS).fill_width().cells(CellAlign::Top).show(ui, |ui, _| {
         Stack::new().fill_width().show(ui, |ui, _| row(ui, tab, counts));
         view_menu(ui);
@@ -48,7 +48,7 @@ pub(crate) fn row(ui: &mut Ui, tab: &mut usize, counts: &[usize]) {
         })
         .collect();
 
-    Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::Wrap).show(ui);
+    Segmented::optional(tr("Filter by type"), Bind::bound(&mut picked), &entries).layout(SegmentedLayout::fold(IconId::new("funnel"))).show(ui);
     *tab = index_of(picked);
 }
 

@@ -71,14 +71,13 @@ fn unavailable_project_images_do_not_make_textures_match() {
     assert!(harness.query_by_label("unavailable-preview.png").is_none());
 }
 
-fn assert_asset_icons_are_painted(harness: &Harness<'_, TextureCraftApp>) {
-    let labels = ["Smart materials", "Smart masks", "Alphas", "Import resources..."];
-    let buttons = labels.map(|label| button(harness, label).rect());
+fn assert_asset_icons_are_painted(harness: &Harness<'_, TextureCraftApp>, labels: &[&str]) {
+    let buttons: Vec<_> = labels.iter().map(|label| button(harness, label).rect()).collect();
     let output = harness.output();
     // Craft's catalog icons snap to whole pixels before painting
     let center_tolerance_points = 1.0 / output.pixels_per_point;
     let mut paint: Vec<_> = output.shapes.iter().map(|shape| (&shape.shape, shape.clip_rect, shape.transform_after_tessellation)).collect();
-    let mut drawn = [None; 4];
+    let mut drawn = vec![None; labels.len()];
 
     while let Some((shape, clip, transform)) = paint.pop() {
         match shape {
@@ -117,7 +116,7 @@ fn assert_asset_icons_are_painted(harness: &Harness<'_, TextureCraftApp>) {
         }
     }
 
-    for (index, label) in labels.into_iter().enumerate() {
+    for (index, label) in labels.iter().enumerate() {
         let icon = drawn[index].unwrap_or_else(|| panic!("the {label} control must paint a visible icon"));
         assert!(!drawn[..index].contains(&Some(icon)), "the {label} icon must not reuse another control's atlas region");
     }
@@ -127,7 +126,7 @@ fn assert_asset_icons_are_painted(harness: &Harness<'_, TextureCraftApp>) {
 fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
     let types = ["Materials", "Smart materials", "Smart masks", "Filters", "Brushes", "Alphas", "Textures", "Environments"];
     let reference = shelf(REFERENCE_WINDOW);
-    assert_asset_icons_are_painted(&reference);
+    assert_asset_icons_are_painted(&reference, &["Smart materials", "Smart masks", "Alphas", "Import resources..."]);
     let view = button(&reference, "Thumbnail size").rect();
     for kind in types {
         let filter = button(&reference, kind).rect();
@@ -146,20 +145,32 @@ fn narrow_assets_panel_keeps_type_filters_and_footer_actions_visible() {
     assert!(button(&reference, "Refresh").rect().right() > panel.center().x);
 
     let mut harness = shelf(egui::vec2(1000.0, 700.0));
-    assert_asset_icons_are_painted(&harness);
+    assert_asset_icons_are_painted(&harness, &["Filter by type", "Thumbnail size", "Import resources..."]);
     let panel = harness.get_by_role_and_label(egui::Role::TabPanel, "Assets").rect();
+    let picker = harness.get_by_role_and_label(egui::Role::Button, "Filter by type");
+    let filter_bounds = picker.rect();
+    let size_bounds = button(&harness, "Thumbnail size").rect();
+    assert!(panel.contains_rect(filter_bounds) && panel.contains_rect(size_bounds), "both controls stay within the narrow Assets panel");
+    assert!(filter_bounds.right() <= size_bounds.left(), "thumbnail size follows the narrow picker");
+    assert!(filter_bounds.top() < size_bounds.bottom() && size_bounds.top() < filter_bounds.bottom(), "filter and size share one row");
+    assert!(harness.query_by_role_and_label(egui::Role::RadioButton, "Smart masks").is_none(), "filters are in the picker at the narrow width");
 
+    picker.click();
+    harness.run_steps(3);
     for kind in types {
-        let filter = button(&harness, kind);
-        assert!(!filter.accesskit_node().is_disabled(), "the {kind} filter is individually reachable");
-        assert!(panel.contains_rect(filter.rect()), "the {kind} filter remains within the Assets panel");
+        let option = harness.get_by_role_and_label(egui::Role::MenuItemRadio, kind);
+        assert!(!option.accesskit_node().is_disabled(), "the {kind} filter is reachable in the picker");
     }
-    assert!(panel.contains_rect(button(&harness, "Thumbnail size").rect()), "the size control remains within the narrow panel");
-    assert!(harness.query_by_label("Fonts").is_none(), "the narrow filter strip offers the same supported types");
-
-    button(&harness, "Smart masks").click();
-    harness.run_steps(2);
+    assert!(harness.query_by_role_and_label(egui::Role::MenuItemRadio, "Fonts").is_none(), "the picker lists only the supported types");
+    harness.get_by_role_and_label(egui::Role::MenuItemRadio, "Smart masks").click();
+    harness.run_steps(3);
     assert_eq!(harness.state().ui.shelf_tab, SMART_MASKS_TYPE, "an enabled filter remains selectable");
+
+    harness.get_by_role_and_label(egui::Role::Button, "Filter by type").click();
+    harness.run_steps(3);
+    harness.get_by_role_and_label(egui::Role::MenuItemRadio, "Show all").click();
+    harness.run_steps(3);
+    assert_eq!(harness.state().ui.shelf_tab, EVERY_TYPE, "Show all clears the type filter");
 
     for action in ["Saved searches", "Filter by path", "Import resources...", "New Assets panel", "Reset query", "Refresh"] {
         let footer_action = button(&harness, action);

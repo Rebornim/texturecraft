@@ -157,7 +157,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             if let Some(row) = view.rename_row() {
                 panel = panel.start_rename(row);
             }
-            let out = panel.show(ui);
+            let out = crate::control_look::quiet_accent(ui, |ui| panel.show(ui));
             Some((out, edits.into_inner()))
         });
 

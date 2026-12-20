@@ -345,7 +345,7 @@ fn advanced_settings(ui: &mut Ui, project: &mut NewProject, template_format: Nor
         )
         .show(ui, |ui, _| {
             let shown = project.normal_format.unwrap_or(template_format);
-            let picked = Select::new(tr("Normal map format"), Bind::given(shown), normal_entries).show(ui).value().copied();
+            let picked = Select::new(tr("Normal map format"), Bind::given(shown), normal_entries).look(SelectLook::Button).sizing(Sizing::FillWidth).menu_rows().show(ui).value().copied();
             if let Some(format) = picked.filter(|format| *format != shown) {
                 project.normal_format = Some(format);
             }

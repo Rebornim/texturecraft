@@ -41,7 +41,7 @@ pub(crate) use job::{logic, step};
 use params::largest_set;
 
 /// The Export window's body when it first opens, as production's window (1100 x 740); the size the user leaves it at wins
-const EXPORT_BODY_SIZE: egui::Vec2 = egui::vec2(1100.0, 740.0);
+const EXPORT_BODY_SIZE: egui::Vec2 = egui::vec2((1100.0 - 86.0), 740.0);
 pub(crate) use params::set_params;
 
 /// The label shown for a stored template name. Custom template names pass through unchanged.

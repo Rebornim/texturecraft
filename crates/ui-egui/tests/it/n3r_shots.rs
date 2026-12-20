@@ -209,12 +209,13 @@ scene!(export_size, h, 1600.0, 1100.0, {
 });
 scene!(export_set, h, 1600.0, 1100.0, {
     h.state_mut().ui.windows.export = true;
+    h.state_mut().ui.export.page = Some(0);
+    let preset = h.state().ui.export.preset.clone();
+    let set = h.state_mut().ui.export.sets.entry(0).or_default();
+    set.preset = Some(preset);
+    set.size = Some(128);
+    set.padding = Some(("dilation".into(), 16));
     settle(&mut h, 12);
-    press(&mut h, &["Ball"], 0);
-    settle(&mut h, 8);
-    press(&mut h, &["Enable override for Output template"], 0);
-    press(&mut h, &["Enable override for Size"], 0);
-    press(&mut h, &["Enable override for Padding"], 0);
     press(&mut h, &["Size override"], 0);
 });
 scene!(templates_tab, h, 1600.0, 1100.0, {

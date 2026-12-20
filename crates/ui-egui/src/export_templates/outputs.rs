@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use craft::behavior::{ColumnKey, ColumnWidth, EditEvent, IconId, keyed};
 use craft::theme::variant::Tone;
-use craft::ui::buttons::{Button, IconButton};
+use craft::ui::buttons::{Button, ButtonFrame, IconButton};
 use craft::ui::contract::{
     Bind, BodyCx, CollectionEvent, ColumnSpec, DragScope, Entry, Inner, Props as _, ReorderKeys, ReorderRule, SelectMode, Show as _, ShowCollection as _,
     ShowContainer as _, Sizing, TooltipSpec, Trigger,
@@ -196,7 +196,7 @@ fn create_buttons(ui: &mut Ui, editable: bool) -> Option<MapAction> {
         let _ = Text::new(tr("Output maps")).role(TypeRole::BodyStrong).show(ui);
         let _ = Text::new(tr("Create:")).show(ui);
         for (label, layout, split, file) in CREATE {
-            if Button::new(tr(label)).enabled(editable).read_only_look().show(ui).clicked() {
+            if Button::new(tr(label)).frame(ButtonFrame::Outlined).enabled(editable).read_only_look().show(ui).clicked() {
                 action = Some(MapAction::Add(layout, split, file));
             }
         }

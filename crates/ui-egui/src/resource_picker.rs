@@ -1,7 +1,6 @@
 //! The resource picker of every slot: a `PresetPicker` over the tiles of a tab list, its tab strip as the popover's head
 
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::hash::Hash;
 
 use craft::behavior::{DisplayOrder, IconId, ItemSource, SelectionChange, Value};
@@ -80,8 +79,6 @@ impl<K> Default for ResourcePickerMemory<K> {
 struct PickerRows<'t, K> {
     rows: Vec<PresetRow<RowKey<K>>>,
     pictures: Vec<(RowKey<K>, TilePicture)>,
-    /// Each picture's place in `pictures`, so a tile finds its picture without a scan
-    index: HashMap<RowKey<K>, usize>,
     thumbs: &'t Thumbs,
 }
 
@@ -104,8 +101,10 @@ fn never<K>(_: &PickerRows<'_, K>, _: &RowKey<K>) -> bool {
 }
 
 /// Paints the picture of the tile `info` names
-fn paint_thumb<K: Eq + Hash>(inputs: &PickerRows<'_, K>, cx: &ContentPainterCx, rect: Rect, info: ThumbInfo<'_, RowKey<K>>) {
-    let Some(picture) = inputs.index.get(info.key).and_then(|at| inputs.pictures.get(*at)).map(|(_, picture)| picture) else { return };
+fn paint_thumb<K: PartialEq>(inputs: &PickerRows<'_, K>, cx: &ContentPainterCx, rect: Rect, info: ThumbInfo<'_, RowKey<K>>) {
+    // A scan for the few tiles in view costs less than an index of every picture, made again on each pass
+    let Some((_, picture)) = inputs.pictures.iter().find(|(key, _)| key == info.key) else { return };
+
     match picture {
         TilePicture::Shape(alpha, hardness) => {
             cx.with_draw(|draw| draw.swatch_well(rect, PICTURE_CORNERS, WellFill::Color(Srgba::from(egui::Color32::BLACK))));
@@ -227,9 +226,8 @@ pub(crate) fn show<K: Value + Eq + Hash + MemoProps + Send + Sync + 'static>(
 
     // The rows are the open tab's, so the face is empty while the current item is on another tab
     let (rows, pictures) = tabs.get(open_tab).map(tab_rows).unwrap_or_default();
-    let index = pictures.iter().enumerate().map(|(at, (key, _))| (key.clone(), at)).collect();
     let source = PresetSource::new(
-        PickerRows { rows, pictures, index, thumbs },
+        PickerRows { rows, pictures, thumbs },
         PresetFns::new(build_rows::<K>).can_rename(never::<K>).can_delete(never::<K>).can_move(never::<K>).thumb(paint_thumb::<K>),
     );
 

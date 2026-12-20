@@ -12,12 +12,14 @@ mod tree;
 use std::cell::RefCell;
 
 use craft::layers::ui::blend_pair::BlendPairOutput;
+use craft::layers::ui::options::LayersSettings;
 use craft::layers::ui::panel::{EyeAlt, Groups, LayersFooter, LayersPanel, RenameOn, TrailingFit};
 use craft::layers::ui::rows::LayerPropertyEdit;
 use craft::layers::ui::tree::{LayerRowKey, SubRowGroup};
 use craft::ui::contract::{ShowContainer as _, Tracked};
 use craft::ui::layout_components::Stack;
-use craft::ui::runtime::env::with_env;
+use craft::ui::list::{ThumbAir, ThumbPoints, ThumbSize};
+use craft::ui::runtime::env::{Overrides, with_env};
 use egui::Ui;
 use texturecraft_engine::thumbs::ThumbSnapshots;
 use texturecraft_engine::{Session, StackTarget};
@@ -53,6 +55,11 @@ pub(crate) struct LayersView {
     /// pass fired selects every layer; `menus::run_fired` takes it once per frame.
     pub(crate) takes_select_all: bool,
 }
+
+/// The height of a layer's row, in points
+const ROW_HEIGHT: u16 = 52;
+/// How much of that height stays free round the layer's picture
+const PICTURE_AIR: u16 = 14;
 
 impl LayersView {
     /// Resolves a new sub-row rename request to its effect, and forgets the target once there is no request.
@@ -131,7 +138,11 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             let pictures = thumbs::LayerPictures::new(app);
             let edits: RefCell<Vec<(LayerRowKey<LayerKey>, LayerPropertyEdit)>> = RefCell::new(Vec::new());
             let modes = blend::modes();
+            let mut settings = LayersSettings::default();
+            settings.options.thumbnail_size = ThumbSize::Custom(ThumbPoints::new(ROW_HEIGHT));
             let mut panel = LayersPanel::new(&view.model)
+                .settings(&settings)
+                .quiet_mask_slot()
                 .blend_rows(false)
                 .filter_bar(false)
                 .deletable(false)
@@ -140,7 +151,7 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 // A double click anywhere on a row's name renames it; TextureCraft rows have no activation there
                 .rename_on(RenameOn::Column)
                 .label_colors(&TAG_LABELS)
-                .trailing_fit(TrailingFit::DropsFirst)
+                .trailing_fit(TrailingFit::Kept)
                 .document(app.session.project_id)
                 .thumbnails(&app.layer_thumbs, &pictures)
                 .takes_drop::<ShelfDrag>(move |drag, layer, position| events::accepts_shelf(model, drag, layer, position))
@@ -157,7 +168,10 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             if let Some(row) = view.rename_row() {
                 panel = panel.start_rename(row);
             }
-            let out = crate::control_look::quiet_accent(ui, |ui| panel.show(ui));
+            let rows = |overrides: &mut Overrides| {
+                overrides.values.set(ThumbAir::new(PICTURE_AIR));
+            };
+            let out = with_env(ui, rows, |ui| crate::control_look::quiet_accent(ui, |ui| panel.show(ui)));
             Some((out, edits.into_inner()))
         });
 

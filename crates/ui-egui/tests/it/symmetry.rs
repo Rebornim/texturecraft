@@ -74,6 +74,15 @@ fn settings_button<'a>(harness: &'a Harness<'_, TextureCraftApp>) -> egui_kittes
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "Symmetry settings")
 }
 
+/// The frame recorded by the popup host for the settings button's anchored layer.
+fn settings_popup_rect(harness: &Harness<'_, TextureCraftApp>) -> egui::Rect {
+    let opener = settings_button(harness).rect().center();
+    let popups = craft::ui::runtime::overlay::open_popups(&harness.ctx);
+    let (_, _, rect) =
+        popups.iter().find(|(_, anchor, _)| anchor.contains(opener)).unwrap_or_else(|| panic!("Symmetry settings has no popup at {opener:?}: {popups:?}"));
+    *rect
+}
+
 /// Type a complete value in the number field beside a uniquely labelled slider
 fn set_number(harness: &mut Harness<'_, TextureCraftApp>, label: &str, value: &str) {
     let length = number_field(harness, label).value().unwrap().len();
@@ -220,8 +229,7 @@ fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     harness.state_mut().run("tool.brush", json!({"symmetryOn": false})).unwrap();
     settings_button(&harness).click();
     harness.run_steps(2);
-    let popup = |h: &Harness<'_, TextureCraftApp>| h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Symmetry settings").rect();
-    let mirror_width = popup(&harness).width();
+    let mirror = settings_popup_rect(&harness);
     let history = harness.state().session.history_labels();
 
     for axis in ["X", "Z"] {
@@ -230,11 +238,11 @@ fn the_popup_creates_and_edits_mirror_and_radial_copies_independently() {
     }
     harness.get_by_label("Radial symmetry").click();
     harness.run_steps(2);
-    let radial = popup(&harness);
-    assert!((mirror_width - 340.0).abs() <= 2.0, "mirror mode keeps the reference popup width");
-    assert!((radial.width() - mirror_width).abs() <= 1.0, "radial controls do not grow the popup");
+    let radial = settings_popup_rect(&harness);
+    assert!((mirror.width() - 340.0).abs() <= 2.0, "mirror mode keeps the reference popup width: {mirror:?}");
+    assert!((radial.width() - mirror.width()).abs() <= 1.0, "radial controls do not grow the popup: {mirror:?} to {radial:?}");
     let preview = harness.get_by_label("Radial copies").rect();
-    assert!(preview.width() >= 90.0 && radial.contains_rect(preview), "the radial preview keeps its size inside the popup");
+    assert!(preview.width() >= 90.0 && radial.contains_rect(preview), "the radial preview stays full size inside {radial:?}: {preview:?}");
 
     let settings = brush(&mut harness);
     assert_eq!(settings["symmetry"], json!([true, false, true]));

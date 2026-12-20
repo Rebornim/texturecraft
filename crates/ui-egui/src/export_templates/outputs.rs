@@ -8,7 +8,7 @@ use craft::behavior::{ColumnKey, ColumnWidth, EditEvent, IconId, keyed};
 use craft::theme::variant::Tone;
 use craft::ui::buttons::{Button, ButtonFrame, IconButton};
 use craft::ui::contract::{
-    Bind, BodyCx, CollectionEvent, ColumnSpec, DragScope, Entry, Inner, Props as _, ReorderKeys, ReorderRule, SelectMode, Show as _, ShowCollection as _,
+    Bind, BodyCx, CollectionEvent, ColumnSpec, DragScope, Entry, Gap, Inner, Props as _, ReorderKeys, ReorderRule, SelectMode, Show as _, ShowCollection as _,
     ShowContainer as _, Sizing, TooltipSpec, Trigger,
 };
 use craft::ui::display::{Elide, Icon, Shade, Text};
@@ -195,11 +195,13 @@ fn create_buttons(ui: &mut Ui, editable: bool) -> Option<MapAction> {
     let _ = Row::new().show(ui, |ui, _| {
         let _ = Text::new(tr("Output maps")).role(TypeRole::BodyStrong).show(ui);
         let _ = Text::new(tr("Create:")).show(ui);
-        for (label, layout, split, file) in CREATE {
-            if Button::new(tr(label)).frame(ButtonFrame::Outlined).enabled(editable).read_only_look().show(ui).clicked() {
-                action = Some(MapAction::Add(layout, split, file));
+        let _ = Row::new().gap(Gap::Stack).show(ui, |ui, _| {
+            for (label, layout, split, file) in CREATE {
+                if Button::new(tr(label)).frame(ButtonFrame::Outlined).enabled(editable).read_only_look().show(ui).clicked() {
+                    action = Some(MapAction::Add(layout, split, file));
+                }
             }
-        }
+        });
     });
     action
 }

@@ -115,6 +115,9 @@ fn new_project_mesh_row_and_footer_follow_the_requested_layout() {
 
     assert!(placeholder.rect().right() <= select.rect().left(), "the full placeholder sits before Select...");
     assert!(cancel.rect().left() < create.rect().left(), "Cancel precedes the primary action");
+    let template = h.get_by_role_and_label(Role::ComboBox, "Project template").rect();
+    let resolution = h.get_by_role_and_label(Role::ComboBox, "Document resolution (px)").rect();
+    assert!((template.left() - resolution.left()).abs() < 2.0, "the Basic Settings dropdowns share a control column");
     let mut information_has_keyboard_focus = false;
     for _ in 0..64 {
         if h.get_by_role_and_label(Role::Button, "3D mesh information").is_focused() {

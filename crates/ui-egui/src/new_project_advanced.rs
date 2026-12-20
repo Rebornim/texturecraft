@@ -33,7 +33,8 @@ use texturecraft_engine::template_cmds::template_label;
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
 use crate::project_form::{
-    COLOR_MANAGEMENT_IDS, color_management_section, info_field, physical_size_section, show_info_icon, tangent_space_field, unavailable, uv_layout_radios,
+    COLOR_MANAGEMENT_IDS, color_management_section, info_field, physical_size_section, project_label_column, show_info_icon, tangent_space_field, unavailable,
+    uv_layout_radios,
 };
 use crate::state::{Mode, NewProject, Unsaved};
 
@@ -148,10 +149,12 @@ impl StackDialog for NewProjectDialog {
         let resolution_entries: Vec<Entry<u32>> = RESOLUTIONS.iter().map(|&size| Entry::new(size, format!("{size} x {size}"))).collect();
         let normal_entries: Vec<Entry<NormalFormat>> = NORMAL_FORMATS.iter().map(|&(format, _, label)| Entry::new(format, label)).collect();
 
+        let label_column = project_label_column(ui);
         let shown = with_env(
             ui,
             |overrides| {
                 overrides.values.set(LabelScheme::Inspector);
+                overrides.values.set(label_column);
                 overrides.values.set(DialogTitleAlign::Centre);
                 overrides.values.set(DialogFooterLook::End);
             },

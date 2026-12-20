@@ -3,14 +3,14 @@
 //! its track, and a check box or radio button shows its state by its tick alone. The shared components keep their
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
-use craft::ui::buttons::IconButton;
+use craft::ui::buttons::{ActiveLook, IconButton};
 use craft::ui::choice::ChoiceLook;
-use craft::ui::contract::{InspectorLabelColumn, Props as _, Show as _};
+use craft::ui::contract::{CaptionInk, InspectorLabelColumn, Props as _, Show as _};
 use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::form::{SliderValueRoom, StackedSliderLook};
 use craft::ui::runtime::env::with_env;
 use craft::ui::style::GlyphRole;
-use craft::ui::text::NumberLook;
+use craft::ui::text::{InlineInk, NumberLook};
 use egui::Ui;
 
 use crate::app_icons::RESTORE_DEFAULTS;
@@ -24,7 +24,7 @@ pub(crate) fn plain_values<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::PlainStrong).set(DisclosureLook::Chevron);
+            overrides.values.set(NumberLook::PlainStrong).set(DisclosureLook::Chevron).set(ActiveLook::Tint).set(InlineInk::Normal).set(CaptionInk::Normal);
         },
         body,
     )
@@ -46,7 +46,14 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
-            overrides.values.set(NumberLook::PlainFlush).set(StackedSliderLook::Close).set(ChoiceLook::Button).set(DisclosureLook::Chevron);
+            overrides
+                .values
+                .set(NumberLook::PlainFlush)
+                .set(StackedSliderLook::Close)
+                .set(ChoiceLook::Button)
+                .set(DisclosureLook::Chevron)
+                .set(ActiveLook::Tint)
+                .set(CaptionInk::Normal);
         },
         body,
     )
@@ -69,6 +76,17 @@ pub(crate) fn value_room<R>(ui: &mut Ui, room: f32, body: impl FnOnce(&mut Ui) -
         ui,
         |overrides| {
             overrides.values.set(SliderValueRoom::points(room));
+        },
+        body,
+    )
+}
+
+/// `body` with the accent kept to a tint under its switched-on buttons, and the numbers on its rows in the rows' ink
+pub(crate) fn quiet_accent<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(ActiveLook::Tint).set(InlineInk::Normal);
         },
         body,
     )

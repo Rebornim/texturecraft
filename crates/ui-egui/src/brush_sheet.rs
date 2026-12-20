@@ -398,7 +398,7 @@ fn angle_rows(ui: &mut Ui, thumbs: &Thumbs, stamp: BrushPicture, angle: f32) -> 
 fn jitter_strip(ui: &mut Ui, thumbs: &Thumbs, dabs: BrushPicture) {
     // Nearer the band and the sliders than a row stands
     ui.add_space(-STRIP_PULL);
-    let tokens = Env::of(ui).tokens;
+    let tokens = Env::of(ui).tokens.clone();
     let frame_line = tokens.stroke.thin;
     let width = ui.available_width();
     let height = (width - 2.0 * frame_line) / dabs.aspect() + 2.0 * frame_line;

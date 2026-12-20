@@ -20,6 +20,7 @@ use texturecraft_engine::formats::FileFormat;
 
 use crate::TextureCraftApp;
 use crate::i18n::{tr, trf};
+use crate::menu_look::joined_lists;
 use crate::state::{FileType, MapExport, SetExport};
 
 use super::choices::{NOT_PER_SET, SizeScope, depth_label, file_type_field, file_type_name, padding_field, padding_label, size_entries, template_select};
@@ -95,24 +96,26 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, ts: usize) {
             }
         })
         .show(ui, |ui, _| {
-            FieldGroup::new(tr("Texture set overrides")).show(ui, |ui, _| {
-                for (row, label) in labels.into_iter().enumerate() {
-                    let on = [overrides.preset.is_some(), overrides.file_type.is_some(), overrides.size.is_some(), overrides.padding.is_some()][row];
-                    Field::new(label).show(ui, |ui, _| {
-                        Row::new().show(ui, |ui, _| {
-                            let name = trf("Enable override for {setting}", &[("setting", &label)]);
-                            let pencil = ToggleButton::new(name, Bind::given(on)).icon(IconSpec::svg(IconId::new("pencil"))).icon_only().show(ui);
-                            if pencil.edit.events.committed().is_some() {
-                                toggled = Some(row);
-                            }
-                            if on {
-                                override_editor(app, ui, row, label, &mut overrides, &set_sizes);
-                            } else {
-                                Text::new(inherited[row].clone()).show(ui);
-                            }
+            joined_lists(ui, |ui| {
+                FieldGroup::new(tr("Texture set overrides")).show(ui, |ui, _| {
+                    for (row, label) in labels.into_iter().enumerate() {
+                        let on = [overrides.preset.is_some(), overrides.file_type.is_some(), overrides.size.is_some(), overrides.padding.is_some()][row];
+                        Field::new(label).show(ui, |ui, _| {
+                            Row::new().show(ui, |ui, _| {
+                                let name = trf("Enable override for {setting}", &[("setting", &label)]);
+                                let pencil = ToggleButton::new(name, Bind::given(on)).icon(IconSpec::svg(IconId::new("pencil"))).icon_only().show(ui);
+                                if pencil.edit.events.committed().is_some() {
+                                    toggled = Some(row);
+                                }
+                                if on {
+                                    override_editor(app, ui, row, label, &mut overrides, &set_sizes);
+                                } else {
+                                    Text::new(inherited[row].clone()).show(ui);
+                                }
+                            });
                         });
-                    });
-                }
+                    }
+                });
             });
         });
 
@@ -140,7 +143,7 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui, ts: usize) {
                 }
             }
         })
-        .show(ui, |ui, _| output_maps(ui, ts, &rows, &overrides.maps, &map_sizes, &edits));
+        .show(ui, |ui, _| joined_lists(ui, |ui| output_maps(ui, ts, &rows, &overrides.maps, &map_sizes, &edits)));
 
     for edit in edits.into_inner() {
         match edit {

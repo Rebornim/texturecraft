@@ -202,6 +202,21 @@ scene!(export_list, h, 1600.0, 1100.0, {
     println!("export preset {shown:?}");
     press(&mut h, &[&shown, "Output template", "PBR Metallic Roughness"], 0);
 });
+scene!(export_size, h, 1600.0, 1100.0, {
+    h.state_mut().ui.windows.export = true;
+    settle(&mut h, 12);
+    press(&mut h, &["Size"], 0);
+});
+scene!(export_set, h, 1600.0, 1100.0, {
+    h.state_mut().ui.windows.export = true;
+    settle(&mut h, 12);
+    press(&mut h, &["Ball"], 0);
+    settle(&mut h, 8);
+    press(&mut h, &["Enable override for Output template"], 0);
+    press(&mut h, &["Enable override for Size"], 0);
+    press(&mut h, &["Enable override for Padding"], 0);
+    press(&mut h, &["Size override"], 0);
+});
 scene!(templates_tab, h, 1600.0, 1100.0, {
     h.state_mut().ui.windows.export = true;
     h.state_mut().ui.export.tab = 1;

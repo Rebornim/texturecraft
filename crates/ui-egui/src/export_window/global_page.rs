@@ -19,7 +19,6 @@ use crate::TextureCraftApp;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::file_dialogs::Bound;
 use crate::i18n::tr;
-use crate::menu_look::joined_lists;
 #[cfg(target_arch = "wasm32")]
 use crate::project_form::NOT_AVAILABLE;
 use crate::state::ExportUi;
@@ -75,15 +74,13 @@ pub(super) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
             IconButton::command(IconId::new("reset"), "ui.export.resetParameters").label(reset).tooltip(reset).show(ui);
         })
         .show(ui, |ui, _| {
-            joined_lists(ui, |ui| {
-                FieldGroup::new(tr("Export parameters")).show(ui, |ui, _| {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    {
-                        browse = output_directory(app, ui);
-                    }
-                    picked_template = template_field(app, ui);
-                    parameter_fields(app, ui);
-                });
+            FieldGroup::new(tr("Export parameters")).show(ui, |ui, _| {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    browse = output_directory(app, ui);
+                }
+                picked_template = template_field(app, ui);
+                parameter_fields(app, ui);
             });
             extra_files(app, ui);
         });

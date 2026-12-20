@@ -91,11 +91,11 @@ fn entries(app: &TextureCraftApp) -> Vec<Entry<ViewChoice>> {
     let mut entries = Vec::new();
     let baking = app.ui.mode == crate::state::Mode::Baking;
     if baking {
-        entries.push(Entry::new(ViewChoice::NeutralMaterial, tr("Neutral Material").to_owned()));
+        entries.push(Entry::new(ViewChoice::NeutralMaterial, tr("Neutral Material")));
     } else {
-        entries.push(Entry::heading(tr("Lighting").to_owned()));
+        entries.push(Entry::heading(tr("Lighting")));
     }
-    entries.push(Entry::new(ViewChoice::Material, tr("Material").to_owned()));
+    entries.push(Entry::new(ViewChoice::Material, tr("Material")));
     if !app.session.project_open {
         return entries;
     }
@@ -103,24 +103,24 @@ fn entries(app: &TextureCraftApp) -> Vec<Entry<ViewChoice>> {
     if baking {
         entries.push(Entry::separator());
         for map in BakedMap::ALL {
-            let name = tr(crate::i18n::baked_map_label(map)).to_owned();
+            let name = tr(crate::i18n::baked_map_label(map));
             entries.push(Entry::new(ViewChoice::Map(map), trf("Mesh map: {map}", &[("map", &name)])).closed_label(name));
         }
         return entries;
     }
 
-    entries.push(Entry::new(ViewChoice::UvChecker, tr("UV checker").to_owned()));
-    entries.push(Entry::heading(tr("Single channel").to_owned()));
+    entries.push(Entry::new(ViewChoice::UvChecker, tr("UV checker")));
+    entries.push(Entry::heading(tr("Single channel")));
     let channels = app.session.doc.project.texture_sets.get(app.session.ts()).into_iter().flat_map(|set| set.viewport_channels());
     for channel in channels {
-        entries.push(Entry::new(ViewChoice::Channel(channel), tr(channel_label(channel)).to_owned()));
+        entries.push(Entry::new(ViewChoice::Channel(channel), tr(channel_label(channel))));
     }
-    entries.push(Entry::new(ViewChoice::NormalHeight, tr(texturecraft_engine::NORMAL_HEIGHT_MESH_LABEL).to_owned()));
-    entries.push(Entry::heading(tr("Mesh maps").to_owned()));
+    entries.push(Entry::new(ViewChoice::NormalHeight, tr(texturecraft_engine::NORMAL_HEIGHT_MESH_LABEL)));
+    entries.push(Entry::heading(tr("Mesh maps")));
     for map in BakedMap::ALL {
-        entries.push(Entry::new(ViewChoice::Map(map), tr(map_label(map)).to_owned()));
+        entries.push(Entry::new(ViewChoice::Map(map), tr(map_label(map))));
     }
-    entries.push(Entry::new(ViewChoice::Other, tr(OTHER).to_owned()));
+    entries.push(Entry::new(ViewChoice::Other, tr(OTHER)));
     entries
 }
 
@@ -174,11 +174,8 @@ fn image_picker(app: &TextureCraftApp, ui: &mut Ui, at: Pos2, open: &mut bool) -
 /// The member's body: the `Select` and, under it, the image list "Other..." opens; the pick is for `apply`
 fn member(app: &TextureCraftApp, ui: &mut Ui, cx: &mut BodyCx<'_>, sizing: Sizing) -> Option<ViewChoice> {
     let entries = entries(app);
-    let mut select = Select::new(tr("View mode").to_owned(), Bind::given(current(app)), &entries)
-        .enabled(app.session.project_open)
-        .look(SelectLook::Button)
-        .menu_rows()
-        .sizing(sizing);
+    let mut select =
+        Select::new(tr("View mode"), Bind::given(current(app)), &entries).enabled(app.session.project_open).look(SelectLook::Button).menu_rows().sizing(sizing);
     if app.session.view == ViewMode::Image {
         select = select.unlisted_label(app.session.view_image.clone().unwrap_or_else(|| tr(OTHER).to_owned()));
     }

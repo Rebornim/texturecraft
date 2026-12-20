@@ -3,6 +3,7 @@
 //! its track, and a check box or radio button shows its state by its tick alone. The shared components keep their
 //! defaults for other apps; TextureCraft picks these looks for the scopes that had them.
 
+use craft::theme::TextSize;
 use craft::ui::buttons::{ActiveLook, IconButton};
 use craft::ui::choice::ChoiceLook;
 use craft::ui::contract::{CaptionInk, InspectorLabelColumn, Props as _, Show as _};
@@ -46,6 +47,7 @@ pub(crate) fn plain_panel<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R 
     with_env(
         ui,
         |overrides| {
+            overrides.text_size = Some(TextSize::Medium);
             overrides
                 .values
                 .set(NumberLook::PlainFlush)

@@ -12,7 +12,7 @@ use craft::ui::pickers::Select;
 use craft::ui::primitives::Revision;
 use craft::ui::runtime::env::UnitKind;
 use craft::ui::sections::{GateLook, HeaderStrength, JumpTabs, Section};
-use craft::ui::style::DataChannel;
+use craft::ui::style::{DataChannel, TypeRole};
 use craft::ui::value_drag::SliderFill;
 use egui::Ui;
 use serde_json::{Value, json};
@@ -40,7 +40,7 @@ pub(crate) const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 pub(crate) const AXIS_HUES: [DataChannel; 3] = [DataChannel::Red, DataChannel::Green, DataChannel::Blue];
 
 /// How strong the section's title and its reason show where the projection takes no symmetry; still 4.5:1 on the panel
-const UNAVAILABLE: f32 = 0.66;
+const UNAVAILABLE_OPACITY: f32 = 0.66;
 
 /// The Symmetry section under the Fill section: its switch on the caption, then Type, Axis, the radial copies beside their picture, Flip copy and Axis position
 pub(crate) fn symmetry_section(
@@ -63,12 +63,12 @@ pub(crate) fn symmetry_section(
 
         JumpTabs::section(ui, &key, jumped.as_ref(), None, |ui| {
             ui.scope(|ui| {
-                ui.multiply_opacity(UNAVAILABLE);
+                ui.multiply_opacity(UNAVAILABLE_OPACITY);
                 Section::fixed(key)
                     .strength(HeaderStrength::Capitals)
                     .ruled_header()
                     .controls(move |ui, _| {
-                        Text::new(reason).show(ui);
+                        Text::new(reason).role(TypeRole::Caption).show(ui);
                     })
                     .show(ui, |_, _| ());
             });

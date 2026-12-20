@@ -765,7 +765,7 @@ mod tests {
     }
 
     #[test]
-    fn the_unsaved_prompt_distinguishes_quitting_from_other_actions() {
+    fn the_unsaved_prompt_distinguishes_quitting_and_keeps_cancel_first() {
         let _language = crate::i18n::TEST_LANGUAGE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         for (pending, ending) in [(Unsaved::Quit, "before closing?"), (Unsaved::Command("file.close".into()), "first?")] {
             let mut h = harness();
@@ -776,6 +776,8 @@ mod tests {
 
             let dialog = h.get_by_role_and_label(egui::Role::AlertDialog, "Unsaved Changes");
             assert_eq!(dialog.accesskit_node().description().as_deref(), Some(expected.as_str()));
+            let [cancel, discard, save] = ["Cancel", "Don't save", "Save"].map(|label| h.get_by_role_and_label(egui::Role::Button, label).rect());
+            assert!(cancel.right() <= discard.left() && discard.right() <= save.left(), "Cancel and Don't save stand before Save");
         }
     }
 

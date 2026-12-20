@@ -1,5 +1,6 @@
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, DialogTitleAlign, HeldOk, HostedUnsavedChangesDialog, StackDialog, UnsavedAnswer};
 use craft::ui::runtime::env::{Env, Label, Word, WordRows, WordsOverride, with_env};
+use craft::ui::sections::DialogFooterLook;
 
 /// The shared unsaved-changes dialog with TextureCraft's presentation applied only while drawing it.
 pub(super) struct UnsavedChangesPrompt {
@@ -24,6 +25,7 @@ impl StackDialog for UnsavedChangesPrompt {
             ui,
             |overrides| {
                 overrides.values.set(DialogTitleAlign::Centre);
+                overrides.values.set(DialogFooterLook::End);
                 if use_app_label {
                     overrides.words = Some(WordsOverride::Overlay(WordRows::new().row(word, crate::i18n::tr("Don't save"))));
                 }

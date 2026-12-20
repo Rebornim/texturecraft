@@ -69,6 +69,9 @@ impl Queue {
     }
 }
 
+/// The side of the pen pressure button after Size's value, in points: small enough to leave the track its length
+const PEN_BUTTON: f32 = 18.0;
+
 /// The translation of `text`, owned so a label can hold it
 fn t(text: &str) -> String {
     tr(text).to_owned()
@@ -119,7 +122,8 @@ fn slider(ui: &mut Ui, queue: &Queue, row: SliderRow<'_>) {
     if let Some(on) = pen {
         let pen_edit = &pen_edit;
         field = field.trailing(move |ui, _| {
-            let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().show(ui);
+            let (_, square) = ui.allocate_space(egui::Vec2::splat(PEN_BUTTON));
+            let toggled = ToggleButton::new(t("Pen pressure"), Bind::given(on)).icon(IconId::new("pen")).icon_only().show_at(ui, square);
             pen_edit.set(toggled.value().copied());
         });
     }

@@ -13,10 +13,10 @@ use craft::ui::contract::{BandReach, LabelScheme, PastEnd, Props as _, Show as _
 use craft::ui::display::{Shade, Text};
 use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::primitives::IconSpec;
-use craft::ui::runtime::env::{Env, Overrides, with_env};
+use craft::ui::runtime::env::{Overrides, with_env};
 use craft::ui::sections::{JumpSection, JumpTabs, Panel};
 use craft::ui::style::ScrollBarRest;
-use egui::{Ui, UiBuilder};
+use egui::Ui;
 use serde_json::json;
 use texturecraft_engine::core::{Channel, EffectKind, Layer, LayerId, LayerKind, Project, Projection, Sampling, Source};
 use texturecraft_engine::{StackTarget, Tool};
@@ -120,22 +120,18 @@ pub(crate) fn properties(app: &mut TextureCraftApp, ui: &mut Ui, past_end: PastE
                 let tool = page == Some(TabbedPage::Tool);
                 let least = if tool { TOOL_LABEL_COLUMN } else { LABEL_COLUMN };
                 let mut rows = |ui: &mut Ui| crate::control_look::label_column(ui, least, |ui| properties_contents(&mut app, ui, jumped.get()));
-                set_in(ui, |ui| if tool { crate::control_look::value_room(ui, TOOL_VALUE_ROOM, rows) } else { rows(ui) });
+                at_margins(ui, |ui| if tool { crate::control_look::value_room(ui, TOOL_VALUE_ROOM, rows) } else { rows(ui) });
             });
         });
     });
 }
 
 /// `rows` at their margins, with their sections' bands reaching over them
-fn set_in(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) {
-    let mut room = ui.available_rect_before_wrap();
-    let (left, right) = if Env::of(ui).direction.is_rtl() { (END_INSET, START_INSET) } else { (START_INSET, END_INSET) };
-    room.min.x += left;
-    room.max.x = (room.max.x - right).max(room.min.x);
+fn at_margins(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) {
     let reach = |overrides: &mut Overrides| {
         overrides.values.set(BandReach::points(ROW_MARGIN));
     };
-    ui.scope_builder(UiBuilder::new().max_rect(room), |ui| with_env(ui, reach, rows));
+    crate::control_look::set_in(ui, START_INSET, END_INSET, |ui| with_env(ui, reach, rows));
 }
 
 /// The layer and target the panel shows, or `None` for the polygon fill tool's own settings: the panel's id salt, so

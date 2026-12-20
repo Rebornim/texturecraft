@@ -27,6 +27,11 @@ use crate::i18n::tr;
 use crate::reset_tip;
 use crate::source_slot::SourceSlot;
 
+/// The side of a channel card's reset, in points: its tooltip lines up with it
+const CARD_RESET: f32 = 18.0;
+/// The side of the cell it stands in, in points
+const RESET_CELL: f32 = 24.0;
+
 /// The channel strip (the tool's pills), then a card per channel that is on; the eraser only picks channels
 pub(crate) fn material_section(app: &mut TextureCraftApp, ui: &mut Ui) {
     // PLAN: assumed show(app, ui, label, caption: Option<Label>) (decision 11, tools-w4); the strip has no caption here
@@ -57,7 +62,13 @@ fn channel_card(app: &mut TextureCraftApp, ui: &mut Ui, channel: Channel) {
             Text::new(line).shade(Shade::Muted).show(ui);
         });
         let changed = value != default;
-        let button = IconButton::new(RESTORE_DEFAULTS).label(tr("Restore defaults")).tooltip(reset_tip::on_band(changed)).enabled(changed).show(ui);
+        // A smaller press area than a band's reset, in a cell that keeps the room around it
+        let (_, cell) = ui.allocate_space(egui::Vec2::splat(RESET_CELL));
+        let button = IconButton::new(RESTORE_DEFAULTS)
+            .label(tr("Restore defaults"))
+            .tooltip(reset_tip::on_band(changed))
+            .enabled(changed)
+            .show_at(ui, egui::Rect::from_center_size(cell.center(), egui::Vec2::splat(CARD_RESET)));
         reset |= clicked(&button);
     });
     if reset {

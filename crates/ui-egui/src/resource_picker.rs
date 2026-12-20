@@ -10,7 +10,7 @@ use craft::theme::Srgba;
 use craft::theme::variant::Tone;
 use craft::ui::contract::{Bind, BodyCx, CollectionEvent, MemoKey, MemoProps, ShowCollection as _};
 use craft::ui::patterns::presets::{PresetFns, PresetPicker, PresetPickerOutput, PresetRow, PresetSource, ThumbInfo};
-use craft::ui::primitives::{ContentPainterCx, WellFill};
+use craft::ui::primitives::{ContentPainterCx, Priority, WellFill};
 use craft::ui::runtime::env::{Env, Label, with_env};
 use craft::ui::runtime::memory::with_session;
 use craft::ui::style::PopupLook;

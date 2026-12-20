@@ -17,9 +17,12 @@ use craft::layers::ui::panel::{EyeAlt, Groups, LayersFooter, LayersPanel, Rename
 use craft::layers::ui::rows::LayerPropertyEdit;
 use craft::layers::ui::tree::{LayerRowKey, SubRowGroup};
 use craft::ui::contract::{ShowContainer as _, Tracked};
+use craft::ui::controls::disclosure::DisclosureLook;
 use craft::ui::layout_components::Stack;
-use craft::ui::list::{ThumbAir, ThumbPoints, ThumbSize};
+use craft::ui::list::{RowDress, ThumbAir, ThumbPoints, ThumbSize, TreeIndent};
 use craft::ui::runtime::env::{Overrides, with_env};
+use craft::ui::style::ScrollBarRest;
+use craft::ui::text::NumberPrecision;
 use egui::Ui;
 use texturecraft_engine::thumbs::ThumbSnapshots;
 use texturecraft_engine::{Session, StackTarget};
@@ -60,6 +63,8 @@ pub(crate) struct LayersView {
 const ROW_HEIGHT: u16 = 52;
 /// How much of that height stays free round the layer's picture
 const PICTURE_AIR: u16 = 14;
+/// How far a row stands in from the row of its group, in points: a disclosure's width, so the pictures line up
+const GROUP_STEP: f32 = 14.75;
 
 impl LayersView {
     /// Resolves a new sub-row rename request to its effect, and forgets the target once there is no request.
@@ -81,10 +86,9 @@ impl LayersView {
     }
 }
 
-/// The Layers panel body: the toolbar over the layer rows, greyed and empty with no project.
+/// The Layers panel body: the toolbar over the layer rows, greyed and empty with no project
 pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
-    // Ctrl+A (Cmd+A) is hover-scoped: over the panel it selects every layer, over other panels it is left alone, and a
-    // focused text or number field keeps it
+    // Ctrl+A (Cmd+A) selects every layer only over this panel, and not while a text or number field has focus
     app.layers_view.takes_select_all = app.session.project_open && ui.rect_contains_pointer(ui.max_rect()) && !crate::framework::widget_has_keyboard(ui.ctx());
 
     if !app.session.project_open {
@@ -93,14 +97,12 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
         return;
     }
 
-    // A new or reopened project starts with its effect stacks closed, though its layer ids may match the last one's.
-    // Replacing the project also replaces the panel's view, so a view that has shown no stack yet starts closed too.
+    // A new or reopened project, or a view that has shown no stack yet, starts with its effect stacks closed
     if app.layers_view.shown_stack.is_none_or(|(project, _)| project != app.session.project_id) {
         app.ui.layer_stack = None;
     }
     app.ui.layer_stack = tree::follow_selection(&app.session, app.ui.layer_stack);
-    // Closing or switching the effect stack hides the row being renamed: the typed name is kept, as
-    // a click elsewhere keeps it (L-152a). A new or reopened project drops it with its rows.
+    // Closing or switching the effect stack commits the typed name of a hidden rename, as a click elsewhere does (L-152a)
     let shown = (app.session.project_id, app.ui.layer_stack);
     if app.layers_view.shown_stack.is_some_and(|(project, stack)| project == shown.0 && stack != shown.1) {
         app.layers_view.commit_rename = true;
@@ -169,7 +171,14 @@ pub(crate) fn show(app: &mut TextureCraftApp, ui: &mut Ui) {
                 panel = panel.start_rename(row);
             }
             let rows = |overrides: &mut Overrides| {
-                overrides.values.set(ThumbAir::new(PICTURE_AIR));
+                overrides
+                    .values
+                    .set(RowDress::Soft)
+                    .set(ThumbAir::new(PICTURE_AIR))
+                    .set(TreeIndent::new(GROUP_STEP))
+                    .set(DisclosureLook::Chevron)
+                    .set(ScrollBarRest::Hidden)
+                    .set(NumberPrecision::Measured);
             };
             let out = with_env(ui, rows, |ui| crate::control_look::quiet_accent(ui, |ui| panel.show(ui)));
             Some((out, edits.into_inner()))

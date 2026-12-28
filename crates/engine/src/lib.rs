@@ -131,6 +131,7 @@ mod tool_availability;
 pub use tile_demand::TileDemand;
 pub mod tool_cmds;
 pub mod tool_settings;
+pub mod trial_run;
 mod uv_stroke_state;
 mod uv_symmetry;
 pub mod uv_tile_cmds;

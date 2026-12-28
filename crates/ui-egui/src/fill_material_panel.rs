@@ -93,10 +93,6 @@ pub(crate) fn material_section(app: &mut TextureCraftApp, sheet: &mut PropertySh
     if let Some(picked) = sheet.orb_switch(&orb, &modes, mode) {
         sheet.ui.data_mut(|data| data.insert_temp(mode_id, picked));
     }
-    // The agent pointer clicked the Material side on its way to the material
-    if crate::agent_aim::popup_wish(sheet.ui.ctx(), "fill material side") == Some(true) {
-        sheet.ui.data_mut(|data| data.insert_temp(mode_id, MATERIAL_MODE));
-    }
 
     match link {
         Some((link, layer)) if mode == MATERIAL_MODE => {
@@ -221,15 +217,7 @@ pub(crate) fn source_card(
                 }
             });
         };
-        // The agent pointer opens the same menu where it right-clicked the slot
-        match crate::agent_aim::menu_at(sheet.ui.ctx(), &owner) {
-            Some(at) => {
-                egui::Popup::menu(&slot.pick).open(true).anchor(egui::PopupAnchor::Position(at)).show(menu);
-            }
-            None => {
-                slot.pick.context_menu(menu);
-            }
-        }
+        slot.pick.context_menu(menu);
     }
 
     let popup = sheet.ui.make_persistent_id(("source_picker", fill_key(base), slot_of.key()));
@@ -574,7 +562,6 @@ fn whole_material_card(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>,
         resource_picker::toggle(sheet.ui.ctx(), popup);
     }
     crate::agent_aim::drawn_spot(sheet.ui, "material_card", slot.pick.rect);
-    resource_picker::steer(sheet.ui.ctx(), "material_card", popup);
     let current = held.map(|material| material.id);
     let picked = resource_picker::show(&slot.pick, popup, &mut app.thumbs, current.as_ref(), current.is_some(), material_tabs);
     if let Some(id) = picked.filter(|id| Some(*id) != current) {

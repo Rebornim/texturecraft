@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::Document;
 
 /// A new path previewed in the document before it is applied
+#[derive(Clone)]
 pub(crate) struct PathDraft {
     /// The document before the preview
     pub(crate) base: Document,

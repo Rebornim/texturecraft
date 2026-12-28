@@ -84,14 +84,6 @@ const POPUP_ROUNDING: u8 = 7;
 const BORDER: f32 = 1.0;
 const SHADOW_OFFSET: [i8; 2] = [2, 4];
 
-/// Opens or closes the picker `popup_id` as the agent pointer's click on its button `name` would (see
-/// [`crate::agent_aim::popup_wish`])
-pub(crate) fn steer(ctx: &egui::Context, name: &str, popup_id: Id) {
-    if crate::agent_aim::popup_wish(ctx, name).is_some_and(|open| open != egui::Popup::is_id_open(ctx, popup_id)) {
-        toggle(ctx, popup_id);
-    }
-}
-
 /// Opens the picker `popup_id` with an empty, focused search field, or closes it
 pub(crate) fn toggle(ctx: &egui::Context, popup_id: Id) {
     if egui::Popup::is_id_open(ctx, popup_id) {

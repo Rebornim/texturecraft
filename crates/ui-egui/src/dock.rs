@@ -72,11 +72,7 @@ pub(crate) fn layers(app: &mut TextureCraftApp, ui: &mut Ui) {
     }
 
     egui::ScrollArea::vertical().id_salt("layers_scroll").auto_shrink([false, false]).show(ui, |ui| {
-        // The agent pointer's rows still to come scroll up under it
         crate::agent_aim::drawn_spot(ui, "layers_list", ui.clip_rect());
-        if let Some(step) = crate::agent_aim::follow(ui.ctx()) {
-            ui.scroll_with_delta_animation(vec2(0.0, -step), egui::style::ScrollAnimation::none());
-        }
         let mut count = 0;
         for id in stack {
             layer_tree(app, ui, id, 0, &mut count);
@@ -421,10 +417,6 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         app.layer_panel.reveal = None;
         row.scroll_to_me(None);
     }
-    // The agent pointer's next row comes to the middle of the list, the list scrolling along with the pointer
-    if let Some(align) = crate::agent_aim::scroll_here(ui.ctx(), layer.id) {
-        row.scroll_to_me(Some(align));
-    }
 
     let painter = ui.painter().clone();
 
@@ -472,8 +464,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         ui.label(tr("Show or hide the layer"));
         ui.label(tr("Alt+click: show only this layer. Alt+Shift+click: without its mask."));
     });
-    // An eye the agent pointer has swept past shows its new state as it passes, before the one command runs
-    let visible = crate::agent_aim::eye(ui.ctx(), layer.id).unwrap_or(layer.visible);
+    let visible = layer.visible;
     let (eye_color, eye_chip) = layer_eye_colors(&tokens, visible);
     if let Some(chip) = eye_chip {
         painter.rect_filled(eye.shrink(EYE_CHIP_INSET), EYE_CHIP_ROUNDING, chip);
@@ -796,18 +787,7 @@ fn layer_row(app: &mut TextureCraftApp, ui: &mut Ui, layer: &Layer, depth: usize
         }
         Some(Asset::Alpha(_) | Asset::Texture(_)) | None => {}
     }
-    // The agent pointer opens the same menu where it right-clicked the row
-    match crate::agent_aim::menu(ui.ctx(), layer.id) {
-        Some(at) => {
-            let shown = egui::Popup::menu(&row).open(true).anchor(egui::PopupAnchor::Position(at)).show(|ui| layer_context_menu(app, ui, layer, false, picker));
-            if let Some(shown) = shown {
-                crate::agent_aim::drawn_menu(ui.ctx(), shown.response.rect);
-            }
-        }
-        None => {
-            row.context_menu(|ui| layer_context_menu(app, ui, layer, false, picker));
-        }
-    }
+    row.context_menu(|ui| layer_context_menu(app, ui, layer, false, picker));
     crate::layer_toolbar::bitmap_picker(app, &row, picker, layer.id);
 }
 
@@ -993,10 +973,6 @@ fn effect_row(
     let row = ui.interact(rect, ui.scope_id().with(("effect_row", effect_id.0)), Sense::click_and_drag());
     crate::agent_aim::drawn(ui, effect_id, crate::agent_aim::Part::Row, rect);
     row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, &effect.name));
-    // The agent pointer's effect row comes to the middle of the list before the pointer goes to it
-    if let Some(align) = crate::agent_aim::scroll_here(ui.ctx(), effect_id) {
-        row.scroll_to_me(Some(align));
-    }
 
     let painter = ui.painter().clone();
 
@@ -1196,17 +1172,7 @@ fn effect_row(
             });
         });
     };
-    // The agent pointer opens the same menu where it right-clicked the row
-    match crate::agent_aim::menu(ui.ctx(), effect_id) {
-        Some(at) => {
-            if let Some(shown) = egui::Popup::menu(&row).open(true).anchor(egui::PopupAnchor::Position(at)).show(effect_menu) {
-                crate::agent_aim::drawn_menu(ui.ctx(), shown.response.rect);
-            }
-        }
-        None => {
-            row.context_menu(effect_menu);
-        }
-    }
+    row.context_menu(effect_menu);
 }
 
 /// The effect name editor: Enter or a click elsewhere renames, Escape cancels.

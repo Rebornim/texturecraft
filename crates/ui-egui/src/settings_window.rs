@@ -156,6 +156,8 @@ pub(crate) fn show(app: &mut TextureCraftApp, ctx: &egui::Context) {
                                                 if !mcp_flag {
                                                     own_consent(ui, &mut draft.agents, &status);
                                                 }
+                                                // The window shared with an agent: the person may lock their own input while it works
+                                                ui.checkbox(&mut app.ui.agent_lock, tr("Lock my input while the agent works"));
                                             }
                                         }
                                         SettingsPage::Libraries => {

@@ -40,7 +40,7 @@ mod color_selection_editor;
 mod compare_properties;
 mod compare_settings;
 #[cfg(not(target_arch = "wasm32"))]
-mod agent_aim;
+pub mod agent_aim;
 pub mod control;
 mod decal_drop;
 mod dialog_layer;
@@ -360,6 +360,17 @@ pub struct TextureCraftApp {
     /// Agents in the open window through the ArtCraft Launcher's switch (set by the host).
     #[cfg(not(target_arch = "wasm32"))]
     pub agents: Option<agents::Agents>,
+    /// The agent's command being done through the window, step by step
+    #[cfg(not(target_arch = "wasm32"))]
+    agent_live: Option<Box<agent_aim::live::Live>>,
+    /// What became of each agent command, and how long its picks showed, for a recording's count
+    #[cfg(not(target_arch = "wasm32"))]
+    agent_outcomes: Vec<agent_aim::live::Outcome>,
+    #[cfg(not(target_arch = "wasm32"))]
+    agent_timings: Vec<agent_aim::live::Timing>,
+    /// The window shared by the person and the agent
+    #[cfg(not(target_arch = "wasm32"))]
+    agent_shared: agent_aim::live::Shared,
     pub toasts: Vec<Toast>,
     /// Texture sets the GPU could not hold, and the text of the one sticky toast naming them.
     pub(crate) gpu_memory: (Vec<String>, Option<String>),
@@ -605,6 +616,14 @@ impl TextureCraftApp {
             control: None,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_live: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_outcomes: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_timings: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_shared: agent_aim::live::Shared::default(),
             toasts: Vec::new(),
             gpu_memory: (Vec::new(), None),
             shader_compile: None,
@@ -765,6 +784,25 @@ impl TextureCraftApp {
     }
 
     /// Run an engine command, reporting errors as toasts. Returns the result on success.
+    /// What became of each agent command so far: done through the window (`ROUTED`), run as it is with no way through
+    /// the window (`NOROUTE`) or after the way came to another result (`MISMATCH`), and the shared window's outcomes
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn agent_outcomes(&self) -> &[agent_aim::live::Outcome] {
+        &self.agent_outcomes
+    }
+
+    /// How long each pick showed under the agent pointer before its click (`HOLD`), and its longest stand (`WAIT`)
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn agent_timings(&self) -> &[agent_aim::live::Timing] {
+        &self.agent_timings
+    }
+
+    /// Where the command being done through the window is, for a recording's log
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn agent_trace(&self, ctx: &egui::Context) -> String {
+        agent_aim::live::trace(self, ctx)
+    }
+
     pub fn run(&mut self, id: &str, params: Value) -> Option<Value> {
         self.ui.prefs.apply_resource_limits();
         #[cfg(not(target_arch = "wasm32"))]
@@ -1517,6 +1555,11 @@ impl eframe::App for TextureCraftApp {
         if self.gpu_was_reset() {
             return;
         }
+
+        // The person's own input, sorted before the agent's injected input joins it: refused while the agent clicks
+        // or while the person locked it, Esc stopping the agent
+        #[cfg(not(target_arch = "wasm32"))]
+        agent_aim::live::gate(self, ctx, raw_input);
 
         self.poll_paint_release(ctx);
 

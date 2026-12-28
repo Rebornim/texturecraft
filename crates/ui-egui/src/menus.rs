@@ -397,10 +397,7 @@ pub fn menu_bar(app: &mut TextureCraftApp, ui: &mut egui::Ui) {
                     crate::agent_aim::submenu(ui, tr("Camera"), |ui| camera_menu(app, ui));
                 }
             });
-            // The agent pointer finds a menu by its name and opens it as its click would
-            let spot = format!("menubar {top}");
-            crate::agent_aim::drawn_spot(ui, &spot, shown.response.rect);
-            crate::agent_aim::steer_popup(&ctx, &spot, egui::Popup::default_response_id(&shown.response));
+            crate::agent_aim::drawn_spot(ui, &format!("menubar {top}"), shown.response.rect);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let mode = match app.ui.mode {

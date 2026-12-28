@@ -328,6 +328,7 @@ impl PropertySheet<'_> {
         let ValueText { label, right, width, center_y, shown, suffix } = value_text;
         let rect = Rect::from_min_max(pos2(right - width, center_y - ROW_HIT_HALF_HEIGHT), pos2(right, center_y + ROW_HIT_HALF_HEIGHT));
         let field_id = id.with((self.id, "typed"));
+        crate::agent_aim::drawn_value(&*self.ui, &label.to_string(), rect);
         let editing = self.typing_draft(field_id);
         let seeded = || shown_number(value, decimals);
 

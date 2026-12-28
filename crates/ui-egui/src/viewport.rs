@@ -718,7 +718,6 @@ fn view_header(app: &mut TextureCraftApp, ui: &mut Ui, rect: Rect, id: &str) {
         });
 
         crate::agent_aim::drawn_spot(&child, &format!("{id}_cam"), picker.response.rect);
-        crate::agent_aim::steer_popup(child.ctx(), &format!("{id}_cam"), egui::Popup::default_response_id(&picker.response));
 
         // The box shows only the camera's name: it is named for what it picks
         let enabled = child.is_enabled();

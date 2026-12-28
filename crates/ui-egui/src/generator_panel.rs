@@ -81,6 +81,7 @@ fn slot_card(app: &mut TextureCraftApp, sheet: &mut PropertySheet<'_>, id: u64, 
     let tokens = Tokens::get(&ctx);
     let picture = |painter: &Painter, rect: Rect| orb(painter, rect, thumbnail.as_ref(), &tokens, &ctx);
     let slot = sheet.slot(&picture, tr(generator.kind.label()), tr("Generator"), None, false, false);
+    crate::agent_aim::drawn_spot(sheet.ui, "generator_card", slot.pick.rect);
     sheet.close_card();
     crate::generator_slot::picker(app, &slot.pick, id, generator.kind);
 }

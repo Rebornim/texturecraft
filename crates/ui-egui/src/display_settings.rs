@@ -212,7 +212,10 @@ fn cameras(app: &mut TextureCraftApp, ui: &mut Ui) {
             let id = ui.scope_id().with(("camera_name", index));
             let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
             let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(ui.available_width() - 26.0));
-            if icon_button(ui, ic::TRASH, tr("Delete this camera"), false, 20.0).clicked() && remove_index.is_none() {
+            crate::agent_aim::drawn_spot(ui, &format!("camera_name {index}"), response.rect);
+            let delete = icon_button(ui, ic::TRASH, tr("Delete this camera"), false, 20.0);
+            crate::agent_aim::drawn_spot(ui, &format!("camera_delete {index}"), delete.rect);
+            if delete.clicked() && remove_index.is_none() {
                 remove_index = Some(index);
             }
 

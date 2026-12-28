@@ -439,15 +439,7 @@ impl PropertySheet<'_> {
                     ui.close();
                 }
             };
-            // The agent pointer opens the same menu where it right-clicked the swatch
-            match crate::agent_aim::menu_at(self.ui.ctx(), &format!("swatch {index}")) {
-                Some(at) => {
-                    egui::Popup::menu(&response).open(true).anchor(egui::PopupAnchor::Position(at)).show(menu);
-                }
-                None => {
-                    response.context_menu(menu);
-                }
-            }
+            response.context_menu(menu);
         }
 
         let add = chip_at(count);

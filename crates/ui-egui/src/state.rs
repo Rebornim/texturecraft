@@ -614,6 +614,10 @@ pub struct UiState {
     #[serde(skip)]
     pub blend_clipboard: Option<Vec<(Channel, ChannelBlend)>>,
     pub mode: Mode,
+    /// The person's own clicks and keys are refused (Esc excepted) the whole time an agent works in the window:
+    /// Edit › Settings › AI Agents
+    #[serde(default)]
+    pub agent_lock: bool,
     pub layout: ViewLayout,
     /// The split layout shows the 2D view on the left and the 3D view on the right
     #[serde(default)]
@@ -893,6 +897,7 @@ impl Default for UiState {
     fn default() -> Self {
         UiState {
             mode: Mode::Painting,
+            agent_lock: false,
             layout: ViewLayout::Split,
             swap_views: false,
             split_ratio: default_split_ratio(),

@@ -391,10 +391,6 @@ fn context_menu(ui: &Ui, response: &Response, index: usize, row: &SetRow, menu_k
     if ui.data(|data| data.get_temp::<bool>(from_keyboard)).unwrap_or(false) {
         popup = popup.anchor(response);
     }
-    // The agent pointer opens the same menu where it right-clicked the row
-    if let Some(at) = crate::agent_aim::menu_at(ui.ctx(), &format!("ts {index}")) {
-        popup = popup.open(true).anchor(egui::PopupAnchor::Position(at));
-    }
 
     let mut picked = None;
     popup.show(|ui| {

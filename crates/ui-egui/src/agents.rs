@@ -132,12 +132,10 @@ impl Agents {
     }
 
     /// Once per frame: brings the link in line with the switch and the settings (the control server
-    /// starts, moves or stops, and the agent folders are opened again when they changed), then hands
-    /// over the requests its server received as the app's own control requests, each with what it may
-    /// do. Requests whose client stopped waiting are answered and skipped.
-    pub(crate) fn sync(&mut self, ctx: &egui::Context) -> Vec<ControlRequest> {
+    /// starts, moves or stops, and the agent folders are opened again when they changed).
+    pub(crate) fn sync(&mut self, ctx: &egui::Context) {
         let allowed = self.allowed();
-        let Some(link) = self.link.as_mut() else { return Vec::new() };
+        let Some(link) = self.link.as_mut() else { return };
         let update = link.sync(allowed.then_some(&self.settings), &WindowHost::of(ctx));
         if update.stopped {
             self.channel = None;
@@ -157,9 +155,14 @@ impl Agents {
                 self.scope = workspace.ok().map(|workspace| Arc::new(AgentScope { workspace }));
             }
         }
+    }
+
+    /// The next request the link's server received, with what it may do: one at a time, as the agent pointer shows
+    /// each before the next comes
+    pub(crate) fn next(&mut self) -> Option<ControlRequest> {
         // Without a scope nothing an agent sends may run.
-        let (Some(scope), Some(channel)) = (self.scope.as_ref(), self.channel.as_mut()) else { return Vec::new() };
-        std::iter::from_fn(|| channel.next_request()).map(|r| ControlRequest::for_agent(r.method, r.params, r.reply, scope.clone())).collect()
+        let (Some(scope), Some(channel)) = (self.scope.as_ref(), self.channel.as_mut()) else { return None };
+        channel.next_request().map(|r| ControlRequest::for_agent(r.method, r.params, r.reply, scope.clone()))
     }
 }
 
@@ -217,7 +220,8 @@ mod tests {
         let ctx = egui::Context::default();
         crate::framework::install_headless(&ctx);
         let mut on = agents(&dir, AgentSwitch::fixed(true, true));
-        assert!(on.sync(&ctx).is_empty());
+        on.sync(&ctx);
+        assert!(on.next().is_none());
         let port = on.status().port.expect("listening while the switch allows");
         assert!(read_connection(&dir).unwrap().is_some_and(|c| c.port == port), "the CLI finds the window through the connection file");
 
@@ -229,7 +233,8 @@ mod tests {
         });
         let deadline = Instant::now() + Duration::from_secs(20);
         let request = loop {
-            if let Some(request) = on.sync(&ctx).pop() {
+            on.sync(&ctx);
+            if let Some(request) = on.next() {
                 break request;
             }
 

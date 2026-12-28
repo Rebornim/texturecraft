@@ -512,6 +512,14 @@ impl Bindings {
         shortcut_of_for(&self.stored, id, platform).map(|key| display_for(key, platform))
     }
 
+    /// The key that runs `id`, as the window takes it
+    pub(crate) fn chord(&self, id: &str) -> Option<Chord> {
+        if self.displaced_default(id) {
+            return None;
+        }
+        shortcut_of_for(&self.stored, id, self.map.platform()).and_then(|key| Chord::parse(key).ok())
+    }
+
     pub(crate) fn tip(&self, label: &str, id: &str) -> String {
         match self.hint(id) {
             Some(key) => format!("{label} ({key})"),

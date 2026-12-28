@@ -73,39 +73,44 @@ pub fn poll(app: &mut TextureCraftApp, ctx: &egui::Context) {
     // The `--control` channel and the agent link's server (the ArtCraft Launcher's switch) feed the
     // same method table.
     let own: Vec<ControlRequest> = app.control.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
-    let reqs: Vec<ControlRequest> = own.into_iter().chain(agent_requests(app, ctx)).collect();
-    for r in reqs {
-        #[cfg(not(target_arch = "wasm32"))]
-        let fit = r.agent.is_some();
-        #[cfg(target_arch = "wasm32")]
-        let fit = false;
-        if r.method == "ui.screenshot" {
-            // Reply after the next frame is captured
-            let reply = r.reply;
-            let repaint = ctx.clone();
-            let callback = egui::ScreenshotCallback::new(move |img| {
-                let answer = encode_png(img.size[0] as u32, img.size[1] as u32, img.pixels.iter().flat_map(|c| c.to_array()).collect())
-                    .ok_or_else(|| "could not encode the screenshot".to_string())
-                    .and_then(|(w, h, png)| png_reply(w, h, png, fit))
-                    .map_or_else(err, ok);
-                let _ = reply.send(answer);
-                repaint.request_repaint();
-            });
-            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(callback));
-            ctx.request_repaint();
-            continue;
-        }
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let reply = match &r.agent {
-            Some(scope) => handle_agent(app, ctx, &r.method, &r.params, scope),
-            None => handle(app, ctx, &r.method, &r.params),
-        };
-        #[cfg(target_arch = "wasm32")]
-        let reply = handle(app, ctx, &r.method, &r.params);
-        let _ = r.reply.send(reply);
-        ctx.request_repaint();
+    for r in own {
+        serve(app, ctx, r);
     }
+    agent_requests(app, ctx);
+}
+
+/// Answers one request
+fn serve(app: &mut TextureCraftApp, ctx: &egui::Context, r: ControlRequest) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let fit = r.agent.is_some();
+    #[cfg(target_arch = "wasm32")]
+    let fit = false;
+    if r.method == "ui.screenshot" {
+        // Reply after the next frame is captured
+        let reply = r.reply;
+        let repaint = ctx.clone();
+        let callback = egui::ScreenshotCallback::new(move |img| {
+            let answer = encode_png(img.size[0] as u32, img.size[1] as u32, img.pixels.iter().flat_map(|c| c.to_array()).collect())
+                .ok_or_else(|| "could not encode the screenshot".to_string())
+                .and_then(|(w, h, png)| png_reply(w, h, png, fit))
+                .map_or_else(err, ok);
+            let _ = reply.send(answer);
+            repaint.request_repaint();
+        });
+        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(callback));
+        ctx.request_repaint();
+        return;
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    let reply = match &r.agent {
+        Some(scope) => handle_agent(app, ctx, &r.method, &r.params, scope),
+        None => handle(app, ctx, &r.method, &r.params),
+    };
+    #[cfg(target_arch = "wasm32")]
+    let reply = handle(app, ctx, &r.method, &r.params);
+    let _ = r.reply.send(reply);
+    ctx.request_repaint();
 }
 
 /// A screenshot reply: `{width, height, png}` with the PNG in base64. `fit` downscales it to the
@@ -538,17 +543,55 @@ fn agents_state(_: &TextureCraftApp) -> Value {
     Value::Null
 }
 
-/// This frame's requests from the agent link (the ArtCraft Launcher's switch).
+/// This frame's requests from the agent link (the ArtCraft Launcher's switch). An agent's command is done through
+/// the window, one at a time: the pointer goes to each control and the window gets its click, drag or key
+/// ([`crate::agent_aim::live`]); the next request waits until the window's result is checked and answered.
 #[cfg(not(target_arch = "wasm32"))]
-fn agent_requests(app: &mut TextureCraftApp, ctx: &egui::Context) -> Vec<ControlRequest> {
+fn agent_requests(app: &mut TextureCraftApp, ctx: &egui::Context) {
+    use crate::agent_aim::live;
+    live::drive(app, ctx);
     crate::agent_aim::point(app, ctx);
-    app.agents.as_mut().map(|agents| agents.sync(ctx)).unwrap_or_default()
+    let Some(agents) = app.agents.as_mut() else { return };
+    agents.sync(ctx);
+    let host = craft_ui::runtime::windows::WindowHost::of(ctx);
+    while host.injected_idle() {
+        if app.agent_live.as_ref().is_some_and(|live| live.answering()) {
+            break;
+        }
+        let Some(request) = app.agents.as_mut().and_then(crate::agents::Agents::next) else { break };
+        // Stopped by the person: the agent's commands are refused until it resumes
+        let Some(request) = live::refuse(app, ctx, request) else { continue };
+        let resumes = request.method == craft_automation::pointer::RESUME
+            || live::agent_command(&request).is_some_and(|(command, _)| command == craft_automation::pointer::RESUME);
+        if resumes {
+            let reply = live::resume(app, ctx);
+            let _ = request.reply.send(reply);
+            continue;
+        }
+        let Some(request) = live::claim(app, request) else { continue };
+        let before = app.session.history_depth();
+        // The agent's own selection is put in, and an undo of what is not the agent's is refused
+        if let Err(why) = live::enter(app, &request) {
+            let _ = request.reply.send(err(why));
+            continue;
+        }
+        if request.method == "ui.screenshot" {
+            serve(app, ctx, request);
+            continue;
+        }
+        let reply = match &request.agent {
+            Some(scope) => handle_agent(app, ctx, &request.method, &request.params, scope),
+            None => handle(app, ctx, &request.method, &request.params),
+        };
+        let reply = live::handled(app, &request, before, reply);
+        let _ = request.reply.send(reply);
+        ctx.request_repaint();
+    }
+    live::finish(app, ctx);
 }
 
 #[cfg(target_arch = "wasm32")]
-fn agent_requests(_: &mut TextureCraftApp, _: &egui::Context) -> Vec<ControlRequest> {
-    Vec::new()
-}
+fn agent_requests(_: &mut TextureCraftApp, _: &egui::Context) {}
 
 /// Encode a rendered view as PNG.
 pub fn screenshot(app: &TextureCraftApp, view: u64) -> Option<(u32, u32, Vec<u8>)> {
